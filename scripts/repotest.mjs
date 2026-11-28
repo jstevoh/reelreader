@@ -91,12 +91,15 @@ const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.l
 const run = (cmd, args, cwd) => { const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }); return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
 // A .cmd on Windows (npm, and the shim npm writes for a package's bin) runs
 // only through cmd.exe: Node refuses to start one without a shell (since the
-// fix for CVE-2024-27980). So it gets one, with every word quoted, as the
-// folders here have spaces in their names on purpose.
+// fix for CVE-2024-27980). So it gets one, with a word quoted only when it
+// must be (the folders here have spaces in their names on purpose): a batch
+// file started by a quoted name without its extension, `"npm"`, finds its own
+// folder (%~dp0) wrong, and npm.cmd then looks for npm-cli.js in the working
+// folder (MODULE_NOT_FOUND, the first Windows run of this check).
 const WIN = process.platform === 'win32';
 const runCmd = (cmd, args, cwd) => {
   if (!WIN) return run(cmd, args, cwd);
-  const r = spawnSync([cmd, ...args].map(a => `"${a}"`).join(' '), { cwd, encoding: 'utf8', maxBuffer: 1 << 28, shell: true, windowsHide: true });
+  const r = spawnSync([cmd, ...args].map(a => (/[\s&()^%!"]/.test(a) ? `"${a}"` : a)).join(' '), { cwd, encoding: 'utf8', maxBuffer: 1 << 28, shell: true, windowsHide: true });
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 // A path as the repository writes it, with forward slashes, on any system.
