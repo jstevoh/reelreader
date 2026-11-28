@@ -175,16 +175,31 @@ The details of each field are at the top of [scripts/watchconfig.mjs](scripts/wa
 
 ## Tests
 
-`npm test` runs the self-test and the tests that make their own clips or use the test set, with
-nothing but Node and ffmpeg (about ten minutes).
+`npm test` runs the self-test, the tests that make their own clips or use the test set (with
+nothing but Node and ffmpeg) and `scripts/repotest.mjs`, which holds the package whole: every
+module packed, every test run, one version everywhere, the command working through npx, the
+skill zip running from its own folder (about ten minutes).
+
+## Use it from code
+
+The modules are plain ES modules and can be imported by path, for a program that films its own
+takes and wants the numbers:
+
+```js
+import { watchVideo } from 'reelreader/scripts/watch.mjs';
+```
+
+Exported names and their arguments are the package's API: a change that breaks one is called
+out in [CHANGELOG.md](CHANGELOG.md). Put a `reelreader.config.json` in the folder you run from
+to give it your reference library and your app's settings map.
 
 ## Where it comes from
 
-reelreader began as the way the [ChromaGlass](https://chromaglass.art) liquid light show judges
-its own picture against real liquid light shows, and is built from that project's source,
-where its checks run every day; this repository is a build of it, one commit a release. The
-comments in the code keep the reasons each measure is the way it is, with the project's own
-plan items.
+reelreader began as the way the ChromaGlass liquid light show judged its own picture against
+real liquid light shows, and lives on at [omnibrains.org](https://omnibrains.org). The comments
+in the code keep the reasons each measure is the way it is, and the plan items they came from.
+Since 0.2.0 this repository is where it is made: issues and pull requests are welcome here.
+[PLAN.md](PLAN.md) says what is open.
 
 ## Licence
 

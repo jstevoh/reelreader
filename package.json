@@ -69,6 +69,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/reelsettest.mjs"
+    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/reelsettest.mjs && node scripts/repotest.mjs",
+    "repotest": "node scripts/repotest.mjs",
+    "skillzip": "node scripts/skillzip.mjs"
   }
 }
