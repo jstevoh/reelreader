@@ -216,6 +216,12 @@ in it". The reference library stays private and ships empty.
 
 Add each approach that did not work, with why, so it is not retried.
 
+- 0.2.1's release run, 2026-11-28: the version PR (#6) merged green beside #12 (Codex and
+  Antigravity files), each green alone; together `.codex-plugin/` and `.antigravity-plugin/`
+  still said 0.2.0 and the release's repotest (b) stopped it before npm. GitHub merges a PR
+  whose branch is behind main when nothing conflicts, so a version PR merges main and reruns
+  `node scripts/agentfiles.mjs` just before its merge, or the next release run catches it.
+
 - R-4, a title card told from a freeze by the jump into or out of it (the old `outNext`/`outPrev`
   test alone): a slow liquid take's 0.4 s still moments jump 0.015 mean |dY| out, as much as
   the frozen take's freeze does, so no bar on the jump separates them.
