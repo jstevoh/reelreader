@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-28)
 
 - A structure and light read: what each frame is made of and where its light sits. Cells and
   borders (size, sides, junction angles against Plateau's 120°, border thickness), edge
