@@ -19,6 +19,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
 | 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ #8 |
 | R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
+| R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
@@ -131,10 +132,15 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 
 In order. Each comes with known-answer checks like R-8's; none claims a video "works".
 
-- **R-9 camera moves per shot**: static, pan, tilt, push in / pull out, roll, handheld shake, and
-  when a move starts and stops, from the global motion fit the physics and structure reads
-  already make (whole-field share, glide, turn), read per shot. Made clips: a pan, a zoom, a
-  shake. Whip pans (a burst of blur-fast pan across a cut) are the bridge to R-10.
+- R-9 follow-ups, found while building it: (a) whip pans: a smeared pair has no blocks to
+  match and reads "not read"; a burst of unmatched pairs between two fast pans is the sign,
+  for R-10. (b) Parallax would tell a dolly from a zoom and a truck from a pan (the near
+  blocks move more than the far ones in a dolly or truck, not in a zoom or pan); the structure
+  read's glide with parallax has the start of it. (c) Run it on real footage with a known
+  shot list (R-14, R-15): the bars (PAN_MIN 2%/s, ZOOM_MIN 2%/s, ROLL_MIN 2°/s, SHAKE_MIN
+  0.25%) were set on made clips only. (d) A subject that fills the frame and moves is read as
+  the camera moving; a check against the shot's own parts (does the background agree?) needs
+  real footage to calibrate.
 - **R-10 more transitions**: wipes (a moving edge between two shots, which the cut finder now
   reads as several small changes), whip pans, flash frames (one or two frames of white or
   black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
@@ -222,6 +228,11 @@ Add each approach that did not work, with why, so it is not retried.
   the change between two samples from about 4.5 grey levels to 8.7, and only 7 of 27 pairs
   fell under 0.6 of the residual with no turn. With each image's mean and spread matched
   first: 20 of 27 (22 under the bar of 0.75 it uses).
+- **R-9 the shake's trend as a moving average**: a pan that starts and stops has two corners
+  in its path, a moving average cuts them, and the made still-pan-still shot read a shake of
+  0.44% of the width (over the 0.25 bar: handheld, wrongly). A running median follows the
+  corners (0.000). Pairs one sample apart at 10 samples a second read a made 8%/s pan as 7.4
+  and a 6%/s push as 0.040 (sub-pixel pull); a quarter second apart, 8.1 and 0.060.
 - **R-8 sections by binary segmentation** (split where a t between the two sides is largest,
   then split each side): on three made sections, quick, slow, quick, no single split leaves one
   side all of one pace, so the best t was 3.9 and nothing split. Replaced by the best-fitting
