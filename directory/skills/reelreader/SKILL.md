@@ -148,6 +148,12 @@ loudness in the header); what each cut joins (the content read). The shot list (
 report, shots.csv) gives each cut to the frame, each shot's length and palette, and how many
 cuts landed on a beat against what chance gives: quote both, since 3 of 10 on a beat at 120
 bpm is chance (28%), not cutting to the music. A batch run puts every clip's in one table.
+The pace lines (summary, report's Pace and structure) say how the opening's first 3 s compare
+with the rest (first cut, cuts, motion, loudness), the rhythm of the shot lengths (average and
+median, spread, whether neighbouring shots are alike, and from 64 shots the 1/f slope), the
+sections the cutting falls into by pace, and where cuts, motion and loudness peak together.
+They say what the cutting does, never whether it holds an audience: no measure here has been
+held against real retention, so do not promise a hook "works".
 
 **Colourist.** The palette and each colour's share; colourfulness on the Hasler–Süsstrunk
 scale; the two strongest hues' angle (analogous, complementary) and the warm share; luminance

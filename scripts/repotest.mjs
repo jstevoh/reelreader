@@ -33,7 +33,10 @@
  *       it as general footage;
  *   (f) the skill zip (scripts/skillzip.mjs, what the release uploads) holds
  *       SKILL.md and every module beside it, and a watch run from the unzipped
- *       folder starts.
+ *       folder starts;
+ *   (g) the release publishes to npm by trusted publishing: release.yml asks
+ *       for an OIDC token, updates npm to 11.5.1+, publishes with provenance,
+ *       and names no secret (a copy with the old token line put back fails).
  */
 
 import fs from 'node:fs';
@@ -149,6 +152,15 @@ if (isMain) {
       `version ${dirPlugin.version}; differs ${drift.join(',')}; refused ${refused.join(',')}`);
     const changelog = fs.readFileSync(path.join(out, 'CHANGELOG.md'), 'utf8');
     check('(b) the changelog has a section for this version (the release notes come from it)', changelog.includes(`\n## ${pkg.version} `));
+
+    // (g) npm by OIDC only: a stored npm token would be a long-lived key to the
+    // package, and npm stops honouring such tokens' 2FA bypass anyway.
+    const oidcOnly = y => /\n\s+id-token: write\n/.test(y) && /npm install -g npm@\^11\.(5\.[1-9]|[6-9]|\d{2})/.test(y)
+      && /npm publish --provenance/.test(y) && !/secrets\.|NODE_AUTH_TOKEN/.test(y);
+    const releaseYml = fs.readFileSync(path.join(out, '.github', 'workflows', 'release.yml'), 'utf8');
+    check('(g) release.yml publishes to npm by OIDC with provenance and names no secret', oidcOnly(releaseYml));
+    check('(g) the old token line put back is caught',
+      !oidcOnly(releaseYml.replace('        run: |\n          npm install', '        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n        run: |\n          npm install')));
 
     // (c) the scan, over every text file in the repository.
     const hits = scan(out);

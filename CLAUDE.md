@@ -72,7 +72,7 @@ CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
 2. Run the `release` workflow from the Actions tab on main (workflow_dispatch; cloud sessions
    cannot push tags). It runs the tests, makes the tag `v<version>` at that commit, puts the
    skill zip on the GitHub release and publishes to npm with provenance.
-3. npm publishing moves to trusted publishing (OIDC from `release.yml`); until it is set on
-   npmjs.com, the `NPM_TOKEN` secret is the fallback. Once trusted publishing has published a
-   release, delete that secret.
+3. npm publishes by trusted publishing (OIDC from `release.yml`, set on the package's npm
+   page for this repository and `release.yml`): no npm token is stored anywhere. Renaming
+   `release.yml` breaks publishing until the trusted publisher on npmjs.com is changed too.
 4. Then bump consumers that pin it (ChromaGlass pins an exact version).
