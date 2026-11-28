@@ -13,7 +13,8 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
-| R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ (this PR) |
+| R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
+| R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
 | 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
 
 ## Open: reads that misfire
@@ -38,6 +39,15 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **R-7** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
+- **R-16** the structure read names cells on footage with no cells. On the testset's
+  `general-film.mp4` (an animated character on grass with flowers, the omnibrains.org sample,
+  0.2.0, `--general`) it reports "5 whole cells a frame (+8 cut by the edge), 7.6% across", "100%
+  of 8 junctions three-way, angles 32° from 120° (off Plateau's 120°)" and borders covering 45%
+  of the frame; `structure.png` shows the "borders" are bright grass and the character's body.
+  The read should say "no cell structure" when the cells are few and the junction angles are far
+  from 120° (here 5 cells, 32° off), and leave out the cell, border and node colour lines. The
+  "illustrated" index reads 0.33 (photographic side) on a CG cartoon, which may be fair for a
+  rendered film; a CG test clip would tell.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
@@ -114,7 +124,16 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
-- **R-5** the plugin validator warns there is no icon: add one.
+- **47p-6c** community lists. Anthropic's plugin directory: its validator takes from an
+  unverified organization only text and pictures (no scripts, no bin/, no CLAUDE.md, no
+  package.json `bin`), so the whole repository is refused (3 blocking, 22 refused). The
+  listing is `directory/`, a text-only edition (skill, agent, a command calling the npm
+  package), submitted with plugin path `directory`. awesome-claude-code takes only resources
+  14 days past their first commit (here 2026-12-12) or with 100 stars, through its web issue
+  form, filed by a person, not a tool: the owner files it from the drafted text after that
+  date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
+- **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
+  1024 px). The directory takes the listing icon once, at first save.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
