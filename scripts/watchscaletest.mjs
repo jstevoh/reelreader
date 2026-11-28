@@ -186,7 +186,11 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const t1 = Date.now();
   const r2 = await watchVideo(film, { out: out2, rate: 4, frames: 12, quiet: true, liquid: false, report: false, faces: false });
   const secs2 = (Date.now() - t1) / 1000;
-  check('(g) the read costs little: under a second a shot on top of the watch', secs - secs2 < 5, `${secs.toFixed(1)} s with it, ${secs2.toFixed(1)} s without`);
+  // Timed inside the read (decode and detection), not as the difference of two
+  // whole watches: on CI two watches of this film differ by more than the read costs.
+  const nFrames = sh.reduce((a, x) => a + shotPicks(x).length, 0);
+  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
+    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
   check('(g) --no-faces leaves it out', r2.scale === null && r2.shots.shots[0].scale === undefined && !/shot scale/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
 }
 

@@ -485,6 +485,7 @@ function framesAt({ ff, seek, pre = '', from = 0, times }) {
  * lines } or, with no detector to be had, { error, lines }.
  */
 export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null }) {
+  const t0 = Date.now();
   let g = detector;
   if (!g) {
     try { g = await loadDetector({ env }); } catch (e) { return { error: e.message, lines: [`- shot scale: not read, ${e.message}`] }; }
@@ -498,7 +499,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     const r = shotScaleFrom(ff_.map(f => detectFaces(g, f.px, f.W, f.H)), ff_[0].H);
     Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces });
   }
-  return scaleSummary(list);
+  return { ...scaleSummary(list), seconds: (Date.now() - t0) / 1000 };
 }
 
 /** The counts, the closest and the summary lines, from shots already graded. */
