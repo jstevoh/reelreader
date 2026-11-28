@@ -90,7 +90,14 @@ export function overall(read) {
     if (tw.length) sentences.push(`Its motion reads ${joinAnd(tw)}.`);
   }
 
-  const m = rows.map((r, k) => (k === 0 || r.cut || r.fade ? NaN : r.motion));
+  // A freeze is said in its own sentence and kept out of the arc and the
+  // rests (PLAN 47p-5c): a picture stopped dead is a fault, not a calm; in
+  // the arc the frozen take's five seconds would read as easing off in the
+  // middle, and as its longest rest. `read.freezes` is watchVideo's
+  // freezes(); times are the rows' own.
+  const frz = Array.isArray(read?.freezes) ? read.freezes : [];
+  const inFreeze = t => frz.some(z => t > z.from + 1e-9 && t <= z.to + 1e-9);
+  const m = rows.map((r, k) => (k === 0 || r.cut || r.fade || inFreeze(r.t) ? NaN : r.motion));
   const med = median(m);
   if (n < 8 || !Number.isFinite(med)) {
     arc.shape = null;
@@ -122,14 +129,20 @@ export function overall(read) {
     // printed "moves unevenly, with no clear direction, evenly").
     const manner = arc.surge > 0.6 ? ', in surges'
       : arc.surge < 0.25 && (arc.shape === 'builds' || arc.shape === 'settles') ? ', steadily' : '';
-    sentences.push(`Across the film it ${ARC[arc.shape]}${manner}.`);
+    // Beside a freeze, "from start to end" would deny it: the arc is of the
+    // moving film, and says so.
+    sentences.push(frz.length ? `Apart from the freeze, it ${ARC[arc.shape].replace(' from start to end', '')}${manner}.` : `Across the film it ${ARC[arc.shape]}${manner}.`);
 
     // The peak is looked for only where the smoothing window is whole. At either end the window
     // holds half as many samples, so one blip weighs twice as much: the classic closeup's first
     // run named its strongest moment "near the start, at 0:00" from a light flicker as the take
     // began (motion 9.1 at 0.2 s against a median near 2).
     let pk = -1;
-    sm.forEach((x, i) => { if (i >= hw && i < n - hw && Number.isFinite(x) && (pk < 0 || x > sm[pk])) pk = i; });
+    // So too beside a freeze: the frozen take's strongest moment read "at
+    // 0:05, about twice the usual" from the splice into the held frame
+    // (3.2% at 5.0 s) with the frozen samples left out of its window.
+    const whole = i => m.slice(i - hw, i + hw + 1).filter(Number.isFinite).length >= 0.75 * (2 * hw + 1);
+    sm.forEach((x, i) => { if (i >= hw && i < n - hw && Number.isFinite(x) && whole(i) && (pk < 0 || x > sm[pk])) pk = i; });
     const smMed = median(sm);
     if (pk >= 0) {
       arc.peakAt = rows[pk].t; arc.peakShare = pk / Math.max(1, n - 1); arc.peakOver = sm[pk] / smMed;
@@ -145,6 +158,18 @@ export function overall(read) {
       arc.rest = best / rate; arc.restAt = rows[bestEnd - best + 1].t;
       sentences.push(`It rests longest at ${stamp(arc.restAt)}, for ${Math.round(arc.rest)} s.`);
     }
+  }
+
+  if (frz.length) {
+    const tenth = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+    const z = frz.map(f => `from ${tenth(f.from)} to ${tenth(f.to)} (${f.seconds.toFixed(1)} s)`);
+    sentences.push(`It freezes ${joinAnd(z)}: the picture stops dead${frz.at(-1).to < (rows.at(-1)?.t ?? 0) ? ', then moves again' : ''}.`);
+  }
+  // A rigid turn (the physics read's): the whole picture turning as one
+  // body is the dish or the camera, said as such (PLAN 47p-5d).
+  const turn = read?.turn;
+  if (turn && Number.isFinite(turn.period)) {
+    sentences.push(`The whole picture turns ${turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${turn.period.toFixed(1)} s: a turned dish or a rolling camera, not the picture's own motion.`);
   }
 
   // The light and the colour across the film: first third against last, in the diff's own steps
