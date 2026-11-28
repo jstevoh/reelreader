@@ -7,6 +7,7 @@
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
  * the evaluation of both the app better and looking at examples online". Claude
@@ -151,7 +152,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 10).map(l => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 11).map(l => l.replace(/^ \* ?/, '')).join('\n'));
 }
 
 // ─── tools ───────────────────────────────────────────────────────────────────
@@ -1648,6 +1649,13 @@ const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watch.mjs'
 if (main) {
   (async () => {
     try {
+      // The skill put where Codex, Antigravity or Claude Code look for skills,
+      // and kept current there (scripts/watchinstall.mjs). A verb, not a flag,
+      // as npx users expect; a file of that name in this folder is still a video.
+      const verb = process.argv[2];
+      if (['install', 'update', '--version', '-v'].includes(verb) && !fs.existsSync(verb)) {
+        process.exit(await (await import('./watchinstall.mjs')).command(process.argv.slice(2)));
+      }
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));
