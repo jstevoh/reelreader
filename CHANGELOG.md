@@ -11,6 +11,9 @@
   the flow: the test set's turned take reads one turn in 7.9 s and its own flow 3.3% of the width
   a second (it read 17.2%, "fast, churning"). `physicsSummary` returns `turn`, and takes a
   `still` mask; `watchVideo` returns `freezes`; `FREEZE_READ` is exported.
+
+## 0.2.0 (2026-11-28)
+
 - A structure and light read: what each frame is made of and where its light sits. Cells and
   borders (size, sides, junction angles against Plateau's 120°, border thickness), edge
   profiles (step, line, double line, halo), light against structure (dark-field index, colour
