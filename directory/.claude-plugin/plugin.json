@@ -1,5 +1,6 @@
 {
   "name": "reelreader",
+  "displayName": "reelreader",
   "version": "0.2.1",
   "description": "Analyse any video link or file: contact sheets, a slit-scan timeline and numbers for motion, colour, light, form, cuts and sound, so Claude can say how a video looks and moves, and judge it honestly.",
   "author": {
@@ -8,6 +9,9 @@
   },
   "homepage": "https://github.com/jstevoh/reelreader",
   "repository": "https://github.com/jstevoh/reelreader",
+  "documentationUrl": "https://github.com/jstevoh/reelreader#readme",
+  "supportUrl": "https://github.com/jstevoh/reelreader/issues",
+  "privacyPolicyUrl": "https://github.com/jstevoh/reelreader/blob/main/directory/README.md#what-it-does-with-your-data",
   "license": "MIT",
   "keywords": [
     "video",

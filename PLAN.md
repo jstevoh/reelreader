@@ -1,7 +1,7 @@
 # reelreader plan
 
 What is open, in order. Item ids keep the ids they had in the ChromaGlass plan (§47p, §47x),
-where reelreader grew, so old commits and comments still find them; new items here are
+(and §47q, the structure read), where reelreader grew, so old commits and comments still find them; new items here are
 `R-<n>`. Mark an item ~~shipped~~ in the PR that ships it, with the PR's number.
 
 ## Status
@@ -13,8 +13,9 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
+| R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
-| 47p-6f | npm trusted publishing: trust set, NPM_TOKEN deleted, 0.2.0 published by OIDC with provenance; the dead NODE_AUTH_TOKEN line dropped from `release.yml` | ~~shipped~~ (0.2.1 PR) |
+| 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 
 ## Open: reads that misfire
 
@@ -47,6 +48,18 @@ where reelreader grew, so old commits and comments still find them; new items he
   from 120° (here 5 cells, 32° off), and leave out the cell, border and node colour lines. The
   "illustrated" index reads 0.33 (photographic side) on a CG cartoon, which may be fair for a
   rendered film; a CG test clip would tell.
+- **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
+  corners, which the structure read takes as border and as smooth blocks. Find the lit disc (the
+  footage read's autocrop sees rectangles only) and read inside it; until then crop to the picture.
+- **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
+  reads sharp, so a macro foam film reads one focus layer where the eye sees two. Split each
+  block's gradients into two populations, or read layers per pixel at edges.
+- **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
+  turn (a background off the dish) or one that turns at another rate tells them apart.
+- **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
+  refit them on ratings when there are some (47p-5f).
+- **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
+  cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
@@ -70,6 +83,8 @@ where reelreader grew, so old commits and comments still find them; new items he
   (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
   every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
   flips sign every few samples), each with a made bad take in the test set.
+- **47q-6** the structure read in report.html and the report card, and `--vs` against a
+  reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
 - **47p-5f** refit from real ratings: a rating page's rows as ratings.json, each film with a read
@@ -85,9 +100,44 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
   general-versus-liquid cases with no map would cover the mode choice here.
 
+## Open: narrative reads (research in `docs/narrative.md`)
+
+In order. Each comes with known-answer checks like R-8's; none claims a video "works".
+
+- **R-9 camera moves per shot**: static, pan, tilt, push in / pull out, roll, handheld shake, and
+  when a move starts and stops, from the global motion fit the physics and structure reads
+  already make (whole-field share, glide, turn), read per shot. Made clips: a pan, a zoom, a
+  shake. Whip pans (a burst of blur-fast pan across a cut) are the bridge to R-10.
+- **R-10 more transitions**: wipes (a moving edge between two shots, which the cut finder now
+  reads as several small changes), whip pans, flash frames (one or two frames of white or
+  black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
+  layout alike across a cut). From the 32×18 thumbnails watchcuts already keeps.
+- **R-11 shot scale** (wide, medium, close): the research's most used shot measure, and the
+  hardest without a model. Options, to decide with the owner: (a) from the structure read's
+  focus layers (a close shot has one large sharp subject on a soft ground), cheap but weak;
+  (b) an optional face or person detector when installed (bigger face, closer shot), like
+  yt-dlp is optional; (c) Claude grades it from the sheets, with the skill saying how. Start
+  with (c) in the skill and (a) as a hint.
+- **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
+  (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
+  a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
+  `.srt`/`.vtt` beside a file, or an optional speech-to-text tool when installed (ffmpeg 8's
+  whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
+  hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
+  shapes. The skill's rule that reelreader never reads speech changes with it.
+- **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
+  shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
+  lengths; whether the end matches the start (a loop).
+- **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
+  counts are published (Cinemetrics lists ASLs), so the cut count and ASL can be held to a
+  real number; and, with the owner, short videos whose retention is known, the only way to
+  test whether any opening measure tracks an audience.
+- **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
+  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+
 ## Open: platform and reach
 
-- **R-8** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
+- **R-19** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
   on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
   `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
   lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
@@ -108,6 +158,7 @@ where reelreader grew, so old commits and comments still find them; new items he
   date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
 - **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
   1024 px). The directory takes the listing icon once, at first save.
+  The directory edition also names its support, documentation and privacy links.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
@@ -134,3 +185,8 @@ Add each approach that did not work, with why, so it is not retried.
   the change between two samples from about 4.5 grey levels to 8.7, and only 7 of 27 pairs
   fell under 0.6 of the residual with no turn. With each image's mean and spread matched
   first: 20 of 27 (22 under the bar of 0.75 it uses).
+- **R-8 sections by binary segmentation** (split where a t between the two sides is largest,
+  then split each side): on three made sections, quick, slow, quick, no single split leaves one
+  side all of one pace, so the best t was 3.9 and nothing split. Replaced by the best-fitting
+  runs by dynamic programming with a penalty, which splits them exactly at every penalty tried.
+  Welch's t on four alike shots also split films with no sections at their edges (3 of 50).
