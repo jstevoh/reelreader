@@ -37,6 +37,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './watchconfig.mjs';
+import { findYtDlp } from './watchtools.mjs';
 import { libraryDirs, libraryForKeep, refName } from './watchrefs.mjs';
 import { cardMetrics, loadRatings } from './watchcard.mjs';
 import { asRatings, cardScore, mergeRatings, refit, writeFit } from './watchfit.mjs';
@@ -56,11 +57,7 @@ const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
-function ytdlp() {
-  if (spawnSync('yt-dlp', ['--version'], { stdio: 'ignore' }).status === 0) return ['yt-dlp'];
-  if (spawnSync('python3', ['-m', 'yt_dlp', '--version'], { stdio: 'ignore' }).status === 0) return ['python3', '-m', 'yt_dlp'];
-  return null;
-}
+const ytdlp = findYtDlp;
 
 /**
  * What a batch source holds, as [{ input, name }]: a folder's videos (sorted
@@ -83,7 +80,7 @@ export function batchItems(source, { listPlaylist = defaultPlaylist } = {}) {
 
 function defaultPlaylist(url) {
   const y = ytdlp();
-  if (!y) throw new Error('--batch with a link needs yt-dlp (`brew install yt-dlp`, or `python3 -m pip install yt-dlp`)');
+  if (!y) throw new Error('--batch with a link needs yt-dlp (`brew install yt-dlp`, `winget install yt-dlp.yt-dlp`, or `python3 -m pip install yt-dlp`)');
   const r = spawnSync(y[0], [...y.slice(1), '--flat-playlist', '--dump-single-json', '--no-warnings', url], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60_000 });
   if (r.status !== 0) throw new Error(`--batch: yt-dlp could not list ${url}: ${(r.stderr || '').trim().split('\n').slice(-2).join(' ')}`);
   const j = JSON.parse(r.stdout);

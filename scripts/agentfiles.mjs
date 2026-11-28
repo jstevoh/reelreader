@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentManifests, json } from './watchinstall.mjs';
+import { isMainModule } from './watchtools.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -28,7 +29,7 @@ export function agentFiles(root = ROOT) {
   });
 }
 
-const isMain = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = isMainModule(import.meta.url);
 if (isMain) {
   const files = agentFiles();
   const stale = files.filter(f => f.want !== f.have);

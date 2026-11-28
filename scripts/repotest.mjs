@@ -51,6 +51,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skillZip } from './skillzip.mjs';
 import { agentFiles } from './agentfiles.mjs';
+import { isMainModule } from './watchtools.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,7 +64,7 @@ const isTest = f => /test\.mjs$/.test(f);
 // tests: a regex literal in a list like the one below, and the line that plants
 // what the scan must catch (reelsettest keeps one).
 export const BANNED = [
-  [/\/Users\/[a-z]|\/home\/[a-z]|\/root\/|\/mnt\/[a-z]/i, 'a home or machine folder'],
+  [/\/Users\/[a-z]|\/home\/[a-z]|\/root\/|\/mnt\/[a-z]|\b[a-z]:\\{1,2}Users\\{1,2}[a-z]/i, 'a home or machine folder'],
   [/[A-Za-z0-9._%+-]+@(?!anthropic\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/, 'an address'],
   [/\b(opus|sonnet|haiku|fable|gpt-?\d|gemini|hydrogen|carbon)(?![a-z])/i, 'a model'],
 ];
@@ -81,7 +82,7 @@ export const scanText = (name, src, { test = false } = {}) => {
 };
 const SKIP = new Set(['.git', 'node_modules', 'dist']);
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (SKIP.has(e.name) ? [] : e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-const TEXT = /\.(md|json|mjs|js|yml|txt|html|csv)$|(^|\/)(LICENSE|\.gitignore|\.npmignore)$/;
+const TEXT = /\.(md|json|mjs|js|yml|txt|html|csv)$|(^|[\\/])(LICENSE|\.gitignore|\.npmignore|\.gitattributes)$/;
 // Every text file, the demo's too (its page with the pictures inside it taken
 // out, since a data: URI is base64, not words). Returns the hits and how many
 // files it read, so a scan that read nothing cannot pass as clean.
@@ -97,8 +98,23 @@ export function scan(root) {
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const run = (cmd, args, cwd) => { const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }); return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
+// A .cmd on Windows (npm, and the shim npm writes for a package's bin) runs
+// only through cmd.exe: Node refuses to start one without a shell (since the
+// fix for CVE-2024-27980). So it gets one, with a word quoted only when it
+// must be (the folders here have spaces in their names on purpose): a batch
+// file started by a quoted name without its extension, `"npm"`, finds its own
+// folder (%~dp0) wrong, and npm.cmd then looks for npm-cli.js in the working
+// folder (MODULE_NOT_FOUND, the first Windows run of this check).
+const WIN = process.platform === 'win32';
+const runCmd = (cmd, args, cwd) => {
+  if (!WIN) return run(cmd, args, cwd);
+  const r = spawnSync([cmd, ...args].map(a => (/[\s&()^%!"]/.test(a) ? `"${a}"` : a)).join(' '), { cwd, encoding: 'utf8', maxBuffer: 1 << 28, shell: true, windowsHide: true });
+  return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+};
+// A path as the repository writes it, with forward slashes, on any system.
+const posix = p => p.split(path.sep).join('/');
 
-const isMain = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = isMainModule(import.meta.url);
 if (isMain) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'repotest-'));
   const out = path.join(tmp, 'reel reader');
@@ -160,7 +176,7 @@ if (isMain) {
     const same = ['SKILL.md', 'watch-words.md', 'example.md', 'evals.md', 'testset/README.md', 'testset/answers.json']
       .map(f => [path.join('skills', 'reelreader', f), path.join('skills', 'reelreader', f)]).concat([[path.join('agents', 'video-watcher.md'), path.join('agents', 'video-watcher.md')]]);
     const drift = same.filter(([a, b]) => !fs.existsSync(path.join(DIR, b)) || !fs.readFileSync(path.join(out, a)).equals(fs.readFileSync(path.join(DIR, b)))).map(([, b]) => b);
-    const refused = walk(DIR).map(f => path.relative(DIR, f)).filter(f => !/\.(md|json|ya?ml|png|jpe?g|gif|webp)$|^LICENSE$/.test(f) || /(^|\/)(claude|agents)\.md$/i.test(f) || f.startsWith('bin'));
+    const refused = walk(DIR).map(f => posix(path.relative(DIR, f))).filter(f => !/\.(md|json|ya?ml|png|jpe?g|gif|webp)$|^LICENSE$/.test(f) || /(^|\/)(claude|agents)\.md$/i.test(f) || f.startsWith('bin'));
     check('(b) the directory edition has this version, the plugin\'s skill and agent unchanged, and only text and pictures',
       dirPlugin.name === 'reelreader' && dirPlugin.version === pkg.version && !drift.length && !refused.length && fs.existsSync(path.join(DIR, 'commands', 'reelreader.md')),
       `version ${dirPlugin.version}; differs ${drift.join(',')}; refused ${refused.join(',')}`);
@@ -183,7 +199,8 @@ if (isMain) {
     // agent, each reported at its place. The planted words are put together
     // here so this file's own text holds none of them.
     const plants = [[path.join('scripts', 'watch.mjs'), `// fetched to /ho${'me'}/someone/x`], [path.join('scripts', 'reelsettest.mjs'), `// written by Son${'net'} 4`],
-      [path.join('skills', 'reelreader', 'example.md'), `mail someone${'@'}example.org`], [path.join('agents', 'video-watcher.md'), `see /Us${'ers'}/someone/films`]];
+      [path.join('skills', 'reelreader', 'example.md'), `mail someone${'@'}example.org`], [path.join('agents', 'video-watcher.md'), `see /Us${'ers'}/someone/films`],
+      [path.join('scripts', 'watchbatch.mjs'), `// a folder like C:\\Us${'ers'}\\someone\\clips`]];
     const saved = plants.map(([f]) => [f, fs.readFileSync(path.join(out, f), 'utf8')]);
     for (const [f, line] of plants) fs.writeFileSync(path.join(out, f), `${fs.readFileSync(path.join(out, f), 'utf8')}\n${line}\n`);
     const planted = scan(out);
@@ -196,7 +213,7 @@ if (isMain) {
     check('(c) the codec is not a model', !scanText('codec', "['-c:a', 'libopus'] and the Opus ones").length);
 
     // (d) what npm would pack.
-    const packed = run('npm', ['pack', '--dry-run', '--json'], out);
+    const packed = runCmd('npm', ['pack', '--dry-run', '--json'], out);
     let names = [];
     try { names = JSON.parse(packed.out.slice(packed.out.indexOf('['))).at(0).files.map(f => f.path); } catch { /* checked below */ }
     check('(d) npm packs the bin, every module, the skill, the plugin files and the licence',
@@ -208,16 +225,28 @@ if (isMain) {
       names.filter(n => n.endsWith('.mp4') || n.startsWith('docs/')).slice(0, 4).join(', '));
 
     // (e) the command, through a link, the way npx and a global install run it.
+    // Windows has no runnable link to a .mjs: npm writes a reelreader.cmd shim
+    // that hands the file to node. So there the package is packed and
+    // installed globally into a folder of its own, and the shim npm wrote is
+    // what runs, the way a Windows user's `reelreader` and `npx reelreader` do.
     const binDir = path.join(tmp, 'b in');
     fs.mkdirSync(binDir);
-    fs.symlinkSync(path.join(out, 'bin', 'reelreader.mjs'), path.join(binDir, 'reelreader'));
+    let reel = path.join(binDir, 'reelreader');
+    if (WIN) {
+      const tgz = runCmd('npm', ['pack', '--json', '--pack-destination', tmp], out);
+      let tar = '';
+      try { tar = path.join(tmp, JSON.parse(tgz.out.slice(tgz.out.indexOf('['))).at(0).filename); } catch { /* checked below */ }
+      const inst = runCmd('npm', ['install', '--global', '--prefix', binDir, '--no-audit', '--no-fund', tar], tmp);
+      reel = path.join(binDir, 'reelreader.cmd');
+      check('(e) npm installs the packed package and writes its reelreader.cmd', inst.code === 0 && fs.existsSync(reel), inst.out.slice(-300));
+    } else fs.symlinkSync(path.join(out, 'bin', 'reelreader.mjs'), reel);
     const clip = path.join(out, 'skills', 'reelreader', 'testset', 'general-film.mp4');
-    const w = run(path.join(binDir, 'reelreader'), [clip, '--out', path.join(tmp, 'w'), '--no-report', '--quiet'], tmp);
+    const w = runCmd(reel, [clip, '--out', path.join(tmp, 'w'), '--no-report', '--quiet'], tmp);
     const sum = fs.existsSync(path.join(tmp, 'w', 'summary.md')) ? fs.readFileSync(path.join(tmp, 'w', 'summary.md'), 'utf8') : '';
     check('(e) `reelreader <clip>` through a bin link watches it: seven cuts, read as general footage',
       w.code === 0 && /cuts: 0:00\.7, 0:03\.8, 0:09\.5, 0:11\.3, 0:13\.5, 0:15\.6, 0:20\.0/.test(sum) && /Read as general footage/.test(sum),
       w.code === 0 ? sum.split('\n').find(l => l.startsWith('- cuts')) : w.out.slice(-300));
-    const help = run(path.join(binDir, 'reelreader'), [], tmp);
+    const help = runCmd(reel, [], tmp);
     check('(e) with nothing to watch it prints help naming the command, not a run script',
       help.code === 2 && /reelreader <file or URL>/.test(help.out) && !/npm run/.test(help.out), help.out.split('\n')[2]);
 
@@ -238,7 +267,9 @@ if (isMain) {
     // (f) the zip the release uploads.
     const { file } = skillZip(out);
     const unz = path.join(tmp, 'un zip');
-    const u = run('unzip', ['-q', file, '-d', unz], tmp);
+    // Windows has no unzip; its bsdtar reads a zip.
+    if (WIN) fs.mkdirSync(unz);
+    const u = WIN ? run('tar', ['-x', '-f', file, '-C', unz], tmp) : run('unzip', ['-q', file, '-d', unz], tmp);
     const top = path.join(unz, 'reelreader');
     check('(f) the skill zip holds SKILL.md, the words guide, the test set and every module beside it',
       u.code === 0 && fs.existsSync(path.join(top, 'SKILL.md')) && fs.existsSync(path.join(top, 'watch-words.md'))

@@ -66,16 +66,35 @@ const stampOf = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, 
 const whole = dir => read(path.join(dir, 'SKILL.md')) === skillMd && mods.every(m => fs.existsSync(path.join(dir, 'scripts', m))) && fs.existsSync(path.join(dir, 'LICENSE'));
 
 // A PATH with node and sh but no codex or agy, and a stand-in agy for (c, e).
+// On Windows (PLAN 47p-6d) the stand-in is agy.cmd, as a Windows install of a
+// command line most often is, and the system's own folder stands for
+// /usr/bin and /bin (cmd.exe's xcopy is there; codex and agy are not).
+const WIN = process.platform === 'win32';
 const bare = path.join(tmp, 'bare bin');
 fs.mkdirSync(bare);
-fs.symlinkSync(process.execPath, path.join(bare, 'node'));
+fs.symlinkSync(process.execPath, path.join(bare, WIN ? 'node.exe' : 'node'));
 const agyBin = path.join(tmp, 'agy bin');
 fs.mkdirSync(agyBin);
 const agyLog = path.join(tmp, 'agy.log');
-fs.writeFileSync(path.join(agyBin, 'agy'), `#!/bin/sh\necho "$@" >> "${agyLog}"\nmkdir -p "$HOME/agy-plugins" && rm -rf "$HOME/agy-plugins/reelreader" && cp -R "$3" "$HOME/agy-plugins/reelreader"\n`);
-fs.chmodSync(path.join(agyBin, 'agy'), 0o755);
-const envFor = (home, withAgy) => ({ ...process.env, HOME: home, XDG_CACHE_HOME: '', REELREADER_NO_UPDATE_CHECK: '1',
-  PATH: [withAgy ? agyBin : null, bare, '/usr/bin', '/bin'].filter(Boolean).join(path.delimiter) });
+if (WIN) {
+  fs.writeFileSync(path.join(agyBin, 'agy.cmd'), [
+    '@echo off',
+    `>>"${agyLog}" echo %1 %2 %~3`,
+    'if not exist "%HOME%\\agy-plugins" mkdir "%HOME%\\agy-plugins"',
+    'if exist "%HOME%\\agy-plugins\\reelreader" rmdir /s /q "%HOME%\\agy-plugins\\reelreader"',
+    'xcopy /e /i /q /h "%~3" "%HOME%\\agy-plugins\\reelreader" >nul',
+    '',
+  ].join('\r\n'));
+} else {
+  fs.writeFileSync(path.join(agyBin, 'agy'), `#!/bin/sh\necho "$@" >> "${agyLog}"\nmkdir -p "$HOME/agy-plugins" && rm -rf "$HOME/agy-plugins/reelreader" && cp -R "$3" "$HOME/agy-plugins/reelreader"\n`);
+  fs.chmodSync(path.join(agyBin, 'agy'), 0o755);
+}
+const SYSTEM = WIN ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')] : ['/usr/bin', '/bin'];
+// Windows keeps the variable as Path; a second key PATH beside it would leave
+// the child to pick either, so every spelling of it is taken out first.
+const noPath = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+const envFor = (home, withAgy) => ({ ...noPath, HOME: home, USERPROFILE: home, XDG_CACHE_HOME: '', REELREADER_NO_UPDATE_CHECK: '1',
+  PATH: [withAgy ? agyBin : null, bare, ...SYSTEM].filter(Boolean).join(path.delimiter) });
 
 async function run(args, { home, cwd = home, withAgy = false, from = src, env } = {}) {
   const out = [], err = [];
@@ -113,7 +132,7 @@ try {
   // (c) Antigravity user-wide: through agy, or a clear refusal without it.
   const h3 = newHome('home three');
   const r3 = await run(['install', '--agent', 'antigravity'], { home: h3, withAgy: true });
-  const handed = (read(agyLog) ?? '').trim().split('\n').at(-1) ?? '';
+  const handed = (read(agyLog) ?? '').trim().split(/\r?\n/).at(-1)?.trim() ?? '';
   const plug = path.join(h3, 'agy-plugins', 'reelreader');
   let man = {};
   try { man = JSON.parse(read(path.join(plug, '.antigravity-plugin', 'plugin.json'))); } catch { /* checked below */ }

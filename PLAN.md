@@ -223,8 +223,13 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
   lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
   Chromium with touch.
-- **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname with
-  a resolved path, which differs on a drive letter. macOS, Linux and WSL work.
+- **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests
+  (scripts/watchtools.mjs; CI job `test-windows`, ffmpeg from Chocolatey), and for
+  `reelreader install` and `update` (agy found with `where`, an agy.cmd run through cmd.exe;
+  watchinstalltest's stand-in is an agy.cmd there). Not tried: a URL fetch through yt-dlp on
+  Windows (CI has no network video), a real Codex or Antigravity on Windows, and the
+  Microsoft Store Python. Traps found: npm.cmd started as `"npm"` (quoted, no extension) looks
+  for npm-cli.js in the working folder; a child env holding both Path and PATH.
 - **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
