@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- This repository is now where reelreader is made (it was a build of the project it grew in):
+  `PLAN.md`, `CLAUDE.md` for contributors, and `scripts/repotest.mjs` in `npm test`, which
+  holds the package whole on every pull request.
+- The skill zip is made by `scripts/skillzip.mjs`, the same build the tests unzip and run; the
+  release workflow runs `npm test` before it publishes.
+
 ## 0.1.0 (2026-11-28)
 
 First public release.

@@ -1,0 +1,74 @@
+# reelreader: working here
+
+reelreader reads how a video looks and moves (contact sheets, a slit-scan timeline, a shot
+list, motion, colour, light, form, cuts and sound) and ships four ways from this repository:
+the npm package (`npx reelreader`), a Claude Code plugin that is its own marketplace, a skill
+zip for the Claude apps, and the page on omnibrains.org. MIT. **This repository is public.**
+
+It grew inside the ChromaGlass project and was built from that project's source until 0.2.0.
+Since then this repository is the source of truth: every change to reelreader lands here, by
+pull request, and ChromaGlass consumes the published package like anyone else.
+
+## Before starting
+
+- Read `PLAN.md`: what is open, in what order, and what was tried and failed.
+- Look at open pull requests so two sessions do not build the same thing.
+
+## Where things live
+
+- `scripts/watch.mjs` is the command and the library entry; `scripts/watch*.mjs` are its reads
+  (design, physics, cuts, shots, report, batch, refit, notes, config). The comments say why
+  each measure is the way it is and where it was calibrated: keep that style, prose, at length.
+- `scripts/*test.mjs` are the tests; `scripts/repotest.mjs` and `scripts/skillzip.mjs` are tools
+  for this repository only (never packed).
+- `skills/reelreader/` the judging skill, its words guide, evals and the test set with known
+  answers; `agents/` the helper agent (a copy of the skill's); `commands/` the `/reelreader`
+  command; `.claude-plugin/` the plugin and marketplace files.
+- `bin/reelreader.mjs` the npm command. `docs/demo/` the README's real run.
+
+Other programs import the modules by path (`reelreader/scripts/watch.mjs`), so an exported
+function's name and arguments are the package's API: a change that breaks one is a minor
+version while we are 0.x, and says so in `CHANGELOG.md`.
+
+## Rules
+
+- **Nothing private.** No home or machine folder, no email address, no model's name, no
+  person's name in any file, commit or PR: write "the owner". `scripts/repotest.mjs` (c) scans
+  every text file and fails the build on a hit; never loosen it, rephrase the line.
+- **Every claim has a check.** A new measure comes with a known-answer test (made clips or the
+  test set) in `scripts/*test.mjs`, run from `npm test`; repotest (a) fails on a test that
+  `npm test` does not run. Never loosen, skip or delete a check to get green: find why it is red.
+- **Every module is packed.** A new `scripts/watch*.mjs` goes in package.json's `files` (repotest
+  (a) fails until it does).
+- **General first.** reelreader watches anyone's footage. Anything that knows about one app (a
+  settings map, an app's own places) lives in that app's repository and reaches reelreader
+  through `reelreader.config.json` (see `scripts/watchconfig.mjs`).
+- Commit messages say what was wrong, what changed and what it measured, numbers before and
+  after.
+
+## Checks
+
+`npm test` (about ten minutes: the self-test, every test, then repotest). While fixing one
+failure, rerun only that test file. Needs Node 20+ and ffmpeg (`apt-get install ffmpeg`).
+CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
+
+## Ship fast
+
+- One PR per piece of work, a draft until CI is green; squash-merge as soon as it is green,
+  without asking. After a merge, restart the working branch from main.
+- Every PR updates `PLAN.md`: mark what it ships, add any new gap or idea found on the way.
+- A thread whose PR merged ends there; the next piece gets a new thread. Handoffs are short:
+  what shipped, what is open, the traps, the commands, and what was tried and failed.
+
+## Releasing
+
+1. Raise the version in `package.json`, `.claude-plugin/plugin.json` and
+   `.claude-plugin/marketplace.json` (repotest (b) holds them equal) and add its section to
+   `CHANGELOG.md` (the release notes are cut from it). Merge that PR.
+2. Run the `release` workflow from the Actions tab on main (workflow_dispatch; cloud sessions
+   cannot push tags). It runs the tests, makes the tag `v<version>` at that commit, puts the
+   skill zip on the GitHub release and publishes to npm with provenance.
+3. npm publishing moves to trusted publishing (OIDC from `release.yml`); until it is set on
+   npmjs.com, the `NPM_TOKEN` secret is the fallback. Once trusted publishing has published a
+   release, delete that secret.
+4. Then bump consumers that pin it (ChromaGlass pins an exact version).

@@ -35,13 +35,10 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then echo "::error::tag $GITHUB_REF_NAME is not package.json's $TAG"; exit 1; fi
           if [ "$GITHUB_REF_TYPE" != tag ] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "::error::$TAG is already released: raise the version first"; exit 1; fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-      - name: Skill zip (the skill folder with its scripts inside)
-        run: |
-          mkdir -p stage/reelreader/scripts
-          cp -R skills/reelreader/. stage/reelreader/
-          cp $(node -p "require('./package.json').files.filter(f => f.startsWith('scripts/')).join(' ')") stage/reelreader/scripts/
-          cp LICENSE stage/reelreader/
-          (cd stage && zip -qr -X ../reelreader-skill.zip reelreader)
+      - name: The tests, on the commit being released
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg && npm test
+      - name: Skill zip (the skill folder with its scripts inside; npm test unzipped and ran the same build)
+        run: node scripts/skillzip.mjs reelreader-skill.zip
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
