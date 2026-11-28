@@ -68,8 +68,11 @@ refitted anywhere without the batch's folders.
 
 `overall` is the mark. The canon keys are `unity`, `complexity`, `intensity`, `arc`,
 `surprise`, `musicFit` and `restraint` (the canon names themselves work too). The scale does
-not matter for agreement, which compares ranks. Other keys (`title`, `updatedAt`) are kept
-and ignored.
+not matter for agreement, which compares ranks. `group` names where a clip comes from ("take",
+"real show"): a batch run with `--group NAME` writes it on every clip it rates, and the refit
+reads within groups (step 5). Other keys (`title`, `updatedAt`, a page's own) are kept and
+ignored. A list of rows, `[{ "key": "dawn-pour-take3", "overall": 3, … }]`, as a database or a
+sheet exports it, is read the same way.
 
 ## 4. Read the agreement, and the notes
 
@@ -107,6 +110,27 @@ It writes `card-fit.json` beside ratings.json. Later runs grade with it, on any 
 when its left-out agreement is 0.3 or more over five clips or more, and the card's first line
 then says the bands are the person's. Below that the real-show card stays, and the step says
 why: rate more clips, spread from bad to good, and refit.
+
+**When the clips come from different sources, give them groups.** A person who rates their own
+takes beside the films they measure them against will mark the films higher; an agreement over
+all of them then mostly says the card can tell a film from a take, and a fit made from the
+clips marked 4 and 5 is the films' bands again. With two groups or more the refit takes its
+bands from the best of each group, prints the agreement **within each group** (a rank
+correlation inside the group, with each group's own figure) next to the one over all, and
+decides `used` on the within figure. Quote the within figure when the question is "which of my
+takes is better".
+
+**Measures that follow the marks.** The step then lists the five measures that follow the marks
+most closely (within the groups when there are groups), each with how often marks shuffled at
+random follow it as closely, and how many of the measures tried would reach p 0.05 by chance.
+They are leads: name them, then rate a round on purpose (clips spread from bad to good on that
+measure) before calling one a finding.
+
+Every figure is also in `card-fit.json` (`schema` 1): `agreement.leaveOneOut`, `heldOut`,
+`inSample`, `stock` (with `p`), `canons`, `within` (`leaveOneOut` and `stock`, each with
+`groups`), `groups` (clips and liked clips per group) and `leads` (`measures`: `measure`,
+`rho`, `n`, `p`; `tried`; `expected`), for a program that reads the refit rather than its
+words.
 
 ## 6. Judge your own judging
 
