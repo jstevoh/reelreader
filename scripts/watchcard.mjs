@@ -187,6 +187,16 @@ export function cardMetrics(read) {
     longestRest: arc.rest ?? (sh.still === false ? 0 : null),
     calm: Number.isFinite(sh.calm) ? sh.calm : null,
     still: !!sh.still,
+    // The technical side (PLAN R-40, watchquality.mjs): no canon grades these
+    // yet; they are here so a refit's leads and a fitted prior can read them.
+    blur: ds.quality?.blur?.med ?? null,
+    noise: ds.quality?.noise?.med ?? null,
+    clipHigh: ds.quality?.clipHigh?.med ?? null,
+    clipLow: ds.quality?.clipLow?.med ?? null,
+    flicker: ds.quality?.flicker ?? null,
+    blockiness: Number.isFinite(ft.blockiness) ? ft.blockiness : null,
+    cutoff: Number.isFinite(ft.cutoff) ? ft.cutoff : null,
+    bpp: Number.isFinite(ft.bpp) ? ft.bpp : null,
     reliability: { detail: relDetail, reason: ft.reliable?.reason ?? null },
   };
 }

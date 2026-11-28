@@ -437,6 +437,10 @@ export function structureFrame(img, { keep = false } = {}) {
     if (!all) return null;
     if (cnt < 0.05 * all) return { hue: null, name: 'grey', top: [], chroma: cnt ? sc / cnt : 0, share: cnt / all };
     const top = [...bins.keys()].sort((a, b) => bins[b] - bins[a]).slice(0, 2).filter(i => bins[i] > 0.1 * sc).map(i => ({ name: HUE_NAMES[i], hue: i * 30, share: bins[i] / sc }));
+    // A grey clip through a 4:2:0 codec carries faint chroma whose hue can
+    // be undefined (NaN), so no bin takes it: grey, not a crash (R-40's
+    // grey test clip found this).
+    if (!top.length) return { hue: null, name: 'grey', top: [], chroma: cnt ? sc / cnt : 0, share: cnt / all };
     return { hue: top[0].hue, name: top[0].name, top, bins: [...bins].map(v => v / sc), chroma: sc / cnt, share: cnt / all };
   };
   const coreAt = Math.max(1.5, t / 4);
