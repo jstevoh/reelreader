@@ -121,11 +121,18 @@ the page; read the files above yourself. `--no-report` skips the three.
 
 ## What is in it: the content read
 
-The tool cannot see content; you can. From the sheets and stills, write:
+The tool cannot see content; you can. The one thing it sees of what is in frame is a face's
+size: the **shot scale** line and `shots.csv` grade each shot from the height of its largest
+face (a small detector; it finds that a face is there, never whose). From the sheets and
+stills, write:
 
 - **The shots**, one line each, from the cut list in the header: time in and out, shot size
   (wide, medium, close), angle (eye level, low, high, overhead), what is in frame and what
-  happens. Cross-check camera moves against the Motion section (camera share, zoom, roll).
+  happens. Take the size from `shots.csv`'s `scale` where it found a face and check it against
+  the sheet: the detector is trained on people, so an animal's or a drawn face can read as a
+  face, and an extreme close-up cut by the frame can read "no face". "No face" means wide or
+  no one in it: grade those shots yourself. Cross-check camera moves against the Motion section
+  (camera share, zoom, roll).
 - **Subjects and setting**: who or what (described, never identified from a face), where,
   day or night, real or animated, graphics or text on screen.
 - **Continuity and style**: what repeats across shots, what each cut joins (action,
