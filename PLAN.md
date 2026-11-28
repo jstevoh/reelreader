@@ -12,6 +12,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
+| 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ this PR |
 | 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
 
 ## Open: reads that misfire
@@ -44,8 +45,19 @@ where reelreader grew, so old commits and comments still find them; new items he
   halo, seam and whole-plate turn, from the bad-take clips; they feed 47p-5c and 47p-5d.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **47p-5f** refit from real ratings: a rating page's rows as ratings.json, each film with a read
-  the refit can find, then `reelreader --refit` (calibration of 47x-15, 47x-16).
+- **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
+  real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
+  faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
+- **47x-18** the card cannot rank one take against another: among ChromaGlass's 12 takes the
+  real-show card agreed -0.05. The leads found by hand (coloured share -0.63, sound rms 0.63,
+  hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
+  along them would test them, and a canon built on the ones that hold would rank takes.
+- **R-8** the grouped fit takes one set of bands, the union of each group's best. A card per
+  group (a take graded against the best takes) would be finer for a program that knows its
+  footage's group; `card-fit.json` would carry each group's bands and `loadFit` take a group.
+- **R-9** the rating page's script is checked here only through its text and by hand in a
+  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
+  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
 - **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls

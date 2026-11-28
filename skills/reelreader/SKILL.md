@@ -76,7 +76,7 @@ reelreader clip.mp4 --out <dir> --liquid                # or --general: choose t
 reelreader ours.mp4 --out <dir> --vs <reference dir or kept name>   # gaps, biggest first
 reelreader --before A.mp4 --after B.mp4 --out <dir>     # what changed: diff.md, pairs.png
 reelreader clip.mp4 --out <dir> --keep <name> --note "why"   # into your reference library
-reelreader --batch <folder | playlist | list.txt> --out <dir>   # one ranked table, rate.html
+reelreader --batch <folder | playlist | list.txt> --out <dir> [--group take]   # one ranked table, rate.html
 reelreader --refit ratings.json                         # fit the card to the person's ratings
 reelreader --notes ratings.json                         # what their notes keep saying
 reelreader --refs                                       # the library
