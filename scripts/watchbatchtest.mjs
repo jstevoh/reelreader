@@ -40,7 +40,9 @@
  *       one theme, freezes, flagged as a candidate fault check with the moments
  *       it was pinned at; "lovely colours" on two clips is a theme and no
  *       fault; a word on one clip is no theme; the batch table gains the
- *       person's marks and each clip's themes, and batch.md the themes.
+ *       person's marks and each clip's themes, and batch.md the themes; a
+ *       batch written with `--group` puts the group on every clip of its
+ *       rating page (the refit's groups, watchfittest.mjs).
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the fit
  * always used (f), the held-out clips fitted on (f), the moments dropped on
@@ -204,10 +206,14 @@ check('(h) "lovely colours" on two clips is a theme and no fault', lv?.clips.len
 check('(h) a word on one clip is no theme', !th.some(t => t.theme === 'magnificent' || t.theme === 'drained'), th.map(t => t.theme).join(', '));
 const okKeys = okRows.map(r => r.key);
 const ratedBatch = { [okKeys[0]]: { overall: 2, note: 'froze in the middle' }, [okKeys[1]]: { overall: 1, note: 'frozen', moments: [{ t: 2, note: 'stuck' }] }, [okKeys[2]]: { overall: 5, note: 'froze once but lovely' } };
-const wb = writeBatch({ out, title: 'takes', rows, ratings: ratedBatch, ff });
+const wb = writeBatch({ out, title: 'takes', rows, ratings: ratedBatch, ff, group: 'take' });
 const md2 = fs.readFileSync(path.join(out, 'batch.md'), 'utf8');
 check('(h) the table gains the marks and each clip\'s themes; batch.md the themes', /\| you \| notes \|/.test(md2) && /## What your notes keep saying/.test(md2) && /\*\*freezes\*\* on 3 clips/.test(md2) && wb.sorted.length === 4,
   (md2.match(/^\|.*you.*/m) ?? [''])[0]);
+{
+  const rd = JSON.parse(fs.readFileSync(path.join(out, 'rate.html'), 'utf8').match(/const DATA=(\{.*?\});\n/)[1]);
+  check('(h) a batch written with a group puts it on every clip of its rating page (47p-5j)', rd.clips.length === 3 && rd.clips.every(c => c.group === 'take'), JSON.stringify(rd.clips.map(c => c.group)));
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);

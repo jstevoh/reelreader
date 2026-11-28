@@ -13,6 +13,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
+| 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ #8 |
 | R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
@@ -33,10 +34,10 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
-- **R-6** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
+- **R-10** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
   that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
   as the median or as none. A rate per shot would name them; no test clip has one yet.
-- **R-7** a freeze inside the design read: the held frame is counted once a sample, so a long
+- **R-11** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
 - ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
@@ -74,8 +75,19 @@ where reelreader grew, so old commits and comments still find them; new items he
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **47p-5f** refit from real ratings: a rating page's rows as ratings.json, each film with a read
-  the refit can find, then `reelreader --refit` (calibration of 47x-15, 47x-16).
+- **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
+  real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
+  faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
+- **47x-18** the card cannot rank one take against another: among ChromaGlass's 12 takes the
+  real-show card agreed -0.05. The leads found by hand (coloured share -0.63, sound rms 0.63,
+  hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
+  along them would test them, and a canon built on the ones that hold would rank takes.
+- **R-18** the grouped fit takes one set of bands, the union of each group's best. A card per
+  group (a take graded against the best takes) would be finer for a program that knows its
+  footage's group; `card-fit.json` would carry each group's bands and `loadFit` take a group.
+- **R-19** the rating page's script is checked here only through its text and by hand in a
+  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
+  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
 - **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
