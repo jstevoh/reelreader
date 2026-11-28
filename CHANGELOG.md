@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A frozen picture is no longer taken for a title card and dropped: the summary's header and
+  Overall name each freeze ("It freezes from 0:05.0 to 0:10.1"), and the flow is read outside
+  it. A title card must now stand apart from the footage on every side it has; cards spliced or
+  faded in are still found.
+- A rigid turn (a turned dish, a rolling camera) is found by turning the picture itself, named
+  with its sense and period in the header, the Overall and the rotation line, and taken out of
+  the flow: the test set's turned take reads one turn in 7.9 s and its own flow 3.3% of the width
+  a second (it read 17.2%, "fast, churning"). `physicsSummary` returns `turn`, and takes a
+  `still` mask; `watchVideo` returns `freezes`; `FREEZE_READ` is exported.
 - This repository is now where reelreader is made (it was a build of the project it grew in):
   `PLAN.md`, `CLAUDE.md` for contributors, and `scripts/repotest.mjs` in `npm test`, which
   holds the package whole on every pull request.
