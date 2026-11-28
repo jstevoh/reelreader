@@ -834,7 +834,13 @@ async function watch() {
   const ds = designSummary(design, pacc);
   // The physics read needs the cuts (no flow is measured across one) and the
   // form size from the design read (for the turnover time).
-  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask });
+  // The picture standing still (freezes(), as the summary reads it): named
+  // in the numbers and the Overall, and left out of the flow the way a title
+  // is (PLAN 47p-5c). A frozen second has no flow; counted, the frozen
+  // take's own flow read 2.1% of the width a second for the liquid's 2.8.
+  const frozen = freezes({ rows, rate }, FREEZE_READ);
+  const stillAt = rows.map(r => frozen.some(z => r.t > z.from + 1e-9 && r.t < z.to - 1e-9));
+  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt });
   const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out });
   phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
@@ -894,7 +900,11 @@ async function watch() {
   }
 
   const ftOut = footageOut(footage);
-  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
+  // The freezes and the rigid turn go to the Overall (PLAN 47p-5c, 47p-5d):
+  // the frozen take's five seconds read "one steady pace" while the Footage
+  // read dropped them as a title, and the turned take's turn read as fast,
+  // churning flow.
+  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, turn: ps.turn, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
   const words = describe(readForText, { liquid });
   const ov = overall({ ...readForText, words });   // the whole film's arc and feel, before the words one measure at a time (47x-8)
   // A card fitted to the user's own ratings (--refit, watchfit.mjs) grades any footage.
@@ -912,9 +922,9 @@ async function watch() {
   const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out });
   // How it opens, the rhythm of its shot lengths, its sections and its peak (R-8).
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
-  const result = { file: opt.file, shots, pace, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, shots, pace, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, mode, words, best: bestOut, shots: shotsOut(shots), pace: paceOut(pace) }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), pace: paceOut(pace) }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -925,6 +935,8 @@ async function watch() {
     `- colour: ${pct(mean(r => r.colour))} of pixels are coloured; of those ${hues.map(([nme, v]) => `${nme} ${pct(v)}`).join(', ') || 'none'}`,
     `- motion (mean % change between samples): median ${q(motions, 0.5)?.toFixed(2) ?? 0}, 90th ${q(motions, 0.9)?.toFixed(2) ?? 0}, max ${q(motions, 1)?.toFixed(2) ?? 0}`,
     `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t) + (rows[k].dissolve ? ' (dissolve)' : '')).join(', ') : 'none'}${dissolves.length ? `; ${dissolves.length} of them dissolves, ${dissolves.map(v => `${((v.to - v.from) / rate).toFixed(1)} s`).join(', ')}` : ''}`,
+    ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
+    ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
     ...shots.lines,
     ...pace.lines,
     ...shapeLines,
@@ -1039,6 +1051,16 @@ async function watch() {
  *                unedited live show rose to 0.4 at 20 s.
  */
 const FREEZE_FLOOR = 0.005;   // % change a sample: under it, the frame did not change (see freezes())
+// How the summary reads a freeze (PLAN 47p-5c): still under 0.025% a sample,
+// carrying a blip of up to half a second under 0.3% (freezes() says why).
+// An H.264 file holding one frame does what the recorder's VP9 does: the
+// test set's frozen take settles over two samples (0.011%, 0.007%) and
+// re-sends the picture once (0.167% at 8.4 s), and the default read split
+// its five seconds into 3.2 s at 5.2 to 8.4. Read this way: 5.0 to 10.1,
+// the freeze made at 5 s and released at 10. The good and turned takes
+// never fall under 0.025 (their least motion 0.088%), the general film for
+// one sample at most.
+const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3 });
 const STILL = 0.1;            // % change a sample at the median: under it, the take is a still (see shape())
 
 export function shape({ rows, rate, span, cuts = [] }) {
@@ -1575,7 +1597,10 @@ export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds =
   let start = -1, carried = 0;
   const rows = r.rows;
   for (let k = 1; k <= rows.length; k++) {
-    const quiet = k < rows.length && rows[k].motion < below;
+    // A title card's samples are dropped from every read and carry no
+    // motion (0): no stillness of the picture runs through one (the card
+    // spliced into watchfaulttest's clip read as a 3.3 s freeze).
+    const quiet = k < rows.length && rows[k].motion < below && !rows[k].title;
     if (quiet && start < 0) start = k;
     if (!quiet && start >= 0) {
       // A blip: motion in samples covering no more than blipSeconds (each
@@ -1598,7 +1623,7 @@ export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds =
   return out;
 }
 
-export { WatchError, FREEZE_FLOOR, STILL, findFfmpeg, pickSource, ffmpegLocation, fetchArgs, macFetch, fetchElsewhere, writePng, label };
+export { WatchError, FREEZE_FLOOR, FREEZE_READ, STILL, findFfmpeg, pickSource, ffmpegLocation, fetchArgs, macFetch, fetchElsewhere, writePng, label };
 
 // Run as a command only when this file is the one node was given: a harness
 // that imports it, or bundles it (gig.mjs goes through esbuild, where
