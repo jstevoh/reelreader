@@ -11,6 +11,14 @@
   the flow: the test set's turned take reads one turn in 7.9 s and its own flow 3.3% of the width
   a second (it read 17.2%, "fast, churning"). `physicsSummary` returns `turn`, and takes a
   `still` mask; `watchVideo` returns `freezes`; `FREEZE_READ` is exported.
+- A pace and structure read for cut footage (`scripts/watchpace.mjs`): how the first 3 s
+  compare with the rest (first cut, cuts, motion, loudness, when sound starts), the rhythm of
+  the shot lengths (average and median, spread, whether neighbouring shots are alike, and from
+  64 shots the 1/f slope film research measures), the sections the cutting falls into by pace,
+  and where cuts, motion and loudness peak together. In every summary, `design.json` (`pace`)
+  and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
+- `docs/narrative.md`: what research on films, television and short video measures, and the
+  plan for narrative reads (camera moves, more transitions, shot scale, speech, scenes).
 
 ## 0.2.0 (2026-11-28)
 

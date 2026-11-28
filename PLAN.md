@@ -13,6 +13,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
+| R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 
@@ -80,6 +81,41 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
   general-versus-liquid cases with no map would cover the mode choice here.
 
+## Open: narrative reads (research in `docs/narrative.md`)
+
+In order. Each comes with known-answer checks like R-8's; none claims a video "works".
+
+- **R-9 camera moves per shot**: static, pan, tilt, push in / pull out, roll, handheld shake, and
+  when a move starts and stops, from the global motion fit the physics and structure reads
+  already make (whole-field share, glide, turn), read per shot. Made clips: a pan, a zoom, a
+  shake. Whip pans (a burst of blur-fast pan across a cut) are the bridge to R-10.
+- **R-10 more transitions**: wipes (a moving edge between two shots, which the cut finder now
+  reads as several small changes), whip pans, flash frames (one or two frames of white or
+  black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
+  layout alike across a cut). From the 32×18 thumbnails watchcuts already keeps.
+- **R-11 shot scale** (wide, medium, close): the research's most used shot measure, and the
+  hardest without a model. Options, to decide with the owner: (a) from the structure read's
+  focus layers (a close shot has one large sharp subject on a soft ground), cheap but weak;
+  (b) an optional face or person detector when installed (bigger face, closer shot), like
+  yt-dlp is optional; (c) Claude grades it from the sheets, with the skill saying how. Start
+  with (c) in the skill and (a) as a hint.
+- **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
+  (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
+  a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
+  `.srt`/`.vtt` beside a file, or an optional speech-to-text tool when installed (ffmpeg 8's
+  whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
+  hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
+  shapes. The skill's rule that reelreader never reads speech changes with it.
+- **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
+  shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
+  lengths; whether the end matches the start (a loop).
+- **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
+  counts are published (Cinemetrics lists ASLs), so the cut count and ASL can be held to a
+  real number; and, with the owner, short videos whose retention is known, the only way to
+  test whether any opening measure tracks an audience.
+- **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
+  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+
 ## Open: platform and reach
 
 - **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname with
@@ -125,3 +161,8 @@ Add each approach that did not work, with why, so it is not retried.
   the change between two samples from about 4.5 grey levels to 8.7, and only 7 of 27 pairs
   fell under 0.6 of the residual with no turn. With each image's mean and spread matched
   first: 20 of 27 (22 under the bar of 0.75 it uses).
+- **R-8 sections by binary segmentation** (split where a t between the two sides is largest,
+  then split each side): on three made sections, quick, slow, quick, no single split leaves one
+  side all of one pace, so the best t was 3.9 and nothing split. Replaced by the best-fitting
+  runs by dynamic programming with a penalty, which splits them exactly at every penalty tried.
+  Welch's t on four alike shots also split films with no sections at their edges (3 of 50).
