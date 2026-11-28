@@ -23,7 +23,10 @@
  *       module imports), and every other test is in `npm test`;
  *   (b) one version in package.json, plugin.json and marketplace.json; the
  *       plugin finds its skill, its agent and its command; the directory
- *       edition (directory/) matches them and holds only text and pictures;
+ *       edition (directory/) matches them and holds only text and pictures; the
+ *       Codex and Antigravity plugin files are what scripts/agentfiles.mjs makes
+ *       from those (so they carry the same version), shown failing on a copy
+ *       whose version was raised without making them again;
  *   (c) the scan reads 30 files or more and finds nothing, and reports a line
  *       planted in a module, a test, the skill and the agent at its place;
  *   (d) `npm pack --dry-run` packs the bin, every module and the skill, and no
@@ -31,6 +34,8 @@
  *   (e) the command runs as npx runs it, through a link in a bin folder: a
  *       watch of the test set's animated short finds its seven cuts and reads
  *       it as general footage;
+ *       A module run under another file name, as inside a bundle, does not
+ *       start its command line.
  *   (f) the skill zip (scripts/skillzip.mjs, what the release uploads) holds
  *       SKILL.md and every module beside it, and a watch run from the unzipped
  *       folder starts;
@@ -45,12 +50,13 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skillZip } from './skillzip.mjs';
+import { agentFiles } from './agentfiles.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tools for working on reelreader that a user never runs: kept out of the
 // package without being tests.
-export const DEV = ['skillzip.mjs', 'repotest.mjs'];
+export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs'];
 const isTest = f => /test\.mjs$/.test(f);
 
 // What no shipped text may hold. Two kinds of line are let through, both in
@@ -134,6 +140,14 @@ if (isMain) {
       /^---\nname: reelreader\ndescription: Analyse any video link or file/.test(skillMd)
         && fs.existsSync(path.join(out, 'agents', 'video-watcher.md')) && fs.existsSync(path.join(out, 'commands', 'reelreader.md'))
         && plugin.name === 'reelreader' && market.plugins[0]?.source === './');
+    const made = agentFiles(out);
+    const stale = made.filter(f => f.want !== f.have).map(f => f.file);
+    check('(b) the Codex and Antigravity plugin files are what scripts/agentfiles.mjs makes (run it after raising the version)',
+      made.length === 3 && !stale.length, stale.join(', '));
+    const pkgSrc = fs.readFileSync(path.join(out, 'package.json'), 'utf8');
+    fs.writeFileSync(path.join(out, 'package.json'), pkgSrc.replace(`"version": "${pkg.version}"`, '"version": "9.9.9"'));
+    check('(b) a version raised without making them again is caught', agentFiles(out).filter(f => f.want !== f.have).map(f => f.file).join() === '.codex-plugin/plugin.json,.antigravity-plugin/plugin.json');
+    fs.writeFileSync(path.join(out, 'package.json'), pkgSrc);
     // The directory edition (directory/, PLAN 47p-6c): Anthropic's plugin
     // directory takes from an organization it has not verified only text and
     // pictures (Markdown, JSON, YAML, PNG and the like), no scripts, no bin/
@@ -206,6 +220,20 @@ if (isMain) {
     const help = run(path.join(binDir, 'reelreader'), [], tmp);
     check('(e) with nothing to watch it prints help naming the command, not a run script',
       help.code === 2 && /reelreader <file or URL>/.test(help.out) && !/npm run/.test(help.out), help.out.split('\n')[2]);
+
+    // A program that bundles a script importing reelreader runs these modules
+    // inside one file whose own path is argv[1]: each module's command line must
+    // start only under its own name (watchstructure.mjs did not, 0.2.0, and
+    // exited 2 inside ChromaGlass's film run). Each copy below is the module
+    // under another name, as a bundle is; none may print its usage line.
+    const bundled = ['watch.mjs', 'watchstructure.mjs'].map(m => {
+      const as = path.join(out, 'scripts', `bundle-of-${m}`);
+      fs.copyFileSync(path.join(out, 'scripts', m), as);
+      const r = run(process.execPath, [as], tmp);
+      fs.rmSync(as);
+      return `${m}:${r.code}${/usage|reelreader <file or URL>/i.test(r.out) ? ' usage' : ''}`;
+    });
+    check('(e) a module run inside a bundle (another file name) does not start its command line', bundled.every(b => /:0$/.test(b)), bundled.join(', '));
 
     // (f) the zip the release uploads.
     const { file } = skillZip(out);

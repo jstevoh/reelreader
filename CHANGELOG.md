@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-11-28)
 
+- reelreader for Codex and Antigravity. `reelreader install [--agent codex|antigravity|claude]
+  [--project]` puts the skill, with its scripts inside, where each agent reads skills
+  (`~/.agents/skills` for Codex; a project's `.agents/skills` for both; a plugin through `agy`
+  for Antigravity user-wide), and `reelreader update` rewrites every copy it put anywhere at the
+  running version. `reelreader --version` says the version and whether npm has a newer one. The
+  repository is also a Codex plugin marketplace (`codex plugin marketplace add
+  jstevoh/reelreader`) and an Antigravity plugin (`agy plugin install <this repository>`); its
+  `.codex-plugin`, `.antigravity-plugin` and `.agents/plugins` files are made by
+  `scripts/agentfiles.mjs` from package.json and the Claude Code plugin, and repotest fails when
+  they drift. The skill is one file for every agent. New module `scripts/watchinstall.mjs`
+  (`source`, `stageSkill`, `agentManifests`, `installOne`, `findInstalls`, `command`); the skill
+  zip is made by its `stageSkill`, and now carries a `.reelreader.json` stamp with its version.
 - The structure read no longer names cells on footage with none. A frame is a tiling only where
   its walls are under half a cell thick (and, with few cells, its junctions near 120°); elsewhere
   the summary says "no cell structure" and leaves out the borders, colour-by-structure and
@@ -38,8 +50,21 @@
   64 shots the 1/f slope film research measures), the sections the cutting falls into by pace,
   and where cuts, motion and loudness peak together. In every summary, `design.json` (`pace`)
   and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
+- A camera move read (`scripts/watchcamera.mjs`): for every shot, static, pan, tilt, push in
+  or pull out, roll or handheld, when each move starts and stops inside the shot, and how
+  fast, from one fit of the picture's slide, growth and turn to the flow between samples a
+  quarter second apart; over the clip, how many shots move against the 16% (1959) and 6%
+  (1999) of Hollywood films, and what share of the runtime each move takes. In every summary,
+  `design.json` (`camera`) and the report's new Camera moves section, after Pace and structure.
+  Held by `scripts/watchcameratest.mjs` on made camera paths: every move named at 2, 4 and 10
+  samples a second, speeds within 10%.
 - `docs/narrative.md`: what research on films, television and short video measures, and the
   plan for narrative reads (camera moves, more transitions, shot scale, speech, scenes).
+- `watchstructure.mjs` starts its command line only when run under its own name. A program that
+  bundles a script importing reelreader into one file ran it inside the bundle, where it printed
+  its usage and exited 2. `repotest` now runs each module under another name and holds that.
+- The release publishes to npm by trusted publishing only (the token line is gone).
+- A text-only directory edition of the plugin (`directory/`) for Anthropic's plugin directory, and an icon.
 
 ## 0.2.0 (2026-11-28)
 
