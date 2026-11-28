@@ -31,8 +31,10 @@ export const WINDOWS = process.platform === 'win32';
 export function whichBin(bin, env = process.env) {
   if (!bin) return null;
   if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : null;
+  // `where` itself by its full path: the PATH it searches is the env's, which
+  // a caller (a test's bare PATH) may have left without System32.
   const r = WINDOWS
-    ? spawnSync('where', [bin], { encoding: 'utf8', env, windowsHide: true })
+    ? spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe'), [bin], { encoding: 'utf8', env, windowsHide: true })
     : spawnSync('sh', ['-c', 'command -v "$0"', bin], { encoding: 'utf8', env });
   const found = r.status === 0 ? (r.stdout ?? '').split(/\r?\n/).map(l => l.trim()).find(Boolean) ?? '' : '';
   return found && path.isAbsolute(found) && fs.existsSync(found) ? found : null;
@@ -74,6 +76,19 @@ export function isMainModule(url, argv1 = process.argv[1]) {
   if (!argv1) return false;
   const real = p => { let r; try { r = fs.realpathSync.native(p); } catch { r = path.resolve(p); } return WINDOWS ? r.toLowerCase() : r; };
   return real(argv1) === real(fileURLToPath(url));
+}
+
+/**
+ * Run a program found by whichBin. A .cmd or .bat (how npm, and often agy,
+ * install a command on Windows) starts only through cmd.exe: Node refuses to
+ * spawn one without a shell since the fix for CVE-2024-27980. So it gets one,
+ * with a word quoted only where it must be: a batch file started by a quoted
+ * name without its extension finds its own folder (%~dp0) wrong.
+ */
+export function runBin(file, args, opts = {}) {
+  if (!(WINDOWS && /\.(cmd|bat)$/i.test(file))) return spawnSync(file, args, { windowsHide: true, ...opts });
+  const q = a => (/[\s&()^%!"]/.test(a) ? `"${a}"` : a);
+  return spawnSync([file, ...args].map(q).join(' '), { windowsHide: true, ...opts, shell: true });
 }
 
 /** What to install, said for the system it runs on. */

@@ -17,6 +17,10 @@
  * release runs this file and `npm test` (repotest, check f) unzips what it
  * makes and runs a watch from inside it.
  *
+ * The folder is made by `stageSkill` (scripts/watchinstall.mjs), the same
+ * function `reelreader install` writes a Codex, Antigravity or Claude Code
+ * skill folder with, so the zip and an installed skill are one folder.
+ *
  * It writes `dist/reelreader-skill.zip` unless given another path, with `zip`
  * when the machine has it, then `tar -a` (the bsdtar that Windows 10 and later
  * and macOS ship writes a zip when the name ends .zip; Windows has no `zip`),
@@ -28,19 +32,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { source, stageSkill } from './watchinstall.mjs';
 import { findPython, isMainModule } from './watchtools.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export function skillZip(root = ROOT, file = path.join(root, 'dist', 'reelreader-skill.zip')) {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const mods = pkg.files.filter(f => f.startsWith('scripts/'));
+  const src = source(root);
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'reelzip-'));
-  const top = path.join(stage, 'reelreader');
-  fs.cpSync(path.join(root, 'skills', 'reelreader'), top, { recursive: true });
-  fs.mkdirSync(path.join(top, 'scripts'));
-  for (const m of mods) fs.copyFileSync(path.join(root, m), path.join(top, m));
-  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(top, 'LICENSE'));
+  stageSkill(src, path.join(stage, 'reelreader'), { scope: 'zip' });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.rmSync(file, { force: true });
   const z = spawnSync('zip', ['-qr', '-X', file, 'reelreader'], { cwd: stage, encoding: 'utf8' });
@@ -58,7 +58,7 @@ export function skillZip(root = ROOT, file = path.join(root, 'dist', 'reelreader
     }
   }
   fs.rmSync(stage, { recursive: true, force: true });
-  return { file, modules: mods.length };
+  return { file, modules: src.modules.length };
 }
 
 const isMain = isMainModule(import.meta.url);
