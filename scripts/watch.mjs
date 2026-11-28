@@ -4,7 +4,7 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *
@@ -87,13 +87,14 @@ import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs'
 import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
 import { readMode, cueNumbers, generalMotionLines } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
-import { shotList, shotsOut, shotSection } from './watchshots.mjs';
+import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
+import { scaleRead, scaleOut } from './watchscale.mjs';
 import { structureRead } from './watchstructure.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, report: true, batch: '', rank: '', refit: false, notes: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', refit: false, notes: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -135,6 +136,7 @@ function parseArgs(argv) {
     else if (a === '--config') { opt.config = v(); try { useConfig(opt.config); } catch (e) { fail(e.message, 2); } }
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
+    else if (a === '--no-faces') opt.faces = false;
     // A folder, a playlist or a list of links as one ranked table and a rating page; refit the card to the ratings; what the notes say (watchbatch.mjs, 47p-5).
     else if (a === '--batch') opt.batch = v();
     else if (a === '--rank') opt.rank = v();
@@ -921,10 +923,14 @@ async function watch() {
   // Cuts to the frame, each shot's length and palette, cuts on a beat (47p-5).
   const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out });
   // How it opens, the rhythm of its shot lengths, its sections and its peak (R-8).
+  // Close, medium or wide, from the largest face in each shot (R-11). The
+  // model is fetched once and cached; without it the line says why.
+  const shotScale = opt.faces ? await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from }) : null;
+  if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
-  const result = { file: opt.file, shots, pace, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, shots, scale: shotScale, pace, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), pace: paceOut(pace) }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace) }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -938,6 +944,7 @@ async function watch() {
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
     ...shots.lines,
+    ...(shotScale ? shotScale.lines : []),
     ...pace.lines,
     ...shapeLines,
     sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',

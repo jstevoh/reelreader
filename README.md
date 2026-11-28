@@ -86,7 +86,8 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
   with the number that chose it and its source in film, design or colour theory.
 - `shots.csv`: every hard cut found again to the frame, each shot's start, length and
   palette, and whether the cut landed on a beat of the music (the beat tracked from the sound
-  itself), with how many did against what chance would give.
+  itself), with how many did against what chance would give; and each shot's scale (close-up,
+  medium, wide) from the size of the largest face in it.
 - `best.mp4` and `best.png`: the clip's strongest 10 to 15 seconds and its strongest frame.
 - `design.json`, `palette.png`: the reads as data, for comparing two films.
 
@@ -99,6 +100,7 @@ reelreader --before A --after B             # what changed between two films
 reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
+reelreader <file> --no-faces                # no shot scale read (and no model fetched)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
@@ -114,6 +116,16 @@ fits the report card's bands to the clips you rated highest and says how well th
 on clips left out of it; later runs grade with your fit only when that agreement holds.
 `--notes` groups what the notes keep saying, and flags a theme on three clips or more as a
 candidate fault check.
+
+**Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
+close-up, medium, full or long from the height of the largest face in it, by a small face
+detector (YuNet, MIT licence, 227 KB) that reelreader runs itself, in plain JavaScript, with
+no package to install. The model is fetched once, on the first run, from the OpenCV model zoo
+at a fixed commit, checked against its SHA-256 and kept in your cache folder
+(`~/Library/Caches/reelreader` on a Mac, `~/.cache/reelreader` elsewhere, or
+`REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
+read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
+with no face reads "wide, or no one in it".
 
 ## Liquid or general
 

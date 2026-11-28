@@ -1,0 +1,540 @@
+/**
+ * Shot scale from faces (PLAN R-11): whether each shot is a close-up, a
+ * medium shot or a wide one, read from the size of the largest face in it.
+ * Beside watch.mjs, which hands it the shot list (scripts/watchshots.mjs) and
+ * how to decode the picture again.
+ *
+ * Who asked: shot scale is the shot measure film studies uses most (the
+ * apparent distance of the camera from its subject: docs/narrative.md, and
+ * the Cinescale set of 792 000 graded frames). Editors cut from wide to close
+ * to bring an audience in, and a short that lives in close-ups feels unlike
+ * one that watches from across the room. None of reelreader's other reads can
+ * see it: the structure read's focus layers tell a large sharp subject on a
+ * soft ground, which a close-up often is and a macro shot of a flower also is.
+ * What tells a close-up from a wide shot of a person is how big the person's
+ * face is in the frame, and that needs a face detector. The owner approved an
+ * optional detection model for it (2026-11-28), on the condition that
+ * `npx reelreader` installs nothing extra.
+ *
+ * The detector. YuNet (Wu, Peng and Yu 2023, "YuNet: a tiny millisecond-level
+ * face detector"), from the OpenCV model zoo, MIT licence: 53 000 weights,
+ * 227 KB, trained on WIDER Face: the smallest detector in common use that
+ * holds up on small faces. The usual way to run an .onnx model
+ * from Node is onnxruntime-node, and it was tried first: its install is 566 MB
+ * (the native library for every platform, and on Linux the CUDA and TensorRT
+ * providers), which is no way to add one measure to a tool whose install is a
+ * few hundred kilobytes. YuNet's graph uses eight operators (Conv with groups,
+ * Relu, MaxPool, nearest Resize, Add, Transpose, Reshape, Sigmoid), so this
+ * file reads the .onnx file itself (a protobuf, decoded below in fifty lines)
+ * and runs those eight in plain JavaScript. Its outputs were held against
+ * onnxruntime's on the same 640x640 input while this was written: the largest
+ * difference over all twelve outputs was 6e-6 (float sums in another order),
+ * and the test holds the face it finds on the test portrait to onnxruntime's
+ * box within half a pixel. It runs a 576x320 frame in about 0.3 s on one core
+ * of the cloud machine this was written on; the pointwise convolutions are most of that,
+ * and are summed four output channels at a time over blocks of the picture,
+ * which took a frame from 0.42 s to 0.27 s.
+ *
+ * The model is fetched on first use, not shipped: from the OpenCV model zoo
+ * at a fixed commit, checked against its SHA-256 before it is used, and kept
+ * in the user's cache folder (REELREADER_CACHE, else XDG_CACHE_HOME or
+ * ~/Library/Caches on a Mac or ~/.cache, then reelreader/). REELREADER_FACE_MODEL
+ * names a copy already on disk (an offline machine). With no copy and no
+ * network the read says so and the rest of the run goes on. `--no-faces`
+ * skips it.
+ *
+ * The scale. A face box from YuNet runs from the brow to the chin and is
+ * about 0.7 of the head's height (measured on the test portrait: box 112 px,
+ * crown of the hair to chin about 165 px). A standing adult is about 7.5
+ * heads tall. So, with a little room above the head as framing gives it, the
+ * face box's share of the frame's height in each of the shots a shot list
+ * names is about:
+ *
+ *   extreme close-up   the face alone, cut by the frame        0.6 and over
+ *   close-up           head and neck, about 1.5 heads (0.47)    0.35 to 0.6
+ *   medium close-up    head to chest, about 2.5 heads (0.28)    0.22 to 0.35
+ *   medium             head to waist, about 3.9 heads (0.18)    0.12 to 0.22
+ *   full               the whole body, about 8.5 heads (0.08)   0.05 to 0.12
+ *   long               the body small in its place              under 0.05
+ *
+ * (0.7 over the heads shown, framing room in; each line drawn at the
+ * geometric mean of the two shots beside it, rounded.) These are the
+ * conventions of a shot list, not a measured boundary: shots are graded by
+ * eye, and two graders part at the edges. So each shot also keeps its face's
+ * share as a number. The three coarse names the summary counts are close (extreme
+ * close-up and close-up), medium (medium close-up and medium) and wide (full,
+ * long, and a shot with no face in it).
+ *
+ * What it cannot see. A shot with no face reads "wide, or no one in it":
+ * a landscape, a hand at work, an animal, a product on a table and an empty
+ * room are all faceless, and the detector does not say which. A face turned
+ * away, in profile past about 60 degrees or under a mask is often missed. A
+ * painted, drawn or animated face is found when it is drawn like a face and
+ * missed when it is not. An extreme close-up whose frame cuts off the chin or
+ * brow is often missed too, and then reads "no face": the summary says so when
+ * it prints a count of those. The read finds that a face is there and how big;
+ * it never says whose face it is, and keeps nothing of it.
+ *
+ * Which frames. Three to a shot, at a quarter, a half and three quarters of
+ * its length (one for a shot under half a second), decoded in one pass at 320
+ * pixels high. On the test portrait the smallest face found at that height is
+ * about 6% of it (under 20 px: at 5% the score falls to 0.42, at 6% it is
+ * 0.81), and faces under 8% read up to an eighth small. So a long shot mostly
+ * reads "no face", which is wide all the same; decoding at 448 finds faces
+ * down to 4% for 1.8 times the time, and was left for when a long shot needs
+ * telling from an empty one. A shot's face is the largest face in each of its
+ * frames, and the shot's share is the median of those over the frames where
+ * one was found; a face found in fewer than half the frames (a passer-by, or
+ * one false find) does not make the shot a close-up.
+ */
+
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const MODEL = Object.freeze({
+  file: 'face_detection_yunet_2023mar.onnx',
+  url: 'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
+  sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+  bytes: 232589,
+});
+/** The input height every frame is decoded at (a multiple of 32, as YuNet's three strides need). */
+export const INPUT_H = 320;
+/** A find counts as a face at this score and over. OpenCV's own example uses 0.9; 0.75 keeps small faces in wide shots, and a false find is held off by needing half a shot's frames. */
+export const MIN_SCORE = 0.75;
+export const NMS_IOU = 0.3;
+/** The face box's share of the frame's height where each shot begins (see the header). */
+export const SCALES = Object.freeze([
+  { name: 'extreme close-up', from: 0.6, coarse: 'close' },
+  { name: 'close-up', from: 0.35, coarse: 'close' },
+  { name: 'medium close-up', from: 0.22, coarse: 'medium' },
+  { name: 'medium', from: 0.12, coarse: 'medium' },
+  { name: 'full', from: 0.05, coarse: 'wide' },
+  { name: 'long', from: 0, coarse: 'wide' },
+]);
+
+/** A face box's share of the frame's height as its shot's name, coarse name and all. Null or 0 for no face. */
+export function scaleOf(share) {
+  if (!share) return { name: 'no face', coarse: 'wide' };
+  return SCALES.find(s => share >= s.from);
+}
+
+// ---------------------------------------------------------------- the model file
+
+/** The cache folder this machine keeps the model in. */
+export function cacheDir(env = process.env, platform = process.platform, home = os.homedir()) {
+  if (env.REELREADER_CACHE) return env.REELREADER_CACHE;
+  if (env.XDG_CACHE_HOME) return path.join(env.XDG_CACHE_HOME, 'reelreader');
+  return path.join(home, platform === 'darwin' ? 'Library/Caches' : '.cache', 'reelreader');
+}
+
+const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+
+/**
+ * The model's bytes: REELREADER_FACE_MODEL if set, else the cached copy, else
+ * fetched once and cached. Every copy is checked against MODEL.sha256; a copy
+ * that fails is never used (a cached one is fetched again). Throws with a
+ * sentence the summary can print when there is none to be had.
+ */
+export async function modelBytes({ env = process.env, fetcher = globalThis.fetch } = {}) {
+  if (env.REELREADER_FACE_MODEL) {
+    const b = fs.readFileSync(env.REELREADER_FACE_MODEL);
+    if (sha(b) !== MODEL.sha256) throw new Error(`REELREADER_FACE_MODEL is not ${MODEL.file} (its SHA-256 differs)`);
+    return b;
+  }
+  const dir = cacheDir(env), file = path.join(dir, MODEL.file);
+  if (fs.existsSync(file)) { const b = fs.readFileSync(file); if (sha(b) === MODEL.sha256) return b; }
+  let b;
+  try {
+    const r = await fetcher(MODEL.url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    b = Buffer.from(await r.arrayBuffer());
+  } catch (e) { throw new Error(`could not fetch the face model (${e.cause?.code ?? e.message}); set REELREADER_FACE_MODEL to a copy of ${MODEL.file}, or pass --no-faces`); }
+  if (sha(b) !== MODEL.sha256) throw new Error('the face model fetched does not match its SHA-256, so it was not used');
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + '.part', b); fs.renameSync(file + '.part', file); } catch { /* an unwritable cache only costs a fetch next time */ }
+  return b;
+}
+
+// ---------------------------------------------------------------- reading .onnx
+
+/** The fields of one protobuf message: [field number, wire type, value] with lengths as subarrays. */
+function* fields(buf) {
+  let i = 0;
+  const varint = () => {
+    let v = 0, mul = 1, b;
+    do { b = buf[i++]; v += (b & 0x7f) * mul; mul *= 128; } while (b & 0x80);
+    return v;
+  };
+  while (i < buf.length) {
+    const key = varint(), f = Math.floor(key / 8), wt = key & 7;
+    if (wt === 0) yield [f, wt, varint()];
+    else if (wt === 1) { yield [f, wt, buf.subarray(i, i + 8)]; i += 8; }
+    else if (wt === 2) { const n = varint(); yield [f, wt, buf.subarray(i, i + n)]; i += n; }
+    else if (wt === 5) { yield [f, wt, buf.subarray(i, i + 4)]; i += 4; }
+    else throw new Error(`protobuf wire type ${wt} not read`);
+  }
+}
+
+/** Packed or single varints (int64 fields as numbers: shapes and attributes here are small). */
+const signed = x => (x >= 2 ** 63 ? x - 2 ** 64 : x);
+function ints(wt, v) {
+  if (wt === 0) return [signed(v)];
+  const out = []; let i = 0;
+  while (i < v.length) {
+    let x = 0, mul = 1, b;
+    do { b = v[i++]; x += (b & 0x7f) * mul; mul *= 128; } while (b & 0x80);
+    out.push(signed(x));
+  }
+  return out;
+}
+const str = v => Buffer.from(v).toString('utf8');
+const f32 = v => new Float32Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.length));
+
+function tensorOf(buf) {
+  const t = { name: '', dims: [], type: 0, data: null }; let floats = null, i64 = null, raw = null;
+  for (const [f, wt, v] of fields(buf)) {
+    if (f === 1) t.dims.push(...ints(wt, v));
+    else if (f === 2) t.type = v;
+    else if (f === 4) floats = f32(v);
+    else if (f === 7) i64 = ints(wt, v);
+    else if (f === 8) t.name = str(v);
+    else if (f === 9) raw = v;
+  }
+  if (t.type === 1) t.data = raw ? f32(raw) : (floats ?? new Float32Array(0));
+  else if (t.type === 7) t.data = raw ? Array.from({ length: raw.length / 8 }, (_, k) => Number(Buffer.from(raw).readBigInt64LE(k * 8))) : (i64 ?? []);
+  else throw new Error(`tensor ${t.name}: data type ${t.type} not read`);
+  return t;
+}
+
+function attrOf(buf) {
+  const a = { name: '', value: null }; const list = [];
+  for (const [f, wt, v] of fields(buf)) {
+    if (f === 1) a.name = str(v);
+    else if (f === 2) a.value = f32(v)[0];
+    else if (f === 3) a.value = ints(wt, v)[0];
+    else if (f === 4) a.value = str(v);
+    else if (f === 5) a.value = tensorOf(v);
+    else if (f === 7) list.push(...f32(v));
+    else if (f === 8) list.push(...ints(wt, v));
+  }
+  if (a.value == null) a.value = list;
+  return a;
+}
+
+/** An .onnx file as { nodes, init, inputs, outputs }: only what running it here needs. */
+export function readOnnx(bytes) {
+  let graph = null;
+  for (const [f, , v] of fields(bytes)) if (f === 7) graph = v;
+  if (!graph) throw new Error('no graph in the .onnx file');
+  const g = { nodes: [], init: new Map(), inputs: [], outputs: [] };
+  const valueName = v => { for (const [f, , x] of fields(v)) if (f === 1) return str(x); return ''; };
+  for (const [f, , v] of fields(graph)) {
+    if (f === 1) {
+      const n = { op: '', inputs: [], outputs: [], attrs: {} };
+      for (const [nf, , nv] of fields(v)) {
+        if (nf === 1) n.inputs.push(str(nv));
+        else if (nf === 2) n.outputs.push(str(nv));
+        else if (nf === 4) n.op = str(nv);
+        else if (nf === 5) { const a = attrOf(nv); n.attrs[a.name] = a.value; }
+      }
+      g.nodes.push(n);
+    } else if (f === 5) { const t = tensorOf(v); g.init.set(t.name, t); }
+    else if (f === 11) g.inputs.push(valueName(v));
+    else if (f === 12) g.outputs.push(valueName(v));
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------- running it
+
+/** A tensor: shape and a Float32Array, batch of one, channels first. */
+const T = (shape, data = new Float32Array(shape.reduce((a, b) => a * b, 1))) => ({ shape, data });
+
+function conv(x, w, b, at) {
+  const [, C, H, W] = x.shape, [M, Cg, KH, KW] = w.dims;
+  const g = at.group ?? 1, [sh, sw] = at.strides ?? [1, 1], [pt, pl] = at.pads ?? [0, 0, 0, 0];
+  const [dh, dw] = at.dilations ?? [1, 1];
+  if (dh !== 1 || dw !== 1) throw new Error('dilated Conv not run here');
+  const pb = (at.pads ?? [0, 0, 0, 0])[2], pr = (at.pads ?? [0, 0, 0, 0])[3];
+  const OH = Math.floor((H + pt + pb - KH) / sh) + 1, OW = Math.floor((W + pl + pr - KW) / sw) + 1;
+  const y = T([1, M, OH, OW]), X = x.data, Y = y.data, Wt = w.data, Mg = M / g, plane = OH * OW;
+  if (C !== Cg * g) throw new Error('Conv channels do not match');
+  if (KH === 1 && KW === 1 && sh === 1 && sw === 1 && pt === 0 && pl === 0 && g === 1) {
+    // A pointwise Conv is a matrix product; done in blocks of the picture so
+    // the block being summed stays in the processor's nearest cache (three
+    // times faster than whole planes at 576x320).
+    const B = 512, acc = new Float32Array(4 * B);
+    for (let m0 = 0; m0 < M; m0 += 4) {
+      const mn = Math.min(4, M - m0);
+      for (let p0 = 0; p0 < plane; p0 += B) {
+        const n = Math.min(B, plane - p0);
+        // Four output channels at once: each input value is read once for four sums.
+        for (let j = 0; j < 4; j++) acc.fill(j < mn && b ? b.data[m0 + j] : 0, j * B, j * B + n);
+        for (let c = 0; c < C; c++) {
+          const k0 = Wt[m0 * C + c], k1 = mn > 1 ? Wt[(m0 + 1) * C + c] : 0, k2 = mn > 2 ? Wt[(m0 + 2) * C + c] : 0, k3 = mn > 3 ? Wt[(m0 + 3) * C + c] : 0;
+          const xin = c * plane + p0;
+          for (let p = 0; p < n; p++) {
+            const v = X[xin + p];
+            acc[p] += k0 * v; acc[B + p] += k1 * v; acc[2 * B + p] += k2 * v; acc[3 * B + p] += k3 * v;
+          }
+        }
+        for (let j = 0; j < mn; j++) Y.set(acc.subarray(j * B, j * B + n), (m0 + j) * plane + p0);
+      }
+    }
+    return y;
+  }
+  for (let m = 0; m < M; m++) {
+    const base = m * plane, bias = b ? b.data[m] : 0;
+    Y.fill(bias, base, base + plane);
+    const c0 = Math.floor(m / Mg) * Cg;
+    for (let c = 0; c < Cg; c++) {
+      const xin = (c0 + c) * H * W;
+      for (let ky = 0; ky < KH; ky++) for (let kx = 0; kx < KW; kx++) {
+        const k = Wt[((m * Cg + c) * KH + ky) * KW + kx];
+        if (k === 0) continue;
+        // The output columns whose input column lands inside the picture.
+        const ox0 = Math.max(0, Math.ceil((pl - kx) / sw)), ox1 = Math.min(OW, Math.floor((W - 1 + pl - kx) / sw) + 1);
+        for (let oy = 0; oy < OH; oy++) {
+          const iy = oy * sh - pt + ky;
+          if (iy < 0 || iy >= H) continue;
+          const row = xin + iy * W - pl + kx, orow = base + oy * OW;
+          for (let ox = ox0; ox < ox1; ox++) Y[orow + ox] += k * X[row + ox * sw];
+        }
+      }
+    }
+  }
+  return y;
+}
+
+function maxPool(x, at) {
+  const [, C, H, W] = x.shape, [kh, kw] = at.kernel_shape, [sh, sw] = at.strides ?? [kh, kw];
+  if ((at.pads ?? []).some(p => p) || at.ceil_mode) throw new Error('padded MaxPool not run here');
+  const OH = Math.floor((H - kh) / sh) + 1, OW = Math.floor((W - kw) / sw) + 1, y = T([1, C, OH, OW]);
+  for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) for (let ox = 0; ox < OW; ox++) {
+    let m = -Infinity;
+    for (let ky = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++) m = Math.max(m, x.data[(c * H + oy * sh + ky) * W + ox * sw + kx]);
+    y.data[(c * OH + oy) * OW + ox] = m;
+  }
+  return y;
+}
+
+function resize(x, scales, at) {
+  if (at.mode !== 'nearest') throw new Error(`Resize mode ${at.mode} not run here`);
+  const [, C, H, W] = x.shape, fy = scales[2], fx = scales[3];
+  const OH = Math.floor(H * fy), OW = Math.floor(W * fx), y = T([1, C, OH, OW]);
+  // asymmetric coordinates, floor: output pixel o reads input floor(o / f).
+  for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) {
+    const iy = Math.min(H - 1, Math.floor(oy / fy));
+    for (let ox = 0; ox < OW; ox++) y.data[(c * OH + oy) * OW + ox] = x.data[(c * H + iy) * W + Math.min(W - 1, Math.floor(ox / fx))];
+  }
+  return y;
+}
+
+function transpose(x, perm) {
+  const s = x.shape, ns = perm.map(p => s[p]), y = T(ns), n = s.length;
+  const st = new Array(n); st[n - 1] = 1; for (let i = n - 2; i >= 0; i--) st[i] = st[i + 1] * s[i + 1];
+  const idx = new Array(n).fill(0);
+  for (let o = 0; o < y.data.length; o++) {
+    let src = 0; for (let i = 0; i < n; i++) src += idx[i] * st[perm[i]];
+    y.data[o] = x.data[src];
+    for (let i = n - 1; i >= 0; i--) { if (++idx[i] < ns[i]) break; idx[i] = 0; }
+  }
+  return y;
+}
+
+/** Run a graph read by readOnnx on one input tensor. Returns every output by name. */
+export function runOnnx(g, input) {
+  const env = new Map([[g.inputs.find(n => !g.init.has(n)), input]]);
+  const get = n => env.get(n) ?? g.init.get(n);
+  for (const nd of g.nodes) {
+    const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
+    let y;
+    switch (nd.op) {
+      case 'Conv': y = conv(a, b, c, at); break;
+      case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
+      case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
+      case 'Add': {
+        if (a.data.length !== b.data.length) throw new Error('broadcast Add not run here');
+        y = T(a.shape); const A = a.data, Bd = b.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] + Bd[i]; break;
+      }
+      case 'MaxPool': y = maxPool(a, at); break;
+      case 'Resize': y = resize(a, Array.from(c.data), at); break;
+      case 'Transpose': y = transpose(a, at.perm); break;
+      case 'Reshape': {
+        const want = Array.from(b.data), total = a.data.length;
+        const known = want.reduce((p, d, i) => p * (d === -1 ? 1 : d === 0 ? a.shape[i] : d), 1);
+        y = T(want.map((d, i) => (d === -1 ? total / known : d === 0 ? a.shape[i] : d)), a.data); break;
+      }
+      default: throw new Error(`operator ${nd.op} not run here`);
+    }
+    env.set(nd.outputs[0], y);
+  }
+  return Object.fromEntries(g.outputs.map(n => [n, env.get(n)]));
+}
+
+// ---------------------------------------------------------------- faces
+
+let loaded = null;
+/** The detector, read once a process. */
+export async function loadDetector(opts = {}) {
+  if (!loaded) loaded = modelBytes(opts).then(b => readOnnx(b));
+  try { return await loaded; } catch (e) { loaded = null; throw e; }
+}
+
+const iou = (p, q) => {
+  const ix = Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x));
+  const iy = Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y));
+  const i = ix * iy; return i / (p.w * p.h + q.w * q.h - i);
+};
+
+/**
+ * The faces in one RGB frame (Buffer of W*H*3), each { x, y, w, h, score } in
+ * the frame's pixels, best first. YuNet takes BGR at 0-255 with no mean taken
+ * off (as OpenCV's FaceDetectorYN feeds it), padded right and down to a
+ * multiple of 32. Each of its three strides puts a box at every cell: centre
+ * (column + dx, row + dy) * stride, size exp(dw), exp(dh) * stride, score the
+ * geometric mean of the class and object scores. Overlapping boxes are thinned
+ * by non-maximum suppression at NMS_IOU.
+ */
+export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
+  const PW = Math.ceil(W / 32) * 32, PH = Math.ceil(H / 32) * 32, plane = PW * PH;
+  const x = T([1, 3, PH, PW]);
+  for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+    const s = (yy * W + xx) * 3, d = yy * PW + xx;
+    x.data[d] = px[s + 2]; x.data[plane + d] = px[s + 1]; x.data[2 * plane + d] = px[s];
+  }
+  const out = runOnnx(g, x), found = [];
+  for (const s of [8, 16, 32]) {
+    const cls = out[`cls_${s}`].data, obj = out[`obj_${s}`].data, box = out[`bbox_${s}`].data, cols = PW / s;
+    for (let i = 0; i < cls.length; i++) {
+      const score = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
+      if (score < minScore) continue;
+      const r = Math.floor(i / cols), c = i % cols;
+      const cx = (c + box[i * 4]) * s, cy = (r + box[i * 4 + 1]) * s, w = Math.exp(box[i * 4 + 2]) * s, h = Math.exp(box[i * 4 + 3]) * s;
+      found.push({ x: cx - w / 2, y: cy - h / 2, w, h, score });
+    }
+  }
+  found.sort((p, q) => q.score - p.score);
+  const kept = [];
+  for (const f of found) if (kept.every(k => iou(k, f) <= NMS_IOU)) kept.push(f);
+  // Clip to the picture (padding is not picture).
+  return kept.map(f => {
+    const x0 = Math.max(0, f.x), y0 = Math.max(0, f.y), x1 = Math.min(W, f.x + f.w), y1 = Math.min(H, f.y + f.h);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, score: f.score };
+  }).filter(f => f.w > 0 && f.h > 0);
+}
+
+// ---------------------------------------------------------------- shots
+
+/** The times to look at in one shot: a quarter, a half and three quarters in (one for a shot under half a second). */
+export function shotPicks(shot) {
+  if (shot.length < 0.5) return [shot.start + shot.length / 2];
+  return [0.25, 0.5, 0.75].map(f => shot.start + f * shot.length);
+}
+
+/**
+ * One shot's scale from its frames' faces: the largest face's share of the
+ * frame's height in each frame, its median over the frames with a face, when
+ * at least half of them have one.
+ */
+export function shotScaleFrom(frameFaces, H) {
+  const shares = frameFaces.map(fs => (fs.length ? Math.max(...fs.map(f => f.h)) / H : 0));
+  const with_ = shares.filter(v => v > 0).sort((a, b) => a - b);
+  const faces = Math.max(0, ...frameFaces.map(fs => fs.length));
+  if (!with_.length || with_.length * 2 < shares.length) return { face: null, faces: 0, ...scaleOf(null) };
+  const m = with_.length % 2 ? with_[(with_.length - 1) / 2] : (with_[with_.length / 2 - 1] + with_[with_.length / 2]) / 2;
+  return { face: m, faces, ...scaleOf(m) };
+}
+
+/**
+ * Decode the frames at `times` (on the samples' clock, `from` at the window's
+ * start) at INPUT_H high, RGB, in one pass: ffmpeg's select keeps a frame when
+ * a wanted time falls between the frame before and it, so each time gets the
+ * first frame at or after it, and nothing else crosses the pipe.
+ */
+function framesAt({ ff, seek, pre = '', from = 0, times }) {
+  const rel = times.map(t => Math.max(0, t - from));
+  const uniq = [...new Set(rel.map(t => t.toFixed(3)))];
+  const sel = uniq.map(t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`).join('+');
+  return new Promise((resolve, reject) => {
+    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
+      `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${INPUT_H}:flags=area,showinfo`,
+      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+    const chunks = []; let err = '';
+    p.stdout.on('data', d => chunks.push(d));
+    p.stderr.on('data', d => (err += d));
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`));
+      const m = /Output #0[\s\S]*?Video: rawvideo[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err);
+      const W = m ? +m[1] : 0, H = m ? +m[2] : 0, size = W * H * 3;
+      const pts = [...err.matchAll(/\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)/g)].map(x => Number(x[1]));
+      const b = Buffer.concat(chunks), frames = [];
+      for (let i = 0; size && i < Math.min(pts.length, Math.floor(b.length / size)); i++) frames.push({ t: pts[i], px: b.subarray(i * size, (i + 1) * size), W, H });
+      // Each time takes the first kept frame at or after it (the last frame for a time past the end).
+      resolve(rel.map(t => frames.find(f => f.t >= t - 1e-3) ?? frames[frames.length - 1] ?? null));
+    });
+  });
+}
+
+/**
+ * Shot scale for a whole shot list. `shots` as shotList returns it (each shot
+ * gains `scale`, `coarse`, `face` and `faces`); `ff`, `seek`, `pre`, `from` to
+ * decode the picture again. Returns the summary { counts, closest, widest,
+ * lines } or, with no detector to be had, { error, lines }.
+ */
+export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null }) {
+  let g = detector;
+  if (!g) {
+    try { g = await loadDetector({ env }); } catch (e) { return { error: e.message, lines: [`- shot scale: not read, ${e.message}`] }; }
+  }
+  const list = shots.shots, picks = list.map(shotPicks), times = picks.flat();
+  const frames = await framesAt({ ff, seek, pre, from, times });
+  let k = 0;
+  for (let s = 0; s < list.length; s++) {
+    const ff_ = picks[s].map(() => frames[k++]).filter(Boolean);
+    if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
+    const r = shotScaleFrom(ff_.map(f => detectFaces(g, f.px, f.W, f.H)), ff_[0].H);
+    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces });
+  }
+  return scaleSummary(list);
+}
+
+/** The counts, the closest and the summary lines, from shots already graded. */
+export function scaleSummary(list) {
+  const graded = list.filter(s => s.scale);
+  const counts = { close: 0, medium: 0, wide: 0 }, byName = {};
+  for (const s of graded) { counts[s.coarse]++; byName[s.scale] = (byName[s.scale] ?? 0) + 1; }
+  const withFace = graded.filter(s => s.face);
+  const closest = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
+  const total = graded.reduce((a, s) => a + s.length, 0) || 1;
+  const timeShare = c => graded.filter(s => s.coarse === c).reduce((a, s) => a + s.length, 0) / total;
+  const res = { counts, byName, closest: closest && { n: closest.n, start: closest.start, face: closest.face, scale: closest.scale },
+    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, noFace: byName['no face'] ?? 0, graded: graded.length };
+  res.lines = scaleLines(res);
+  return res;
+}
+
+const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const pct = v => `${Math.round(v * 100)}%`;
+
+/** The summary's line for the scale read. */
+export function scaleLines(r) {
+  if (r.error) return [`- shot scale: not read, ${r.error}`];
+  if (!r.graded) return ['- shot scale: no frames to read'];
+  const n = r.graded, c = r.counts;
+  const part = (k, word) => (c[k] ? `${c[k]} ${word}${c[k] > 1 ? 's' : ''}` : null);
+  const bits = [part('close', 'close shot'), part('medium', 'medium shot'), part('wide', 'wide shot')].filter(Boolean).join(', ');
+  const time = `close ${pct(r.timeShare.close)}, medium ${pct(r.timeShare.medium)}, wide ${pct(r.timeShare.wide)} of the running time`;
+  const none = r.noFace ? `; ${r.noFace} of the wide ${r.noFace > 1 ? 'have' : 'has'} no face found (wide, or no one in it; an extreme close-up cut by the frame can read so too)` : '';
+  const closest = r.closest ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, a ${r.closest.scale} (face ${pct(r.closest.face)} of the frame's height)` : '';
+  return [`- shot scale (from faces): ${n === 1 ? 'one shot, ' : ''}${bits} (${time})${closest}${none}`];
+}
+
+/** For design.json. */
+export function scaleOut(r) {
+  if (!r) return null;
+  const { lines, ...rest } = r;
+  return rest;
+}
