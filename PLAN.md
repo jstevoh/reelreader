@@ -99,14 +99,17 @@ where reelreader grew, so old commits and comments still find them; new items he
   `--batch --general`, about 50 s a clip) found the real-show card agrees rho 0.02 with MOS
   (shuffled scores match it in 46% of draws), the band refit 0.21 left out, and a rank ridge on
   the card's measures 0.35 left out at lambda 1 (p 0.019) but 0.21 and 0.05 at lambda 3 and 10:
-  a hint on 36 clips, not a result. No single measure passed chance (best lifetime +0.36 over
-  24, p 0.08). Nothing from the sets is in this repository.
+  a hint on 36 clips, not a result. No card measure passed chance (best lifetime +0.36 over
+  24, p 0.08), but the footage check's 8 px blockiness, which the card leaves out, follows MOS
+  at rho -0.55 over 36 and the structure read's strong-edge count at +0.47. Nothing from the sets is in this repository.
   Decided by the owner (2026-11-28): no requests to authors; Maxwell, DIVIDE-3k and VADB are used
   to evaluate and tune measures, but their videos, ratings and feature rows never enter this
   repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
   reads run on the owner's Mac.
-- **R-40** a technical-quality read: blur (edge spread), noise, blockiness, banding, flicker and
-  exposure. The card has none, and that is what public quality scores reward (the pilot above).
+- **R-40** a technical-quality read for the card: bring in the footage check's blockiness,
+  spectral cutoff and bits per pixel and the structure read's focus layers, which the card
+  leaves out, and add noise, banding, flicker and exposure clipping. That is what public quality
+  scores reward (the pilot above).
   Known answers from a clean made clip degraded step by step; then checked against YouTube-UGC
   and LIVE-VQC scores.
 - **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
