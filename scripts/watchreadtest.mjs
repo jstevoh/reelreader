@@ -112,6 +112,24 @@ export function readSelftest(check) {
   check('physics: a texture turned clockwise once a minute reads a curl of +0.2/s and a turn in about 63 s; turned back, −0.2',
     Math.abs(turned.curl.med - 0.2) < 0.03 && Math.abs(turnedBack.curl.med + 0.2) < 0.03 && turned.wholeShare > 0.8 && Math.abs(turned.div.med) < 0.02,
     `curl ${turned.curl.med?.toFixed(3)}/s, back ${turnedBack.curl.med?.toFixed(3)}/s (one turn in ${(4 * Math.PI / Math.abs(turned.curl.med)).toFixed(0)} s), share ${f2(turned.wholeShare)}, divergence ${turned.div.med?.toFixed(3)}`);
+  // A fast turn (PLAN 47p-5d): clockwise once every 8 s, 45° a second, as
+  // the test set's turned take. The flow's blocks match by sliding, so over
+  // the second a flow pair spans they find nothing turned 45°; before the
+  // turn read (findTurn) this texture read curl 0.89/s, "one turn in 14 s",
+  // whole-field 58%, and an own flow of 11.2% a second; now 1.57/s, 8.0 s,
+  // 100% and 0.6. The turn read finds
+  // the turn between samples one apart, takes it out of every flow pair and
+  // adds it back to each vector: curl 2Ω = π/4 · 2 = 1.571/s, all of the
+  // motion whole-field, almost none of it the texture's own.
+  const OF = (Math.PI / 4) / RATE;
+  const fast = physicsSummary(seq(NS, (x, y, k) => { const c = Math.cos(OF * k), sn = Math.sin(OF * k), X = x - 160, Y = y - 90; return [240 + c * X + sn * Y, 240 - sn * X + c * Y]; }), { rate: RATE, cut: noCut, W: DW, scale: 2 });
+  check('physics: a texture turned clockwise once every 8 s is named a rigid turn of 8 s about the centre, curl +1.571/s, nearly all whole-field, little own flow',
+    fast.turn && Math.abs(fast.turn.period - 8) < 0.2 && fast.turn.omega > 0 && Math.abs(fast.turn.x - 0.5) < 0.03 && Math.abs(fast.turn.y - 0.5) < 0.04
+      && Math.abs(fast.curl.med - Math.PI / 2) < 0.05 && fast.wholeShare > 0.9 && fast.own.med < 1,
+    `turn ${fast.turn ? `${f2(fast.turn.period)} s, ${fast.turn.omega > 0 ? 'clockwise' : 'anticlockwise'}, about (${f2(fast.turn.x)}, ${f2(fast.turn.y)})` : 'none'}; curl ${f2(fast.curl.med)}/s, share ${f2(fast.wholeShare)}, own ${f2(fast.own.med)}`);
+  check('physics: a texture slid, sinking or rising is no turn',
+    !slid.turn && !down.turn && !up.turn, `slid ${!!slid.turn}, down ${!!down.turn}, up ${!!up.turn}`);
+
   // Bands that slide alternately left and right (u = 0.8 sin(2πy/120) px a
   // sample): the fluid's own flow, which no whole-picture move explains. RMS
   // 2.5/√2 = 1.77% of the width a second.
@@ -119,6 +137,7 @@ export function readSelftest(check) {
   check('physics: bands sliding opposite ways read as the fluid\'s own flow at 1.77% a second, not whole-field',
     Math.abs(banded.own.med - 1.77) < 0.35 && banded.wholeShare < 0.25,
     `own ${f2(banded.own.med)}%/s, whole-field share ${f2(banded.wholeShare)}`);
+  check('physics: and those bands, the flow\'s own, are no turn', !banded.turn, `turn ${banded.turn ? f2(banded.turn.period) + ' s' : 'none'}`);
   // Still, but the light pulses: change with no flow. The pulse is the same
   // over the frame on purpose: a brightness that varies along x with a phase
   // that moves in time is a travelling wave, which is apparent motion to any

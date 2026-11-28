@@ -12,20 +12,31 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
+| R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
 | 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
 
 ## Open: reads that misfire
 
-- **47p-5c** a freeze is filed as a title card: on the test set's frozen take the Footage read
-  drops 0:04.8 to 0:10.2 as a "title span", so the motion reads never meet it and the summary
-  never prints what `freezes()` finds (4.7 to 10.3 s). Print the freezes; keep a still span that
-  is the picture itself (not a card) in the reads.
-- **47p-5d** a whole-picture turn reads as the liquid's own flow: the turned take (clockwise once
-  every 8 s inside a fixed rim) reads own flow 17.2%/s, "fast, churning", whole-field only 31%,
-  "one turn in 22 s". The affine fit takes out too little of a rotation inside a round mask; name
-  a rigid turn and its true period.
+- ~~**47p-5c**~~ shipped (R-4): a title span must differ from the footage a second either side
+  by 4 times the footage's own one-second change (cards 11.5 to 12.6 times, a freeze at most 1.7,
+  slow moments 2.1); the frozen take keeps every sample, the header and the Overall say "freezes
+  0:05.0 to 0:10.1" (made at 5 to 10 s; was "one steady pace"), and the flow is read outside it
+  (own flow 2.7, was 2.1 with it counted). `FREEZE_READ` carries the codec's re-send inside a
+  freeze (H.264 settles for two samples and re-sends once, 0.167% at 8.4 s).
+- ~~**47p-5d**~~ shipped (R-4): `findTurn` turns the picture itself between samples one apart
+  (block matching cannot see a 45° turn over the second); a turn takes the flow pairs back and is
+  added to every vector. Turned take: one turn in 7.9 s clockwise (true 8), own flow 3.3 (was
+  17.2, the good take 2.9), whole-field 99% (was 31%), carried 0.29 (was 0.10). A made texture
+  turned once every 8 s: 8.01 s, curl 1.57/s (was 0.89), own 0.6 (was 11.2).
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
-  overlays" masked and three 0.4 s "title spans" dropped, with neither on the sheets.
+  overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
+  "title spans" are gone with 47p-5c; the overlays are open.
+- **R-6** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
+  that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
+  as the median or as none. A rate per shot would name them; no test clip has one yet.
+- **R-7** a freeze inside the design read: the held frame is counted once a sample, so a long
+  freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
+  design read as the flow does, or say the look is the moving picture's.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
@@ -40,8 +51,10 @@ where reelreader grew, so old commits and comments still find them; new items he
 
 ## Open: features
 
-- **R-4 fault and jitter reads** (from the old handoff's 7a): named detectors for drained, frozen,
-  halo, seam and whole-plate turn, from the bad-take clips; they feed 47p-5c and 47p-5d.
+- **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
+  (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
+  every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
+  flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
 - **47p-5f** refit from real ratings: a rating page's rows as ratings.json, each film with a read
@@ -78,4 +91,17 @@ in it". The reference library stays private and ships empty.
 
 ## Failed
 
-Nothing tried here yet. Add each approach that did not work, with why, so it is not retried.
+Add each approach that did not work, with why, so it is not retried.
+
+- R-4, a title card told from a freeze by the jump into or out of it (the old `outNext`/`outPrev`
+  test alone): a slow liquid take's 0.4 s still moments jump 0.015 mean |dY| out, as much as
+  the frozen take's freeze does, so no bar on the jump separates them.
+- R-4, the card's own end frames against the footage a second away: a card's span takes in a
+  slow sample of the footage at each end, and then reads as footage. The middle frame works.
+- R-4, apart on either side: a slow moment straight after a faded card reached back into the
+  fade and read as a card (7.3 to 7.7 s on the faded test clip). Apart on every side that has
+  footage works.
+- R-4, the turn read on raw grey levels: the turned take's encoder key frame every 3 s raised
+  the change between two samples from about 4.5 grey levels to 8.7, and only 7 of 27 pairs
+  fell under 0.6 of the residual with no turn. With each image's mean and spread matched
+  first: 20 of 27 (22 under the bar of 0.75 it uses).
