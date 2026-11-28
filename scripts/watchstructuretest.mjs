@@ -40,7 +40,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { structureFrame, structureSummary, classifyProfile, illustrated, hueSplit } from './watchstructure.mjs';
+import { fileURLToPath } from 'node:url';
+import { structureFrame, structureSummary, structureLines, readFile, classifyProfile, illustrated, hueSplit } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
 import { toWork, blur } from './watchimage.mjs';
 
@@ -95,6 +96,39 @@ ok(vor.cells.whole >= 25, `random tiling: ${vor.cells.whole} whole cells (70 see
 ok(vor.cells.sidesN >= vor.cells.whole - 3 && Math.abs(vor.cells.sides - 6) < 0.8, `random tiling: ${f2(vor.cells.sides)} sides on average (Euler: about 6 for any tiling with three-way junctions)`);
 ok(vor.cells.mu2 != null && vor.cells.mu2 > 0.8, `random tiling: μ2 ${f2(vor.cells.mu2)} (a Poisson–Voronoi tiling's is about 1.8; the honeycomb's 0)`);
 ok(vor.cells.angleN >= 100 && vor.cells.angleDev > hexF.cells.angleDev + 8, `random tiling: angles ${f2(vor.cells.angleDev)}° off 120° against the honeycomb's ${f2(hexF.cells.angleDev)}° (Plateau's law tells them apart)`);
+
+// ─── a tiling, or the picture's own edges (R-16) ────────────────────────────
+// The read named "5 whole cells a frame" with three-way junctions on an
+// animated rabbit on grass. A tiling's walls are thin against its cells and
+// its junctions near 120°; a scene's edges (grass blades, a body, flowers)
+// enclose regions too, but with "borders" as thick as the regions and
+// junctions far off. Every made foam here must stay a tiling, down to three
+// whole cells in the frame, and a made meadow, which the old rule (three
+// whole cells) called 38 cells, must not.
+{
+  const foams = {
+    'honeycomb': hexF, 'random tiling': vor, 'ink honeycomb': structureFrame(foam(hex, { dark: false })),
+    'cored walls': structureFrame(foam(hex, { core: true, wall: 12 })), 'double walls': structureFrame(foam(hex, { wall: 12, double: true })),
+    'a honeycomb of 7 whole cells': structureFrame(foam(hexSeeds(160))), 'a honeycomb of 5': structureFrame(foam(hexSeeds(200), { wall: 10 })),
+    'a random tiling of 14 seeds': structureFrame(foam(randSeeds(14, 1))), 'a light random tiling of 25 seeds': structureFrame(foam(randSeeds(25, 1), { dark: false })),
+  };
+  for (const [name, fr] of Object.entries(foams)) ok(fr.cells.tiling === true && fr.cells.thickOverCell < 0.3, `${name}: a tiling (${fr.cells.whole} whole cells, walls ${f2(fr.cells.thickOverCell)} of a cell, angles ${f2(fr.cells.angleDev)}° off 120°)`);
+  const r = rng(11), blades = Array.from({ length: 160 }, () => ({ x: r() * W, y: H * 0.45 + r() * H * 0.55, h: 20 + r() * 50, a: (r() - 0.5) * 0.6 }));
+  const flowers = Array.from({ length: 14 }, () => [r() * W, H * 0.5 + r() * H * 0.5, 6 + r() * 8]);
+  // A white body and head on a green field under sky, bright blades of
+  // grass and white flowers in front: the rabbit sample's parts, drawn.
+  const meadow = structureFrame(img((x, y) => {
+    if (((x - 330) / 120) ** 2 + ((y - 230) / 150) ** 2 < 1 || ((x - 300) / 40) ** 2 + ((y - 70) / 70) ** 2 < 1) return [240, 240, 235];
+    for (const [a, b, d] of flowers) if (Math.hypot(a - x, b - y) < d) return [250, 250, 250];
+    for (const b of blades) { const t = (b.y - y) / b.h; if (t >= 0 && t <= 1 && Math.abs(x - (b.x + b.a * b.h * t)) < 2.5 * (1 - t) + 0.5) return [150, 220, 70]; }
+    return y < H * 0.4 ? [120, 180, 250] : [60, 140, 40];
+  }));
+  ok(meadow.cells.whole >= 3 && meadow.cells.tiling === false && meadow.cells.thickOverCell > 0.5, `a drawn meadow: ${meadow.cells.whole} regions (the old rule's "cells") but no tiling, "borders" ${f2(meadow.cells.thickOverCell)} of a region (over 0.5), angles ${f2(meadow.cells.angleDev)}° off`);
+  const ml = structureLines(structureSummary([meadow])).join('\n');
+  ok(/\*\*cells\*\*: no cell structure/.test(ml) && !/\*\*borders\*\*/.test(ml) && !/colour by structure/.test(ml) && !/satellites/.test(ml), 'a drawn meadow\'s summary says "no cell structure" and prints no borders, no colour by structure, no satellites');
+  const hl = structureLines(structureSummary([hexF])).join('\n');
+  ok(/\*\*cells\*\*: \d+ whole a frame/.test(hl) && /\*\*borders\*\*/.test(hl) && /colour by structure/.test(hl) && /Plateau's 120° holds/.test(hl), 'the honeycomb\'s summary still names its cells, borders, colour by structure and Plateau\'s law');
+}
 
 // ─── light ───────────────────────────────────────────────────────────────────
 const bright = structureFrame(foam(hex, { dark: false }));
@@ -258,12 +292,24 @@ const texture = (seed, w = W, h = H) => { const r = rng(seed), L = new Float32Ar
       ok(Math.abs(st?.cells?.whole - exp) <= Math.max(3, 0.1 * exp), `watchVideo on a drifting foam: ${st?.cells?.whole} whole cells in the structure read (about ${exp})`);
       ok(/## Structure and light/.test(md) && /\*\*cells\*\*: \d+ whole/.test(md) && /illustrated index\*\* \d\.\d\d/.test(md), 'summary.md carries the structure and light section, with numbers');
       ok(dj.structure?.cells?.whole === st.cells.whole, 'design.json carries the structure read (for a later --vs)');
+      ok(st?.cells?.tiling >= 0.5 && /colour by structure/.test(md), `the drifting foam reads as a tiling in ${f2(st?.cells?.tiling)} of the stills, and its summary keeps colour by structure`);
       const png = fs.existsSync(path.join(out, 'structure.png')) ? fs.readFileSync(path.join(out, 'structure.png')) : null;
       ok(png && png.readUInt32BE(16) === fw && png.readUInt32BE(20) === fh, `structure.png (the overlay) written beside the summary at ${png ? `${png.readUInt32BE(16)}×${png.readUInt32BE(20)}` : 'nothing'} (${fw}×${fh})`);
       // 1 px a frame at 10 a second on 480 px: 2.08% of the width a second.
       ok(st?.motion?.kind?.startsWith('glide') && Math.abs(st.motion.speed - 2.08) < 0.5, `the foam drifts one way at one speed: motion ${st?.motion?.kind} at ${f2(st?.motion?.speed)}% of the width a second (2.08)`);
     }
     fs.rmSync(dir, { recursive: true, force: true });
+    // The test set's footage with no cells (R-16). general-film.mp4, the
+    // animated rabbit on grass, read "5 whole cells a frame", "100% of 8
+    // junctions three-way, angles 32° from 120°" and borders over 45% of the
+    // frame in 0.2.0; the liquid dish good-take.mp4 read 5 cells, 33° off,
+    // with "borders" 1.99 of a cell. Neither frame is a tiling.
+    const ts = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'reelreader', 'testset');
+    for (const clip of ['general-film.mp4', 'good-take.mp4']) {
+      const rd = readFile(path.join(ts, clip)), txt = rd.lines.join('\n');
+      ok(rd.cells.whole >= 3 && rd.cells.tiling < 0.5 && rd.cells.thickOverCell > 0.5, `${clip}: ${rd.cells.whole} regions a still but ${f2(rd.cells.tiling)} of the stills a tiling ("borders" ${f2(rd.cells.thickOverCell)} of a region, angles ${f2(rd.cells.angleDev)}° off 120°)`);
+      ok(/\*\*cells\*\*: no cell structure/.test(txt) && !/\*\*borders\*\*/.test(txt) && !/border cores|nodes where borders meet/.test(txt), `${clip}: the summary says "no cell structure" and names no borders, cores or nodes`);
+    }
   }
 }
 
