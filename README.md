@@ -54,7 +54,9 @@ npm install -g reelreader          # then: reelreader <file or link>
 ```
 
 macOS: `brew install ffmpeg yt-dlp`. Debian or Ubuntu: `sudo apt install ffmpeg`, and yt-dlp
-from its own releases (the distribution's copy is often too old for YouTube).
+from its own releases (the distribution's copy is often too old for YouTube). Windows:
+`winget install Gyan.FFmpeg yt-dlp.yt-dlp`, then open a new terminal so the PATH has them
+(or `choco install ffmpeg yt-dlp`).
 
 **Claude Code plugin** (the skill, a helper agent and a `/reelreader` command):
 
@@ -171,7 +173,8 @@ The details of each field are at the top of [scripts/watchconfig.mjs](scripts/wa
   which words did.
 - **The report card is calibrated on two real liquid light shows.** Treat it as a description
   against those shows, not a quality score, until you refit it to your own ratings.
-- macOS and Linux (and WSL). Native Windows is not tried yet.
+- macOS, Linux, WSL and native Windows. CI runs `npm test` on Linux and on Windows for every
+  change; the owner's Mac runs it by hand.
 
 ## Tests
 

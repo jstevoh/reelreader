@@ -89,6 +89,7 @@ import { readMode, cueNumbers, generalMotionLines } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection } from './watchshots.mjs';
 import { structureRead } from './watchstructure.mjs';
+import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
@@ -156,8 +157,9 @@ function printHelp() {
 function findFfmpeg() {
   const tries = [process.env.FFMPEG, 'ffmpeg'].filter(Boolean);
   for (const t of tries) if (spawnSync(t, ['-version'], { stdio: 'ignore' }).status === 0) return t;
-  const py = spawnSync('python3', ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], { encoding: 'utf8' });
-  if (py.status === 0 && py.stdout.trim()) return py.stdout.trim();
+  const python = findPython();
+  const py = python ? spawnSync(python, ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], { encoding: 'utf8' }) : null;
+  if (py?.status === 0 && py.stdout.trim()) return py.stdout.trim();
   return null;
 }
 
@@ -169,19 +171,11 @@ function findFfmpeg() {
  * multiple formats but ffmpeg is not installed", and leaves the video and the
  * sound as two files (PLAN.md 47w, reproduced 2026-11-12 on the owner's Mac:
  * `source.f137.mp4` and `source.f251.webm`). So a bare name is looked up on
- * PATH first, and when it cannot be, yt-dlp is left to find ffmpeg itself.
+ * PATH first (`command -v`, or `where` on Windows: watchtools.mjs), and when
+ * it cannot be, yt-dlp is left to find ffmpeg itself.
  */
 function ffmpegLocation(bin = ff()) {
-  if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : null;
-  const r = spawnSync('sh', ['-c', 'command -v "$0"', bin], { encoding: 'utf8' });
-  const found = r.status === 0 ? r.stdout.trim() : '';
-  return found && path.isAbsolute(found) ? found : null;
-}
-
-function findYtDlp() {
-  if (spawnSync('yt-dlp', ['--version'], { stdio: 'ignore' }).status === 0) return ['yt-dlp'];
-  if (spawnSync('python3', ['-m', 'yt_dlp', '--version'], { stdio: 'ignore' }).status === 0) return ['python3', '-m', 'yt_dlp'];
-  return null;
+  return whichBin(bin);
 }
 
 /**
@@ -206,8 +200,6 @@ function softBin(hist, r, g, b) {
     if (w) hist[(r0 + i) * 16 + (g0 + j) * 4 + b0 + k] += w;
   }
 }
-
-const INSTALL = 'Install: `brew install ffmpeg yt-dlp` on a Mac; in a cloud session `python3 -m pip install yt-dlp imageio-ffmpeg`.';
 
 let FF_ = null;
 const ff = () => (FF_ ??= findFfmpeg() ?? fail(`no ffmpeg found. ${INSTALL}`, 2));
@@ -1626,8 +1618,9 @@ export { WatchError, FREEZE_FLOOR, FREEZE_READ, STILL, findFfmpeg, pickSource, f
 // import.meta.url is the bundle's own path), must not start a watch.
 // The file's own path, decoded (a URL's pathname keeps a space as %20, so in a
 // folder with a space the two never matched and the command did nothing).
+// On Windows the same file can also be spelled two ways (watchtools.mjs).
 const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watch.mjs'
-  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  && isMainModule(import.meta.url);
 if (main) {
   (async () => {
     try {

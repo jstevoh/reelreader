@@ -66,6 +66,7 @@ import { fileURLToPath } from 'node:url';
 import { toWork, blur, derivs, eig2, quantile, median, mean, cv, otsu, components, grow, distance, sample, hcv, savePng } from './watchimage.mjs';
 import { sharpnessLayers, motionLayers, depthLines, poolFrame } from './watchdepth.mjs';
 import { colourName } from './watchdesign.mjs';
+import { isMainModule } from './watchtools.mjs';
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
@@ -762,7 +763,7 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   return structureRead(frames, { lum, rate: 10, cut, out });
 }
 
-const main = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const main = isMainModule(import.meta.url);
 if (main) {
   const args = process.argv.slice(2), files = [], opt = {};
   for (let i = 0; i < args.length; i++) {

@@ -16,3 +16,21 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm test
+  # Native Windows (PLAN 47p-6d): the same npm test, every check as it is on
+  # Linux. ffmpeg from Chocolatey (gyan.dev's build, with libvpx, libvorbis,
+  # libopus and libx264, what the self-tests make their clips with); its
+  # shims land in a folder already on PATH. .gitattributes keeps the checkout's
+  # line ends LF, as the tests read the repository's own text.
+  test-windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        node: [22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: choco install ffmpeg -y --no-progress
+      - run: ffmpeg -hide_banner -version
+      - run: npm test

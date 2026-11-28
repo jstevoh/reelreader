@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Native Windows: reelreader runs there, and CI runs the whole `npm test` on `windows-latest`
+  beside Linux. Tools are found with `where` as well as `command -v`, Python as `python` or `py`
+  as well as `python3` (scripts/watchtools.mjs, with its test); the command starts when node is
+  handed it under any spelling of its path (drive letter case, short 8.3 names); the skill zip is
+  made with `tar` where there is no `zip`; the repository checks out with LF line ends
+  (.gitattributes). package.json's `os` now includes `win32`, so npm installs it there. The
+  private-text scan also catches a Windows home folder.
 - A frozen picture is no longer taken for a title card and dropped: the summary's header and
   Overall name each freeze ("It freezes from 0:05.0 to 0:10.1"), and the flow is read outside
   it. A title card must now stand apart from the footage on every side it has; cards spliced or

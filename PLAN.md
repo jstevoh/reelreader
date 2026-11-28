@@ -82,8 +82,12 @@ where reelreader grew, so old commits and comments still find them; new items he
 
 ## Open: platform and reach
 
-- **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname with
-  a resolved path, which differs on a drive letter. macOS, Linux and WSL work.
+- **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests
+  (scripts/watchtools.mjs; CI job `test-windows`, ffmpeg from Chocolatey). Still open: the
+  Codex/Antigravity install and `reelreader update` (PR #12) use `sh -c 'command -v'` and a
+  POSIX `agy` stand-in in their test; once #12 merges they move to `whichBin` and a `.cmd`
+  stand-in, or the Windows job goes red on them. Not tried: a URL fetch through yt-dlp on
+  Windows (CI has no network video), and the Microsoft Store Python.
 - **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
