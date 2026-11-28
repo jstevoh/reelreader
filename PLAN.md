@@ -16,6 +16,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ #8 |
 | R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
+| R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 
 ## Open: reads that misfire
@@ -151,8 +152,18 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   form, filed by a person, not a tool: the owner files it from the drafted text after that
   date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
 - **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
-  1024 px). The directory takes the listing icon once, at first save.
+  1024 px). The directory takes the listing icon once, at first save. The Codex and Antigravity
+  plugin files use it as their logo (R-30).
   The directory edition also names its support, documentation and privacy links.
+- **R-31** Codex and Antigravity are untried by hand: the install paths and plugin files follow
+  their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
+  Antigravity `.agents/skills`, `agy plugin install`), and the test plays `agy` with a stand-in.
+  Run `codex plugin marketplace add jstevoh/reelreader` and `agy plugin install` on a machine
+  that has them, watch the test set's cartoon through each, and note what differs. Listing in
+  the official Codex and Antigravity marketplaces is a submission (with 47p-6c, the owner's OK).
+- **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
+  point at `releases/latest`, so they follow each release, but its version line does not. A
+  release step that redeploys it (or a card that reads the version from npm) would close that.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
