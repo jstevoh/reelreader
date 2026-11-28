@@ -1,0 +1,11 @@
+# Every text file is checked out with LF line ends on every system, Windows
+# included (PLAN 47p-6d). The modules and tests read the repository's own
+# files (SKILL.md's front matter, the test set's answers, PLAN.md's lines) with
+# patterns written for "\n"; a Windows checkout with core.autocrlf, as GitHub's
+# windows runners and Git for Windows set it, would hand them "\r\n" instead.
+* text=auto eol=lf
+*.mp4 binary
+*.webm binary
+*.png binary
+*.jpg binary
+*.zip binary

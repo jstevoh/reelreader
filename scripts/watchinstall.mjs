@@ -53,7 +53,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { runBin, whichBin } from './watchtools.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -175,7 +175,8 @@ export function places(home, project, env = process.env) {
   };
 }
 
-const onPath = (bin, env) => spawnSync('sh', ['-c', 'command -v "$0"', bin], { encoding: 'utf8', env }).status === 0;
+// On PATH as the shell sees it, on any system (`where` on Windows: watchtools.mjs).
+const onPath = (bin, env) => whichBin(bin, env) !== null;
 const readStamp = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, STAMP), 'utf8')); } catch { return null; } };
 
 /**
@@ -197,7 +198,7 @@ export function installOne(agent, { src = source(), home = os.homedir(), project
     const icon = path.join(src.root, ICON);
     if (fs.existsSync(icon)) { fs.mkdirSync(path.join(where, path.dirname(ICON)), { recursive: true }); fs.copyFileSync(icon, path.join(where, ICON)); }
     else delete manifest.logo;
-    const r = spawnSync('agy', ['plugin', 'install', where], { encoding: 'utf8', env });
+    const r = runBin(whichBin('agy', env), ['plugin', 'install', where], { encoding: 'utf8', env });
     if (r.status !== 0) throw new Error(`agy plugin install ${where} failed: ${(r.stderr || r.stdout || '').trim().slice(0, 400)}`);
     return `antigravity: reelreader ${src.version} installed as a plugin by agy (from ${where})`;
   }

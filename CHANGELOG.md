@@ -26,6 +26,14 @@
   they drift. The skill is one file for every agent. New module `scripts/watchinstall.mjs`
   (`source`, `stageSkill`, `agentManifests`, `installOne`, `findInstalls`, `command`); the skill
   zip is made by its `stageSkill`, and now carries a `.reelreader.json` stamp with its version.
+- Native Windows: reelreader runs there, and CI runs the whole `npm test` on `windows-latest`
+  beside Linux. Tools are found with `where` as well as `command -v`, Python as `python` or `py`
+  as well as `python3` (scripts/watchtools.mjs, with its test); the command starts when node is
+  handed it under any spelling of its path (drive letter case, short 8.3 names); the skill zip is
+  made with `tar` where there is no `zip`; the repository checks out with LF line ends
+  (.gitattributes). package.json's `os` now includes `win32`, so npm installs it there. The
+  private-text scan also catches a Windows home folder. `reelreader install` and `update` find
+  and run Antigravity's `agy` on Windows too (an `agy.cmd` included).
 - The structure read no longer names cells on footage with none. A frame is a tiling only where
   its walls are under half a cell thick (and, with few cells, its junctions near 120°); elsewhere
   the summary says "no cell structure" and leaves out the borders, colour-by-structure and
