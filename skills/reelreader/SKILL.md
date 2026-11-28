@@ -34,9 +34,10 @@ any of these. It needs Node 20 or later and `ffmpeg` with `ffprobe`; `yt-dlp` on
    Do not build a verdict on it, and do not call a change real from one take on each side:
    film or fetch a second take first. Near black and hues a frame do hold.
 4. **The numbers miss faults; your eyes must not.** The summary describes; it does not
-   inspect. On the test set (below) it calls a take that freezes for five seconds "one steady
-   pace from start to end", and a take whose whole picture turns like a record "fast,
-   churning" flow of its own. Check every clip for: a flat run in the timeline's motion strip
+   inspect. It names two faults itself (a `freezes` line when the picture stands still, a
+   `turning` line when the whole picture turns as one body), and older versions called the
+   test set's frozen take "one steady pace from start to end" and its turned take "fast,
+   churning" flow. Every other fault is yours to find. Check every clip for: a flat run in the timeline's motion strip
    (a freeze), the same shapes moved round the centre together from frame to frame (the
    whole picture turning, not the content flowing), the picture emptying to black or to a
    flat field (drained), a ring or halo that sits around every form, a hard seam. When the

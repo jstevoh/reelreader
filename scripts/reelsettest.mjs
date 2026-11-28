@@ -34,20 +34,20 @@
  *   (e) each clip, watched with the key's flags, measures what the key leans
  *       on: its read (liquid or general, and by what; a read the flags force
  *       is never claimed, only held to have been honoured), its cuts, its freezes
- *       (from `freezes()`, the tool's own detector), its turning and its own
- *       flow. The bad takes run with --liquid, as the key says a known liquid
+ *       (from `freezes()` read as the summary reads them, FREEZE_READ), its
+ *       title spans, its turning (a rigid turn named, with its period and
+ *       sense, or none) and its own flow; and the summary prints the words
+ *       the key gives for each fault (`summarySays`) and not the misreads it
+ *       used to print (`summaryNot`). The bad takes run with --liquid, as the key says a known liquid
  *       take always should (a fault can knock out a liquid cue, 47p-3b);
  *   (f) the bad takes' faults are real and different: the frozen take holds
  *       one stillness the good take does not have, and the turned take's
  *       curl is far from the good take's, so the key's two faults are in the
  *       pictures and not in the bands.
  *
- * `summaryMisses` in the key are things the summary does not say today though
- * the frames show them (the freeze read as "one steady pace", the turn as
- * churning flow). They are printed as notes, never as passes or failures:
- * holding the summary to its own blind spot would fail the day a fault
- * detector (PLAN 7a) fixes it, and that day the key wants rewriting, which
- * the note says.
+ * Until the fault reads (PLAN 47p-5c, 47p-5d, R-4) the key kept these as
+ * notes, `summaryMisses`: the freeze read as "one steady pace", the turn as
+ * churning flow. The summary now names both, so they are checks.
  */
 
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { watchVideo, freezes, findFfmpeg } from './watch.mjs';
+import { watchVideo, freezes, findFfmpeg, FREEZE_READ } from './watch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
@@ -168,8 +168,8 @@ async function read(name, file, flags) {
   const r = await watchVideo(file, { out: path.join(tmp, name), quiet: true, ...flagOpts(flags) });
   const p = r.design.physics ?? {};
   return {
-    r, liquid: r.mode.liquid, how: r.mode.how, cuts: r.cuts.length, frz: freezes(r),
-    curl: p.curl?.med, own: p.own?.med, carried: p.carried?.med,
+    r, liquid: r.mode.liquid, how: r.mode.how, cuts: r.cuts.length, frz: freezes(r, FREEZE_READ),
+    curl: p.curl?.med, own: p.own?.med, carried: p.carried?.med, turn: p.turn ?? null, titles: r.footage?.titleSpans ?? [],
     summary: fs.readFileSync(path.join(r.out, 'summary.md'), 'utf8'),
   };
 }
@@ -188,16 +188,18 @@ function hold(name, got, e, flags = []) {
   if ('curlAbsMin' in e) check(`${tag}: turning (|curl| over ${e.curlAbsMin}/s)`, Number.isFinite(got.curl) && Math.abs(got.curl) > e.curlAbsMin, f2(got.curl));
   if (e.ownFlow) check(`${tag}: its own flow ${e.ownFlow[0]} to ${e.ownFlow[1]}% of the width a second`, within(got.own, e.ownFlow), f2(got.own));
   if (e.carried) check(`${tag}: carried ${e.carried[0]} to ${e.carried[1]}`, within(got.carried, e.carried), f2(got.carried));
+  if ('titleSpans' in e) check(`${tag}: ${e.titleSpans} title span${e.titleSpans === 1 ? '' : 's'} dropped`, got.titles.length === e.titleSpans, got.titles.map(z => `${f2(z.from)}-${f2(z.to)}`).join(', ') || 'none');
+  if (e.turn === false) check(`${tag}: no rigid turn`, !got.turn, got.turn ? `${f2(got.turn.period)} s` : 'none');
+  if (e.turnPeriod) check(`${tag}: a rigid turn ${e.turnSense ?? ''}, once every ${e.turnPeriod[0]} to ${e.turnPeriod[1]} s`, !!got.turn && within(got.turn.period, e.turnPeriod) && (!e.turnSense || (got.turn.omega > 0 ? 'clockwise' : 'anticlockwise') === e.turnSense),
+    got.turn ? `${f2(got.turn.period)} s, ${got.turn.omega > 0 ? 'clockwise' : 'anticlockwise'}` : 'none');
 }
 
 const reads = {};
 for (const c of key.clips) {
   reads[c.name] = await read(c.name, path.join(SET, c.file), c.flags);
   hold(c.name, reads[c.name], c.expect, c.flags);
-  for (const m of c.summaryMisses ?? []) {
-    if (reads[c.name].summary.includes(m.says)) note(`${c.name}: the summary still says "${m.says}" over ${m.what}; the key's warning stands`);
-    else note(`${c.name}: the summary no longer says "${m.says}" over ${m.what}: update testset/README.md and answers.json`);
-  }
+  for (const w of c.summarySays ?? []) check(`(e) ${c.name}: the summary says "${w}"`, reads[c.name].summary.includes(w));
+  for (const w of c.summaryNot ?? []) check(`(e) ${c.name}: the summary does not say "${w}"`, !reads[c.name].summary.includes(w));
 }
 
 // (f) the faults are in the pictures.
