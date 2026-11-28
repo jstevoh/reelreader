@@ -61,6 +61,11 @@ where reelreader grew, so old commits and comments still find them; new items he
 
 ## Open: features
 
+- **R-18 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
+  models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
+  wide shot, and the others proposed with them) and ship them with reelreader, even though they
+  make the package heavier. Each model gets a known-answer test on the test set (and made clips),
+  its size and run time stated in the README, and a way to run without it.
 - **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
   (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
   every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that

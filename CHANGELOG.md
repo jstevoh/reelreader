@@ -15,6 +15,7 @@
   bundles a script importing reelreader into one file ran it inside the bundle, where it printed
   its usage and exited 2. `repotest` now runs each module under another name and holds that.
 - The release publishes to npm by trusted publishing only (the token line is gone).
+- A text-only directory edition of the plugin (`directory/`) for Anthropic's plugin directory, and an icon.
 
 ## 0.2.0 (2026-11-28)
 
