@@ -547,11 +547,24 @@ export function structureFrame(img, { keep = false } = {}) {
   const flatShare = lit ? flat / lit : null;
   const bandsHeld = bands.filter(b => b >= Math.max(2, 0.05 * specks.length)).length;
 
+  // A tiling, or the picture's own edges? A foam's walls are thin against
+  // its cells (the honeycomb test's 0.14 of a cell, a random tiling's 0.12,
+  // the thickest made foam 0.24) and its junctions sit near 120° (5° on the
+  // honeycomb, 13° to 17° on random tilings of 14 to 70 cells). An animated
+  // rabbit on grass (the testset's general-film.mp4, R-16) segments into
+  // 4 to 9 "cells" whose "borders" are bright grass and the body itself:
+  // 1.1 to 1.3 times as thick as the cells they enclose, covering 43 to 49%
+  // of the frame, junction angles 24° to 32° off. The specks below already
+  // took half a cell as the line (a field of discs reads as fat "borders"
+  // round small "cells"); the same line says whether there are cells at all,
+  // and few cells with angles more than 25° off 120° are not a foam either.
+  const thickOverCell = thickPx != null && cellD ? (thickPx / w) * 100 / cellD : null;
+  const tiling = whole.length >= 3 && thickOverCell != null && thickOverCell < 0.5 && !(whole.length < 8 && degrees.length >= 4 && median(dev) > 25);
   const out = {
     w, h,
-    cells: { whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
+    cells: { tiling, whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
       junctions: degrees.length, threeWay: degrees.length ? degrees.filter(d => d === 3).length / degrees.length : null, angleDev: median(dev), angleN: angles.length,
-      thick: thickPx != null && cells.length ? (thickPx / w) * 100 : null, thickOverCell: thickPx != null && cellD ? (thickPx / w) * 100 / cellD : null, borderShare: borderArea / n, seg: segHow },
+      thick: thickPx != null && cells.length ? (thickPx / w) * 100 : null, thickOverCell, borderShare: borderArea / n, seg: segHow },
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
       width: median(widths) != null ? (median(widths) / w) * 100 : null, widthP10: widths.length ? (quantile(widths, 0.1) / w) * 100 : null, widthP90: widths.length ? (quantile(widths, 0.9) / w) * 100 : null,
       lineCv: cv(lineWidths), widthCv: cv(widths) },
@@ -616,7 +629,7 @@ export function structureSummary(frames, { layers = null, motion = null } = {}) 
   };
   const s = {
     stills: frames.length, size: `${frames[0].w}x${frames[0].h}`,
-    cells: Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])),
+    cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
     edges: { n: medOf(frames, f => f.edges.n), types: Object.fromEntries(['step', 'line', 'double', 'halo'].map(k => [k, mean(frames.map(f => f.edges.types[k]))])),
       width: medOf(frames, f => f.edges.width), widthP10: medOf(frames, f => f.edges.widthP10), widthP90: medOf(frames, f => f.edges.widthP90), lineCv: medOf(frames, f => f.edges.lineCv) },
     light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars),
@@ -641,20 +654,28 @@ export function structureLines(s) {
   const c = s.cells, e = s.edges, l = s.light, k = s.specks;
   const order = c.mu2 == null ? '' : c.mu2 < 0.3 ? ', ordered like a honeycomb' : c.mu2 < 1.8 ? ', the spread of a coarsened soap froth' : ', disordered';
   const plateau = c.angleDev == null ? '' : c.angleDev < 12 ? ' (Plateau\'s 120° holds)' : ' (off Plateau\'s 120°)';
+  // Cells are read where most stills are a tiling (thin walls, junctions
+  // near 120°: see structureFrame); a summary from before 0.3.0 has no
+  // tiling share and keeps the old rule, three whole cells.
+  const cells = c.whole >= 3 && (c.tiling == null || c.tiling >= 0.5);
   const df = l.darkField == null ? '' : l.darkField > 0.25 ? 'dark field: the light lives on the edges' : l.darkField < -0.25 ? 'bright field: the edges are darker than the middles' : 'even: edges and middles alike';
   const lines = [
     '## Structure and light',
     '',
     `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size} (sizes in % of the frame's width).`,
-    c.whole >= 3
+    cells
       ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= 8 ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= 4 ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= 8 ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
-      : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
-    `- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`,
+      : c.whole >= 3
+        ? `- **cells**: no cell structure: ${f(c.whole, 0)} regions a frame, but their "borders" are ${f(c.thickOverCell, 2)}× as thick as the regions they enclose and cover ${pc(c.borderShare)} of the frame${c.junctions >= 4 && c.angleDev != null ? `, junction angles ${f(c.angleDev, 0)}° from 120°` : ''} (a tiling's walls are under half a cell, its junctions near 120°): the edges are the picture's own forms, not walls; ${pc(c.tiling)} of the stills read as a tiling`
+        : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
+    ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),
     `- **edges**: ${f(e.n, 0)} profiles: step ${pc(e.types.step)}, line ${pc(e.types.line)}, double line ${pc(e.types.double)}, halo ${pc(e.types.halo)}; width ${f(e.width, 2)}% (${f(e.widthP10, 2)} to ${f(e.widthP90, 2)}), line widths spread ${f(e.lineCv, 2)}`,
-    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; borders hold ${f(l.edgeLight, 2)}× their share of the light; ${f(l.speculars, 0)} specular highlights a frame`,
-    `- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`,
+    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light; ${f(l.speculars, 0)} specular highlights a frame`,
+    // Interiors, flanks, cores and nodes are a tiling's parts: without one
+    // they would name the colours of grass and a body as walls and nodes.
+    ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),
     `- **colour fringe**: ${l.fringe ? `red and blue edges ${f(l.fringe.absPx, 2)} px apart at the median, ${f(l.fringe.radialPx, 2)} px outward (a lens's lateral aberration reads above about 0.3)` : 'no edges strong enough to read'}`,
-    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${f(k.satellites, 0)} satellites (under a fifth of a cell); arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < 0.8 ? 'clumped' : k.clarkEvans > 1.25 ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
+    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < 0.8 ? 'clumped' : k.clarkEvans > 1.25 ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
     ...depthLines(s.layers, s.motion),
     `- **illustrated index** ${f(s.illustrated.index, 2)} (0 photographic, 1 drawn): flat fills ${f(s.illustrated.parts.flat, 2)}, one line width ${f(s.illustrated.parts.lineWidth, 2)}, one form size ${f(s.illustrated.parts.formSize, 2)}, few octaves ${f(s.illustrated.parts.octaves, 2)}, few specks ${f(s.illustrated.parts.fewSpecks, 2)}, colour ignores structure ${f(s.illustrated.parts.colourIgnoresStructure, 2)}`,
   ];
@@ -663,7 +684,7 @@ export function structureLines(s) {
 
 /** The measures two reads are compared on: [key path, label, digits]. */
 export const COMPARE = [
-  ['cells.whole', 'whole cells a frame', 0], ['cells.diam', 'cell size (% width)', 1], ['cells.diamCv', 'cell size spread', 2], ['cells.mu2', 'sides μ2', 2], ['cells.angleDev', 'junction angle off 120° (°)', 0],
+  ['cells.tiling', 'stills read as a tiling', 2], ['cells.whole', 'whole cells a frame', 0], ['cells.diam', 'cell size (% width)', 1], ['cells.diamCv', 'cell size spread', 2], ['cells.mu2', 'sides μ2', 2], ['cells.angleDev', 'junction angle off 120° (°)', 0],
   ['cells.thickOverCell', 'border thickness / cell', 2], ['cells.borderShare', 'border share of frame', 2],
   ['edges.types.double', 'double-line edges', 2], ['edges.types.halo', 'halo edges', 2], ['edges.width', 'edge width (% width)', 2], ['edges.lineCv', 'line width spread', 2],
   ['light.darkField', 'dark-field index', 2], ['light.edgeLight', 'light on borders (× share)', 2], ['light.speculars', 'specular highlights', 0], ['light.fringe.radialPx', 'fringe outward (px)', 2], ['light.hueSplit', 'colour split by structure', 2],
