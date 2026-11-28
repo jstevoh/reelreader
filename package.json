@@ -11,7 +11,8 @@
   },
   "os": [
     "darwin",
-    "linux"
+    "linux",
+    "win32"
   ],
   "license": "MIT",
   "author": "OmniBrains (https://omnibrains.org)",
@@ -68,6 +69,7 @@
     "scripts/watchscale.mjs",
     "scripts/watchshots.mjs",
     "scripts/watchstructure.mjs",
+    "scripts/watchtools.mjs",
     "scripts/watchwords.mjs",
     "skills/",
     "agents/",
@@ -76,7 +78,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchpacetest.mjs && node scripts/watchscaletest.mjs && node scripts/watchcameratest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchfittest.mjs && node scripts/watchstructuretest.mjs && node scripts/reelsettest.mjs && node scripts/watchinstalltest.mjs && node scripts/repotest.mjs",
+    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchpacetest.mjs && node scripts/watchscaletest.mjs && node scripts/watchcameratest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchfittest.mjs && node scripts/watchstructuretest.mjs && node scripts/reelsettest.mjs && node scripts/watchinstalltest.mjs && node scripts/watchtoolstest.mjs && node scripts/repotest.mjs",
     "repotest": "node scripts/repotest.mjs",
     "skillzip": "node scripts/skillzip.mjs"
   }
