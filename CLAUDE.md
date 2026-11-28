@@ -23,7 +23,10 @@ pull request, and ChromaGlass consumes the published package like anyone else.
   for this repository only (never packed).
 - `skills/reelreader/` the judging skill, its words guide, evals and the test set with known
   answers; `agents/` the helper agent (a copy of the skill's); `commands/` the `/reelreader`
-  command; `.claude-plugin/` the plugin and marketplace files.
+  command; `.claude-plugin/` the plugin and marketplace files. `directory/` the listing in Anthropic's
+  plugin directory: text and pictures only (no scripts, as the directory requires of an
+  unverified organization), the same skill and agent byte for byte (repotest (b)) and a
+  command that calls the npm package. Change the skill or agent in both places.
 - `bin/reelreader.mjs` the npm command. `docs/demo/` the README's real run.
 
 Other programs import the modules by path (`reelreader/scripts/watch.mjs`), so an exported
@@ -62,8 +65,9 @@ CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
 
 ## Releasing
 
-1. Raise the version in `package.json`, `.claude-plugin/plugin.json` and
-   `.claude-plugin/marketplace.json` (repotest (b) holds them equal) and add its section to
+1. Raise the version in `package.json`, `.claude-plugin/plugin.json`,
+   `.claude-plugin/marketplace.json` and `directory/.claude-plugin/plugin.json` (repotest (b)
+   holds them equal) and add its section to
    `CHANGELOG.md` (the release notes are cut from it). Merge that PR.
 2. Run the `release` workflow from the Actions tab on main (workflow_dispatch; cloud sessions
    cannot push tags). It runs the tests, makes the tag `v<version>` at that commit, puts the
