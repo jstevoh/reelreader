@@ -2,6 +2,13 @@
 
 ## 0.2.1 (2026-11-28)
 
+- The structure read no longer names cells on footage with none. A frame is a tiling only where
+  its walls are under half a cell thick (and, with few cells, its junctions near 120°); elsewhere
+  the summary says "no cell structure" and leaves out the borders, colour-by-structure and
+  satellites lines. The test set's animated rabbit read "5 whole cells" with junctions 32° off
+  120°; its "borders" are 1.1 to 1.3 times the regions they enclose, and it now reads none.
+  `structureFrame` returns `cells.tiling` (true or false), `structureSummary` the share of stills
+  that are tilings.
 - A frozen picture is no longer taken for a title card and dropped: the summary's header and
   Overall name each freeze ("It freezes from 0:05.0 to 0:10.1"), and the flow is read outside
   it. A title card must now stand apart from the footage on every side it has; cards spliced or
