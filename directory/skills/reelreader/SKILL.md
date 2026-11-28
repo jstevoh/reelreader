@@ -156,6 +156,12 @@ median, spread, whether neighbouring shots are alike, and from 64 shots the 1/f 
 sections the cutting falls into by pace, and where cuts, motion and loudness peak together.
 They say what the cutting does, never whether it holds an audience: no measure here has been
 held against real retention, so do not promise a hook "works".
+The camera lines (summary, report's Camera moves) say what the camera does in each shot:
+static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
+("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a
+truck and a zoom like a dolly, so say pan and push, not which rig; and where a subject fills
+the frame and moves, the read follows the subject, so check the sheets before calling it a
+camera move. Whip pans are not read yet (they smear and read as "not read").
 
 **Colourist.** The palette and each colour's share; colourfulness on the Hasler–Süsstrunk
 scale; the two strongest hues' angle (analogous, complementary) and the warm share; luminance

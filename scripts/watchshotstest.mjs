@@ -151,7 +151,8 @@ const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
 check('(c) design.json carries the list', dj.shots?.count === 8 && dj.shots?.onBeat?.on === 5 && !('lines' in dj.shots), `${dj.shots?.count}`);
 const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
 const ids = [...page.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
-check('(c) report.html has the shot list after the timeline', ids.includes('timeline') && ids[ids.indexOf('timeline') + 1] === 'shots' && (page.match(/<tr><td>\d+<\/td><td>\d:\d\d\.\d/g) ?? []).length === 8, ids.join(', '));
+// Rows counted inside the shot list only: the camera section (R-9) has a row a shot too.
+check('(c) report.html has the shot list after the timeline', ids.includes('timeline') && ids[ids.indexOf('timeline') + 1] === 'shots' && ((page.split('<section id="shots">')[1] ?? '').split('</section>')[0].match(/<tr><td>\d+<\/td><td>\d:\d\d\.\d/g) ?? []).length === 8, ids.join(', '));
 
 // (d) palettes: shot 1 red, shot 2 blue.
 const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
