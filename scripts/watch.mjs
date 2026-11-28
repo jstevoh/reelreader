@@ -6,7 +6,8 @@
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest
- *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
  * the evaluation of both the app better and looking at examples online". Claude
@@ -94,7 +95,7 @@ import { structureRead } from './watchstructure.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', refit: false, notes: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -140,6 +141,8 @@ function parseArgs(argv) {
     // A folder, a playlist or a list of links as one ranked table and a rating page; refit the card to the ratings; what the notes say (watchbatch.mjs, 47p-5).
     else if (a === '--batch') opt.batch = v();
     else if (a === '--rank') opt.rank = v();
+    // The group a batch's clips are rated in ("take", "real show"): the refit fits and checks within groups (47p-5j).
+    else if (a === '--group') opt.group = v();
     else if (a === '--refit') opt.refit = true;
     else if (a === '--notes') opt.notes = true;
     else if (a === '--selftest') opt.selftest = true;
@@ -150,7 +153,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 10).map(l => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 11).map(l => l.replace(/^ \* ?/, '')).join('\n'));
 }
 
 // ─── tools ───────────────────────────────────────────────────────────────────
@@ -1642,6 +1645,13 @@ const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watch.mjs'
 if (main) {
   (async () => {
     try {
+      // The skill put where Codex, Antigravity or Claude Code look for skills,
+      // and kept current there (scripts/watchinstall.mjs). A verb, not a flag,
+      // as npx users expect; a file of that name in this folder is still a video.
+      const verb = process.argv[2];
+      if (['install', 'update', '--version', '-v'].includes(verb) && !fs.existsSync(verb)) {
+        process.exit(await (await import('./watchinstall.mjs')).command(process.argv.slice(2)));
+      }
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));

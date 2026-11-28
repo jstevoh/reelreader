@@ -70,6 +70,38 @@ Then send Claude a link or a file, or type `/reelreader <link or file>`.
 Settings → Capabilities → Skills. The zip carries the scripts inside it, so it runs where
 Claude runs code; that sandbox needs ffmpeg, and links need a network that the site serves.
 
+**Codex and Antigravity.** The same skill, in the open Agent Skills form both read (a
+`SKILL.md` folder), with its scripts inside, so the agent runs reelreader itself:
+
+```
+npx reelreader install                       # every agent this machine has
+npx reelreader install --agent codex         # ~/.agents/skills/reelreader
+npx reelreader install --agent antigravity   # a plugin, through Antigravity's agy command
+npx reelreader install --project             # this project's .agents/skills (Codex and Antigravity both read it)
+```
+
+Or as a plugin from this repository: `agy plugin install https://github.com/jstevoh/reelreader`
+for Antigravity, and `codex plugin marketplace add jstevoh/reelreader` for Codex, then install
+reelreader from the Plugins list in the Codex app. Without npm, unzip `reelreader-skill.zip`
+from the [latest release](https://github.com/jstevoh/reelreader/releases/latest) into
+`~/.agents/skills/` (Codex) or a project's `.agents/skills/` (Codex and Antigravity), or into
+the global skills folder [Antigravity's skills page](https://antigravity.google/docs/skills)
+names. The agent needs Node 20+ and ffmpeg where it runs commands.
+
+**Keeping every copy current.** A release goes to npm, to the GitHub release (the skill zip)
+and to this repository's plugin files at once, from one version. Then:
+
+| Where | Update with |
+|---|---|
+| command line | `npx reelreader@latest …` is always the newest; `npm update -g reelreader` for a global install |
+| skills put in place by `reelreader install` | `npx reelreader@latest update` (finds and rewrites every copy, user-wide and in this project) |
+| Claude Code plugin | `/plugin marketplace update reelreader` (or turn on auto-update in `/plugin`) |
+| Codex plugin | `codex plugin marketplace upgrade reelreader` |
+| Antigravity plugin | `agy plugin install https://github.com/jstevoh/reelreader` again |
+| Claude apps | download the zip from the latest release and add it again |
+
+`reelreader --version` says which version this copy is, and whether npm has a newer one.
+
 ## What it makes
 
 From one clip, in its out folder (`--out DIR`, else a temp folder):
@@ -101,10 +133,12 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
-reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat]
+reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
+reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]] [--force]
+reelreader update | --version                # every installed copy to this version; which version this is
 ```
 
 **Batch runs and your own eval set.** `--batch` watches every clip in a folder, a playlist or a
@@ -113,7 +147,14 @@ list of paths and links, and writes one ranked table (`batch.md`, `.csv`, `.json
 sheet, takes a mark from 1 to 5, a note, and notes pinned to moments, and saves
 `ratings.json`. It runs from the disk with no server and sends nothing anywhere. `--refit`
 fits the report card's bands to the clips you rated highest and says how well the fit agrees
-on clips left out of it; later runs grade with your fit only when that agreement holds.
+on clips left out of it; later runs grade with your fit only when that agreement holds. When
+you rate clips from different sources (your own takes and the films you measure them against),
+give each round a group (`--batch takes/ --group take`, or `"group"` on an entry): the refit
+then takes its bands from the best of each group and decides on the agreement inside the
+groups, so a card that only tells one source from the other is not taken for one that ranks
+your takes. It also lists the measures that follow your marks, each with how often shuffled
+marks do as well, and writes every figure to `card-fit.json` for other programs. A ratings
+file may also be a list of rows (`[{ "key": …, "overall": … }]`), as a database exports it.
 `--notes` groups what the notes keep saying, and flags a theme on three clips or more as a
 candidate fault check.
 
@@ -190,7 +231,9 @@ The details of each field are at the top of [scripts/watchconfig.mjs](scripts/wa
 `npm test` runs the self-test, the tests that make their own clips or use the test set (with
 nothing but Node and ffmpeg) and `scripts/repotest.mjs`, which holds the package whole: every
 module packed, every test run, one version everywhere, the command working through npx, the
-skill zip running from its own folder (about ten minutes).
+skill zip running from its own folder, the Codex and Antigravity plugin files made from one
+source (about ten minutes). `scripts/watchinstalltest.mjs` installs and updates the skill for
+each agent in a made-up home folder.
 
 ## Use it from code
 

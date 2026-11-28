@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- reelreader for Codex and Antigravity. `reelreader install [--agent codex|antigravity|claude]
+  [--project]` puts the skill, with its scripts inside, where each agent reads skills
+  (`~/.agents/skills` for Codex; a project's `.agents/skills` for both; a plugin through `agy`
+  for Antigravity user-wide), and `reelreader update` rewrites every copy it put anywhere at the
+  running version. `reelreader --version` says the version and whether npm has a newer one. The
+  repository is also a Codex plugin marketplace (`codex plugin marketplace add
+  jstevoh/reelreader`) and an Antigravity plugin (`agy plugin install <this repository>`); its
+  `.codex-plugin`, `.antigravity-plugin` and `.agents/plugins` files are made by
+  `scripts/agentfiles.mjs` from package.json and the Claude Code plugin, and repotest fails when
+  they drift. The skill is one file for every agent. New module `scripts/watchinstall.mjs`
+  (`source`, `stageSkill`, `agentManifests`, `installOne`, `findInstalls`, `command`); the skill
+  zip is made by its `stageSkill`, and now carries a `.reelreader.json` stamp with its version.
 - The structure read no longer names cells on footage with none. A frame is a tiling only where
   its walls are under half a cell thick (and, with few cells, its junctions near 120°); elsewhere
   the summary says "no cell structure" and leaves out the borders, colour-by-structure and
@@ -18,6 +30,20 @@
   the flow: the test set's turned take reads one turn in 7.9 s and its own flow 3.3% of the width
   a second (it read 17.2%, "fast, churning"). `physicsSummary` returns `turn`, and takes a
   `still` mask; `watchVideo` returns `freezes`; `FREEZE_READ` is exported.
+- The refit reads groups. An entry's `group` ("take", "real show"; a batch run's `--group NAME`
+  writes it on every clip) makes the refit take its bands from the best of each group, print
+  the agreement within each group beside the one over all, and decide whether later runs use
+  the fit on the within figure. Before, a round that marked real shows above one's own takes
+  fitted the real shows' bands again and could be used for agreeing only on which was which.
+- The refit lists the measures that follow the marks (within the groups), each with how often
+  shuffled marks do as well, and how many would by chance; the real-show card's agreement gets
+  the same shuffled-marks figure.
+- `card-fit.json` carries `schema: 1`, the within-group figures, `groups` and `leads`.
+- A ratings file may be a list of rows (`[{ key, overall, … }]`), as a database exports it.
+- The rating page keeps keys it does not set (a group, another page's own) when it saves.
+- New exports from `scripts/watchfit.mjs`: `asRatings`, `groupOf`, `likedOfGroups`,
+  `withinRho`, `shuffledP`, `marksLeads`, `FIT_SCHEMA`, `DRAWS`, `MIN_GROUP`. `refit` takes a
+  `draws` option and returns `groups` and `leads`; nothing existing changed its arguments.
 - A pace and structure read for cut footage (`scripts/watchpace.mjs`): how the first 3 s
   compare with the rest (first cut, cuts, motion, loudness, when sound starts), the rhythm of
   the shot lengths (average and median, spread, whether neighbouring shots are alike, and from

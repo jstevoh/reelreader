@@ -15,9 +15,11 @@ not claim.
 
 Run it however it is installed: `npx reelreader …` (or `reelreader …` after
 `npm install -g reelreader`); `node "${CLAUDE_PLUGIN_ROOT}/bin/reelreader.mjs" …` from the
-Claude Code plugin; or `node scripts/watch.mjs …` from its source, or from this skill's own
-folder when the skill came as a zip with its scripts inside. Below, `reelreader` stands for
-any of these. It needs Node 20 or later and `ffmpeg` with `ffprobe`; `yt-dlp` only for links.
+Claude Code plugin; `node bin/reelreader.mjs …` from the root of a Codex or Antigravity plugin
+install (two folders above this skill); or `node scripts/watch.mjs …` from its source, or
+from this skill's own folder when the skill came as a zip or from `reelreader install`, with
+its scripts inside. Below, `reelreader` stands for any of these. This skill is the same in
+Claude Code, Codex and Antigravity: where it says Claude, read the agent running it. It needs Node 20 or later and `ffmpeg` with `ffprobe`; `yt-dlp` only for links.
 `reelreader --selftest` says at once whether this machine's ffmpeg will do.
 
 ## Honesty rules (read these first)
@@ -77,7 +79,7 @@ reelreader clip.mp4 --out <dir> --liquid                # or --general: choose t
 reelreader ours.mp4 --out <dir> --vs <reference dir or kept name>   # gaps, biggest first
 reelreader --before A.mp4 --after B.mp4 --out <dir>     # what changed: diff.md, pairs.png
 reelreader clip.mp4 --out <dir> --keep <name> --note "why"   # into your reference library
-reelreader --batch <folder | playlist | list.txt> --out <dir>   # one ranked table, rate.html
+reelreader --batch <folder | playlist | list.txt> --out <dir> [--group take]   # one ranked table, rate.html
 reelreader --refit ratings.json                         # fit the card to the person's ratings
 reelreader --notes ratings.json                         # what their notes keep saying
 reelreader --refs                                       # the library
