@@ -98,6 +98,7 @@ where reelreader grew, so old commits and comments still find them; new items he
   date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
 - **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
   1024 px). The directory takes the listing icon once, at first save.
+  The directory edition also names its support, documentation and privacy links.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
