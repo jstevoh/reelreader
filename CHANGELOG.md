@@ -59,6 +59,14 @@
   and cached, checked by SHA-256 (`REELREADER_FACE_MODEL` for an offline copy, `--no-faces` to
   skip). It matches onnxruntime's box on the test portrait within half a pixel. Held by
   `scripts/watchscaletest.mjs`. `writeShotsCsv` is exported from `scripts/watchshots.mjs`.
+- A camera move read (`scripts/watchcamera.mjs`): for every shot, static, pan, tilt, push in
+  or pull out, roll or handheld, when each move starts and stops inside the shot, and how
+  fast, from one fit of the picture's slide, growth and turn to the flow between samples a
+  quarter second apart; over the clip, how many shots move against the 16% (1959) and 6%
+  (1999) of Hollywood films, and what share of the runtime each move takes. In every summary,
+  `design.json` (`camera`) and the report's new Camera moves section, after Pace and structure.
+  Held by `scripts/watchcameratest.mjs` on made camera paths: every move named at 2, 4 and 10
+  samples a second, speeds within 10%.
 - `docs/narrative.md`: what research on films, television and short video measures, and the
   plan for narrative reads (camera moves, more transitions, shot scale, speech, scenes).
 - `watchstructure.mjs` starts its command line only when run under its own name. A program that

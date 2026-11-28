@@ -92,7 +92,7 @@ measure, not as findings.
 |---|---|---|
 | hard cuts, dissolves, fades, cuts on a beat, shot lengths | already shipped (`watch.mjs`, `watchcuts.mjs`, `watchshots.mjs`) | 47w-2, 47p-5 |
 | the opening against the rest; ASL, median, spread, neighbours alike, 1/f slope; sections by pace; intensity peak | `scripts/watchpace.mjs` | R-8 (shipped) |
-| camera moves per shot: static, pan, tilt, zoom (push in, pull out), roll, handheld shake; whip pans | the global motion fit the physics and structure reads already make, per shot | R-9 |
+| camera moves per shot: static, pan, tilt, push in, pull out, roll, handheld shake, when each starts and stops | `scripts/watchcamera.mjs`: a similarity fit (slide, growth, turn) to the flow field between samples a quarter second apart, per shot | R-9 (shipped) |
 | other transitions: wipes, whip pans, match cuts, jump cuts, flash frames | the 32×18 thumbnails the cut finder keeps | R-10 |
 | shot scale (extreme close-up to long; close, medium, wide) | the largest face's height in each shot, by a small face detector fetched on first use (`scripts/watchscale.mjs`) | R-11 (shipped) |
 | speech: where people talk, talk share, pauses, then the words: words a minute, the first line, the arc of what is said | sound alone first, then a transcript from subtitles or an optional speech-to-text tool | R-12 |
