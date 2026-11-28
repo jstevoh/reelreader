@@ -137,12 +137,17 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   to evaluate and tune measures, but their videos, ratings and feature rows never enter this
   repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
   reads run on the owner's Mac.
-- **R-40** a technical-quality read for the card: bring in the footage check's blockiness,
-  spectral cutoff and bits per pixel and the structure read's focus layers, which the card
-  leaves out, and add noise, banding, flicker and exposure clipping. That is what public quality
-  scores reward (the pilot above).
-  Known answers from a clean made clip degraded step by step; then checked against YouTube-UGC
-  and LIVE-VQC scores.
+- **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
+  (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
+  flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
+  checks), and `cardMetrics` now carries them with the footage check's blockiness, cutoff and
+  bits per pixel. On the 36 pilot clips only blockiness follows MOS (-0.55, p 0.0005); blur
+  -0.19 (p 0.27), noise +0.20 (p 0.23, the wrong way: fine detail on good phones reads as
+  noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
+  hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
+  (T-3) marks over 4,543 clips before any fit leans on them.
+  Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
+  with no bin); it reads grey now.
 - **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
   measure rows, fit a rank ridge (weights printed per measure), and ship it with attribution as
   the `--general` grade only if it beats the real-show card on each set's held-out split and
