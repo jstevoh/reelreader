@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+/**
+ * Known answers for the shot scale read (scripts/watchscale.mjs, PLAN R-11).
+ *
+ *   (a) the .onnx reader: the face model's graph reads as the 53 Conv, 15
+ *       Relu, 4 MaxPool, 2 Resize, 2 Add, 12 Transpose, 12 Reshape and 6
+ *       Sigmoid nodes it holds, with its one input and twelve outputs;
+ *   (b) the runtime against onnxruntime: on the test portrait
+ *       (scripts/testdata/portrait.jpg, a public-domain NASA portrait cropped
+ *       to head and shoulders) onnxruntime-node 1.31 found one face at
+ *       x 88.1, y 67.1, 89.8 by 111.6 px, score 0.929 (run once while this was
+ *       written; onnxruntime is not a dependency, so its answer is kept here).
+ *       This runtime must find the same box within half a pixel and the score
+ *       within 0.005;
+ *   (c) the face's size is read at every scale: the portrait pasted into a
+ *       640x360 frame with its face box at 45%, 28%, 16%, 8.5% and 7% of the
+ *       frame's height, decoded at 320 high as the read decodes; each found
+ *       within 10% of its size (15% at 7%, where the finest stride reads a
+ *       little small); at 4% it is missed or read under the full shot's line,
+ *       wide either way;
+ *   (d) no face where there is none: a test card, noise and a flat grey find
+ *       none;
+ *   (e) the scale lines: each share names the shot a shot list would, and a
+ *       face in fewer than half a shot's frames does not count;
+ *   (f) the model file: a copy whose SHA-256 is wrong is refused, whether
+ *       fetched or named by REELREADER_FACE_MODEL; a good copy is cached and the
+ *       next load does not fetch; no network says what to do;
+ *   (g) a cut film of five shots made from the portrait at known scales (full,
+ *       close-up, medium, no one, medium close-up), watched end to end: each
+ *       shot graded what it was made as, the counts and the closest shot in
+ *       the summary, the scale in shots.csv and design.json, and `--no-faces`
+ *       leaves it out.
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { watchVideo, findFfmpeg } from './watch.mjs';
+import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary } from './watchscale.mjs';
+
+let total = 0, failed = 0;
+const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const near = (a, b, tol) => a != null && Math.abs(a - b) <= tol;
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PORTRAIT = path.join(HERE, 'testdata', 'portrait.jpg');
+const ff = findFfmpeg();
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rr scale '));
+
+// The face box in the portrait (from (b)): where to put it for a wanted size.
+const BOX = { cx: 88.1 + 89.8 / 2, cy: 67.1 + 111.6 / 2, h: 111.6 };
+/** ffmpeg filter that pastes the portrait into a 640x360 frame of `bg` with its face box at `share` of the height. */
+const pasted = (share, bg = '0x5a6e80', moving = false) => {
+  const k = (share * 360) / BOX.h;
+  // A moving shot drifts sideways 12 px a second under fresh grain, so the cut finder sees a live picture, not a frozen one.
+  return `color=c=${bg}:s=640x360${moving ? ':r=25' : ':d=1'}[b];[0:v]scale=iw*${k.toFixed(4)}:-1[p];[b][p]overlay=x=${(320 - BOX.cx * k).toFixed(1)}${moving ? '+12*t' : ''}:y=${(0.42 * 360 - BOX.cy * k).toFixed(1)}${moving ? ':shortest=1,noise=alls=10:allf=t' : ''}`;
+};
+/** One frame as RGB at W by H: from `args` (inputs), through the complex graph `graph` when given. */
+const rgb = (args, W, H, graph = null) => {
+  const vf = graph ? ['-filter_complex', `${graph},scale=${W}:${H}:flags=area`] : ['-vf', `scale=${W}:${H}:flags=area`];
+  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', ...args, ...vf, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(String(r.stderr));
+  return r.stdout;
+};
+
+const g = await loadDetector();
+
+// ─── (a) the .onnx reader ───────────────────────────────────────────────────
+{
+  const count = {}; for (const n of g.nodes) count[n.op] = (count[n.op] ?? 0) + 1;
+  const want = { Conv: 53, Relu: 15, MaxPool: 4, Resize: 2, Add: 2, Transpose: 12, Reshape: 12, Sigmoid: 6 };
+  check('(a) the graph reads as its 106 nodes, by operator', Object.entries(want).every(([k, v]) => count[k] === v) && g.nodes.length === 106, JSON.stringify(count));
+  check('(a) one input, twelve outputs, the weights as tensors', g.inputs.filter(n => !g.init.has(n)).length === 1 && g.outputs.length === 12
+    && g.init.get('420')?.dims.join('x') === '16x3x3x3' && g.init.get('420').data.length === 432, `${g.outputs.length} outputs`);
+}
+
+// ─── (b) against onnxruntime ────────────────────────────────────────────────
+{
+  const px = rgb(['-i', PORTRAIT], 260, 330);
+  const f = detectFaces(g, px, 260, 330);
+  const ort = { x: 88.15, y: 67.10, w: 89.81, h: 111.64, score: 0.9286 };
+  check('(b) one face on the portrait', f.length === 1, `${f.length}`);
+  check('(b) the box onnxruntime found, within half a pixel', f.length && ['x', 'y', 'w', 'h'].every(k => near(f[0][k], ort[k], 0.5)),
+    f.length ? `x ${f[0].x.toFixed(2)} y ${f[0].y.toFixed(2)} ${f[0].w.toFixed(2)} by ${f[0].h.toFixed(2)}` : '');
+  check('(b) and its score within 0.005', f.length && near(f[0].score, ort.score, 0.005), f.length ? f[0].score.toFixed(4) : '');
+}
+
+// ─── (c) the face's size at every scale ─────────────────────────────────────
+for (const share of [0.45, 0.28, 0.16, 0.085, 0.07]) {
+  const W = Math.round((640 / 360) * INPUT_H / 2) * 2;
+  const px = rgb(['-i', PORTRAIT], W, INPUT_H, pasted(share));
+  const f = detectFaces(g, px, W, INPUT_H);
+  const got = f.length ? Math.max(...f.map(x => x.h)) / INPUT_H : null;
+  // The smallest faces come out of the finest stride a little small (7% reads 6.2%), so 15% there.
+  const tol = share < 0.08 ? 0.15 : 0.1;
+  check(`(c) a face at ${(share * 100).toFixed(1)}% of the height reads within ${tol * 100}%`, got != null && Math.abs(got / share - 1) <= tol, got == null ? 'none found' : `${(got * 100).toFixed(1)}%`);
+}
+
+{
+  // Under about 6% of the height a face is under 20 px at 320 high: missed, or read small. Either way the shot reads wide.
+  const W = 568, px = rgb(['-i', PORTRAIT], W, INPUT_H, pasted(0.04));
+  const f = detectFaces(g, px, W, INPUT_H), got = f.length ? Math.max(...f.map(x => x.h)) / INPUT_H : null;
+  check('(c) a face at 4% reads wide all the same (missed, or under the full shot\'s line)', got == null || scaleOf(got).coarse === 'wide', got == null ? 'none found' : `${(got * 100).toFixed(1)}%`);
+}
+
+// ─── (d) no face where there is none ────────────────────────────────────────
+for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'color=c=gray:s=640x360,noise=alls=80:allf=t'], ['flat grey', 'color=c=0x808080:s=640x360']]) {
+  const px = rgb(['-f', 'lavfi', '-i', src], 576, INPUT_H);
+  const f = detectFaces(g, px, 576, INPUT_H);
+  check(`(d) ${name} has no face`, f.length === 0, `${f.length} found`);
+}
+
+// ─── (e) the scale lines ────────────────────────────────────────────────────
+{
+  const named = [[0.7, 'extreme close-up'], [0.45, 'close-up'], [0.3, 'medium close-up'], [0.16, 'medium'], [0.08, 'full'], [0.03, 'long'], [null, 'no face']];
+  check('(e) each share names its shot', named.every(([v, n]) => scaleOf(v).name === n), named.map(([v]) => scaleOf(v).name).join(', '));
+  check('(e) close, medium and wide group them', scaleOf(0.45).coarse === 'close' && scaleOf(0.3).coarse === 'medium' && scaleOf(0.08).coarse === 'wide' && scaleOf(null).coarse === 'wide');
+  const box = h => ({ x: 0, y: 0, w: h, h, score: 0.9 });
+  check('(e) the largest face, median over the frames with one', near(shotScaleFrom([[box(100), box(30)], [box(110)], [box(90)]], 320).face, 100 / 320, 1e-9));
+  check('(e) a face in one frame of three does not count', shotScaleFrom([[box(150)], [], []], 320).name === 'no face');
+  check('(e) a face in two frames of three does', shotScaleFrom([[box(150)], [], [box(140)]], 320).name === 'close-up');
+  check('(e) three picks in a shot, one in a short one', shotPicks({ start: 2, length: 4 }).join() === '3,4,5' && shotPicks({ start: 2, length: 0.4 }).length === 1);
+  const s = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'close-up', coarse: 'close', face: 0.4 }, { n: 2, start: 3, length: 1, scale: 'no face', coarse: 'wide', face: null }]);
+  check('(e) the summary counts, times and names the closest', s.counts.close === 1 && s.counts.wide === 1 && near(s.timeShare.close, 0.75, 1e-9) && s.closest.n === 1 && /1 close shot, 1 wide shot/.test(s.lines[0]) && /no face found/.test(s.lines[0]), s.lines[0]);
+}
+
+// ─── (f) the model file ─────────────────────────────────────────────────────
+{
+  const good = await modelBytes();
+  const cache = path.join(tmp, 'cache');
+  const env = { REELREADER_CACHE: cache };
+  let calls = 0;
+  const fetcher = async () => { calls++; return { ok: true, status: 200, arrayBuffer: async () => good.buffer.slice(good.byteOffset, good.byteOffset + good.length) }; };
+  const b1 = await modelBytes({ env, fetcher });
+  const b2 = await modelBytes({ env, fetcher });
+  check('(f) a good copy is fetched once, cached, and read from the cache after', calls === 1 && b1.equals(good) && b2.equals(good) && fs.existsSync(path.join(cache, MODEL.file)), `${calls} fetch(es)`);
+  const junk = async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1000) });
+  let e1 = ''; try { await modelBytes({ env: { REELREADER_CACHE: path.join(tmp, 'c2') }, fetcher: junk }); } catch (e) { e1 = e.message; }
+  check('(f) a fetched copy with the wrong SHA-256 is refused and not cached', /SHA-256/.test(e1) && !fs.existsSync(path.join(tmp, 'c2', MODEL.file)), e1);
+  fs.writeFileSync(path.join(cache, MODEL.file), 'not the model');
+  const b3 = await modelBytes({ env, fetcher });
+  check('(f) a damaged cached copy is fetched again', calls === 2 && b3.equals(good), `${calls} fetch(es)`);
+  const wrong = path.join(tmp, 'wrong.onnx'); fs.writeFileSync(wrong, 'x');
+  let e2 = ''; try { await modelBytes({ env: { REELREADER_FACE_MODEL: wrong } }); } catch (e) { e2 = e.message; }
+  check('(f) REELREADER_FACE_MODEL naming another file is refused', /REELREADER_FACE_MODEL/.test(e2), e2);
+  const right = path.join(tmp, 'right.onnx'); fs.writeFileSync(right, good);
+  check('(f) and naming the model is read, with no fetch', (await modelBytes({ env: { REELREADER_FACE_MODEL: right }, fetcher: async () => { throw new Error('no'); } })).equals(good));
+  const offline = async () => { const e = new Error('fetch failed'); e.cause = { code: 'ENOTFOUND' }; throw e; };
+  let e3 = ''; try { await modelBytes({ env: { REELREADER_CACHE: path.join(tmp, 'c3') }, fetcher: offline }); } catch (e) { e3 = e.message; }
+  check('(f) no network says why and what to do', /ENOTFOUND/.test(e3) && /--no-faces/.test(e3) && /REELREADER_FACE_MODEL/.test(e3), e3);
+}
+
+// ─── (g) a cut film, end to end ─────────────────────────────────────────────
+{
+  const made = [[0.085, 'full', '0x5a6e80'], [0.45, 'close-up', '0x806048'], [0.16, 'medium', '0x406848'], [null, 'no face', null], [0.28, 'medium close-up', '0x704870']];
+  const parts = made.map(([share, , bg], i) => {
+    const f = path.join(tmp, `s${i}.mp4`);
+    const args = share == null
+      ? ['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=2']
+      : ['-loop', '1', '-framerate', '25', '-t', '2', '-i', PORTRAIT, '-filter_complex', `${pasted(share, bg, true)},format=yuv420p`];
+    const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', ...args, '-t', '2', '-r', '25', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '18', f]);
+    if (r.status !== 0) throw new Error(String(r.stderr));
+    return f;
+  });
+  const list = path.join(tmp, 'list.txt');
+  fs.writeFileSync(list, parts.map(p => `file '${p.replace(/'/g, "'\\''")}'`).join('\n'));
+  const film = path.join(tmp, 'scales.mp4');
+  spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', film]);
+  const out = path.join(tmp, 'out');
+  const t0 = Date.now();
+  const r = await watchVideo(film, { out, rate: 4, frames: 12, quiet: true, liquid: false, report: false });
+  const secs = (Date.now() - t0) / 1000;
+  const sh = r.shots.shots;
+  check('(g) five shots found', sh.length === 5, `${sh.length}`);
+  check('(g) each shot graded what it was made as', sh.length === 5 && made.every(([, n], i) => sh[i].scale === n), sh.map(s => `${s.scale}${s.face ? ` ${(s.face * 100).toFixed(0)}%` : ''}`).join(', '));
+  check('(g) each face share within 10% of what it was made at', sh.length === 5 && made.every(([v], i) => (v == null ? sh[i].face == null : near(sh[i].face / v, 1, 0.1))), sh.map(s => s.face?.toFixed(3) ?? '-').join(', '));
+  const line = fs.readFileSync(path.join(out, 'summary.md'), 'utf8').split('\n').find(l => l.startsWith('- shot scale')) ?? '';
+  check('(g) the summary counts 1 close, 2 medium, 2 wide and names shot 2 the closest', /1 close shot, 2 medium shots, 2 wide shots/.test(line) && /closest shot 2 at 0:02\.0, a close-up/.test(line), line);
+  const csv = fs.readFileSync(path.join(out, 'shots.csv'), 'utf8').trim().split('\n');
+  check('(g) shots.csv carries the scale and the face height', /,scale,face_height$/.test(csv[0]) && csv[2].includes(',close-up,0.4'), `${csv[0]} | ${csv[2]}`);
+  const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
+  check('(g) design.json carries the read and each shot\'s scale', dj.scale?.counts?.medium === 2 && dj.shots.shots[4].scale === 'medium close-up');
+  const out2 = path.join(tmp, 'out2');
+  const t1 = Date.now();
+  const r2 = await watchVideo(film, { out: out2, rate: 4, frames: 12, quiet: true, liquid: false, report: false, faces: false });
+  const secs2 = (Date.now() - t1) / 1000;
+  // Timed inside the read (decode and detection), not as the difference of two
+  // whole watches: on CI two watches of this film differ by more than the read costs.
+  const nFrames = sh.reduce((a, x) => a + shotPicks(x).length, 0);
+  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
+    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
+  check('(g) --no-faces leaves it out', r2.scale === null && r2.shots.shots[0].scale === undefined && !/shot scale/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
+}
+
+if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n${total - failed}/${total} checks passed`);
+process.exit(failed ? 1 : 0);

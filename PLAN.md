@@ -19,6 +19,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
 | 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ #8 |
 | R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
+| R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
@@ -117,6 +118,41 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 - **R-25** the rating page's script is checked here only through its text and by hand in a
   browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
   check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
+- **Public rated video** (survey 2026-11-28, nineteen rated sets checked on their own pages).
+  Only YouTube-UGC (videos CC BY, MOS 1-5 from 100+ raters, ~1,500 clips), LIVE-VQC and LSVQ
+  (LIVE's notice: "for any purpose", notice kept) and TIGER-Lab's VideoFeedback sets (apache-2.0)
+  clearly let this MIT package ship something fitted on them. Maxwell (13 named factors:
+  composition, colour, lighting, camera trajectory, sharpness, noise ...), DIVIDE-3k and VADB
+  (film-school experts) fit the card best but state no licence. Engagement sets (SnapUGC,
+  MicroLens, LVU) carry platform terms and measure the account as much as the picture: not for
+  training. A pilot on 36 YouTube-UGC clips at 360p (MOS 1.48 to 4.52, ten categories,
+  `--batch --general`, about 50 s a clip) found the real-show card agrees rho 0.02 with MOS
+  (shuffled scores match it in 46% of draws), the band refit 0.21 left out, and a rank ridge on
+  the card's measures 0.35 left out at lambda 1 (p 0.019) but 0.21 and 0.05 at lambda 3 and 10:
+  a hint on 36 clips, not a result. No card measure passed chance (best lifetime +0.36 over
+  24, p 0.08), but the footage check's 8 px blockiness, which the card leaves out, follows MOS
+  at rho -0.55 over 36 and the structure read's strong-edge count at +0.47. Nothing from the sets is in this repository.
+  Decided by the owner (2026-11-28): no requests to authors; Maxwell, DIVIDE-3k and VADB are used
+  to evaluate and tune measures, but their videos, ratings and feature rows never enter this
+  repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
+  reads run on the owner's Mac.
+- **R-40** a technical-quality read for the card: bring in the footage check's blockiness,
+  spectral cutoff and bits per pixel and the structure read's focus layers, which the card
+  leaves out, and add noise, banding, flicker and exposure clipping. That is what public quality
+  scores reward (the pilot above).
+  Known answers from a clean made clip degraded step by step; then checked against YouTube-UGC
+  and LIVE-VQC scores.
+- **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
+  measure rows, fit a rank ridge (weights printed per measure), and ship it with attribution as
+  the `--general` grade only if it beats the real-show card on each set's held-out split and
+  across sets. Full YouTube-UGC at 360p is about 21 hours of reading in the cloud.
+- **R-42** the refit blends a person's marks with the R-41 prior, shrinking toward the prior when
+  few clips are rated (`n_prior` chosen by left-out agreement within groups); the takes-only
+  round decides prior, own fit or blend.
+- **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
+  Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
+  (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
+  sets report a rho and p only; nothing fitted on them ships.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
 - **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
@@ -145,12 +181,19 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   reads as several small changes), whip pans, flash frames (one or two frames of white or
   black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
   layout alike across a cut). From the 32×18 thumbnails watchcuts already keeps.
-- **R-11 shot scale** (wide, medium, close): the research's most used shot measure, and the
-  hardest without a model. Options, to decide with the owner: (a) from the structure read's
-  focus layers (a close shot has one large sharp subject on a soft ground), cheap but weak;
-  (b) an optional face or person detector when installed (bigger face, closer shot), like
-  yt-dlp is optional; (c) Claude grades it from the sheets, with the skill saying how. Start
-  with (c) in the skill and (a) as a hint.
+- ~~**R-11 shot scale**~~: shipped as `scripts/watchscale.mjs` (option (b), the owner's call
+  2026-11-28). What is still open on it:
+  - **R-11b long against empty.** Decoded at 320 high the detector finds faces down to about
+    6% of the frame's height, so a long shot (face under 5%) reads "no face", wide all the
+    same but not told from a shot with no one in it. Decoding at 448 finds 4% for 1.8 times
+    the time; a person detector would see a body where the face is too small.
+  - **R-11c faces that are not people.** On the test set's animated short the rabbit's face,
+    filling the frame at the end of shot 3, read as a close-up (face 53%), and shot 2, a medium
+    close shot of the same face, read no face. YuNet is trained on people; an animal or a drawn
+    face is found when it looks like one. The skill says so; a check on real narrative footage
+    with people (R-14) is what would measure the read's agreement with a graded shot list.
+  - **R-11d speed.** About 0.3 s a frame, three frames a shot: a 60-shot film adds about a
+    minute. Worker threads over the shots would divide it by the cores.
 - **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
   (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
   a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar

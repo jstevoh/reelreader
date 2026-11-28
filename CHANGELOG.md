@@ -58,6 +58,15 @@
   64 shots the 1/f slope film research measures), the sections the cutting falls into by pace,
   and where cuts, motion and loudness peak together. In every summary, `design.json` (`pace`)
   and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
+- Shot scale from faces (`scripts/watchscale.mjs`, PLAN R-11): each shot graded extreme
+  close-up, close-up, medium close-up, medium, full or long from the height of its largest
+  face, and counted close, medium and wide by shots and by running time, with the closest shot
+  named. In the summary, `shots.csv` (`scale`, `face_height`), `design.json` (`scale`, and each
+  shot's) and the report's shot list. The detector is YuNet (MIT, 227 KB), run in plain
+  JavaScript by a small .onnx reader here, so nothing new installs; the model is fetched once
+  and cached, checked by SHA-256 (`REELREADER_FACE_MODEL` for an offline copy, `--no-faces` to
+  skip). It matches onnxruntime's box on the test portrait within half a pixel. Held by
+  `scripts/watchscaletest.mjs`. `writeShotsCsv` is exported from `scripts/watchshots.mjs`.
 - A camera move read (`scripts/watchcamera.mjs`): for every shot, static, pan, tilt, push in
   or pull out, roll or handheld, when each move starts and stops inside the shot, and how
   fast, from one fit of the picture's slide, growth and turn to the flow between samples a

@@ -283,12 +283,15 @@ export function shotLines(s, { hasSound = true } = {}) {
   return [`- shots: ${pace}; ${beatLine}${s.count > 1 && !s.frameExact ? '; cut times to the sample only' : ''}`];
 }
 
-function writeShotsCsv(s, out) {
+/** shots.csv in `out`; with the scale read's columns once it has graded the shots (scripts/watchscale.mjs). */
+export function writeShotsCsv(s, out) {
   const f = path.join(out, 'shots.csv');
   const q = v => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const lines = ['shot,start_s,end_s,length_s,starts_with,on_beat,beat_offset_s,palette',
+  const scaled = s.shots.some(x => x.scale !== undefined);
+  const lines = [`shot,start_s,end_s,length_s,starts_with,on_beat,beat_offset_s,palette${scaled ? ',scale,face_height' : ''}`,
     ...s.shots.map(x => [x.n, x.start.toFixed(3), x.end.toFixed(3), x.length.toFixed(3), x.startsWith, x.onBeat == null ? '' : x.onBeat ? 1 : 0,
-      x.beatOffset == null ? '' : x.beatOffset.toFixed(3), q(x.palette.map(c => `${c.colour} ${(c.share * 100).toFixed(0)}%`).join(' '))].join(','))];
+      x.beatOffset == null ? '' : x.beatOffset.toFixed(3), q(x.palette.map(c => `${c.colour} ${(c.share * 100).toFixed(0)}%`).join(' ')),
+      ...(scaled ? [x.scale ?? '', x.face == null ? '' : x.face.toFixed(3)] : [])].join(','))];
   fs.writeFileSync(f, lines.join('\n') + '\n');
   return f;
 }
@@ -296,7 +299,7 @@ function writeShotsCsv(s, out) {
 /** For design.json: the shot list without its summary lines. */
 export function shotsOut(s) {
   if (!s) return null;
-  const { lines, csv, ...rest } = s;
+  const { lines, csv, scaleLine, ...rest } = s;
   return rest;
 }
 
@@ -304,7 +307,9 @@ export function shotsOut(s) {
 export function shotSection(s) {
   if (!s) return null;
   const sw = p => p.map(c => `<span title="${esc(c.colour)} ${(c.share * 100).toFixed(0)}%" style="display:inline-block;width:${Math.max(10, Math.round(c.share * 60))}px;height:14px;border-radius:3px;margin-right:2px;vertical-align:-2px;background:${esc(c.colour)}"></span>`).join('');
-  const rows = s.shots.map(x => `<tr><td>${x.n}</td><td>${esc(stamp(x.start))}</td><td>${x.length.toFixed(1)} s</td><td>${esc(x.startsWith)}</td><td>${x.onBeat == null ? '' : x.onBeat ? `on (${(x.beatOffset * 1000).toFixed(0)} ms)` : `off (${(x.beatOffset * 1000).toFixed(0)} ms)`}</td><td>${sw(x.palette)}</td></tr>`).join('');
+  const scaled = s.shots.some(x => x.scale !== undefined);
+  const sc = x => (scaled ? `<td>${esc(x.scale ?? '')}${x.face ? ` (${Math.round(x.face * 100)}%)` : ''}</td>` : '');
+  const rows = s.shots.map(x => `<tr><td>${x.n}</td><td>${esc(stamp(x.start))}</td><td>${x.length.toFixed(1)} s</td><td>${esc(x.startsWith)}</td><td>${x.onBeat == null ? '' : x.onBeat ? `on (${(x.beatOffset * 1000).toFixed(0)} ms)` : `off (${(x.beatOffset * 1000).toFixed(0)} ms)`}</td><td>${sw(x.palette)}</td>${sc(x)}</tr>`).join('');
   return { after: 'timeline', id: 'shots', title: 'Shot list',
-    html: `<p>${esc(s.lines[0].replace(/^- shots: /, ''))}. Every shot is in shots.csv beside this page.</p><div class="scroll"><table><thead><tr><th>#</th><th>starts</th><th>length</th><th>after</th><th>beat</th><th>palette</th></tr></thead><tbody>${rows}</tbody></table></div>` };
+    html: `<p>${esc(s.lines[0].replace(/^- shots: /, ''))}.${s.scaleLine ? ` ${esc(s.scaleLine.replace(/^- shot scale \(from faces\): /, 'Shot scale, from faces: '))}.` : ''} Every shot is in shots.csv beside this page.</p><div class="scroll"><table><thead><tr><th>#</th><th>starts</th><th>length</th><th>after</th><th>beat</th><th>palette</th>${scaled ? '<th title="from the largest face: its height as a share of the frame\'s">scale</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` };
 }
