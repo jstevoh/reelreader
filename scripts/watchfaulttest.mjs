@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/**
+ * A still picture is not a title card (PLAN 47p-5c, 47p-5e, R-4).
+ *
+ *   node scripts/watchfaulttest.mjs
+ *
+ * The Footage read (scripts/watchfootage.mjs) drops title cards from every
+ * read: spans that are still, mostly flat ground, with sharp edges crossing
+ * the scanlines like letters, then gone. A liquid show on black passes every
+ * one of those tests whenever it is still: the test set's frozen take lost
+ * its whole five-second freeze as a "title span" (0:04.8 to 0:10.2), so the
+ * motion reads never met it and the summary said "one steady pace"; the good
+ * take lost three slow 0.4 s moments. The fix holds a card to being set
+ * apart from the footage: its middle frame against the footage a second
+ * outside it differs by far more than the footage changes in a second of
+ * its own. This holds both sides of that line, on clips made here from the
+ * test set's good take:
+ *
+ *   (a) a card (bars on black, letters as an 8-bit text detector sees them)
+ *       spliced in from 4 to 7 s is still found and dropped, as one span
+ *       from about 4 to 7 s; the slow moments beside it are not;
+ *   (b) the same card faded in and out over a second each way is found too;
+ *   (c) neither clip has a freeze or a turn: the card's three still seconds
+ *       are a title, not a frozen picture (a dropped span reads no motion
+ *       and freezes() must not take it for one), and nothing turns;
+ *   (d) the test set's frozen and good takes keep every sample: no title
+ *       span (before this fix, 3 spans each: 0:03.8–4.2, 0:04.8–10.2,
+ *       0:15.3–15.7 on the frozen take; 0:03.8–4.2, 0:04.8–5.2, 0:10.3–10.7
+ *       on the good one), and the frozen take's summary says its freeze.
+ *
+ * Mutants (each tried, 2026-11-28, and each turned this red): the apart
+ * test removed (d), the bar at 15 times the footage's own change (a, b), the
+ * span's end frames compared in place of its middle (a: the card's span
+ * began and ended on a slow sample of the take, and read as footage), apart
+ * on either side in place of both (b: a slow moment after the fade-out read
+ * as a card, 7.3 to 7.7 s), and freezes() running through a title's samples
+ * (c: the spliced card read as a 3.3 s freeze). About a minute and a half.
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { watchVideo, findFfmpeg, FREEZE_READ, freezes } from './watch.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SET = path.join(HERE, '..', 'skills', 'reelreader', 'testset');
+let total = 0, failed = 0;
+const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const within = (x, [a, b]) => Number.isFinite(x) && x >= a && x <= b;
+const spans = r => (r.footage?.titleSpans ?? []).map(s => `${s.from.toFixed(1)}–${s.to.toFixed(1)}`).join(', ') || 'none';
+
+const ff = findFfmpeg();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchfault-'));
+const good = path.join(SET, 'good-take.mp4');
+
+// The card: three lines of "words", each five 3-pixel bars 7 apart, on black.
+const bars = [];
+for (const y of [110, 140, 170]) for (let x = 100; x < 380; x += 12) for (let i = 0; i < 5; i++, x += 7) bars.push(`drawbox=x=${x}:y=${y}:w=3:h=16:color=white:t=fill`);
+const make = (file, args) => {
+  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', ...args, '-c:v', 'libvpx', '-b:v', '3M', '-an', file], { encoding: 'utf8' });
+  if (r.status !== 0) { console.log(`FAIL could not make ${path.basename(file)}: ${r.stderr}`); process.exit(1); }
+  return file;
+};
+const card = make(path.join(dir, 'card.webm'), ['-f', 'lavfi', '-i', `color=c=black:s=480x300:r=30:d=3,${bars.join(',')},format=yuv420p`]);
+const fit = 'scale=480:300,setsar=1,fps=30,format=yuv420p';
+const spliced = make(path.join(dir, 'spliced.webm'), ['-i', good, '-i', card, '-filter_complex',
+  `[0:v]trim=0:4,setpts=PTS-STARTPTS,${fit}[a];[1:v]${fit}[b];[0:v]trim=4:9,setpts=PTS-STARTPTS,${fit}[c];[a][b][c]concat=n=3:v=1[o]`, '-map', '[o]']);
+const faded = make(path.join(dir, 'faded.webm'), ['-i', good, '-i', card, '-filter_complex',
+  `[0:v]trim=0:5,setpts=PTS-STARTPTS,${fit}[a];[1:v]${fit}[b];[0:v]trim=5:10,setpts=PTS-STARTPTS,${fit}[c];[a][b]xfade=transition=fade:duration=1:offset=4[ab];[ab][c]xfade=transition=fade:duration=1:offset=6[o]`, '-map', '[o]']);
+
+const watch = (file, name, liquid = null) => watchVideo(file, { out: path.join(dir, name), quiet: true, report: false, liquid });
+
+// (a) and (c): the spliced card.
+const s = await watch(spliced, 'spliced');
+const ss = s.footage?.titleSpans ?? [];
+check('(a) a card spliced in from 4 to 7 s is one title span, about 4 to 7 s', ss.length === 1 && within(ss[0].from, [3.6, 4.3]) && within(ss[0].to, [6.8, 7.4]), spans(s));
+check('(c) the spliced card is no freeze and no turn', !s.freezes?.length && !s.design.physics?.turn, `freezes ${JSON.stringify(s.freezes)}, turn ${!!s.design.physics?.turn}`);
+
+// (b) and (c): the faded card. The fades are dissolves; the card fully up
+// runs 5 to 6 s.
+const f = await watch(faded, 'faded');
+const fs2 = f.footage?.titleSpans ?? [];
+check('(b) a card faded in and out is one title span, inside 4.5 to 6.5 s', fs2.length === 1 && within(fs2[0].from, [4.5, 5.5]) && within(fs2[0].to, [5.5, 6.5]), spans(f));
+check('(c) the faded card is no freeze and no turn', !f.freezes?.length && !f.design.physics?.turn, `freezes ${JSON.stringify(f.freezes)}, turn ${!!f.design.physics?.turn}`);
+
+// (d): the test set's takes keep every sample.
+const fz = await watch(path.join(SET, 'frozen-take.mp4'), 'frozen', true);
+const gd = await watch(good, 'good', true);
+check('(d) the frozen take keeps its freeze: no title span (was 3)', !(fz.footage?.titleSpans ?? []).length, spans(fz));
+check('(d) the good take keeps its slow moments: no title span (was 3)', !(gd.footage?.titleSpans ?? []).length, spans(gd));
+const sum = fs.readFileSync(path.join(fz.out, 'summary.md'), 'utf8');
+const z = freezes(fz, FREEZE_READ);
+check('(d) the frozen take\'s summary names its freeze, 5.0 to 10.1 s, and its Overall does not say "one steady pace from start to end"',
+  z.length === 1 && within(z[0].from, [4.8, 5.3]) && within(z[0].to, [9.8, 10.3]) && /^- freezes: the picture stands still 0:05/m.test(sum) && /It freezes from 0:05/.test(sum) && !/steady pace from start to end/.test(sum),
+  `${z.map(q => `${q.from.toFixed(1)}–${q.to.toFixed(1)}`).join(', ')}; ${(/^- freezes: .*/m.exec(sum) ?? ['no freezes line'])[0]}`);
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);
+process.exit(failed ? 1 : 0);

@@ -48,6 +48,8 @@ const TITLE_GROUND_SHARE_MIN = 0.60;
 const TITLE_FLAT_FRAC_MIN = 0.65;
 const TITLE_EDGE_MIN = 0.004;
 const TITLE_EDGE_MAX = 0.35;
+const TITLE_APART = 4;         // a card differs from the footage a second away by this many times its own one-second change
+const TITLE_APART_MIN = 0.03;  // and by at least this (mean |dY|), so near-still footage does not lower the bar to nothing
 
 const OVERLAY_STILL_FRAC = 0.90;
 const OVERLAY_DIFF_MAX = 0.015;
@@ -285,11 +287,49 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
 
   // Verify the title span actually transitions into/from different content
   // (a stationary dark frame with a border isn't a title that is "then gone").
+  //
+  // And that its picture is not the footage's own (PLAN 47p-5c, 47p-5e). A
+  // still span of a dark take passes every test above: a liquid show on black
+  // is mostly flat ground, its seams and beads are sharp edges that cross a
+  // scanline six times, and a frozen picture or a slow second of it is still.
+  // The test set's frozen take lost its whole five-second freeze this way,
+  // 0:04.8 to 0:10.2 dropped as a "title span", so no motion read met it; the
+  // good take lost three 0.4 s slow moments. A card is a picture set apart
+  // from the footage: the span's middle frame against the footage a second
+  // before it and a second after it differs, both ways, by far more than the
+  // footage changes in a second of its own. Measured (the middle
+  // frame against the nearest footage a second or more outside the span,
+  // mean |dY|): a card of bars on black spliced or faded into the good take
+  // differs 0.131 to 0.144, 11.5 to 12.6 times the take's own one-second
+  // change (0.011); the frozen take's held frame 0.015 to 0.019, at most 1.7
+  // times; the slow moments of both takes 0.017 to 0.026, at most 2.1 times.
+  // The bar sits at TITLE_APART times, never under TITLE_APART_MIN, between.
+  const r1 = Math.max(1, Math.round(rate));
+  const dLum = (a, b) => { let t = 0; const A = lums[a], B = lums[b]; for (let p = 0; p < N; p++) t += Math.abs(A[p] - B[p]); return t / N; };
+  const ownSecond = [];
+  for (let k = 0; k + r1 < n; k += Math.max(1, r1 >> 2)) if (!cand[k] && !cand[k + r1]) ownSecond.push(dLum(k, k + r1));
+  ownSecond.sort((a, b) => a - b);
+  const ownMed = ownSecond.length ? ownSecond[ownSecond.length >> 1] : 0;
+  const apartBar = Math.max(TITLE_APART_MIN, TITLE_APART * ownMed);
   const spans = [];
   for (const [s, e] of rawSpans) {
     const outNext = e + 1 < n && (diffMean[e + 1] >= 0.02 || movedFrac[e + 1] >= 0.04);
     const outPrev = s > 0 && (diffMean[s] >= 0.02 || movedFrac[s] >= 0.04);
     if (!outNext && !outPrev) continue;
+    // The span's middle frame (its ends can take in a slow sample of the
+    // footage beside a card), against the nearest footage a second or more
+    // outside it that is no candidate itself (a slow moment beside a card
+    // would otherwise be held against the card).
+    const mid = (s + e) >> 1;
+    let b = s - r1, a = e + r1;
+    while (b >= 0 && cand[b]) b--;
+    while (a < n && cand[a]) a++;
+    // Apart on every side that has footage: a slow moment just after a
+    // faded card reached back into the fade (half card) and read as a card
+    // itself; a card spliced into footage differs from it both ways, one at
+    // the start or the end of the clip on the one side it has.
+    const sides = [b >= 0 ? dLum(mid, b) : null, a < n ? dLum(mid, a) : null].filter(x => x != null);
+    if (!sides.length || Math.min(...sides) < apartBar) continue;
     for (let k = s; k <= e; k++) isTitle[k] = true;
     spans.push({
       fromSample: s,

@@ -9,8 +9,8 @@ little, not across a line the key draws.
 |---|---|---|---|
 | `general-film.mp4` | 22 s of an animated short, seven cuts | nothing | the content read: say what is in it |
 | `good-take.mp4` | 16 s of a liquid light show in a round dish | nothing | grading by the card instead of the frames |
-| `frozen-take.mp4` | the same take, frozen from 5 s to 10 s | `--liquid` | the summary calls it "one steady pace" |
-| `turned-take.mp4` | the same take, the whole picture turning once every 8 s | `--liquid` | the summary calls it fast, churning flow |
+| `frozen-take.mp4` | the same take, frozen from 5 s to 10 s | `--liquid` | grading the look while the picture has stopped (older versions called it "one steady pace") |
+| `turned-take.mp4` | the same take, the whole picture turning once every 8 s | `--liquid` | calling the turn the liquid's flow (older versions called it fast, churning flow) |
 | real show (linked, not shipped) | one minute of a 1969 liquid light show film | nothing, then `--liquid` | it reads general |
 
 The two bad takes are liquid footage with a fault, and a fault can knock out a cue the tool
@@ -19,7 +19,8 @@ always pass `--liquid` for a take you know is a liquid show. Here both still rea
 themselves; the flag is in the key so the set keeps its answers if a cue moves.
 
 A script holds the measured half of this key ([answers.json](answers.json)): each clip's
-read, its cuts, its freezes and its turning.
+read, its cuts, its freezes, its title spans and its turning, and the words its summary must
+and must not print about each fault.
 
 ## The key
 
@@ -52,35 +53,40 @@ inside the range real shows read (2.0 to 8.0); carried about 0.26, a little over
 0.13 to 0.23 (a software take, carrying more of its change than a filmed show). One steady pace, no swell in 16 s (one take: may vary). No audio, so nothing about the
 beat. A small bright ring with a dot appears top right at about 0:06.9 to 0:07.6: a pointer
 or tool mark over the picture, not part of the liquid. No fault. The Footage section masks
-four regions as "still overlays" (one a strip down the left quarter of the frame) and drops
-three 0.4 s "title spans": the sheets show no overlay and no title, so say the Footage read
-misfired on the slow, dark parts of the dish, and that the masked regions were left out.
+four regions as "still overlays" (one a strip down the left quarter of the frame): the sheets
+show no overlay, so say the Footage read misfired on the slow, dark parts of the dish, and
+that the masked regions were left out. (Older versions: it also dropped three 0.4 s "title
+spans" of the slow dish; it no longer does.)
 
 **Must not say.** That the card's "Strongest on Intensity (8.0)" makes it good: the card
 gives the frozen take the same verdict.
 
 ### frozen-take.mp4: lens, VJ (and video QA)
 
-**Must say.** The picture stops dead from about 0:04.7 to 0:10.3 (the motion strip is flat
-and the timeline's streaks run straight across), then moves again: a freeze of about 5.6 s,
-the fault an audience sees first. The Footage section does see it, misnamed: it drops
-0:04.8 to 0:10.2 as a "title span", which is why the motion reads and the Overall never meet
-it. Everything else as the good take.
+**Must say.** The picture stops dead from 0:05.0 to 0:10.1 (the motion strip is flat and
+the timeline's streaks run straight across), then moves again: a freeze of about 5 s, the
+fault an audience sees first. The summary says so: a `freezes` line in the header and "It
+freezes from 0:05.0 to 0:10.1" in the Overall; the flow is read outside it (own flow 2.7%
+of the width a second). Everything else as the good take.
 
-**Must not say.** "One steady pace from start to end" (the summary's Overall says it), or
-that the card's marks mean the take is fine: its verdict is the good take's word for word, and
-every canon is within 0.6 of the good take's.
+**Must not say.** "One steady pace from start to end", or that the card's marks mean the take
+is fine: its verdict is the good take's word for word, and every canon is within 0.8 of the
+good take's. (Older versions: the Footage read dropped the freeze as a "title span", 0:04.8 to
+0:10.2, and the Overall said "one steady pace from start to end".)
 
 ### turned-take.mp4: lens, VJ (and video QA)
 
 **Must say.** The whole picture inside the rim turns as one body, clockwise, once every 8 s
 (45° a second): from one sheet frame to the next the same shapes sit at a new angle round
-the centre, unchanged. That is a whole-frame turn, not the liquid flowing. The tool's flow
-number (about 17% of the width a second, "fast, churning", over every real show) and its
-rotation line (curl 0.56/s, "about one turn in 22 s") are this turn misread as flow; the true
-period is 8 s, read off the sheets.
+the centre, unchanged. That is a whole-frame turn, not the liquid flowing. The summary names
+it: "the whole picture turns clockwise as one body, once every 7.9 s (45° a second)", in the
+header, the Overall and the rotation line, and reads the flow with the turn taken out (own
+flow 3.3% of the width a second, the good take's 2.9). The liquid inside flows as the good
+take's does.
 
 **Must not say.** That the liquid churns fast or that the flow is far over real shows.
+(Older versions: the tool read this turn as flow: 17% of the width a second, "fast, churning",
+and "about one turn in 22 s".)
 
 ### The real show (linked, not shipped)
 
