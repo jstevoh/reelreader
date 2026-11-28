@@ -38,7 +38,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **R-7** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
-- ~~**R-16**~~ shipped (#PR): the structure read named cells on footage with none. A frame is
+- ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
   now a tiling only where its walls are under half a cell thick and, with fewer than 8 whole
   cells, its junction angles sit within 25° of 120°; the summary says "no cell structure" where
   most stills are not, and leaves out the borders, colour-by-structure and satellites lines.
