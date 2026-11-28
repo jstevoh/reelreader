@@ -26,7 +26,13 @@
  *   (d) the test set's frozen and good takes keep every sample: no title
  *       span (before this fix, 3 spans each: 0:03.8–4.2, 0:04.8–10.2,
  *       0:15.3–15.7 on the frozen take; 0:03.8–4.2, 0:04.8–5.2, 0:10.3–10.7
- *       on the good one), and the frozen take's summary says its freeze.
+ *       on the good one), and the frozen take's summary says its freeze;
+ *   (e) a card at the start of a clip, cut to footage that changes fast
+ *       (dark gradients sweeping 0.20 mean |dY| a second, more than the
+ *       card differs from them over four), is still a card: one span, 0 to
+ *       2 s, and no freeze. 0.2.1 read it as a two-second freeze (span none)
+ *       because the bar a second away stood above any difference a card
+ *       could make; it is now also set apart from every footage sample.
  *
  * Mutants (each tried, 2026-11-28, and each turned this red): the apart
  * test removed (d), the bar at 15 times the footage's own change (a, b), the
@@ -34,7 +40,9 @@
  * began and ended on a slow sample of the take, and read as footage), apart
  * on either side in place of both (b: a slow moment after the fade-out read
  * as a card, 7.3 to 7.7 s), and freezes() running through a title's samples
- * (c: the spliced card read as a 3.3 s freeze). About a minute and a half.
+ * (c: the spliced card read as a 3.3 s freeze). The nearest-sample test
+ * removed turns (e) red (span none, a 0-2 s freeze); its bar at 10 times
+ * does too (the card stands 9.3 times apart). About a minute and a half.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -70,6 +78,10 @@ const spliced = make(path.join(dir, 'spliced.webm'), ['-i', good, '-i', card, '-
 const faded = make(path.join(dir, 'faded.webm'), ['-i', good, '-i', card, '-filter_complex',
   `[0:v]trim=0:5,setpts=PTS-STARTPTS,${fit}[a];[1:v]${fit}[b];[0:v]trim=5:10,setpts=PTS-STARTPTS,${fit}[c];[a][b]xfade=transition=fade:duration=1:offset=4[ab];[ab][c]xfade=transition=fade:duration=1:offset=6[o]`, '-map', '[o]']);
 
+const opening = make(path.join(dir, 'opening.webm'), ['-f', 'lavfi', '-i', `color=c=black:s=480x300:r=30:d=2,${bars.join(',')},format=yuv420p`,
+  '-f', 'lavfi', '-i', 'gradients=s=480x300:r=30:d=4:speed=0.1:n=4:c0=0x101010:c1=0x705030:c2=0x203040:c3=0x907060',
+  '-filter_complex', `[0:v]${fit}[a];[1:v]${fit}[b];[a][b]concat=n=2:v=1[o]`, '-map', '[o]']);
+
 const watch = (file, name, liquid = null) => watchVideo(file, { out: path.join(dir, name), quiet: true, report: false, liquid });
 
 // (a) and (c): the spliced card.
@@ -95,6 +107,13 @@ const z = freezes(fz, FREEZE_READ);
 check('(d) the frozen take\'s summary names its freeze, 5.0 to 10.1 s, and its Overall does not say "one steady pace from start to end"',
   z.length === 1 && within(z[0].from, [4.8, 5.3]) && within(z[0].to, [9.8, 10.3]) && /^- freezes: the picture stands still 0:05/m.test(sum) && /It freezes from 0:05/.test(sum) && !/steady pace from start to end/.test(sum),
   `${z.map(q => `${q.from.toFixed(1)}–${q.to.toFixed(1)}`).join(', ')}; ${(/^- freezes: .*/m.exec(sum) ?? ['no freezes line'])[0]}`);
+
+// (e): a card at the start, cut to fast footage.
+const op = await watch(opening, 'opening');
+const os2 = op.footage?.titleSpans ?? [];
+check('(e) a card at the start cut to fast footage is one title span, 0 to 2 s, and no freeze (0.2.1: none, a 0–2 s freeze)',
+  os2.length === 1 && within(os2[0].from, [0, 0.3]) && within(os2[0].to, [1.7, 2.3]) && !op.freezes?.length,
+  `${spans(op)}; freezes ${JSON.stringify(op.freezes)}`);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);

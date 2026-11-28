@@ -50,6 +50,7 @@ const TITLE_EDGE_MIN = 0.004;
 const TITLE_EDGE_MAX = 0.35;
 const TITLE_APART = 4;         // a card differs from the footage a second away by this many times its own one-second change
 const TITLE_APART_MIN = 0.03;  // and by at least this (mean |dY|), so near-still footage does not lower the bar to nothing
+const TITLE_NEAREST = 3;       // or it differs from the nearest footage sample anywhere by this many times the footage's one-sample change
 
 const OVERLAY_STILL_FRAC = 0.90;
 const OVERLAY_DIFF_MAX = 0.015;
@@ -311,6 +312,31 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
   ownSecond.sort((a, b) => a - b);
   const ownMed = ownSecond.length ? ownSecond[ownSecond.length >> 1] : 0;
   const apartBar = Math.max(TITLE_APART_MIN, TITLE_APART * ownMed);
+  // The bar above needs the footage to change slowly. Fast footage changes
+  // as much in a second as a card differs from it: a card of white letters
+  // on black cut to a bright plate of moving blobs at the start of a clip
+  // (ChromaGlass's footage check, its watchcardtest (c), on 0.2.1) differs
+  // 0.22 from the plate a second on, but the plate changes 0.13 in a second
+  // of its own, so the bar stood at 0.52, the card read as a two-second
+  // freeze, and its samples weighed every read. A freeze and a slow moment
+  // are the footage's own picture: their middle frame sits within about one
+  // sample's change of some footage sample (the one before the freeze, the
+  // neighbours of a slow moment). A card is no picture the footage ever
+  // shows. Measured (the middle frame against the nearest footage sample
+  // anywhere, over the footage's median one-sample change): the frozen
+  // take's freeze 0.85, its slow moments 0.86 and 1.44, the good take's slow
+  // moments 0.78 to 1.34; the blob plate's card 6.1, a card before dark
+  // gradients changing 0.20 a second (watchfaulttest (e)) 9.3, and before the
+  // good take 6.1 to 10.9. So a span apart from the footage a second away,
+  // or set apart from every footage sample by TITLE_NEAREST of its
+  // one-sample change, is a card. Footage that changes as much in a sample
+  // as a card differs from it (cellular noise: 1.7) still cannot tell a card
+  // from a freeze this way, and keeps the card.
+  const ownSample = [];
+  for (let k = 0; k + 1 < n; k++) if (!cand[k] && !cand[k + 1]) ownSample.push(dLum(k, k + 1));
+  ownSample.sort((x, y) => x - y);
+  const ownSampleMed = ownSample.length ? ownSample[ownSample.length >> 1] : 0;
+  const nearestBar = Math.max(TITLE_APART_MIN, TITLE_NEAREST * ownSampleMed);
   const spans = [];
   for (const [s, e] of rawSpans) {
     const outNext = e + 1 < n && (diffMean[e + 1] >= 0.02 || movedFrac[e + 1] >= 0.04);
@@ -329,7 +355,10 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
     // itself; a card spliced into footage differs from it both ways, one at
     // the start or the end of the clip on the one side it has.
     const sides = [b >= 0 ? dLum(mid, b) : null, a < n ? dLum(mid, a) : null].filter(x => x != null);
-    if (!sides.length || Math.min(...sides) < apartBar) continue;
+    let nearest = Infinity;
+    for (let k = 0; k < n; k++) if (!cand[k]) nearest = Math.min(nearest, dLum(mid, k));
+    const apart = sides.length && Math.min(...sides) >= apartBar;
+    if (!apart && !(Number.isFinite(nearest) && nearest >= nearestBar)) continue;
     for (let k = s; k <= e; k++) isTitle[k] = true;
     spans.push({
       fromSample: s,

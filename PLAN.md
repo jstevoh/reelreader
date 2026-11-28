@@ -22,6 +22,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
+| R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)) | ~~shipped~~ (this PR) |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
@@ -137,12 +138,17 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   to evaluate and tune measures, but their videos, ratings and feature rows never enter this
   repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
   reads run on the owner's Mac.
-- **R-40** a technical-quality read for the card: bring in the footage check's blockiness,
-  spectral cutoff and bits per pixel and the structure read's focus layers, which the card
-  leaves out, and add noise, banding, flicker and exposure clipping. That is what public quality
-  scores reward (the pilot above).
-  Known answers from a clean made clip degraded step by step; then checked against YouTube-UGC
-  and LIVE-VQC scores.
+- **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
+  (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
+  flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
+  checks), and `cardMetrics` now carries them with the footage check's blockiness, cutoff and
+  bits per pixel. On the 36 pilot clips only blockiness follows MOS (-0.55, p 0.0005); blur
+  -0.19 (p 0.27), noise +0.20 (p 0.23, the wrong way: fine detail on good phones reads as
+  noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
+  hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
+  (T-3) marks over 4,543 clips before any fit leans on them.
+  Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
+  with no bin); it reads grey now.
 - **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
   measure rows, fit a rank ridge (weights printed per measure), and ship it with attribution as
   the `--general` grade only if it beats the real-show card on each set's held-out split and

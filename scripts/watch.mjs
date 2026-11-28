@@ -93,6 +93,7 @@ import { paceRead, paceOut, paceSection } from './watchpace.mjs';
 import { scaleRead, scaleOut } from './watchscale.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
+import { qualityRead, qualityLines } from './watchquality.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
@@ -624,6 +625,9 @@ async function watch() {
     for (let y = 0; y < H; y++) px.copy(col, y * 3, (y * W + (W >> 1)) * 3, (y * W + (W >> 1)) * 3 + 3);
     slit.push(col);
   }
+  // Six working frames kept for the quality read when there are no native
+  // stills (a clip stored 360 wide or less is read at about its own size).
+  const qFallback = nativeFrames ? null : sampled.filter((_, k) => !isTitle[k]).filter((_, k, a) => a.length <= 6 || k % Math.ceil(a.length / 6) === 0).slice(0, 6).map(px => ({ px, W: w, H: h }));
   sampled.length = 0;
 
   // Loudness over the same window each motion value covers: the motion at
@@ -847,6 +851,10 @@ async function watch() {
   // "not read").
   const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]) });
   const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out });
+  // The technical-quality read (PLAN R-40): the native stills where there
+  // are some, else six of the working frames.
+  const qStills = nativeFrames ?? qFallback;
+  const qual = qualityRead(qStills, { lum: rows.map(r => r.lum), skip: rows.map(r => !!(r.cut || r.fade || r.title)) });
   phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
@@ -857,6 +865,7 @@ async function watch() {
   }
   ds.physics = ps;
   ds.structure = st;
+  ds.quality = qual;
   // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
@@ -865,7 +874,7 @@ async function watch() {
     : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
   const mode = readMode({ forced, how, info, m: cueNumbers({ rows: useRows, cuts: activeCuts, span: activeSpan, shape: sh, design: ds, physics: ps }) });
   const liquid = mode.liquid;
-  const designOut = [...designLines(ds, { liquid }), '', ...stLines, '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const designOut = [...designLines(ds, { liquid }), '', ...stLines, '', ...qualityLines(qual, footage), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {

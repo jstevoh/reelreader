@@ -9,6 +9,30 @@
   back empty, and a read with an early `--from` said "no still at a size the read needs".
   Measured on a made 24 s 1280×720 clip read from 2 s with two stills: 1 of 2 read before,
   2 of 2 after (R-45; known answer in `scripts/watchstructuretest.mjs`). No export changed.
+- A picture quality read (`scripts/watchquality.mjs`, PLAN R-40, #20): blur (re-blur ratio),
+  noise, blown and crushed shares and flicker, in a "Picture quality" section of `summary.md` and
+  `quality` in `design.json`; the card's measures carry them with the footage check's blockiness,
+  spectral cutoff and bits per pixel. The structure read calls a hue that falls in no bin grey,
+  so a grey clip through a 4:2:0 codec no longer crashes it.
+
+## 0.2.2 (2026-11-28)
+
+- A title card at the start of a clip, cut to footage that changes fast, is a card again, not a
+  freeze. 0.2.1 held a card to differing from the footage a second away by four times the
+  footage's own change in a second, which fast footage never allows (a card before a bright plate
+  of moving blobs: 0.22 against a bar of 0.52), so the card's samples weighed every read. A span is
+  now also a card when it sits far from every footage sample, three times the footage's change
+  in one sample: freezes and slow moments 0.78 to 1.44, cards 6.1 to 10.9. Held by
+  `scripts/watchfaulttest.mjs` (e).
+- Shot scale from faces (`scripts/watchscale.mjs`, PLAN R-11): each shot graded extreme
+  close-up, close-up, medium close-up, medium, full or long from the height of its largest
+  face, and counted close, medium and wide by shots and by running time, with the closest shot
+  named. In the summary, `shots.csv` (`scale`, `face_height`), `design.json` (`scale`, and each
+  shot's) and the report's shot list. The detector is YuNet (MIT, 227 KB), run in plain
+  JavaScript by a small .onnx reader here, so nothing new installs; the model is fetched once
+  and cached, checked by SHA-256 (`REELREADER_FACE_MODEL` for an offline copy, `--no-faces` to
+  skip). It matches onnxruntime's box on the test portrait within half a pixel. Held by
+  `scripts/watchscaletest.mjs`. `writeShotsCsv` is exported from `scripts/watchshots.mjs`.
 
 ## 0.2.1 (2026-11-28)
 
@@ -68,15 +92,6 @@
   64 shots the 1/f slope film research measures), the sections the cutting falls into by pace,
   and where cuts, motion and loudness peak together. In every summary, `design.json` (`pace`)
   and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
-- Shot scale from faces (`scripts/watchscale.mjs`, PLAN R-11): each shot graded extreme
-  close-up, close-up, medium close-up, medium, full or long from the height of its largest
-  face, and counted close, medium and wide by shots and by running time, with the closest shot
-  named. In the summary, `shots.csv` (`scale`, `face_height`), `design.json` (`scale`, and each
-  shot's) and the report's shot list. The detector is YuNet (MIT, 227 KB), run in plain
-  JavaScript by a small .onnx reader here, so nothing new installs; the model is fetched once
-  and cached, checked by SHA-256 (`REELREADER_FACE_MODEL` for an offline copy, `--no-faces` to
-  skip). It matches onnxruntime's box on the test portrait within half a pixel. Held by
-  `scripts/watchscaletest.mjs`. `writeShotsCsv` is exported from `scripts/watchshots.mjs`.
 - A camera move read (`scripts/watchcamera.mjs`): for every shot, static, pan, tilt, push in
   or pull out, roll or handheld, when each move starts and stops inside the shot, and how
   fast, from one fit of the picture's slide, growth and turn to the flow between samples a

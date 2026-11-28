@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+/**
+ * `node scripts/watchqualitytest.mjs`: the technical-quality read
+ * (watchquality.mjs, PLAN R-40) held to pictures whose answers are known by
+ * construction.
+ *
+ * Why this exists: the read is meant to be fitted against public quality
+ * scores (YouTube-UGC, LIVE), and a fit can make any number look useful, so
+ * each measure is first held to a made answer, chosen so the obvious wrong
+ * measure fails it:
+ *
+ * - blur: one texture (blobs at three scales under hard-edged shapes) blurred by a Gaussian of 0, 1, 2 and 4 pixels must
+ *   read in that order, and the sharp one sharp; a measure of contrast alone
+ *   would not move, since blurring a texture keeps its mean and most of its
+ *   spread at the scale of the blobs.
+ * - noise: Gaussian noise of 0, 2, 5 and 10 grey levels on a smooth ramp
+ *   must read within a fifth of its sigma, and noise on a busy texture
+ *   within two fifths (edges answer the mask too; the flattest 80% is what
+ *   keeps them out). The noise-free texture must read low, or the measure
+ *   is reading detail.
+ * - clipping: a picture with known blown and crushed shares.
+ * - flicker: a steady picture, a slow fade (no flicker: a fade is not a
+ *   pulse) and lights pulsing at 2 Hz sampled 10 a second, whose answer is
+ *   arithmetic: amplitude 10 grey levels gives an RMS second difference of
+ *   10 / sqrt 2 times 4 sin^2(pi / 5), 9.77; and a cut left out.
+ * - the watch itself: a drifting texture encoded clean, blurred and noisy
+ *   through `watchVideo`, each read in design.json and summary.md, the soft
+ *   one softer and the noisy one noisier, and cardMetrics carrying them.
+ *
+ * Nothing but node and ffmpeg (for the last). About half a minute.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead } from './watchquality.mjs';
+import { toWork, blur } from './watchimage.mjs';
+import { cardMetrics } from './watchcard.mjs';
+
+let fails = 0, oks = 0;
+const ok = (cond, msg) => { if (cond) { oks++; console.log(`ok    ${msg}`); } else { fails++; console.log(`FAIL  ${msg}`); } };
+const f2 = x => (x == null ? '–' : Number(x).toFixed(2));
+
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const gauss = r => () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+
+const W = 480, H = 320;
+/** A texture: blobs at three scales, as luminance 0 to 1. */
+function texture(seed = 3) {
+  const r = rng(seed), out = new Float32Array(W * H);
+  for (const [sig, amp] of [[1.5, 0.5], [4, 0.8], [12, 1]]) {
+    const n = Float32Array.from({ length: W * H }, () => r() - 0.5), b = blur(n, W, H, sig);
+    let sd = 0; for (const v of b) sd += v * v; sd = Math.sqrt(sd / b.length);
+    for (let i = 0; i < out.length; i++) out[i] += amp * b[i] / sd;
+  }
+  let lo = Infinity, hi = -Infinity; for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  for (let i = 0; i < out.length; i++) out[i] = 0.1 + 0.6 * (out[i] - lo) / (hi - lo);
+  // Hard-edged shapes over the blobs: what a sharp photograph has and a
+  // soft one loses. Blobs alone are soft already at their finest scale.
+  for (let k = 0; k < 60; k++) {
+    const x0 = Math.floor(r() * W), y0 = Math.floor(r() * H), w = 8 + Math.floor(r() * 60), h = 8 + Math.floor(r() * 60), v = 0.1 + 0.8 * r();
+    for (let y = y0; y < Math.min(H, y0 + h); y++) for (let x = x0; x < Math.min(W, x0 + w); x++) out[y * W + x] = 0.5 * out[y * W + x] + 0.5 * v;
+  }
+  return out;
+}
+const quant = L => Float32Array.from(L, v => Math.round(Math.max(0, Math.min(1, v)) * 255) / 255);
+const withNoise = (L, sigma, seed) => { const g = gauss(rng(seed)); return quant(Float32Array.from(L, v => v + (sigma / 255) * g())); };
+
+// ─── blur ─────────────────────────────────────────────────────────────────────
+const tex = texture();
+const blurs = [0, 1, 2, 4].map(s => blurRatio(quant(blur(tex, W, H, s)), W, H));
+ok(blurs.every((b, i) => i === 0 || b > blurs[i - 1] + 0.03), `blur rises with the Gaussian: sigma 0, 1, 2, 4 px read ${blurs.map(f2).join(', ')}`);
+ok(blurs[0] < 0.4 && blurs[3] > 0.6, `the sharp texture reads sharp (${f2(blurs[0])} under 0.4) and the 4 px blur soft (${f2(blurs[3])} over 0.6)`);
+const flatBlur = blurRatio(new Float32Array(W * H).fill(0.5), W, H);
+ok(flatBlur == null, 'a flat grey has no blur to read (null, not 0 or 1)');
+
+// ─── noise ────────────────────────────────────────────────────────────────────
+const ramp = Float32Array.from({ length: W * H }, (_, i) => 0.2 + 0.6 * ((i % W) / W) * 0.5 + 0.3 * (Math.floor(i / W) / H));
+const nRamp = [0, 2, 5, 10].map((s, i) => noiseSigma(withNoise(ramp, s, 10 + i), W, H));
+ok(nRamp[0] < 0.6, `a clean ramp reads almost no noise: ${f2(nRamp[0])} grey levels (8-bit rounding alone is 0.29)`);
+ok([2, 5, 10].every((s, i) => Math.abs(nRamp[i + 1] - s) <= 0.2 * s), `noise of 2, 5 and 10 grey levels on a ramp reads ${nRamp.slice(1).map(f2).join(', ')} (each within a fifth)`);
+const nTex0 = noiseSigma(quant(tex), W, H), nTex5 = noiseSigma(withNoise(tex, 5, 20), W, H);
+ok(nTex0 < 1.5, `the noise-free texture reads ${f2(nTex0)} grey levels: detail is not taken for noise`);
+ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (within two fifths)`);
+
+// ─── clipping ─────────────────────────────────────────────────────────────────
+{
+  const px = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = x < 0.3 * W ? 255 : x < 0.4 * W ? 0 : 128; px.fill(v, (y * W + x) * 3, (y * W + x) * 3 + 3); }
+  const q = qualityFrame(toWork(px, W, H));
+  ok(Math.abs(q.clipHigh - 0.3) < 0.01 && Math.abs(q.clipLow - 0.1) < 0.01, `a picture 30% white and 10% black reads ${(100 * q.clipHigh).toFixed(1)}% blown and ${(100 * q.clipLow).toFixed(1)}% crushed`);
+}
+
+// ─── flicker ──────────────────────────────────────────────────────────────────
+{
+  const N = 100, still = Array(N).fill(0.5), fade = Array.from({ length: N }, (_, k) => 0.2 + 0.6 * k / N);
+  const pulse = Array.from({ length: N }, (_, k) => 0.5 + (10 / 255) * Math.sin(2 * Math.PI * 2 * k / 10));
+  const fs_ = flicker(still), ff = flicker(fade), fp = flicker(pulse), want = (10 / Math.SQRT2) * 4 * Math.sin(Math.PI / 5) ** 2;
+  ok(fs_ < 0.01 && ff < 0.01, `a steady picture and a slow fade read no flicker (${f2(fs_)}, ${f2(ff)})`);
+  ok(Math.abs(fp - want) < 0.5, `lights pulsing 10 grey levels at 2 Hz read ${f2(fp)} (${f2(want)} by arithmetic)`);
+  const cut = still.map((v, k) => (k < 50 ? 0.2 : 0.8)), skip = cut.map((_, k) => k === 50);
+  ok(flicker(cut, skip) < 0.01 && flicker(cut) > 5, `a cut is left out when marked (${f2(flicker(cut, skip))}) and counted when not (${f2(flicker(cut))})`);
+}
+
+// ─── qualityRead on stills ────────────────────────────────────────────────────
+{
+  const toPx = L => { const px = Buffer.alloc(W * H * 3); for (let i = 0; i < L.length; i++) px.fill(Math.round(L[i] * 255), i * 3, i * 3 + 3); return { px, W, H }; };
+  const q = qualityRead([toPx(quant(tex)), toPx(quant(blur(tex, W, H, 2))), toPx(quant(blur(tex, W, H, 4)))]);
+  ok(q.stills === 3 && Math.abs(q.blur.med - blurs[2]) < 0.02 && q.blur.p10 <= q.blur.med && q.blur.p90 >= q.blur.med, `three stills: the median blur is the middle one's (${f2(q.blur.med)}), with ${f2(q.blur.p10)} to ${f2(q.blur.p90)} round it`);
+}
+
+// ─── through watchVideo ───────────────────────────────────────────────────────
+{
+  const ff = process.env.FFMPEG || 'ffmpeg';
+  if (spawnSync(ff, ['-version'], { stdio: 'ignore' }).status !== 0) ok(false, 'ffmpeg is needed for the watch run');
+  else {
+    const { watchVideo } = await import('./watch.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-quality-'));
+    const big = texture(9), BW = W, frames = [];
+    for (let k = 0; k < 40; k++) {
+      const px = Buffer.alloc(W * H * 3);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.round(big[y * BW + ((x + 2 * k) % W)] * 255); px.fill(v, (y * W + x) * 3, (y * W + x) * 3 + 3); }
+      frames.push(px);
+    }
+    const make = (name, vf) => {
+      const file = path.join(dir, name);
+      const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '10', '-i', 'pipe:0', ...(vf ? ['-vf', vf] : []), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '8', file], { input: Buffer.concat(frames) });
+      return r.status === 0 ? file : null;
+    };
+    const clips = { clean: make('clean.mp4'), soft: make('soft.mp4', 'gblur=sigma=3'), noisy: make('noisy.mp4', 'noise=alls=24:allf=t') };
+    if (!Object.values(clips).every(Boolean)) ok(false, 'encode the three texture clips');
+    else {
+      const reads = {};
+      for (const [k, f] of Object.entries(clips)) {
+        const out = path.join(dir, k), r = await watchVideo(f, { out, rate: 10, frames: 6, quiet: true, report: false, liquid: false });
+        reads[k] = { q: r.design.quality, md: fs.readFileSync(path.join(out, 'summary.md'), 'utf8'), dj: JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8')) };
+      }
+      const c = reads.clean.q, s = reads.soft.q, n = reads.noisy.q;
+      ok(c?.stills > 0 && reads.clean.dj.quality?.blur?.med === c.blur.med, `design.json carries the quality read (${c?.stills} stills, blur ${f2(c?.blur?.med)})`);
+      ok(/## Picture quality/.test(reads.clean.md) && /\*\*blur\*\* \d\.\d\d/.test(reads.clean.md) && /\*\*compression\*\* blockiness/.test(reads.clean.md), 'summary.md carries the picture quality section, with numbers and the compression figures');
+      ok(s.blur.med > c.blur.med + 0.1, `the clip blurred by 3 px reads softer: ${f2(s.blur.med)} against ${f2(c.blur.med)}`);
+      ok(n.noise.med > c.noise.med + 3, `the clip with noise added reads noisier: ${f2(n.noise.med)} grey levels against ${f2(c.noise.med)}`);
+      ok(c.flicker != null && c.flicker < 1, `the steady drift reads no flicker (${f2(c.flicker)})`);
+      const m = cardMetrics(reads.noisy.dj);
+      ok(m.noise === n.noise.med && m.blur === n.blur.med && Number.isFinite(m.blockiness), `cardMetrics carries blur, noise and blockiness for the refit (noise ${f2(m.noise)}, blockiness ${f2(m.blockiness)})`);
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+console.log(`\n${oks} ok, ${fails} failed`);
+process.exit(fails ? 1 : 0);
