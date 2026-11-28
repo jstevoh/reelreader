@@ -40,15 +40,21 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **R-11** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
-- **R-16** the structure read names cells on footage with no cells. On the testset's
-  `general-film.mp4` (an animated character on grass with flowers, the omnibrains.org sample,
-  0.2.0, `--general`) it reports "5 whole cells a frame (+8 cut by the edge), 7.6% across", "100%
-  of 8 junctions three-way, angles 32° from 120° (off Plateau's 120°)" and borders covering 45%
-  of the frame; `structure.png` shows the "borders" are bright grass and the character's body.
-  The read should say "no cell structure" when the cells are few and the junction angles are far
-  from 120° (here 5 cells, 32° off), and leave out the cell, border and node colour lines. The
-  "illustrated" index reads 0.33 (photographic side) on a CG cartoon, which may be fair for a
-  rendered film; a CG test clip would tell.
+- ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
+  now a tiling only where its walls are under half a cell thick and, with fewer than 8 whole
+  cells, its junction angles sit within 25° of 120°; the summary says "no cell structure" where
+  most stills are not, and leaves out the borders, colour-by-structure and satellites lines.
+  Made foams read 0.05 to 0.24 of a cell (angles 2° to 17° off, down to 3 whole cells), all still
+  tilings. `general-film.mp4` read "5 whole cells", "8 junctions, 32° from 120°" in 0.2.0; it
+  reads 9 regions with "borders" 1.26 of a region, 24° off, 0 of 6 stills a tiling (alone), and 4
+  regions, 1.09, 0 of 5 (in `watch.mjs`). A drawn meadow read 38 cells, now none (0.83).
+  `good-take.mp4` (the liquid dish) read 5 cells too, borders 1.99 of a cell: also no tiling now.
+- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
+  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
+  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
+  still read on the segmentation's border pixels: an edge map of its own would be truer.
+- **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
+  tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
