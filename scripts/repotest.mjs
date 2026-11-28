@@ -22,10 +22,11 @@
  *       resolves; `files` lists every module in scripts/ and no test (bar one a
  *       module imports), and every other test is in `npm test`;
  *   (b) one version in package.json, plugin.json and marketplace.json; the
- *       plugin finds its skill, its agent and its command; the Codex and
- *       Antigravity plugin files are what scripts/agentfiles.mjs makes from
- *       those (so they carry the same version), shown failing on a copy whose
- *       version was raised without making them again;
+ *       plugin finds its skill, its agent and its command; the directory
+ *       edition (directory/) matches them and holds only text and pictures; the
+ *       Codex and Antigravity plugin files are what scripts/agentfiles.mjs makes
+ *       from those (so they carry the same version), shown failing on a copy
+ *       whose version was raised without making them again;
  *   (c) the scan reads 30 files or more and finds nothing, and reports a line
  *       planted in a module, a test, the skill and the agent at its place;
  *   (d) `npm pack --dry-run` packs the bin, every module and the skill, and no
@@ -35,7 +36,10 @@
  *       it as general footage;
  *   (f) the skill zip (scripts/skillzip.mjs, what the release uploads) holds
  *       SKILL.md and every module beside it, and a watch run from the unzipped
- *       folder starts.
+ *       folder starts;
+ *   (g) the release publishes to npm by trusted publishing: release.yml asks
+ *       for an OIDC token, updates npm to 11.5.1+, publishes with provenance,
+ *       and names no secret (a copy with the old token line put back fails).
  */
 
 import fs from 'node:fs';
@@ -142,8 +146,33 @@ if (isMain) {
     fs.writeFileSync(path.join(out, 'package.json'), pkgSrc.replace(`"version": "${pkg.version}"`, '"version": "9.9.9"'));
     check('(b) a version raised without making them again is caught', agentFiles(out).filter(f => f.want !== f.have).map(f => f.file).join() === '.codex-plugin/plugin.json,.antigravity-plugin/plugin.json');
     fs.writeFileSync(path.join(out, 'package.json'), pkgSrc);
+    // The directory edition (directory/, PLAN 47p-6c): Anthropic's plugin
+    // directory takes from an organization it has not verified only text and
+    // pictures (Markdown, JSON, YAML, PNG and the like), no scripts, no bin/
+    // and no CLAUDE.md, so the listing is the skill, the agent and a command
+    // that calls the npm package. It must say what the plugin says: the same
+    // version, the same skill and agent byte for byte, and nothing in it the
+    // directory refuses. Each file is compared, so an empty folder fails.
+    const DIR = path.join(out, 'directory');
+    const dirPlugin = JSON.parse(fs.readFileSync(path.join(DIR, '.claude-plugin', 'plugin.json'), 'utf8'));
+    const same = ['SKILL.md', 'watch-words.md', 'example.md', 'evals.md', 'testset/README.md', 'testset/answers.json']
+      .map(f => [path.join('skills', 'reelreader', f), path.join('skills', 'reelreader', f)]).concat([[path.join('agents', 'video-watcher.md'), path.join('agents', 'video-watcher.md')]]);
+    const drift = same.filter(([a, b]) => !fs.existsSync(path.join(DIR, b)) || !fs.readFileSync(path.join(out, a)).equals(fs.readFileSync(path.join(DIR, b)))).map(([, b]) => b);
+    const refused = walk(DIR).map(f => path.relative(DIR, f)).filter(f => !/\.(md|json|ya?ml|png|jpe?g|gif|webp)$|^LICENSE$/.test(f) || /(^|\/)(claude|agents)\.md$/i.test(f) || f.startsWith('bin'));
+    check('(b) the directory edition has this version, the plugin\'s skill and agent unchanged, and only text and pictures',
+      dirPlugin.name === 'reelreader' && dirPlugin.version === pkg.version && !drift.length && !refused.length && fs.existsSync(path.join(DIR, 'commands', 'reelreader.md')),
+      `version ${dirPlugin.version}; differs ${drift.join(',')}; refused ${refused.join(',')}`);
     const changelog = fs.readFileSync(path.join(out, 'CHANGELOG.md'), 'utf8');
     check('(b) the changelog has a section for this version (the release notes come from it)', changelog.includes(`\n## ${pkg.version} `));
+
+    // (g) npm by OIDC only: a stored npm token would be a long-lived key to the
+    // package, and npm stops honouring such tokens' 2FA bypass anyway.
+    const oidcOnly = y => /\n\s+id-token: write\n/.test(y) && /npm install -g npm@\^11\.(5\.[1-9]|[6-9]|\d{2})/.test(y)
+      && /npm publish --provenance/.test(y) && !/secrets\.|NODE_AUTH_TOKEN/.test(y);
+    const releaseYml = fs.readFileSync(path.join(out, '.github', 'workflows', 'release.yml'), 'utf8');
+    check('(g) release.yml publishes to npm by OIDC with provenance and names no secret', oidcOnly(releaseYml));
+    check('(g) the old token line put back is caught',
+      !oidcOnly(releaseYml.replace('        run: |\n          npm install', '        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n        run: |\n          npm install')));
 
     // (c) the scan, over every text file in the repository.
     const hits = scan(out);

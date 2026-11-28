@@ -14,6 +14,13 @@
   they drift. The skill is one file for every agent. New module `scripts/watchinstall.mjs`
   (`source`, `stageSkill`, `agentManifests`, `installOne`, `findInstalls`, `command`); the skill
   zip is made by its `stageSkill`, and now carries a `.reelreader.json` stamp with its version.
+- The structure read no longer names cells on footage with none. A frame is a tiling only where
+  its walls are under half a cell thick (and, with few cells, its junctions near 120°); elsewhere
+  the summary says "no cell structure" and leaves out the borders, colour-by-structure and
+  satellites lines. The test set's animated rabbit read "5 whole cells" with junctions 32° off
+  120°; its "borders" are 1.1 to 1.3 times the regions they enclose, and it now reads none.
+  `structureFrame` returns `cells.tiling` (true or false), `structureSummary` the share of stills
+  that are tilings.
 - A frozen picture is no longer taken for a title card and dropped: the summary's header and
   Overall name each freeze ("It freezes from 0:05.0 to 0:10.1"), and the flow is read outside
   it. A title card must now stand apart from the footage on every side it has; cards spliced or
@@ -23,6 +30,28 @@
   the flow: the test set's turned take reads one turn in 7.9 s and its own flow 3.3% of the width
   a second (it read 17.2%, "fast, churning"). `physicsSummary` returns `turn`, and takes a
   `still` mask; `watchVideo` returns `freezes`; `FREEZE_READ` is exported.
+- The refit reads groups. An entry's `group` ("take", "real show"; a batch run's `--group NAME`
+  writes it on every clip) makes the refit take its bands from the best of each group, print
+  the agreement within each group beside the one over all, and decide whether later runs use
+  the fit on the within figure. Before, a round that marked real shows above one's own takes
+  fitted the real shows' bands again and could be used for agreeing only on which was which.
+- The refit lists the measures that follow the marks (within the groups), each with how often
+  shuffled marks do as well, and how many would by chance; the real-show card's agreement gets
+  the same shuffled-marks figure.
+- `card-fit.json` carries `schema: 1`, the within-group figures, `groups` and `leads`.
+- A ratings file may be a list of rows (`[{ key, overall, … }]`), as a database exports it.
+- The rating page keeps keys it does not set (a group, another page's own) when it saves.
+- New exports from `scripts/watchfit.mjs`: `asRatings`, `groupOf`, `likedOfGroups`,
+  `withinRho`, `shuffledP`, `marksLeads`, `FIT_SCHEMA`, `DRAWS`, `MIN_GROUP`. `refit` takes a
+  `draws` option and returns `groups` and `leads`; nothing existing changed its arguments.
+- A pace and structure read for cut footage (`scripts/watchpace.mjs`): how the first 3 s
+  compare with the rest (first cut, cuts, motion, loudness, when sound starts), the rhythm of
+  the shot lengths (average and median, spread, whether neighbouring shots are alike, and from
+  64 shots the 1/f slope film research measures), the sections the cutting falls into by pace,
+  and where cuts, motion and loudness peak together. In every summary, `design.json` (`pace`)
+  and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
+- `docs/narrative.md`: what research on films, television and short video measures, and the
+  plan for narrative reads (camera moves, more transitions, shot scale, speech, scenes).
 
 ## 0.2.0 (2026-11-28)
 

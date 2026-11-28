@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The skill installed for Codex, Antigravity and Claude Code, and kept current
- * (scripts/watchinstall.mjs, PLAN R-16).
+ * (scripts/watchinstall.mjs, PLAN R-30).
  *
  *   node scripts/watchinstalltest.mjs
  *
@@ -117,8 +117,8 @@ try {
   const plug = path.join(h3, 'agy-plugins', 'reelreader');
   let man = {};
   try { man = JSON.parse(read(path.join(plug, '.antigravity-plugin', 'plugin.json'))); } catch { /* checked below */ }
-  check('(c) user-wide Antigravity runs `agy plugin install <folder>` with a manifest and the skill, equal to the source',
-    r3.code === 0 && /^plugin install .*antigravity-plugin$/.test(handed) && man.name === 'reelreader' && man.version === pkg.version && whole(path.join(plug, 'skills', 'reelreader')),
+  check('(c) user-wide Antigravity runs `agy plugin install <folder>` with a manifest, its logo and the skill, equal to the source',
+    r3.code === 0 && /^plugin install .*antigravity-plugin$/.test(handed) && man.name === 'reelreader' && man.version === pkg.version && fs.existsSync(path.join(plug, man.logo ?? 'no logo')) && whole(path.join(plug, 'skills', 'reelreader')),
     `${handed} ${r3.err}`);
   const r3b = await run(['install', '--agent', 'antigravity'], { home: newHome('home three b') });
   check('(c) with no agy it fails and names `agy plugin install` with the repository', r3b.code === 1 && /agy plugin install https:\/\/github\.com\/jstevoh\/reelreader/.test(r3b.err), r3b.err);

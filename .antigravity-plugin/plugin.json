@@ -4,6 +4,7 @@
   "displayName": "reelreader",
   "version": "0.2.0",
   "description": "Read how any video looks and moves: contact sheets, a slit-scan timeline, a shot list, and numbers for motion, colour, light, cuts and sound.",
+  "logo": ".claude-plugin/icon.png",
   "suggestedPrompts": [
     "What is in this video, and how is it cut?",
     "Compare these two takes and say what changed"

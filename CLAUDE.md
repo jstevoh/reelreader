@@ -23,7 +23,10 @@ pull request, and ChromaGlass consumes the published package like anyone else.
   for this repository only (never packed).
 - `skills/reelreader/` the judging skill, its words guide, evals and the test set with known
   answers; `agents/` the helper agent (a copy of the skill's); `commands/` the `/reelreader`
-  command; `.claude-plugin/` the plugin and marketplace files.
+  command; `.claude-plugin/` the plugin and marketplace files. `directory/` the listing in Anthropic's
+  plugin directory: text and pictures only (no scripts, as the directory requires of an
+  unverified organization), the same skill and agent byte for byte (repotest (b)) and a
+  command that calls the npm package. Change the skill or agent in both places.
 - `scripts/watchinstall.mjs` `reelreader install` and `update` for Codex, Antigravity and Claude
   Code; `.codex-plugin/`, `.antigravity-plugin/` and `.agents/plugins/` are made by
   `scripts/agentfiles.mjs` (a repository tool, never packed), never edited by hand.
@@ -65,15 +68,15 @@ CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
 
 ## Releasing
 
-1. Raise the version in `package.json`, `.claude-plugin/plugin.json` and
-   `.claude-plugin/marketplace.json` (repotest (b) holds them equal), run
-   `node scripts/agentfiles.mjs` (it makes the Codex and Antigravity plugin files from those;
-   repotest (b) fails until it is run) and add its section to `CHANGELOG.md` (the release notes
-   are cut from it). Merge that PR.
+1. Raise the version in `package.json`, `.claude-plugin/plugin.json`,
+   `.claude-plugin/marketplace.json` and `directory/.claude-plugin/plugin.json` (repotest (b)
+   holds them equal), run `node scripts/agentfiles.mjs` (it makes the Codex and Antigravity
+   plugin files from those; repotest (b) fails until it is run) and add its section to
+   `CHANGELOG.md` (the release notes are cut from it). Merge that PR.
 2. Run the `release` workflow from the Actions tab on main (workflow_dispatch; cloud sessions
    cannot push tags). It runs the tests, makes the tag `v<version>` at that commit, puts the
    skill zip on the GitHub release and publishes to npm with provenance.
-3. npm publishing moves to trusted publishing (OIDC from `release.yml`); until it is set on
-   npmjs.com, the `NPM_TOKEN` secret is the fallback. Once trusted publishing has published a
-   release, delete that secret.
+3. npm publishes by trusted publishing (OIDC from `release.yml`, set on the package's npm
+   page for this repository and `release.yml`): no npm token is stored anywhere. Renaming
+   `release.yml` breaks publishing until the trusted publisher on npmjs.com is changed too.
 4. Then bump consumers that pin it (ChromaGlass pins an exact version).

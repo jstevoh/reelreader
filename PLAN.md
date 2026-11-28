@@ -13,8 +13,11 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
-| R-16 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
-| 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
+| 47p-5j | the refit reads groups: bands from the best of each group, agreement and `used` within the groups, leads with shuffled-marks p, row-list ratings, `--group` on a batch | ~~shipped~~ #8 |
+| R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
+| R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
+| R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
+| 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 
 ## Open: reads that misfire
 
@@ -32,12 +35,27 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
-- **R-6** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
+- **R-10** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
   that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
   as the median or as none. A rate per shot would name them; no test clip has one yet.
-- **R-7** a freeze inside the design read: the held frame is counted once a sample, so a long
+- **R-11** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
+- ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
+  now a tiling only where its walls are under half a cell thick and, with fewer than 8 whole
+  cells, its junction angles sit within 25° of 120°; the summary says "no cell structure" where
+  most stills are not, and leaves out the borders, colour-by-structure and satellites lines.
+  Made foams read 0.05 to 0.24 of a cell (angles 2° to 17° off, down to 3 whole cells), all still
+  tilings. `general-film.mp4` read "5 whole cells", "8 junctions, 32° from 120°" in 0.2.0; it
+  reads 9 regions with "borders" 1.26 of a region, 24° off, 0 of 6 stills a tiling (alone), and 4
+  regions, 1.09, 0 of 5 (in `watch.mjs`). A drawn meadow read 38 cells, now none (0.83).
+  `good-take.mp4` (the liquid dish) read 5 cells too, borders 1.99 of a cell: also no tiling now.
+- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
+  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
+  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
+  still read on the segmentation's border pixels: an edge map of its own would be truer.
+- **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
+  tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
@@ -58,8 +76,19 @@ where reelreader grew, so old commits and comments still find them; new items he
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **47p-5f** refit from real ratings: a rating page's rows as ratings.json, each film with a read
-  the refit can find, then `reelreader --refit` (calibration of 47x-15, 47x-16).
+- **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
+  real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
+  faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
+- **47x-18** the card cannot rank one take against another: among ChromaGlass's 12 takes the
+  real-show card agreed -0.05. The leads found by hand (coloured share -0.63, sound rms 0.63,
+  hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
+  along them would test them, and a canon built on the ones that hold would rank takes.
+- **R-18** the grouped fit takes one set of bands, the union of each group's best. A card per
+  group (a take graded against the best takes) would be finer for a program that knows its
+  footage's group; `card-fit.json` would carry each group's bands and `loadFit` take a group.
+- **R-19** the rating page's script is checked here only through its text and by hand in a
+  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
+  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
 - **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
@@ -71,6 +100,41 @@ where reelreader grew, so old commits and comments still find them; new items he
 - **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
   general-versus-liquid cases with no map would cover the mode choice here.
 
+## Open: narrative reads (research in `docs/narrative.md`)
+
+In order. Each comes with known-answer checks like R-8's; none claims a video "works".
+
+- **R-9 camera moves per shot**: static, pan, tilt, push in / pull out, roll, handheld shake, and
+  when a move starts and stops, from the global motion fit the physics and structure reads
+  already make (whole-field share, glide, turn), read per shot. Made clips: a pan, a zoom, a
+  shake. Whip pans (a burst of blur-fast pan across a cut) are the bridge to R-10.
+- **R-10 more transitions**: wipes (a moving edge between two shots, which the cut finder now
+  reads as several small changes), whip pans, flash frames (one or two frames of white or
+  black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
+  layout alike across a cut). From the 32×18 thumbnails watchcuts already keeps.
+- **R-11 shot scale** (wide, medium, close): the research's most used shot measure, and the
+  hardest without a model. Options, to decide with the owner: (a) from the structure read's
+  focus layers (a close shot has one large sharp subject on a soft ground), cheap but weak;
+  (b) an optional face or person detector when installed (bigger face, closer shot), like
+  yt-dlp is optional; (c) Claude grades it from the sheets, with the skill saying how. Start
+  with (c) in the skill and (a) as a hint.
+- **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
+  (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
+  a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
+  `.srt`/`.vtt` beside a file, or an optional speech-to-text tool when installed (ffmpeg 8's
+  whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
+  hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
+  shapes. The skill's rule that reelreader never reads speech changes with it.
+- **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
+  shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
+  lengths; whether the end matches the start (a loop).
+- **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
+  counts are published (Cinemetrics lists ASLs), so the cut count and ASL can be held to a
+  real number; and, with the owner, short videos whose retention is known, the only way to
+  test whether any opening measure tracks an audience.
+- **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
+  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+
 ## Open: platform and reach
 
 - **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname with
@@ -79,16 +143,25 @@ where reelreader grew, so old commits and comments still find them; new items he
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
-- **R-5** the plugin validator warns there is no icon: add one. Antigravity's and Codex's marketplaces want a logo too
-  (`logo` in `.antigravity-plugin/plugin.json`, `interface.logo` in `.codex-plugin/plugin.json`);
-  add it in `agentManifests` once there is one.
-- **R-17** Codex and Antigravity are untried by hand: the install paths and plugin files follow
+- **47p-6c** community lists. Anthropic's plugin directory: its validator takes from an
+  unverified organization only text and pictures (no scripts, no bin/, no CLAUDE.md, no
+  package.json `bin`), so the whole repository is refused (3 blocking, 22 refused). The
+  listing is `directory/`, a text-only edition (skill, agent, a command calling the npm
+  package), submitted with plugin path `directory`. awesome-claude-code takes only resources
+  14 days past their first commit (here 2026-12-12) or with 100 stars, through its web issue
+  form, filed by a person, not a tool: the owner files it from the drafted text after that
+  date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
+- **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
+  1024 px). The directory takes the listing icon once, at first save. The Codex and Antigravity
+  plugin files use it as their logo (R-30).
+  The directory edition also names its support, documentation and privacy links.
+- **R-31** Codex and Antigravity are untried by hand: the install paths and plugin files follow
   their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
   Antigravity `.agents/skills`, `agy plugin install`), and the test plays `agy` with a stand-in.
   Run `codex plugin marketplace add jstevoh/reelreader` and `agy plugin install` on a machine
   that has them, watch the test set's cartoon through each, and note what differs. Listing in
   the official Codex and Antigravity marketplaces is a submission (with 47p-6c, the owner's OK).
-- **R-18** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
+- **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
   point at `releases/latest`, so they follow each release, but its version line does not. A
   release step that redeploys it (or a card that reads the version from npm) would close that.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
@@ -117,3 +190,8 @@ Add each approach that did not work, with why, so it is not retried.
   the change between two samples from about 4.5 grey levels to 8.7, and only 7 of 27 pairs
   fell under 0.6 of the residual with no turn. With each image's mean and spread matched
   first: 20 of 27 (22 under the bar of 0.75 it uses).
+- **R-8 sections by binary segmentation** (split where a t between the two sides is largest,
+  then split each side): on three made sections, quick, slow, quick, no single split leaves one
+  side all of one pace, so the best t was 3.9 and nothing split. Replaced by the best-fitting
+  runs by dynamic programming with a penalty, which splits them exactly at every penalty tried.
+  Welch's t on four alike shots also split films with no sections at their edges (3 of 50).

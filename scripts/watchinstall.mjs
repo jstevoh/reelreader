@@ -59,6 +59,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO = 'https://github.com/jstevoh/reelreader';
 export const STAMP = '.reelreader.json';
+// The plugin icon (a film strip with a slit-scan and two cuts), shared by every plugin.
+export const ICON = '.claude-plugin/icon.png';
 export const AGENTS = ['codex', 'antigravity', 'claude'];
 
 // One line for the plugin pages, short enough for a marketplace card (160
@@ -126,12 +128,12 @@ export function agentManifests(pkg, claude) {
       interface: {
         displayName: 'reelreader', shortDescription: SHORT, longDescription: pkg.description,
         developerName: author.name, category: 'Productivity', capabilities: ['Read', 'Write'],
-        defaultPrompt: prompts, websiteURL: author.url,
+        defaultPrompt: prompts, websiteURL: author.url, logo: `./${ICON}`, composerIcon: `./${ICON}`,
       },
     },
     '.antigravity-plugin/plugin.json': {
       $schema: 'https://antigravity.google/schemas/v1/plugin.json',
-      name: 'reelreader', displayName: 'reelreader', version: pkg.version, description: SHORT,
+      name: 'reelreader', displayName: 'reelreader', version: pkg.version, description: SHORT, logo: ICON,
       suggestedPrompts: prompts, author, homepage: claude.homepage, repository: claude.repository,
       license: pkg.license, keywords: claude.keywords,
     },
@@ -192,6 +194,9 @@ export function installOne(agent, { src = source(), home = os.homedir(), project
     fs.mkdirSync(path.join(where, '.antigravity-plugin'), { recursive: true });
     fs.writeFileSync(path.join(where, '.antigravity-plugin', 'plugin.json'), json(manifest));
     if (fs.existsSync(src.licence)) fs.copyFileSync(src.licence, path.join(where, 'LICENSE'));
+    const icon = path.join(src.root, ICON);
+    if (fs.existsSync(icon)) { fs.mkdirSync(path.join(where, path.dirname(ICON)), { recursive: true }); fs.copyFileSync(icon, path.join(where, ICON)); }
+    else delete manifest.logo;
     const r = spawnSync('agy', ['plugin', 'install', where], { encoding: 'utf8', env });
     if (r.status !== 0) throw new Error(`agy plugin install ${where} failed: ${(r.stderr || r.stdout || '').trim().slice(0, 400)}`);
     return `antigravity: reelreader ${src.version} installed as a plugin by agy (from ${where})`;

@@ -35,6 +35,8 @@
       "What is in this video, and how is it cut?",
       "Compare these two takes and say what changed"
     ],
-    "websiteURL": "https://omnibrains.org"
+    "websiteURL": "https://omnibrains.org",
+    "logo": "./.claude-plugin/icon.png",
+    "composerIcon": "./.claude-plugin/icon.png"
   }
 }
