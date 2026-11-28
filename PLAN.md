@@ -78,7 +78,16 @@ where reelreader grew, so old commits and comments still find them; new items he
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
-- **R-5** the plugin validator warns there is no icon: add one.
+- **47p-6c** community lists. Anthropic's plugin directory: its validator takes from an
+  unverified organization only text and pictures (no scripts, no bin/, no CLAUDE.md, no
+  package.json `bin`), so the whole repository is refused (3 blocking, 22 refused). The
+  listing is `directory/`, a text-only edition (skill, agent, a command calling the npm
+  package), submitted with plugin path `directory`. awesome-claude-code takes only resources
+  14 days past their first commit (here 2026-12-12) or with 100 stars, through its web issue
+  form, filed by a person, not a tool: the owner files it from the drafted text after that
+  date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
+- **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
+  1024 px). The directory takes the listing icon once, at first save.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

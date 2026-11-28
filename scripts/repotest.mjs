@@ -22,7 +22,8 @@
  *       resolves; `files` lists every module in scripts/ and no test (bar one a
  *       module imports), and every other test is in `npm test`;
  *   (b) one version in package.json, plugin.json and marketplace.json; the
- *       plugin finds its skill, its agent and its command;
+ *       plugin finds its skill, its agent and its command; the directory
+ *       edition (directory/) matches them and holds only text and pictures;
  *   (c) the scan reads 30 files or more and finds nothing, and reports a line
  *       planted in a module, a test, the skill and the agent at its place;
  *   (d) `npm pack --dry-run` packs the bin, every module and the skill, and no
@@ -130,6 +131,22 @@ if (isMain) {
       /^---\nname: reelreader\ndescription: Analyse any video link or file/.test(skillMd)
         && fs.existsSync(path.join(out, 'agents', 'video-watcher.md')) && fs.existsSync(path.join(out, 'commands', 'reelreader.md'))
         && plugin.name === 'reelreader' && market.plugins[0]?.source === './');
+    // The directory edition (directory/, PLAN 47p-6c): Anthropic's plugin
+    // directory takes from an organization it has not verified only text and
+    // pictures (Markdown, JSON, YAML, PNG and the like), no scripts, no bin/
+    // and no CLAUDE.md, so the listing is the skill, the agent and a command
+    // that calls the npm package. It must say what the plugin says: the same
+    // version, the same skill and agent byte for byte, and nothing in it the
+    // directory refuses. Each file is compared, so an empty folder fails.
+    const DIR = path.join(out, 'directory');
+    const dirPlugin = JSON.parse(fs.readFileSync(path.join(DIR, '.claude-plugin', 'plugin.json'), 'utf8'));
+    const same = ['SKILL.md', 'watch-words.md', 'example.md', 'evals.md', 'testset/README.md', 'testset/answers.json']
+      .map(f => [path.join('skills', 'reelreader', f), path.join('skills', 'reelreader', f)]).concat([[path.join('agents', 'video-watcher.md'), path.join('agents', 'video-watcher.md')]]);
+    const drift = same.filter(([a, b]) => !fs.existsSync(path.join(DIR, b)) || !fs.readFileSync(path.join(out, a)).equals(fs.readFileSync(path.join(DIR, b)))).map(([, b]) => b);
+    const refused = walk(DIR).map(f => path.relative(DIR, f)).filter(f => !/\.(md|json|ya?ml|png|jpe?g|gif|webp)$|^LICENSE$/.test(f) || /(^|\/)(claude|agents)\.md$/i.test(f) || f.startsWith('bin'));
+    check('(b) the directory edition has this version, the plugin\'s skill and agent unchanged, and only text and pictures',
+      dirPlugin.name === 'reelreader' && dirPlugin.version === pkg.version && !drift.length && !refused.length && fs.existsSync(path.join(DIR, 'commands', 'reelreader.md')),
+      `version ${dirPlugin.version}; differs ${drift.join(',')}; refused ${refused.join(',')}`);
     const changelog = fs.readFileSync(path.join(out, 'CHANGELOG.md'), 'utf8');
     check('(b) the changelog has a section for this version (the release notes come from it)', changelog.includes(`\n## ${pkg.version} `));
 
