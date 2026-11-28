@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 (2026-11-28)
+
+- The structure and light read (`readFile` in `scripts/watchstructure.mjs`, and every watch
+  that reads structure) asks ffmpeg for one frame at each still. It had asked for a seek and
+  no frame count, so ffmpeg decoded from the still to the end of the clip into the pipe: on a
+  60 s take at 1280 wide any still in the first 40 s passed spawnSync's 1 GB buffer and came
+  back empty, and a read with an early `--from` said "no still at a size the read needs".
+  Measured on a made 24 s 1280×720 clip read from 2 s with two stills: 1 of 2 read before,
+  2 of 2 after (R-45; known answer in `scripts/watchstructuretest.mjs`). No export changed.
+
 ## 0.2.1 (2026-11-28)
 
 - reelreader for Codex and Antigravity. `reelreader install [--agent codex|antigravity|claude]
