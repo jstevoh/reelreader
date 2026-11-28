@@ -783,7 +783,13 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   return structureRead(frames, { lum, rate: 10, cut, out });
 }
 
-const main = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// The basename test matters: a program that bundles a script importing
+// reelreader (ChromaGlass bundles its film script into one file) runs this
+// module inside the bundle, where import.meta.url is the bundle's own path and
+// equals argv[1]; without it this command line ran inside that program and
+// exited 2 with its usage line (seen on the owner's Mac, 2026-11-28).
+const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watchstructure.mjs'
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (main) {
   const args = process.argv.slice(2), files = [], opt = {};
   for (let i = 0; i < args.length; i++) {

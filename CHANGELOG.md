@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-11-28)
 
 - reelreader for Codex and Antigravity. `reelreader install [--agent codex|antigravity|claude]
   [--project]` puts the skill, with its scripts inside, where each agent reads skills
@@ -52,6 +52,11 @@
   and the report's new Pace and structure section. Held by `scripts/watchpacetest.mjs`.
 - `docs/narrative.md`: what research on films, television and short video measures, and the
   plan for narrative reads (camera moves, more transitions, shot scale, speech, scenes).
+- `watchstructure.mjs` starts its command line only when run under its own name. A program that
+  bundles a script importing reelreader into one file ran it inside the bundle, where it printed
+  its usage and exited 2. `repotest` now runs each module under another name and holds that.
+- The release publishes to npm by trusted publishing only (the token line is gone).
+- A text-only directory edition of the plugin (`directory/`) for Anthropic's plugin directory, and an icon.
 
 ## 0.2.0 (2026-11-28)
 
