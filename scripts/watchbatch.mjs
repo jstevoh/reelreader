@@ -39,7 +39,7 @@ import path from 'node:path';
 import { loadConfig } from './watchconfig.mjs';
 import { libraryDirs, libraryForKeep, refName } from './watchrefs.mjs';
 import { cardMetrics, loadRatings } from './watchcard.mjs';
-import { cardScore, mergeRatings, refit, writeFit } from './watchfit.mjs';
+import { asRatings, cardScore, mergeRatings, refit, writeFit } from './watchfit.mjs';
 import { clipThemes, noteThemes, themeLines } from './watchnotes.mjs';
 import { dataUri, esc, renderPage } from './watchreport.mjs';
 import { ratePage } from './watchrate.mjs';
@@ -167,7 +167,7 @@ export function tableLines(rows, { key, label, ratings = null, themes = [] }) {
 }
 
 /** Write batch.md, batch.csv, batch.json, index.html and rate.html into `out`. */
-export function writeBatch({ out, title, rows, rank = '', ratings = null, ff }) {
+export function writeBatch({ out, title, rows, rank = '', ratings = null, ff, group = '' }) {
   const [sorted, key, label] = rankRows(rows, rank);
   const themes = ratings ? noteThemes(Object.fromEntries(Object.entries(ratings).filter(([k]) => rows.some(r => r.key === k)))) : [];
   const md = [`# ${title}`, '', `${rows.length} clips, ${rows.filter(r => r.error).length} could not be watched.`, '', ...tableLines(sorted, { key, label, ratings, themes }), '',
@@ -190,7 +190,7 @@ export function writeBatch({ out, title, rows, rank = '', ratings = null, ff }) 
   ], footer: 'Made by reelreader. Each clip\'s own page is in its folder beside this one.' });
   fs.writeFileSync(path.join(out, 'index.html'), index);
   const clips = sorted.filter(r => !r.error && r.rateClip).map(r => ({ key: r.key, title: r.title, video: `${r.key}/rate.mp4`, from: r.from, span: r.span,
-    timeline: smallJpeg(path.join(r.out, 'timeline.png'), ff, 1200), sheet: smallJpeg(path.join(r.out, 'sheet-1.png'), ff), read: r.read }));
+    timeline: smallJpeg(path.join(r.out, 'timeline.png'), ff, 1200), sheet: smallJpeg(path.join(r.out, 'sheet-1.png'), ff), read: r.read, group: group || null }));
   const prior = ratings ? Object.fromEntries(Object.entries(ratings).filter(([k]) => clips.some(c => c.key === k))) : {};
   fs.writeFileSync(path.join(out, 'rate.html'), ratePage({ title: `Rate: ${title}`, id: `${refName(title)}-${clips.length}`, clips, prior, meta: [esc(`${clips.length} clips`)] }));
   return { md, themes, sorted, key };
@@ -223,7 +223,7 @@ export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {
     }
   }
   const { ratings } = loadRatings();
-  const res = writeBatch({ out, title, rows, rank: opt.rank, ratings, ff });
+  const res = writeBatch({ out, title, rows, rank: opt.rank, ratings, ff, group: opt.group });
   if (!opt.quiet) console.log([...res.md, '', `batch: ${path.join(out, 'batch.md')}`, `table: ${path.join(out, 'index.html')}`, `rate: ${path.join(out, 'rate.html')}`].join('\n'));
   return { out, rows: res.sorted, rankedBy: res.key, themes: res.themes };
 }
@@ -237,16 +237,17 @@ export function refitCommand({ input = '', notesOnly = false, env = process.env,
   const lib = libraryDirs(env)[0] ?? libraryForKeep(env);
   const libFile = path.join(lib, 'ratings.json');
   const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-  let ratings = fs.existsSync(libFile) ? read(libFile) : {};
+  let ratings = fs.existsSync(libFile) ? asRatings(read(libFile)) : {};
   const lines = [];
   if (input) {
-    const given = read(input);
+    // A list of rows (a database's or a sheet's export) is taken as well as the object.
+    const given = asRatings(read(input));
     if (notesOnly) ratings = given;
     else {
       ratings = mergeRatings(ratings, given);
       fs.mkdirSync(lib, { recursive: true });
       fs.writeFileSync(libFile, JSON.stringify(ratings, null, 1) + '\n');
-      lines.push(`Merged ${Object.keys(given).length} ratings from ${input} into ${libFile} (${Object.keys(ratings).length} in all).`, '');
+      lines.push(`Merged ${Object.keys(given).length} ratings from ${input} into ${libFile} (${Object.keys(ratings).length} in all)${given.dropped ? `; ${given.dropped} rows had no key and were left out` : ''}.`, '');
     }
   }
   if (!Object.keys(ratings).length) lines.push(`No ratings: rate a batch on its rate.html and pass the ratings.json it saves.`);
