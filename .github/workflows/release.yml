@@ -1,5 +1,9 @@
 # A release: the skill zip for the Claude apps on the GitHub release, and the
-# package on npm. Started by hand (Actions -> release -> Run workflow, on main):
+# package on npm. The plugins (Claude Code, Codex, Antigravity) are read from
+# this repository at the released commit, so the release first holds their
+# files to this version, and its notes say how to update each channel. The
+# omnibrains.org card is deployed from the owner's Mac (PLAN R-18); its zip
+# link is releases/latest, which follows this release with no deploy. Started by hand (Actions -> release -> Run workflow, on main):
 # the release's tag v<package.json version> is made here, at the commit it ran
 # on, so nobody has to push a tag (the cloud sessions that build this repository
 # can push a branch but not a tag). A tag pushed by hand starts it too.
@@ -37,6 +41,8 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: The tests, on the commit being released
         run: sudo apt-get update && sudo apt-get install -y ffmpeg && npm test
+      - name: Every channel carries this version (npm, the Claude Code, Codex and Antigravity plugins read from this commit)
+        run: node scripts/agentfiles.mjs --check
       - name: Skill zip (the skill folder with its scripts inside; npm test unzipped and ran the same build)
         run: node scripts/skillzip.mjs reelreader-skill.zip
       - name: GitHub release
@@ -44,6 +50,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="${TAG#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ## Install or update
+
+          - Command line: `npx reelreader@latest …`
+          - Codex, Antigravity, or skills put in place before: `npx reelreader@latest install` the first time, `npx reelreader@latest update` after
+          - Claude Code: `/plugin marketplace update reelreader`; Codex: `codex plugin marketplace upgrade reelreader`; Antigravity: `agy plugin install https://github.com/jstevoh/reelreader`
+          - Claude apps: add `reelreader-skill.zip` below under Settings → Capabilities → Skills
+          NOTES
           gh release create "$TAG" reelreader-skill.zip --target "$GITHUB_SHA" --title "reelreader $TAG" --notes-file notes.md
       - name: npm (trusted publishing; the token only until the trust is set)
         env:
