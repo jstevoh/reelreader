@@ -45,9 +45,7 @@ jobs:
         run: |
           awk -v v="${TAG#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           gh release create "$TAG" reelreader-skill.zip --target "$GITHUB_SHA" --title "reelreader $TAG" --notes-file notes.md
-      - name: npm (trusted publishing; the token only until the trust is set)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: npm (trusted publishing, by OIDC)
         run: |
           npm install -g npm@^11.5.1
           npm publish --provenance --access public

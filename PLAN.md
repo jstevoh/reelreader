@@ -12,7 +12,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
-| 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
+| 47p-6f | npm trusted publishing: trust set, NPM_TOKEN deleted, 0.2.0 published by OIDC with provenance; the dead NODE_AUTH_TOKEN line dropped from `release.yml` | ~~shipped~~ (0.2.1 PR) |
 
 ## Open: reads that misfire
 
@@ -59,6 +59,11 @@ where reelreader grew, so old commits and comments still find them; new items he
 
 ## Open: platform and reach
 
+- **R-8** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
+  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
+  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
+  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
+  Chromium with touch.
 - **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname with
   a resolved path, which differs on a drive letter. macOS, Linux and WSL work.
 - **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with

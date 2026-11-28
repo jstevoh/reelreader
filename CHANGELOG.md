@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-11-28)
+
+- `watchstructure.mjs` starts its command line only when run under its own name. A program that
+  bundles a script importing reelreader into one file ran it inside the bundle, where it printed
+  its usage and exited 2. `repotest` now runs each module under another name and holds that.
+- The release publishes to npm by trusted publishing only (the token line is gone).
+
 ## 0.2.0 (2026-11-28)
 
 - A structure and light read: what each frame is made of and where its light sits. Cells and
