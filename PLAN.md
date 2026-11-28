@@ -9,10 +9,10 @@ where reelreader grew, so old commits and comments still find them; new items he
 | Item | What | State |
 |---|---|---|
 | 0.1.0 | first public release: npm with provenance, plugin + marketplace, skill zip | ~~shipped~~ 2026-11-28 |
-| R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | this PR |
-| R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28, carried here | with R-1, then 0.2.0 |
+| R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
+| R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 as 47q-1, carried here | this PR |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | next |
-| 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
+| 47p-6f | npm trusted publishing: trust saved on npmjs.com, NPM_TOKEN deleted, `release.yml` publishes by OIDC only; validated by the 0.2.0 publish, which must run before 2026-11-30 17:47 UTC | with 0.2.0 |
 
 ## Open: reads that misfire
 
@@ -37,6 +37,26 @@ where reelreader grew, so old commits and comments still find them; new items he
   floor out, as carried does (47v-5), or compare under the floor as held.
 - **47x-9** the overall read against itself: run two takes of one look and mark which sentences
   hold between takes, as 47x-2 did for the words. No check of its own yet.
+
+## Open: the structure and light read (47q)
+
+- **47q-2** a round dish in a dark frame: black corners read as border and as smooth blocks.
+  Find the lit disc (the footage read's autocrop sees rectangles only) and read inside it; until
+  then crop to the picture.
+- **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
+  reads sharp, so a foam film reads one focus layer where the eye sees two. Split each block's
+  gradients into two populations, or read layers per pixel at edges.
+- **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
+  turn, or turns at another rate, tells them apart.
+- **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
+  refit them on real ratings when there are some (47p-5f).
+- **47q-6** the structure read in report.html and the report card, and `--vs` against a
+  reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
+- **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
+  cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
+- **47q-8** the lateral fringe reads 2.7 to 6.6 px on screen recordings of a renderer with no
+  lens: 4:2:0 chroma and scaling make one. Read it on an uncompressed still before trusting it
+  on recorded footage, or discount chroma subsampling.
 
 ## Open: features
 
@@ -65,6 +85,11 @@ where reelreader grew, so old commits and comments still find them; new items he
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
+- **R-6** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
+  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
+  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
+  lands (the same fix the owner's ratings page needed, 2026-11-28). Test in a phone-width
+  Chromium with touch, as ChromaGlass's ratepage check does.
 - **R-5** the plugin validator warns there is no icon: add one.
 
 Later, not now: photosensitivity (flash) screening, real units (mm/s), dance and pose, "what is

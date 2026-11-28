@@ -1,6 +1,6 @@
 {
   "name": "reelreader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Analyse any video link or file: contact sheets, a slit-scan timeline and numbers for motion, colour, light, form, cuts and sound, so a person or Claude can read how it looks and moves.",
   "type": "module",
   "bin": {
@@ -47,10 +47,12 @@
     "scripts/watchcard.mjs",
     "scripts/watchconfig.mjs",
     "scripts/watchcuts.mjs",
+    "scripts/watchdepth.mjs",
     "scripts/watchdesign.mjs",
     "scripts/watchffmpeg.mjs",
     "scripts/watchfit.mjs",
     "scripts/watchfootage.mjs",
+    "scripts/watchimage.mjs",
     "scripts/watchmode.mjs",
     "scripts/watchnotes.mjs",
     "scripts/watchoverall.mjs",
@@ -61,6 +63,7 @@
     "scripts/watchrefs.mjs",
     "scripts/watchreport.mjs",
     "scripts/watchshots.mjs",
+    "scripts/watchstructure.mjs",
     "scripts/watchwords.mjs",
     "skills/",
     "agents/",
@@ -69,7 +72,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/reelsettest.mjs && node scripts/repotest.mjs",
+    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/reelsettest.mjs && node scripts/watchstructuretest.mjs && node scripts/repotest.mjs",
     "repotest": "node scripts/repotest.mjs",
     "skillzip": "node scripts/skillzip.mjs"
   }

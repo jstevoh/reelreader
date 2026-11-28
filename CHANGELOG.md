@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-28)
 
+- A structure and light read: what each frame is made of and where its light sits. Cells and
+  borders (size, sides, junction angles against Plateau's 120°, border thickness), edge
+  profiles (step, line, double line, halo), light against structure (dark-field index, colour
+  of interiors, borders and nodes, specular highlights, lateral colour fringe), a speck census,
+  focus layers and motion layers (own motion, camera glide with parallax, turn with its centre),
+  and an illustrated index with its parts. In every summary, and on its own for stills:
+  `node scripts/watchstructure.mjs <video or image>`. Held by `watchstructuretest.mjs`.
+- The physics read's turn words say "no turn" when the motion layers find a camera glide.
 - This repository is now where reelreader is made (it was a build of the project it grew in):
   `PLAN.md`, `CLAUDE.md` for contributors, and `scripts/repotest.mjs` in `npm test`, which
   holds the package whole on every pull request.
