@@ -94,7 +94,7 @@ measure, not as findings.
 | the opening against the rest; ASL, median, spread, neighbours alike, 1/f slope; sections by pace; intensity peak | `scripts/watchpace.mjs` | R-8 (shipped) |
 | camera moves per shot: static, pan, tilt, push in, pull out, roll, handheld shake, when each starts and stops | `scripts/watchcamera.mjs`: a similarity fit (slide, growth, turn) to the flow field between samples a quarter second apart, per shot | R-9 (shipped) |
 | other transitions: wipes, whip pans, match cuts, jump cuts, flash frames | the 32×18 thumbnails the cut finder keeps | R-10 |
-| shot scale (wide, medium, close) | no model in the package; options in R-11 | R-11 |
+| shot scale (extreme close-up to long; close, medium, wide) | the largest face's height in each shot, by a small face detector fetched on first use (`scripts/watchscale.mjs`) | R-11 (shipped) |
 | speech: where people talk, talk share, pauses, then the words: words a minute, the first line, the arc of what is said | sound alone first, then a transcript from subtitles or an optional speech-to-text tool | R-12 |
 | scenes (shots grouped by place), shot/reverse-shot, loops | shot palettes and thumbnails compared across shots | R-13 |
 | a known-answer set of real narrative footage | public-domain films with published shot counts | R-14 |
