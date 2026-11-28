@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- reelreader for Codex and Antigravity. `reelreader install [--agent codex|antigravity|claude]
+  [--project]` puts the skill, with its scripts inside, where each agent reads skills
+  (`~/.agents/skills` for Codex; a project's `.agents/skills` for both; a plugin through `agy`
+  for Antigravity user-wide), and `reelreader update` rewrites every copy it put anywhere at the
+  running version. `reelreader --version` says the version and whether npm has a newer one. The
+  repository is also a Codex plugin marketplace (`codex plugin marketplace add
+  jstevoh/reelreader`) and an Antigravity plugin (`agy plugin install <this repository>`); its
+  `.codex-plugin`, `.antigravity-plugin` and `.agents/plugins` files are made by
+  `scripts/agentfiles.mjs` from package.json and the Claude Code plugin, and repotest fails when
+  they drift. The skill is one file for every agent. New module `scripts/watchinstall.mjs`
+  (`source`, `stageSkill`, `agentManifests`, `installOne`, `findInstalls`, `command`); the skill
+  zip is made by its `stageSkill`, and now carries a `.reelreader.json` stamp with its version.
 - A frozen picture is no longer taken for a title card and dropped: the summary's header and
   Overall name each freeze ("It freezes from 0:05.0 to 0:10.1"), and the flow is read outside
   it. A title card must now stand apart from the footage on every side it has; cards spliced or

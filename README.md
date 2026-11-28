@@ -70,6 +70,38 @@ Then send Claude a link or a file, or type `/reelreader <link or file>`.
 Settings → Capabilities → Skills. The zip carries the scripts inside it, so it runs where
 Claude runs code; that sandbox needs ffmpeg, and links need a network that the site serves.
 
+**Codex and Antigravity.** The same skill, in the open Agent Skills form both read (a
+`SKILL.md` folder), with its scripts inside, so the agent runs reelreader itself:
+
+```
+npx reelreader install                       # every agent this machine has
+npx reelreader install --agent codex         # ~/.agents/skills/reelreader
+npx reelreader install --agent antigravity   # a plugin, through Antigravity's agy command
+npx reelreader install --project             # this project's .agents/skills (Codex and Antigravity both read it)
+```
+
+Or as a plugin from this repository: `agy plugin install https://github.com/jstevoh/reelreader`
+for Antigravity, and `codex plugin marketplace add jstevoh/reelreader` for Codex, then install
+reelreader from the Plugins list in the Codex app. Without npm, unzip `reelreader-skill.zip`
+from the [latest release](https://github.com/jstevoh/reelreader/releases/latest) into
+`~/.agents/skills/` (Codex) or a project's `.agents/skills/` (Codex and Antigravity), or into
+the global skills folder [Antigravity's skills page](https://antigravity.google/docs/skills)
+names. The agent needs Node 20+ and ffmpeg where it runs commands.
+
+**Keeping every copy current.** A release goes to npm, to the GitHub release (the skill zip)
+and to this repository's plugin files at once, from one version. Then:
+
+| Where | Update with |
+|---|---|
+| command line | `npx reelreader@latest …` is always the newest; `npm update -g reelreader` for a global install |
+| skills put in place by `reelreader install` | `npx reelreader@latest update` (finds and rewrites every copy, user-wide and in this project) |
+| Claude Code plugin | `/plugin marketplace update reelreader` (or turn on auto-update in `/plugin`) |
+| Codex plugin | `codex plugin marketplace upgrade reelreader` |
+| Antigravity plugin | `agy plugin install https://github.com/jstevoh/reelreader` again |
+| Claude apps | download the zip from the latest release and add it again |
+
+`reelreader --version` says which version this copy is, and whether npm has a newer one.
+
 ## What it makes
 
 From one clip, in its out folder (`--out DIR`, else a temp folder):
@@ -103,6 +135,8 @@ reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pa
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
+reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]] [--force]
+reelreader update | --version                # every installed copy to this version; which version this is
 ```
 
 **Batch runs and your own eval set.** `--batch` watches every clip in a folder, a playlist or a
@@ -178,7 +212,9 @@ The details of each field are at the top of [scripts/watchconfig.mjs](scripts/wa
 `npm test` runs the self-test, the tests that make their own clips or use the test set (with
 nothing but Node and ffmpeg) and `scripts/repotest.mjs`, which holds the package whole: every
 module packed, every test run, one version everywhere, the command working through npx, the
-skill zip running from its own folder (about ten minutes).
+skill zip running from its own folder, the Codex and Antigravity plugin files made from one
+source (about ten minutes). `scripts/watchinstalltest.mjs` installs and updates the skill for
+each agent in a made-up home folder.
 
 ## Use it from code
 

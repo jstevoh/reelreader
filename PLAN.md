@@ -13,6 +13,7 @@ where reelreader grew, so old commits and comments still find them; new items he
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
 | R-4 | fault reads: a freeze is no title card and is named; a rigid turn is named with its period and taken out of the flow (47p-5c, 47p-5d) | ~~shipped~~ #3 |
+| R-16 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: `release.yml` is ready; set the trusted publisher on npmjs.com (package reelreader, GitHub Actions, this repo, `release.yml`), release once by OIDC, then delete the `NPM_TOKEN` secret (it expires 2026-12-05) | owed (needs the owner's npm login) |
 
 ## Open: reads that misfire
@@ -78,7 +79,18 @@ where reelreader grew, so old commits and comments still find them; new items he
   ffmpeg-full.
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
-- **R-5** the plugin validator warns there is no icon: add one.
+- **R-5** the plugin validator warns there is no icon: add one. Antigravity's and Codex's marketplaces want a logo too
+  (`logo` in `.antigravity-plugin/plugin.json`, `interface.logo` in `.codex-plugin/plugin.json`);
+  add it in `agentManifests` once there is one.
+- **R-17** Codex and Antigravity are untried by hand: the install paths and plugin files follow
+  their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
+  Antigravity `.agents/skills`, `agy plugin install`), and the test plays `agy` with a stand-in.
+  Run `codex plugin marketplace add jstevoh/reelreader` and `agy plugin install` on a machine
+  that has them, watch the test set's cartoon through each, and note what differs. Listing in
+  the official Codex and Antigravity marketplaces is a submission (with 47p-6c, the owner's OK).
+- **R-18** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
+  point at `releases/latest`, so they follow each release, but its version line does not. A
+  release step that redeploys it (or a card that reads the version from npm) would close that.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

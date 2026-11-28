@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "reelreader",
+  "displayName": "reelreader",
+  "version": "0.2.0",
+  "description": "Read how any video looks and moves: contact sheets, a slit-scan timeline, a shot list, and numbers for motion, colour, light, cuts and sound.",
+  "suggestedPrompts": [
+    "What is in this video, and how is it cut?",
+    "Compare these two takes and say what changed"
+  ],
+  "author": {
+    "name": "OmniBrains",
+    "url": "https://omnibrains.org"
+  },
+  "homepage": "https://github.com/jstevoh/reelreader",
+  "repository": "https://github.com/jstevoh/reelreader",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "video-analysis",
+    "film",
+    "editing",
+    "colour-grading",
+    "vj",
+    "contact-sheet",
+    "ffmpeg"
+  ]
+}

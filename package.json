@@ -53,6 +53,7 @@
     "scripts/watchfit.mjs",
     "scripts/watchfootage.mjs",
     "scripts/watchimage.mjs",
+    "scripts/watchinstall.mjs",
     "scripts/watchmode.mjs",
     "scripts/watchnotes.mjs",
     "scripts/watchoverall.mjs",
@@ -72,7 +73,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchstructuretest.mjs && node scripts/reelsettest.mjs && node scripts/repotest.mjs",
+    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchstructuretest.mjs && node scripts/reelsettest.mjs && node scripts/watchinstalltest.mjs && node scripts/repotest.mjs",
     "repotest": "node scripts/repotest.mjs",
     "skillzip": "node scripts/skillzip.mjs"
   }

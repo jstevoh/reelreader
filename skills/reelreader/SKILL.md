@@ -15,9 +15,11 @@ not claim.
 
 Run it however it is installed: `npx reelreader …` (or `reelreader …` after
 `npm install -g reelreader`); `node "${CLAUDE_PLUGIN_ROOT}/bin/reelreader.mjs" …` from the
-Claude Code plugin; or `node scripts/watch.mjs …` from its source, or from this skill's own
-folder when the skill came as a zip with its scripts inside. Below, `reelreader` stands for
-any of these. It needs Node 20 or later and `ffmpeg` with `ffprobe`; `yt-dlp` only for links.
+Claude Code plugin; `node bin/reelreader.mjs …` from the root of a Codex or Antigravity plugin
+install (two folders above this skill); or `node scripts/watch.mjs …` from its source, or
+from this skill's own folder when the skill came as a zip or from `reelreader install`, with
+its scripts inside. Below, `reelreader` stands for any of these. This skill is the same in
+Claude Code, Codex and Antigravity: where it says Claude, read the agent running it. It needs Node 20 or later and `ffmpeg` with `ffprobe`; `yt-dlp` only for links.
 `reelreader --selftest` says at once whether this machine's ffmpeg will do.
 
 ## Honesty rules (read these first)

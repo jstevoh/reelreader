@@ -19,11 +19,14 @@ pull request, and ChromaGlass consumes the published package like anyone else.
 - `scripts/watch.mjs` is the command and the library entry; `scripts/watch*.mjs` are its reads
   (design, physics, cuts, shots, report, batch, refit, notes, config). The comments say why
   each measure is the way it is and where it was calibrated: keep that style, prose, at length.
-- `scripts/*test.mjs` are the tests; `scripts/repotest.mjs` and `scripts/skillzip.mjs` are tools
+- `scripts/*test.mjs` are the tests; `scripts/repotest.mjs`, `scripts/skillzip.mjs` and `scripts/agentfiles.mjs` are tools
   for this repository only (never packed).
 - `skills/reelreader/` the judging skill, its words guide, evals and the test set with known
   answers; `agents/` the helper agent (a copy of the skill's); `commands/` the `/reelreader`
   command; `.claude-plugin/` the plugin and marketplace files.
+- `scripts/watchinstall.mjs` `reelreader install` and `update` for Codex, Antigravity and Claude
+  Code; `.codex-plugin/`, `.antigravity-plugin/` and `.agents/plugins/` are made by
+  `scripts/agentfiles.mjs` (a repository tool, never packed), never edited by hand.
 - `bin/reelreader.mjs` the npm command. `docs/demo/` the README's real run.
 
 Other programs import the modules by path (`reelreader/scripts/watch.mjs`), so an exported
@@ -63,8 +66,10 @@ CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
 ## Releasing
 
 1. Raise the version in `package.json`, `.claude-plugin/plugin.json` and
-   `.claude-plugin/marketplace.json` (repotest (b) holds them equal) and add its section to
-   `CHANGELOG.md` (the release notes are cut from it). Merge that PR.
+   `.claude-plugin/marketplace.json` (repotest (b) holds them equal), run
+   `node scripts/agentfiles.mjs` (it makes the Codex and Antigravity plugin files from those;
+   repotest (b) fails until it is run) and add its section to `CHANGELOG.md` (the release notes
+   are cut from it). Merge that PR.
 2. Run the `release` workflow from the Actions tab on main (workflow_dispatch; cloud sessions
    cannot push tags). It runs the tests, makes the tag `v<version>` at that commit, puts the
    skill zip on the GitHub release and publishes to npm with provenance.
