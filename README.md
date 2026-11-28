@@ -99,7 +99,7 @@ reelreader --before A --after B             # what changed between two films
 reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
-reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat]
+reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -111,7 +111,14 @@ list of paths and links, and writes one ranked table (`batch.md`, `.csv`, `.json
 sheet, takes a mark from 1 to 5, a note, and notes pinned to moments, and saves
 `ratings.json`. It runs from the disk with no server and sends nothing anywhere. `--refit`
 fits the report card's bands to the clips you rated highest and says how well the fit agrees
-on clips left out of it; later runs grade with your fit only when that agreement holds.
+on clips left out of it; later runs grade with your fit only when that agreement holds. When
+you rate clips from different sources (your own takes and the films you measure them against),
+give each round a group (`--batch takes/ --group take`, or `"group"` on an entry): the refit
+then takes its bands from the best of each group and decides on the agreement inside the
+groups, so a card that only tells one source from the other is not taken for one that ranks
+your takes. It also lists the measures that follow your marks, each with how often shuffled
+marks do as well, and writes every figure to `card-fit.json` for other programs. A ratings
+file may also be a list of rows (`[{ "key": …, "overall": … }]`), as a database exports it.
 `--notes` groups what the notes keep saying, and flags a theme on three clips or more as a
 candidate fault check.
 

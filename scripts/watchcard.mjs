@@ -335,8 +335,9 @@ export function loadFit(dir) {
   try {
     const fit = JSON.parse(fs.readFileSync(f, 'utf8'));
     if (!fit?.used || !Array.isArray(fit.cal) || fit.cal.length < 2) return {};
-    const loo = fit.agreement?.leaveOneOut;
-    return { cal: fit.cal, fitNote: `Bands fitted to your ratings (${fit.liked?.length ?? fit.cal.length} clips you rated highest of ${fit.n}; on clips left out of the fit it agrees rho ${loo?.rho?.toFixed(2) ?? '–'}), not to the real shows. The agreement below is with the same ratings, so it flatters the fit.` };
+    const within = fit.agreement?.within?.leaveOneOut;
+    const loo = within ?? fit.agreement?.leaveOneOut;
+    return { cal: fit.cal, fitNote: `Bands fitted to your ratings (${fit.liked?.length ?? fit.cal.length} clips you rated highest of ${fit.n}; on clips left out of the fit it agrees rho ${loo?.rho?.toFixed(2) ?? '–'}${within ? ' within their groups' : ''}), not to the real shows. The agreement below is with the same ratings, so it flatters the fit.` };
   } catch { return {}; }
 }
 

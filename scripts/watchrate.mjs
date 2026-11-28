@@ -21,14 +21,17 @@
  * nothing), and "Save ratings.json" downloads the file the tool reads, in
  * the one format every rating takes in this tool: an object keyed by clip,
  * each entry { overall, unity … restraint, note, moments: [{ t, note }],
- * heldOut, title, read, updatedAt }, which is also what the phone rating page
+ * heldOut, group, title, read, updatedAt }, which is also what the phone rating page
  * made for the owner's own round writes (its keys are a subset), so ratings
  * from either feed the same refit. `t` is seconds into the source file, the
  * clock the report and the shot list use. `read` is the clip's measures as
  * the card grades them (cardMetrics), so the file can be refitted on any
  * machine without the batch's folders. "Load" merges a file in, so a round
  * can be carried on elsewhere, and keys this page does not show are kept
- * and saved back out with it.
+ * and saved back out with it, as are keys on a clip's entry that the page does
+ * not set. A batch run with `--group NAME` writes that group on every clip it
+ * rates, so a round of one source is told from another's in the refit
+ * (watchfit.mjs, 47p-5j).
  *
  * Built on renderPage (watchreport.mjs), so it reads like every other page
  * the tool writes, with one script at the end: the page's only script, and
@@ -98,7 +101,7 @@ ${c.sheet ? `<details open><summary>Contact sheet</summary><img src="${c.sheet}"
 </div>` });
   });
   sections.push({ id: 'save', title: 'Save', html: `<p>Save downloads <code>ratings.json</code>. Where a browser will not download from a page on disk, copy the text below into a file of that name.</p><p><button type="button" id="save2">Save ratings.json</button></p><details><summary>The file's text</summary><textarea class="dump" id="dump" readonly></textarea></details>` });
-  const data = { id, clips: clips.map(c => ({ key: c.key, title: c.title, from: c.from, span: c.span, read: c.read ?? null })), prior };
+  const data = { id, clips: clips.map(c => ({ key: c.key, title: c.title, from: c.from, span: c.span, read: c.read ?? null, ...(c.group ? { group: c.group } : {}) })), prior };
   const top = `<div class="top"><span class="count" id="count"></span><button type="button" id="save">Save ratings.json</button><label class="btn">Load<input type="file" id="load" accept="application/json,.json" hidden></label></div>`;
   const page = renderPage({ title, meta, sections, footer: 'Made by reelreader. This page sends nothing anywhere: your marks stay in this browser until you save the file.' });
   return page
@@ -112,6 +115,7 @@ const SCRIPT = String.raw`
 (function(){
 var store=null;try{store=window.localStorage;store.getItem('x')}catch(e){store=null}
 var KEY='reelreader-rate:'+DATA.id, state={}, extra={};
+var OWN=['overall','unity','complexity','intensity','arc','surprise','musicFit','restraint','note','moments','heldOut','title','read','updatedAt'];
 var byKey={};DATA.clips.forEach(function(c){byKey[c.key]=c});
 function load(){var s=null;try{s=store&&JSON.parse(store.getItem(KEY)||'null')}catch(e){s=null}
   Object.keys(DATA.prior||{}).forEach(function(k){if(byKey[k])state[k]=JSON.parse(JSON.stringify(DATA.prior[k]));else extra[k]=DATA.prior[k]});
@@ -125,7 +129,11 @@ function out(){var o={};Object.keys(extra).forEach(function(k){o[k]=extra[k]});
   DATA.clips.forEach(function(c){var d=state[c.key];if(!d)return;var e={};
     ['overall','unity','complexity','intensity','arc','surprise','musicFit','restraint'].forEach(function(f){if(typeof d[f]==='number')e[f]=d[f]});
     if(d.note)e.note=d.note;if(d.moments&&d.moments.length)e.moments=d.moments;if(d.heldOut)e.heldOut=true;
-    if(!Object.keys(e).length)return;e.title=c.title;if(c.read)e.read=c.read;if(d.updatedAt)e.updatedAt=d.updatedAt;o[c.key]=e});
+    if(!Object.keys(e).length)return;
+    // Keys this page does not set (a group, a source, another page's own) go back out as they came.
+    Object.keys(d).forEach(function(f){if(!(f in e)&&OWN.indexOf(f)<0)e[f]=d[f]});
+    if(c.group&&!e.group)e.group=c.group;
+    e.title=c.title;if(c.read)e.read=c.read;if(d.updatedAt)e.updatedAt=d.updatedAt;o[c.key]=e});
   return o}
 function dump(){var t=document.getElementById('dump');if(t)t.value=JSON.stringify(out(),null,1)}
 function count(){var n=DATA.clips.filter(function(c){return state[c.key]&&typeof state[c.key].overall==='number'}).length;
