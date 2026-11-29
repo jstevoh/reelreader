@@ -87,6 +87,7 @@ reelreader --refs                                       # the library
 reelreader --critique critique.md --out <dir>          # check your critique, put it in that run's report
 reelreader clip.mp4 --out <dir> --subs clip.srt         # a transcript for the story brief (clip.srt beside it is found)
 reelreader --selftest                                   # synthetic clips with known answers
+reelreader clip.mp4 --out <dir> --advanced              # plus what is heard and said: describe.json
 ```
 
 It needs Node 20 and ffmpeg (with ffprobe); yt-dlp only for links. Where it keeps things (the
@@ -115,6 +116,13 @@ reference library, where to fetch a refused link, a settings map) is its config 
 4. **Stills** (`--at`) where the sheets say something happens.
 5. `stats.tsv` (every sample: brightness, near black, blown, saturation, motion, loudness) and
    `design.json` when a number needs checking against a moment.
+6. With `--advanced`, **Advanced reads** in the summary and `describe.json`: what a sound
+   model hears (by time, with its score) and what whisper.cpp heard said (word by word). You
+   cannot hear; this is the only sound evidence beyond loudness. It is a model's say, not a
+   measure: write "the sound model hears music from 0:06" or "the transcript has", never
+   "there is music", and check a word that matters against its confidence. A describer
+   listed as not connected read nothing: say the sound or speech was not read, not that there
+   was none.
 
 For the person, not for you: `report.html` is all of it on one self-contained page (best
 moment first, then the timeline, the read, the words, the numbers and every sheet) that opens

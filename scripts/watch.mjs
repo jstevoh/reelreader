@@ -4,10 +4,11 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--subs F] [--critique F]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--subs F] [--critique F] [--advanced]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
+ *   reelreader advanced --check   (what --advanced can read on this machine: sound, speech)
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
  * the evaluation of both the app better and looking at examples online". Claude
@@ -99,7 +100,7 @@ import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watcht
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '' };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', advanced: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -142,6 +143,8 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
+    // Advanced mode: every describer connected here, into describe.json (scripts/watchdescribe.mjs, R-61).
+    else if (a === '--advanced') opt.advanced = true;
     // Story and critique (scripts/watchstory.mjs, R-58): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
     // report already in --out. --subs: a transcript for the brief (an .srt or
@@ -530,7 +533,7 @@ async function watch() {
   const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
+  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|describe\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
 
   let info = null;
   if (/^https?:\/\//.test(opt.input)) ({ file: opt.file, info } = download(opt.input, out));
@@ -965,6 +968,10 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  // Advanced mode (R-61): what the describers connected here hear and read, as
+  // evidence with its source, in describe.json and a section of the summary.
+  const adv = opt.advanced ? await (await import('./watchdescribe.mjs')).describe({ file: opt.file, ff: ff(), shots: shots.shots, from: opt.from, end: opt.from + span, out, log: m => { if (!opt.quiet) console.error(`advanced: ${m}`); } }) : null;
+  result.describe = adv?.doc ?? null;
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
   fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera) }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
@@ -1008,6 +1015,7 @@ async function watch() {
     '',
     ...words.lines,
     ...(refWords ? ['', `## Reference in words (${refTitle})`, '', ...refWords.lines] : []),
+    ...(adv ? ['', '## Advanced reads (describe.json: evidence from models, each line names its source)', '', ...adv.lines] : []),
     '',
     'Read first: the timeline (how it moves over the whole clip), then the sheets.',
     `- ${timeline}`,
@@ -1689,6 +1697,7 @@ if (main) {
       if (['install', 'update', '--version', '-v'].includes(verb) && !fs.existsSync(verb)) {
         process.exit(await (await import('./watchinstall.mjs')).command(process.argv.slice(2)));
       }
+      if (verb === 'advanced' && !fs.existsSync(verb)) process.exit(await (await import('./watchdescribe.mjs')).command(process.argv.slice(3)));
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));

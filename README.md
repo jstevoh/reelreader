@@ -140,6 +140,8 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader <file> --advanced                # and what is heard and said: describe.json (see below)
+reelreader advanced --check                 # which advanced reads this machine can make, how to add the rest
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
@@ -176,6 +178,26 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
 with no face reads "wide, or no one in it".
+
+**Advanced mode: what is heard and said.** `--advanced` adds reads made by models on your own
+machine, and writes them as evidence with its source to `describe.json` beside the watch, with
+an "Advanced reads" section in the summary. Each read is optional, and `reelreader advanced
+--check` says which are connected and how to connect the rest. Nothing leaves the machine.
+
+- **sound**: what is heard, every half second (speech, music, applause, a tone, noise,
+  silence and the rest of AudioSet's 521 classes), by YAMNet (Apache-2.0, 15 MB), run in plain
+  JavaScript like the face model and fetched once the same way (`REELREADER_SOUND_MODEL` names a
+  copy). Its scores match TensorFlow's run of the same weights to 0.0002.
+- **speech**: what is said, word by word with its times, by
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp) when you have it (`brew install
+  whisper-cpp` on a Mac) and a model in your cache folder's `whisper/` (or
+  `REELREADER_WHISPER_MODEL`): `ggml-base.en.bin` (140 MB) or `ggml-large-v3-turbo.bin`
+  (1.6 GB). Not fetched for you.
+
+Each answer is cached per shot under the cache folder's `describe/`, so a second run of the
+same clip makes no model calls. Reads that would use a cloud service will run only on your own
+account, with a key from your environment or your Keychain; reelreader ships no key and runs
+no service, so it never pays for, or sees, your use.
 
 ## Liquid or general
 
