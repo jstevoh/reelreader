@@ -33,7 +33,7 @@
 - Framing: the camera keeps changing its place around one character, below [0:00.0], at the face [0:00.7], behind flowers [0:03.8], behind [0:09.5], high in a tree [0:11.3], straight down [0:15.6], making a small event feel looked at from every side. Foreground flowers in two shots [0:03.8, 0:13.5] put us in the grass at the rabbit's feet.
 - Performance: the animation lives in slow, heavy movement and in the face: eyes opening [0:03.2], turned on a flower [0:07.7], a broad smile [0:15.1].
 - Editing: eight shots in 22 s, 2.8 s on average, median 2.1 s, with no section faster than another; every join is a hard cut. The longest shot [0:03.8–0:09.4] is the one where the rabbit walks the whole depth of the frame.
-- Camera: reelreader reads moves in five shots, but in three [0:03.8, 0:13.5, 0:15.6] the rabbit itself fills the frame and moves, so these are read with care (PLAN R-48); the pan in the last shot [0:20.0] is a real follow of the butterfly.
+- Camera: reelreader reads moves in five shots, but in three [0:03.8, 0:13.5, 0:15.6] the rabbit itself fills the frame and moves, so these are read with care (the camera read can follow a large moving subject); the pan in the last shot [0:20.0] is a real follow of the butterfly.
 - Sound: the file has no audio track, so nothing is said about music or effects.
 
 ## Theme
