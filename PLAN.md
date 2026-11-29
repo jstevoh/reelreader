@@ -29,6 +29,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
+| R-75 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
 
@@ -46,6 +47,15 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
+- **R-76** the source labels are per section, not per line (R-75): the read section's overall
+  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
+  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
+  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
+  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
+  (story.md first), from the same table.
+- **R-77** confidence where the reads have one but do not report it: YuNet gives every face a
+  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
+  threshold; the mode read has how far past each threshold it is. Carry each to the label.
 - **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
   worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
   from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.

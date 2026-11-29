@@ -68,6 +68,7 @@
     "scripts/watchreport.mjs",
     "scripts/watchscale.mjs",
     "scripts/watchshots.mjs",
+    "scripts/watchsource.mjs",
     "scripts/watchstructure.mjs",
     "scripts/watchquality.mjs",
     "scripts/watchstory.mjs",
