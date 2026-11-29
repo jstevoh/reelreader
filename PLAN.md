@@ -23,7 +23,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.2 report (same testset clip, `--general`) and the Codex, Antigravity and update install lines, with a Skill zip link to `releases/latest`; deployed 2026-11-28, live index, report and clip match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
 | R-74 | omnibrains.org is now a site of several pages (home, a page each for reelreader, sendreel and Chromesthesia, videos, about), and its sample report is three and a half minutes of the Apollo 11 launch (NASA footage, public domain) read with 0.2.4 `--general`; deployed 2026-11-29, all 11 live files match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
-| R-75 | Icon set: `docs/brand/` holds a vector copy of the plugin icon, a small-size drawing for 16 to 48 px, the 512/192/180 px and favicon sizes, and a 1280 x 640 GitHub social preview; the README shows the icon and omnibrains.org takes the favicons | ~~shipped~~ |
+| R-75 | New icon in the OmniBrains logo's family: a film reel split into the logo's two liquid halves (pink; violet to cyan) with bubble holes. `docs/brand/` holds the SVGs, every size, favicons and a 1280 x 640 social preview; replaces `.claude-plugin/icon.png`; the README, GitHub's social preview and omnibrains.org use it. The Anthropic directory keeps the old icon until changed in its portal | ~~shipped~~ |
 | R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)); 0.2.2 also carries shot scale (#17) and native Windows (#14), whose CHANGELOG entry sat under 0.2.1 until the fix that followed | ~~shipped~~ #22 |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
@@ -387,9 +387,8 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
 - **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
   1024 px). The directory takes the listing icon once, at first save. The Codex and Antigravity
   plugin files use it as their logo (R-30).
-  A vector copy, a small-size drawing for favicons, web and Apple touch sizes and a GitHub
-  social preview are in `docs/brand/` (R-75); omnibrains.org uses them as its favicons, and the
-  README shows the icon. The social preview is set by hand in the repository settings.
+  Replaced 2026-11-29 by a reel in the OmniBrains logo's family (R-75, `docs/brand/`); the
+  directory listing keeps the film strip until it is changed in the directory's portal.
   The directory edition also names its support, documentation and privacy links.
 - **R-31** Codex and Antigravity are untried by hand: the install paths and plugin files follow
   their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
