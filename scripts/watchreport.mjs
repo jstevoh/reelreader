@@ -70,6 +70,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sectionSources, sourceLine, sourceKey, SOURCE_CSS } from './watchsource.mjs';
 
 /** The best moment's length, in seconds, and what a cut inside it costs. */
 export const BEST_SECONDS = 12;
@@ -290,7 +291,7 @@ export function renderPage({ title, meta = [], sections = [], footer = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="reelreader">
 <title>${esc(title)}</title>
-<style>${CSS}</style>
+<style>${CSS}${SOURCE_CSS}</style>
 </head>
 <body>
 <main>
@@ -299,7 +300,7 @@ export function renderPage({ title, meta = [], sections = [], footer = '' }) {
 ${meta.map(m => `<p class="meta">${m}</p>`).join('\n')}
 <nav>${sections.map(s => `<a href="#${esc(s.id)}">${esc(s.title)}</a>`).join('')}</nav>
 </header>
-${sections.map(s => `<section id="${esc(s.id)}">\n<h2>${esc(s.title)}</h2>\n${s.html}\n</section>`).join('\n')}
+${sections.map(s => `<section id="${esc(s.id)}">\n<h2>${esc(s.title)}</h2>\n${s.sources ? sourceLine(s.sources) : ''}${s.html}\n</section>`).join('\n')}
 <footer>${footer}</footer>
 </main>
 </body>
@@ -342,14 +343,25 @@ export function reportSections(doc, { ff } = {}) {
 /**
  * Write report.html into `doc.out`. `extra` sections ({ after, id, title,
  * html }) go after the section named `after` (at the end when there is none),
- * in the order given: piece 5's shot list goes `after: 'timeline'`.
+ * in the order given: piece 5's shot list goes `after: 'timeline'`. `sources`
+ * is what the source labels need beyond the doc ({ scaled, critique, fit },
+ * scripts/watchsource.mjs).
  */
-export function writeReport(doc, { ff, extra = [] } = {}) {
+export function writeReport(doc, { ff, extra = [], sources: sourceCtx = {} } = {}) {
   const sections = reportSections(doc, { ff });
   for (const x of extra) {
     const i = sections.findIndex(s => s.id === x.after);
     sections.splice(i < 0 ? sections.length : i + 1 + sections.slice(i + 1).filter(s => s.extraOf === x.after).length, 0, { ...x, extraOf: x.after });
   }
+  // Each section's sources (scripts/watchsource.mjs, PLAN R-79): what a
+  // section declares itself, else the table's entry for its id; then the key
+  // to the kinds used, last.
+  const used = new Set();
+  for (const s of sections) {
+    s.sources ??= sectionSources(s.id, doc, sourceCtx);
+    for (const x of s.sources ?? []) used.add(x.kind);
+  }
+  if (used.size) sections.push(sourceKey(used));
   const meta = (doc.meta ?? []).map(m => (m.html ? m.html : esc(m)));
   const html = renderPage({ title: doc.title, meta, sections,
     footer: `Made by reelreader, which reads how a video looks and moves, not what is in it. The other files of this run (summary.md, stats.tsv, design.json, the sheets as PNG) sit beside this page.` });
