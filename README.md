@@ -110,7 +110,10 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 
 - `report.html`: all of it on one page for a person, best moment first, then the timeline, the
   read, the words, the numbers and every sheet. Self-contained (the pictures are inside it), so
-  it can be mailed or opened on a phone; it names no folder of the machine that made it.
+  it can be mailed or opened on a phone; it names no folder of the machine that made it. Each
+  section opens with where its claims come from (measured, a published figure, fitted to
+  ratings, a trained model, our rule of thumb, or the agent's writing) and the page ends with
+  the key ([docs/provenance.md](docs/provenance.md)).
 - `sheet-N.png`: frames at even intervals plus every hard cut, each stamped with its time.
 - `timeline.png`: the slit-scan, with motion, loudness and cuts under it.
 - `summary.md` and `stats.tsv`: brightness, dark share, saturation, motion and loudness per

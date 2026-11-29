@@ -70,6 +70,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { sectionSources, sourceLine, sourceKey } from './watchsource.mjs';
 
 /** The critique's sections, in Feldman's order of stages. */
 export const CRITIQUE_SECTIONS = Object.freeze([
@@ -506,8 +507,17 @@ export function applyCritique(dir, critiqueFile, { renderSection = storySection 
     const sec = renderSection(ev, check);
     const html = fs.readFileSync(report, 'utf8');
     const re = /<section id="story">[\s\S]*?<\/section>/;
-    const block = `<section id="story">\n<h2>${esc(sec.title)}</h2>\n${sec.html}\n</section>`;
-    if (re.test(html)) fs.writeFileSync(report, html.replace(re, () => block));
+    const block = `<section id="story">\n<h2>${esc(sec.title)}</h2>\n${sourceLine(sectionSources('story', {}, { critique: check }))}${sec.html}\n</section>`;
+    if (re.test(html)) {
+      // The key at the page's end lists the kinds of claim the page holds
+      // (scripts/watchsource.mjs): a critique adds the agent's, so it is made
+      // again from every section's labels once the story's is in.
+      let next = html.replace(re, () => block);
+      const used = new Set([...next.matchAll(/<p class="src" data-sources="([^"]*)"/g)].flatMap(m => m[1].split(' ')));
+      const key = sourceKey(used);
+      next = next.replace(/<section id="sources">[\s\S]*?<\/section>/, () => `<section id="sources">\n<h2>${esc(key.title)}</h2>\n${key.html}\n</section>`);
+      fs.writeFileSync(report, next);
+    }
   }
   return check;
 }

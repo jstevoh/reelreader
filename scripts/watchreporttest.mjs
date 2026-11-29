@@ -39,6 +39,10 @@
  *       the folder;
  *   (h) piece 5's way in: an extra section placed after a named one lands
  *       there, in the order given.
+ *   (i) where each claim comes from (R-79, scripts/watchsource.mjs): every
+ *       section opens with its sources (measured, published, fitted, model,
+ *       rule of thumb, agent), the known ones right, and the page ends with a
+ *       key holding exactly the kinds it uses.
  *
  * Each choice rule (a cut's cost, a title's exclusion, shared ranks for ties,
  * the still's choice and its exclusions) and each seek was broken by hand once
@@ -53,6 +57,7 @@ import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { bestMoment, mdToHtml, renderPage, reportSections, writeReport, BEST_MIN, BEST_MAX, BEST_EMBED_BYTES } from './watchreport.mjs';
 import { blobTake } from './watchreadtest.mjs';
+import { KINDS, sectionSources } from './watchsource.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 
 let total = 0, failed = 0;
@@ -218,7 +223,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail', ids.join(','));
+check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail,sources', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.
@@ -232,6 +237,35 @@ check('(f) it names no folder of the machine that made it', !html.includes(dir) 
 check('(f) the video page\'s title and words are escaped',
   html.includes('&lt;img src=x onerror=alert(1)&gt; Oils &amp; &quot;dyes&quot;') && !html.includes('<img src=x') && html.includes('&lt;script&gt;') && html.includes('&lt;b&gt;bold') && !html.includes('<b>bold'));
 check('(f) Markdown is escaped before it is marked up', mdToHtml(['# a <b>', '- **x** & `<y>`']) === '<h2>a &lt;b&gt;</h2>\n<ul><li><strong>x</strong> &amp; <code>&lt;y&gt;</code></li></ul>');
+
+// ─── (i) where each claim comes from (R-79) ──────────────────────────────────
+// Every section but the key opens with its sources, each a kind the key
+// defines; the ones whose answer is known by construction have it (the numbers
+// are counts and nothing else; the best moment is counts weighted by our rule;
+// the words are published terms placed by our rule; the read of a liquid take
+// with no refit is our rule, its card graded against the real shows by rule
+// too); the key lists exactly the kinds the page uses; an id the table does
+// not know gets no label (the table returns null), so a new read that is not
+// added to it shows here as unlabelled.
+{
+  const secs = [...html.matchAll(/<section id="([^"]+)">\n<h2>[^<]*<\/h2>\n(?:<p class="src" data-sources="([^"]*)">)?/g)].map(m => ({ id: m[1], kinds: m[2]?.split(' ') ?? null }));
+  const unlabelled = secs.filter(x => x.id !== 'sources' && !x.kinds).map(x => x.id);
+  const unknown = secs.flatMap(x => x.kinds ?? []).filter(k => !KINDS[k]);
+  check('(i) every section opens with its sources, each a kind the key defines', secs.length >= 11 && !unlabelled.length && !unknown.length, unlabelled.length ? `unlabelled: ${unlabelled.join(', ')}` : unknown.join(', ') || `${secs.length - 1} sections`);
+  const k = id => secs.find(x => x.id === id)?.kinds?.join(' ');
+  check('(i) the known answers: numbers measured, best measured + rule, words published + rule, read rule', k('numbers') === 'measured' && k('best') === 'measured rule' && k('words') === 'published rule' && k('read') === 'rule rule',
+    ['numbers', 'best', 'words', 'read'].map(id => `${id}: ${k(id)}`).join('; '));
+  const readLine = /<section id="read">\n<h2>[^<]*<\/h2>\n<p class="src"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '';
+  check('(i) the liquid read names its card as graded against real shows', /report card, graded in just-noticeable steps against real liquid shows/.test(readLine), textOf(readLine));
+  const keyHtml = (html.split('<section id="sources">')[1] ?? '').split('</section>')[0];
+  const inKey = [...keyHtml.matchAll(/class="tag tag-([a-z]+)"/g)].map(m => m[1]).sort().join(' ');
+  const onPage = [...new Set(secs.flatMap(x => x.kinds ?? []))].sort().join(' ');
+  check('(i) the key lists exactly the kinds the page uses', inKey === onPage && !inKey.includes('agent') && !inKey.includes('fitted'), `${inKey} vs ${onPage}`);
+  check('(i) a refit card is labelled fitted, and the shot list names the face model only when it graded the shots',
+    sectionSources('read', { card: ['x'] }, { fit: 'Bands fitted to your ratings' }).map(x => x.kind).join(' ') === 'rule fitted'
+      && sectionSources('shots', {}, { scaled: true }).some(x => x.kind === 'model') && !sectionSources('shots', {}, {}).some(x => x.kind === 'model'));
+  check('(i) an id the table does not know is unlabelled, so the first check catches a new read', sectionSources('a-new-read') === null);
+}
 
 // ─── (e2) a crop and a start ─────────────────────────────────────────────────
 // Rows carry the file's own seconds (opt.from + k/rate) and the clip seeks by
@@ -262,7 +296,7 @@ check('(g) --no-report writes none and clears the last run\'s', !r2.best && !lef
   fs.mkdirSync(d);
   writeReport({ out: d, title: 't', overall: ['x'], words: ['- y'], timeline: null }, { extra: [{ after: 'read', id: 'shots', title: 'Shots', html: '<p>s</p>' }, { after: 'read', id: 'beats', title: 'Beats', html: '' }, { after: 'nowhere', id: 'end', title: 'End', html: '' }] });
   const got = [...fs.readFileSync(path.join(d, 'report.html'), 'utf8').matchAll(/<section id="([^"]+)"/g)].map(m => m[1]).join(',');
-  check('(h) extra sections land after the one they name, in order', got === 'read,shots,beats,words,numbers,end', got);
+  check('(h) extra sections land after the one they name, in order (the key to their sources, R-79, after all)', got === 'read,shots,beats,words,numbers,end,sources', got);
   check('(h) renderPage escapes its title', renderPage({ title: '<x>' }).includes('<title>&lt;x&gt;</title>'));
 }
 

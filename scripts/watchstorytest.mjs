@@ -29,8 +29,9 @@
  *   (f) end to end on a 6 s clip made here (red, a hard cut at 3 s, blue) with
  *       an .srt beside it: story.json holds both shots and the cues, story.md
  *       the seven sections and the transcript, the report a Story and critique
- *       section saying there is none yet; `--critique` on the finished folder
- *       puts a passing critique in the report and exits 0, a failing one shows
+ *       section saying there is none yet (labelled measured, R-79); `--critique` on the finished folder
+ *       puts a passing critique in the report (labelled the agent's, and the
+ *       page's key gains the agent) and exits 0, a failing one shows
  *       its problems in the report and exits 1, and `--critique` in the run
  *       itself puts it in the first report; the story sheets (R-72) are
  *       written, one row a shot, and no shot's frame comes from before its cut;
@@ -204,6 +205,7 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     const md = fs.readFileSync(path.join(out, 'story.md'), 'utf8');
     check('(f) story.md: the seven sections and the transcript', CRITIQUE_SECTIONS.every(s => md.includes(`## ${s.title} (`)) && md.includes('Is anyone there?') && md.includes('Quote speech only from the transcript'));
     let html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
+    const before = html;
     check('(f) the report has a Story and critique section, none yet, right after the best moment', /<section id="story">[\s\S]*No critique yet/.test(html) && html.indexOf('id="best"') < html.indexOf('id="story"') && html.indexOf('id="story"') < html.indexOf('id="timeline"'));
     const s2 = ev.shots[1].start;
     const good = ['# Story and critique', '', '## Synopsis', '', '- [0:00.0] A test pattern fills the frame; a voice asks "Is anyone there?" [0:00.5].', `- [0:0${s2.toFixed(1)}] A hard cut to a second, negated pattern; the voice answers "Over here." [0:03.5].`,
@@ -217,6 +219,14 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
     check('(f) --critique on the finished folder: passes, exits 0, in the report with its chips', g.status === 0 && /<section id="story">[\s\S]*every check passed[\s\S]*class="cite" title="shot 2"/.test(html) && !html.includes('No critique yet')
       && (html.match(/<section id="story">/g) ?? []).length === 1, `${g.status} ${g.stdout}${g.stderr}`);
+    // Where each claim comes from (R-79, scripts/watchsource.mjs): before a
+    // critique the story section is labelled measured and the page's key has
+    // no agent; the critique puts the agent's label on the section, with the
+    // check's result, and the agent into the key.
+    const storySrc = h => /<section id="story">\n<h2>[^<]*<\/h2>\n<p class="src" data-sources="([^"]*)">([\s\S]*?)<\/p>/.exec(h);
+    const keyHas = (h, k) => ((h.split('<section id="sources">')[1] ?? '').split('</section>')[0]).includes(`tag-${k}"`);
+    check('(f) the critique\'s section is labelled the agent\'s, with its check, and the key gains the agent', storySrc(html)?.[1] === 'agent measured' && /the check passed, \d+ cited times/.test(storySrc(html)?.[2] ?? '') && keyHas(html, 'agent')
+      && storySrc(before)?.[1] === 'measured' && !keyHas(before, 'agent'), `${storySrc(before)?.[1]} -> ${storySrc(html)?.[1]}`);
     const b = cli(path.join(dir, 'bad.md'));
     html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
     check('(f) a failing critique exits 1 and its problem is in the report', b.status === 1 && /The check found 1 problem[\s\S]*outside the clip/.test(html) && fs.readFileSync(path.join(out, 'critique-check.txt'), 'utf8').startsWith('1 problems'), `${b.status} ${b.stdout}`);

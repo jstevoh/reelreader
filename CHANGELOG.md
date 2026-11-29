@@ -14,6 +14,17 @@
   YouTube-UGC clips blockiness follows the opinion scores at rho -0.55 (DOVER 0.64); on 84 encodes of 12 of them,
   blur ranks each source's encodes as VMAF does (rho -1.00 within every source).
   `scripts/watchagreetest.mjs`, 21 checks. New exports, none changed.
+- Where each claim comes from (`scripts/watchsource.mjs`, PLAN R-79; why in
+  `docs/provenance.md`). The report said counts, published bands, our own thresholds, a face
+  detector's finds and the agent's critique in one voice. Every section of `report.html` now
+  opens with a line naming the kinds of claim in it (measured, published, fitted, model, rule of
+  thumb, agent) and what each rests on, with the trust the run knows (the face detector's bar,
+  the refit's agreement on clips it did not see, the critique check's result), and the page ends
+  with a key to the kinds it uses. Before: 0 of 11 sections labelled; after: 11 of 11 on the
+  test film, and `--critique` relabels the story section the agent's and adds it to the key.
+  `scripts/watchreporttest.mjs` (i) fails on a section the table does not label. New exports
+  (`sectionSources`, `sourceLine`, `sourceKey`, `KINDS`); `writeReport` takes an optional
+  `sources` option; nothing changed shape.
 
 ## 0.2.4 (2026-11-29)
 
