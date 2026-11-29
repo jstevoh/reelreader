@@ -22,6 +22,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.2 report (same testset clip, `--general`) and the Codex, Antigravity and update install lines, with a Skill zip link to `releases/latest`; deployed 2026-11-28, live index, report and clip match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
+| R-74 | omnibrains.org is now a site of several pages (home, a page each for reelreader, sendreel and Chromesthesia, videos, about), and its sample report is three and a half minutes of the Apollo 11 launch (NASA footage, public domain) read with 0.2.4 `--general`; deployed 2026-11-29, all 11 live files match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
 | R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)); 0.2.2 also carries shot scale (#17) and native Windows (#14), whose CHANGELOG entry sat under 0.2.1 until the fix that followed | ~~shipped~~ #22 |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
@@ -45,6 +46,11 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
+- **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
+  worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
+  from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
+  Below a loudness floor the summary should say "no sound" once and leave out motion-against-sound,
+  the beat and the opening's loudness. Check: a made clip with a silent track.
 - **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
   that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
   as the median or as none. A rate per shot would name them; no test clip has one yet.
