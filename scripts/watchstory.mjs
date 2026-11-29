@@ -1,7 +1,7 @@
 /**
  * Story and critique: the plot, the characters, the structure, the theme and a
  * judgment, written by the agent that runs the skill, from evidence reelreader
- * gathers and checks (PLAN R-62; the research is docs/critique.md).
+ * gathers and checks (PLAN R-69; the research is docs/critique.md).
  *
  * Why the split falls here. The owner looked at the omnibrains.org sample
  * (2026-11-28) and found what every report so far lacks: what happens, who it
@@ -351,7 +351,7 @@ export function writeStory(ev, out) {
 // ─── story sheets ─────────────────────────────────────────────────────────────
 
 /**
- * Story sheets (R-65): every shot's first, middle and last frame, one row a
+ * Story sheets (R-72): every shot's first, middle and last frame, one row a
  * shot. The contact sheets sample a clip evenly, 24 frames by default plus
  * one at every cut: a frame a second on the test set's 22 s short, which is
  * enough to tell its plot, and one every 25 s on a ten-minute film, which is
