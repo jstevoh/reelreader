@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Advanced mode (PLAN R-62, R-63): `reelreader --advanced <clip>` runs every describer
+  connected on the machine and writes `describe.json` beside the watch, with an "Advanced
+  reads" section in `summary.md`; `reelreader advanced --check` lists them and how to connect
+  the rest. `sound` (YAMNet, Apache-2.0, fetched once and checked like the face model) names
+  what is heard every 0.48 s, its scores within 0.0002 of TensorFlow's; `speech` reads what is
+  said word by word through whisper.cpp when installed (0.0% word error on a 38-word spoken
+  script on an M4 Mac). Answers are cached per shot: a second run makes no model calls. Keys
+  for future cloud describers come only from the environment or the macOS Keychain. New
+  modules `scripts/watchdescribe.mjs`, `watchsound.mjs`, `watchspeech.mjs`; `watchVideo`
+  takes `advanced: true` and its result carries `describe`. No export changed.
+
 ## 0.2.4 (2026-11-29)
 
 - Story and critique (`scripts/watchstory.mjs`, PLAN R-58; research in `docs/critique.md`).

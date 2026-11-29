@@ -292,12 +292,13 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 
 **Rule: the user's own key, always** (the owner, 2026-11-29: "so we never pay for other
 people's work"). Every paid or cloud describer runs on the user's own key or account, read
-from their environment, their Keychain or their own `reelreader.config.json`. reelreader ships
+from their environment or their Keychain (never `reelreader.config.json`, which people commit
+and share: R-62's `userKey()` reads only those two). reelreader ships
 no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud describer
 calls only its provider's own documented host. repotest (c) fails the build on a key or a
 hosted proxy URL (a function host, or an api path on our own sites) in any text file.
 
-- **R-62 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
+- **R-62 the describer layer** (shipped, 2026-11-29): `scripts/watchdescribe.mjs`. A describer declares its name,
   version, where it runs (local, cloud or agent), the aspects it reads, its unit (clip, shot,
   frame or audio span), what it needs (a binary, a model, a key in an environment variable),
   `estimate(job)` (seconds, dollars) and `run(job)` (evidence items). Every run writes
@@ -309,12 +310,32 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
   file, never in an output. The core keeps zero required dependencies: a missing describer is a
   line, not a failure. Checks: a stand-in describer in CI (no models there); a second run makes
   zero describer calls; with nothing installed the run passes and names each one missing.
-- **R-63 sound and speech describers** (R-12's words): `sound`, a small AudioSet tagger (YAMNet,
+  Shipped as written (`scripts/watchdescribetest.mjs` (d) to (h)): 2 calls on a two-shot clip, 0
+  on the second run, again 2 on a new describer version; a key set in the environment never
+  reaches describe.json or the summary, and one written in the config is not read. The clip's
+  sound is decoded once a run into memory (16 kHz floats, about 230 MB an hour): open, R-63c.
+- **R-63 sound and speech describers** (shipped, 2026-11-29; R-12's words): `sound`, a small AudioSet tagger (YAMNet,
   Apache-2.0, 7.5 MB, 521 classes every 0.48 s) run in plain JavaScript as YuNet is: speech,
   music, applause, silence and the rest, by time; `speech`, whisper.cpp (MIT) or ffmpeg 8's
   whisper filter when installed, with word times. Checks: a made clip of tone, noise, music and
   silence reads each class at the right seconds; speech made by a text-to-speech tool from a
   known script reads at under 15% word error. The agent cannot hear, so this is the first gap.
+  Shipped: `scripts/watchsound.mjs` reads the authors' own yamnet.h5 (15.3 MB, not the 7.5 MB
+  guessed above) with a small HDF5 reader and runs it in plain loops; on a made 12 s waveform its
+  24 x 521 scores match TensorFlow's run of yamnet.py to 0.0002 and every patch's top class is
+  the same. A 440 Hz sine reads "Telephone" (a tone class), white noise "White noise", an arpeggio
+  "Music", silence "Silence". `scripts/watchspeech.mjs` runs whisper.cpp word by word; on the
+  owner's Mac (M4, whisper.cpp 1.9.5, `say`) a 38-word script read back at 0.0% word error with
+  ggml-base.en (12.7 s) and ggml-large-v3-turbo (13.0 s warm). Open:
+  - **R-63a** ffmpeg 8's whisper filter as a second route (not built: no ffmpeg 8 here to check).
+  - **R-63b** `reelreader advanced --fetch speech` to put a whisper model in the cache with its
+    SHA-256 checked; today the user downloads one (the check says where from and where to).
+  - **R-63c** decode only each unit's span when the clip is long, not the whole sound at once.
+  - **R-63d** the speech words as the story brief's transcript (R-58's `--subs`), so a clip with
+    no .srt gets one from what was said.
+  - **R-63e** a known-answer test must pass with the user's own settings in the environment: the
+    first version's (g) checks saw a REELREADER_WHISPER_MODEL set on the Mac (32/34); they strip
+    it now. Worth a repotest-style scan for tests that spread `process.env` unfiltered.
 - **R-64 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
   `look`, a local vision-language model through Ollama or LM Studio on a few frames a shot
   (place, people, objects, the action), plus an `agent` describer that keeps the agent's own
