@@ -423,6 +423,73 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
 - Not to use: Ultralytics YOLO (AGPL-3.0: its code and trained weights cannot ship in an MIT
   package); face expression stays opt-in, never on by default, since it reads people.
 
+## Open: Hugging Face, models to use and things to publish (starts Fri 2026-12-04)
+
+Planned 2026-11-29 at the owner's request ("add this all to our plan to start end of next
+week"); nothing here is built yet. Two sides: ready-made models reelreader can run locally as
+optional readers, and things reelreader can publish there. Every model runs on the user's own
+machine; anything hosted runs on free CPU or the visitor's own key, never ours (the advanced
+mode rule above). Each model's code **and weights** licence is read and written here before it
+ships; a set without a licence is for eval only (as Maxwell, DIVIDE-3k and VADB are). Order: the
+first two lead, the rest follow in the order listed.
+
+- **R-89 TransNet V2 as an optional local cut reader** (first). R-78 already runs TransNet V2
+  as a reference when it is installed, and it found cuts at F1 0.99 against the made reels'
+  frame-exact key where reelreader scores 0.85 (R-82, R-83, R-84 are those misses). Make it a
+  reader, not only a grader: `--cuts transnet` (or a config line) runs the published weights
+  locally, its cuts and dissolve spans replace or join ours in shots.csv and the report, and the
+  report's sources line says "model: TransNet V2" (R-79's table). Off by default; the core keeps
+  zero required dependencies, so a missing model is a line, not a failure (R-62). Licence to
+  confirm (code and weights) before shipping; run where the model is (onnxruntime-node or the
+  Python package the user has), fetched once and checked by SHA-256 as YuNet is (R-11). Checks:
+  on the known-answer reel and R-78's made reels its cuts F1 is printed beside ours and must be at
+  least 0.95; R-82's known hard-cut misses pass with it on and stay known misses with it off
+  (watchknowntest); with the model absent the run passes and names it missing.
+- **R-90 the 18 known-answer clips as a public Hugging Face dataset** (first, beside R-89). The
+  clips of R-82 are made here from nothing, so they are clean to share, and no other tool
+  publishes a graded set like it: each clip, its planned answer (`*.key.json`), the script that
+  makes it, and a dataset card saying how each answer was planned, what reelreader scores (36 of
+  41 right, which 5 it misses and why) and how to grade any tool against it with `reelreader
+  agree`. Licence: the repository's MIT, or CC0 for the clips, the owner's pick at publish.
+  Needs the owner's hands once: a Hugging Face account or organisation for OmniBrains and a
+  write token kept on the Mac (never in the repository; repotest (c)). Publishing is outward and
+  public, so it goes only with the owner's OK on the final card. Checks: a script rebuilds every
+  clip from the repository and its SHA-256 matches the published file; the card's scores are
+  read from watchknowntest's output, not typed.
+- **R-91 DOVER for quality** (optional local describer, R-62's layer). R-78 put DOVER's
+  technical score at rho 0.64 with YouTube-UGC opinion scores against our blockiness at -0.55,
+  and R-55 found our noise read follows it. As an optional reader it gives a learned
+  technical and aesthetic score per shot, labelled "model" in the report. Licence of code and
+  weights to confirm first (trained on rated sets whose own terms matter). Check: on the
+  YouTube-UGC subset R-78 used, its rho with MOS is printed and must stay within 0.05 of 0.64.
+- **R-92 Whisper and CLAP for advanced mode's speech and sound** (folds into R-63). Whisper
+  (MIT) through whisper.cpp or ffmpeg's filter is already R-63's speech describer; add CLAP, a
+  sound and text embedding, so sound can be asked about in words ("crowd", "rain", "a door")
+  beyond YAMNet's 521 fixed classes, and so a shot's sound and picture can be compared. Weights
+  only under Apache-2.0, MIT or CC0. Checks: R-63's made tone, noise, music and silence clip
+  reads right through CLAP's zero-shot labels; a text-to-speech clip from a known script reads at
+  under 15% word error (R-63's bar).
+- **R-93 SigLIP-style captions and similarity** (folds into R-64 and R-65). A SigLIP-class image
+  embedding per shot (SigLIP is Apache-2.0) for shots alike within and across clips, scenes and
+  loops (R-65's checks: an A B A B clip groups into two scenes, a clip ending on its first shot is
+  a loop), and zero-shot labels for place and subject from a word list, kept as "the model says"
+  (R-64). Check: on the test set's hand-labelled shots, the label agreement is printed.
+- **R-94 more rated video sets, licence first**. Look on Hugging Face for rated or labelled video
+  sets (quality opinion scores, shot boundaries, shot types, aesthetics) beyond YouTube-UGC and
+  LIVE. Each gets a line here: name, size, what it rates, its licence as published, and whether
+  it may tune anything shipped (clean licence) or only grade (no licence or non-commercial). The
+  read goes on the Mac beside the other sets (`public-ratings/`). Check: R-78's tables gain a
+  row per set used, with its licence in the row.
+- **R-95 a free reelreader demo Space**. A Hugging Face Space where a visitor drops in a short
+  clip and gets the report back, linked from omnibrains.org's reelreader page. It runs on the
+  Space's free CPU (a length cap, about a minute of video, and the plain reads only), or on the
+  visitor's own key if a cloud describer is ever offered there; it holds no key of ours and calls
+  no endpoint of ours. Uploads are deleted after the report is made, and the page says so. It
+  installs the published npm package at a pinned version, so the Space is what users get.
+  Needs the owner's OK to publish (with R-90's account). Checks: the Space's report on the test
+  set's clip matches a local run of the same version byte for byte in its numbers; a two-minute
+  clip is refused with a plain message; repotest (c) still finds no key or hosted proxy URL.
+
 ## Open: platform and reach
 
 - **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
