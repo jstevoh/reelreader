@@ -236,13 +236,22 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
 - **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
   log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
 
-## Open: describers, the reads reelreader cannot make from pixels alone
+## Open: advanced mode, the reads reelreader cannot make from pixels alone
 
 Research and plan (2026-11-29, the owner asked for "significantly more aspects of videos using
 vision models"): the full survey of cloud services, the agent's own sight and local models on
 the always-on Mac, with prices, licences and speeds, lives in the project's shared files
-(`reelreader/deeper-analysis-2026-11-29/`). The plan: local first, one evidence file, every
+(`reelreader/deeper-analysis-2026-11-29/`). The plan: reelreader as it is stays the default;
+**advanced mode** turns on deeper reads when the user connects their own model, local (Ollama,
+LM Studio, whisper.cpp) or a cloud account of their own. Local first, one evidence file, every
 describer optional, nothing leaves the machine unless asked for by name and capped.
+
+**Rule: the user's own key, always** (the owner, 2026-11-29: "so we never pay for other
+people's work"). Every paid or cloud describer runs on the user's own key or account, read
+from their environment, their Keychain or their own `reelreader.config.json`. reelreader ships
+no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud describer
+calls only its provider's own documented host. repotest (c) fails the build on a key or a
+hosted proxy URL (a function host, or an api path on our own sites) in any text file.
 
 - **R-61 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
   version, where it runs (local, cloud or agent), the aspects it reads, its unit (clip, shot,
@@ -251,8 +260,8 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   `describe.json` beside `story.json` (R-58): the describers that ran and what left the machine,
   then items `{shot, t0, t1, aspect, value, confidence, describer}`. A cache per shot under
   `~/.cache/reelreader/describe/`, keyed by the clip's bytes, the span, the describer, its
-  version, model and prompt. `reelreader describe --check` lists what is installed and how to
-  get the rest. Keys only from the environment or the macOS Keychain, never from the config
+  version, model and prompt. `reelreader --advanced <clip>` runs what is connected;
+  `reelreader advanced --check` lists what is connected and how to connect the rest. Keys only from the environment or the macOS Keychain, never from the config
   file, never in an output. The core keeps zero required dependencies: a missing describer is a
   line, not a failure. Checks: a stand-in describer in CI (no models there); a second run makes
   zero describer calls; with nothing installed the run passes and names each one missing.
@@ -279,10 +288,21 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   `--check` warns that free-tier keys may let the provider train on the footage. Checks: the
   estimate within 20% of billed tokens on three clips; an over-cap job refused before upload
   (mocked in CI). Needs the owner's paid key; nothing is signed up for.
-- **R-66 jobs on the Mac**: `reelreader describe <clip or folder>` runs one model at a time (a
+- **R-66 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
   vision model and Whisper together fight for memory); a watch folder on the NAS (`inbox/` to
   `done/`) run by launchd, so a cloud session drops a clip and reads `describe.json` back.
   Check: a dropped clip lands in `done/` with its evidence; a second drop is served from cache.
+- **R-67 a bench, so new models are compared with numbers**: a small set of made and public
+  domain clips with known answers per aspect (spoken script, burned-in text and times, sound
+  classes by second, hand-labelled place, people count and action per shot, scene groups), kept
+  beside the test set; `reelreader advanced --bench` runs every connected describer on it and
+  prints a score per aspect (word error, text exact, class agreement, label agreement), the
+  seconds and the dollars, written to a `bench.json` the owner can keep. A new model is a config
+  line, and the bench says whether it beats the one in use. How we stay current: a monthly look
+  at what Ollama, LM Studio and the providers' model lists offer, each new candidate run on the
+  bench on the Mac, and the result logged here (better, worse, or what it reads that we cannot).
+  Check: a stand-in describer that answers the bench exactly scores 1.0, one that answers
+  nothing scores 0, and a half-right one lands between.
 - Not to use: Ultralytics YOLO (AGPL-3.0: its code and trained weights cannot ship in an MIT
   package); face expression stays opt-in, never on by default, since it reads people.
 

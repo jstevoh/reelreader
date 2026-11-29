@@ -67,7 +67,15 @@ export const BANNED = [
   [/\/Users\/[a-z]|\/home\/[a-z]|\/root\/|\/mnt\/[a-z]|\b[a-z]:\\{1,2}Users\\{1,2}[a-z]/i, 'a home or machine folder'],
   [/[A-Za-z0-9._%+-]+@(?!anthropic\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/, 'an address'],
   [/\b(opus|sonnet|haiku|fable|gpt-?\d|gemini|hydrogen|carbon)(?![a-z])/i, 'a model'],
+  [/(?<![A-Za-z0-9+/_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9+/_-])|\bsk-(ant-)?[A-Za-z0-9_-]{32,}|\br8_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a key'],
+  [/https?:\/\/[^\s'"`]*\.(workers\.dev|cloudfunctions\.net|run\.app|vercel\.app|netlify\.app|herokuapp\.com)|https?:\/\/[^\s'"`]*(omnibrains\.org|chromaglass\.art)\/(api|proxy|v\d)\b/i, 'a hosted proxy'],
 ];
+// Why the last two: the owner's rule (2026-11-29) is that reelreader never
+// pays for anyone's reads. Every paid or cloud describer runs on the user's
+// own key or account, read from their environment or their own config; the
+// repository ships no key of ours and no endpoint of ours that would call a
+// provider for them. A key in any text file, or a URL to a function host or
+// to our own sites' api paths, fails the build.
 // "libopus" and "the Opus ones" are the sound codec, not a model.
 const CODEC = /libopus|Opus ones/g;
 const PATTERN_LINE = /^\s*\[\/.*\/[a-z]*,\s*['"][^'"]+['"]\],?\s*$|^const PLANTED = /;
@@ -194,13 +202,15 @@ if (isMain) {
 
     // (c) the scan, over every text file in the repository.
     const hits = scan(out);
-    check('(c) no home or machine folder, address or model name, over 30 files or more', hits.files >= 30 && !hits.length, `${hits.files} files; ${hits.slice(0, 6).join('; ')}`);
+    check('(c) no home or machine folder, address, model name, key or hosted proxy, over 30 files or more', hits.files >= 30 && !hits.length, `${hits.files} files; ${hits.slice(0, 6).join('; ')}`);
     // Shown to fail: one line planted in a module, a test, the skill and the
     // agent, each reported at its place. The planted words are put together
     // here so this file's own text holds none of them.
     const plants = [[path.join('scripts', 'watch.mjs'), `// fetched to /ho${'me'}/someone/x`], [path.join('scripts', 'reelsettest.mjs'), `// written by Son${'net'} 4`],
       [path.join('skills', 'reelreader', 'example.md'), `mail someone${'@'}example.org`], [path.join('agents', 'video-watcher.md'), `see /Us${'ers'}/someone/films`],
-      [path.join('scripts', 'watchbatch.mjs'), `// a folder like C:\\Us${'ers'}\\someone\\clips`]];
+      [path.join('scripts', 'watchbatch.mjs'), `// a folder like C:\\Us${'ers'}\\someone\\clips`],
+      [path.join('scripts', 'watchconfig.mjs'), `const key = 'AI${'za'}${'Sy'.repeat(17)}x';`], [path.join('scripts', 'watchshotstest.mjs'), `// key sk-${'ant'}-${'a1'.repeat(20)}`],
+      [path.join('scripts', 'watchquality.mjs'), `// fetch('https://reel-proxy.work${'ers'}.dev/describe')`], [path.join('skills', 'reelreader', 'example.md'), `post it to https://omnibrains.org/a${'pi'}/describe`]];
     const saved = plants.map(([f]) => [f, fs.readFileSync(path.join(out, f), 'utf8')]);
     for (const [f, line] of plants) fs.writeFileSync(path.join(out, f), `${fs.readFileSync(path.join(out, f), 'utf8')}\n${line}\n`);
     const planted = scan(out);
