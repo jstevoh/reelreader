@@ -29,6 +29,10 @@ For each video you are given:
    happens, in time order, with the content read (shots, subjects described not identified,
    setting, text on screen only from a sharp still); how it moves and feels; the look; the
    lens's points. Attach the number or the frame to every claim.
+6. When the clip tells a story or the caller wants it judged, write `critique.md` from the
+   run's `story.md` and the sheets, in the seven sections the skill's Story and critique part
+   sets (describe, analyse, interpret, judge, every moment cited by its time), and run
+   `reelreader --critique critique.md --out <dir>` until it passes.
 
 For a before/after pair, run `reelreader --before A --after B --out <dir>` and read
 `diff-timeline.png`, `pairs.png` and `diff.md`; lead with how each felt, then the ranked

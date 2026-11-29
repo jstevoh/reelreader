@@ -1,7 +1,7 @@
 {
   "name": "reelreader",
   "displayName": "reelreader",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Analyse any video link or file: contact sheets, a slit-scan timeline and numbers for motion, colour, light, form, cuts and sound, so Claude can say how a video looks and moves, and judge it honestly.",
   "author": {
     "name": "OmniBrains",

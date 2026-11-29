@@ -26,6 +26,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
+| R-58 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
 
@@ -98,6 +99,19 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   refit them on ratings when there are some (47p-5f).
 - **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
+- **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
+  chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
+  (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
+  steps whose two sides share a hue or are near neutral, and print how many edges qualified.
+- **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
+  tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
+  or a second pass at native size for speculars, specks and edge widths.
+- **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
+  specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
+  megapixel (or per cell) beside the raw count.
+- **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
+  compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
+  check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
@@ -178,6 +192,28 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
   (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
   sets report a rho and p only; nothing fitted on them ships.
+- **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
+  (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
+  percentile of luminance; among the strongest cues of a photograph against a render. R-40's
+  blown and crushed shares are the start.
+- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
+  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
+  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
+  cannot tell a render that clips at white from a camera file that holds highlight headroom;
+  read with R-54.
+- **R-55** noise against grain: whether noise rises with brightness (sensor shot noise, as the
+  square root of the signal), is texture fixed to the frame (film grain), or sits in compression
+  blocks. R-40's noise sigma is one number for all three.
+- **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
+  with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
+- **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
+  rim (edges brighter at grazing angles).
+- **R-58** specular consistency: whether the highlights point back to one light, and whether each
+  is the right size for its surface's curvature.
+- **R-59** thin-film order: whether hue follows Newton's sequence along a thickness gradient,
+  against hue that changes in any order.
+- **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
+  the flow's direction.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
 - **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
@@ -219,7 +255,15 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     with people (R-14) is what would measure the read's agreement with a graded shot list.
   - **R-11d speed.** About 0.3 s a frame, three frames a shot: a 60-shot film adds about a
     minute. Worker threads over the shots would divide it by the cores.
-- **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
+- **R-59 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
+  check holds each to the clip, not to each other. On R-14's narrative set with published
+  analyses (or the owner's own notes), measure how often two critiques name the same climax
+  shot and the same characters, and whether their cited beats cover the same shots.
+- **R-60 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
+  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
+  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
+  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
+- **R-12 speech and words** (a sidecar `.srt`/`.vtt` or `--subs` already feeds the story brief, R-58): from the sound alone first (no model): where someone is speaking
   (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
   a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
   `.srt`/`.vtt` beside a file, or an optional speech-to-text tool when installed (ffmpeg 8's

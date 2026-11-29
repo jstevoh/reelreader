@@ -122,6 +122,11 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
   palette, and whether the cut landed on a beat of the music (the beat tracked from the sound
   itself), with how many did against what chance would give; and each shot's scale (close-up,
   medium, wide) from the size of the largest face in it.
+- `story.md` and `story.json`: the brief and the evidence for the report's **Story and
+  critique** (plot, characters, structure, form, theme, tone and genre, a judgment). reelreader
+  does not see what is in a video, so the agent running the skill writes the critique from the
+  sheets, in the order art critics are taught (describe, analyse, interpret, judge), and
+  reelreader checks every time it cites against the clip (`docs/critique.md` says why).
 - `best.mp4` and `best.png`: the clip's strongest 10 to 15 seconds and its strongest frame.
 - `design.json`, `palette.png`: the reads as data, for comparing two films.
 
@@ -135,6 +140,8 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
+reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying

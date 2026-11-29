@@ -56,7 +56,8 @@ Claude Code, Codex and Antigravity: where it says Claude, read the agent running
 7. **Say the limits of the content read.** The sheets sample the clip (24 frames by default,
    plus one at every cut): name the sampling, and say a shot shorter than the gap could be
    missed. There is no speech or music read beyond loudness, so never report dialogue or
-   lyrics. Read on-screen text only from a still sharp enough to read. Never name a real
+   lyrics, unless a subtitle file gave the run a transcript (story.md's Transcript): then
+   quote only from it. Read on-screen text only from a still sharp enough to read. Never name a real
    person from a face.
 8. **Liquid or general is a measurement, not a fact.** The **Read as** line says which read
    the clip got and the numbers that chose it. When your eyes disagree, re-run with
@@ -83,6 +84,8 @@ reelreader --batch <folder | playlist | list.txt> --out <dir> [--group take]   #
 reelreader --refit ratings.json                         # fit the card to the person's ratings
 reelreader --notes ratings.json                         # what their notes keep saying
 reelreader --refs                                       # the library
+reelreader --critique critique.md --out <dir>          # check your critique, put it in that run's report
+reelreader clip.mp4 --out <dir> --subs clip.srt         # a transcript for the story brief (clip.srt beside it is found)
 reelreader --selftest                                   # synthetic clips with known answers
 ```
 
@@ -141,12 +144,51 @@ stills, write:
 Keep it to what the frames show. "A large white rabbit sniffs a flower" is seen; "the rabbit
 is happy" is a reading, and is marked as one.
 
+## Story and critique: what happens, to whom, and what it amounts to
+
+Every run writes `story.md` (a brief and the evidence: each shot's times, scale and camera,
+the pace sections, the intensity peak and the calmest stretch, the best moment, and a
+transcript when there is a subtitle file) and `story.json`. Whenever the clip tells a story, has
+characters or is a piece of film or art the person wants judged (and always for the Anyone
+lens on narrative footage), write `critique.md` from the brief, the sheets and the stills, then
+run `reelreader --critique critique.md --out <the run's folder>`. It checks the critique
+against the clip and puts it in report.html as **Story and critique**; it exits 1 and lists
+the problems (in the report too) until they are fixed. The method is the one film and art
+critics are taught ([docs/critique.md](https://github.com/jstevoh/reelreader/blob/main/docs/critique.md)):
+Feldman's describe, analyse, interpret, judge, with Bordwell and Thompson's film form inside it.
+Seven `##` sections, in this order:
+
+1. **Synopsis** (describe): the plot as shown, one beat a line, each line opening with its time,
+   `- [0:03.8] …`, in time order, from the first shot to the last. Only what is seen (and heard
+   in a transcript). No judging words (beautiful, boring, represents …) outside a `Reading:`.
+2. **Characters** (describe): who or what, as seen (never named from a face, never a film's
+   character name the frames do not show), with a time where each is seen; then, after
+   `Reading:`, what they want, what stands in the way, whether they change. No arc is a finding.
+3. **Structure** (analyse): set-up, turns, climax, resolution, each with its time, held
+   against the pace sections and the intensity peak (say where they agree and where not); and
+   story against plot: what the story implies that the plot does not show.
+4. **Form and style** (analyse): setting, light, colour, performance; framing and camera;
+   editing; sound. Tie each to a time or one of the reads' numbers, and say what it does for
+   the story. A camera move the camera lines read while a subject fills the frame is checked
+   on the sheets first.
+5. **Theme** and 6. **Tone and genre** (interpret): argued from cited moments, marked `Reading:`.
+7. **Judgment** (judge): what works and what does not, each by a named criterion (clarity of
+   story, economy, performance, craft, originality, fit to its aim), each citing its moment.
+   Judge an excerpt as an excerpt.
+
+Cite every moment as `[m:ss.s]`, `[m:ss.s–m:ss.s]` or `[0:15.1, 0:19.7]`, inside the span
+watched. The check holds what can be counted (sections, times inside the clip, order, reach,
+citations, the judging-word screen); whether a line is true to the frames is yours.
+[testset/general-film-critique.md](testset/general-film-critique.md) is a worked critique
+that passes.
+
 ## Lenses: judge for the person asking
 
 Pick the lens from who is asking and what for; say which you used. Each lens reads the same
 outputs and leads with different ones.
 
-**Anyone (the general read).** What happens, in time order, with the content read; how it
+**Anyone (the general read).** What happens, in time order, with the content read (and, for
+a story, the Story and critique above); how it
 feels from the Overall paragraph (does it build, settle, swell or hold; where its strongest
 moment and longest rest fall); the look in one line; one or two things worth changing.
 
