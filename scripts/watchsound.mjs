@@ -1,5 +1,5 @@
 /**
- * What is heard, by time (PLAN R-62): speech, music, applause, a tone, noise,
+ * What is heard, by time (PLAN R-63): speech, music, applause, a tone, noise,
  * silence and the rest of AudioSet's 521 classes, every 0.48 s, read by
  * YAMNet. The `sound` describer of advanced mode (scripts/watchdescribe.mjs).
  *

@@ -1,5 +1,5 @@
 /**
- * Advanced mode: the describers (PLAN R-61), the reads reelreader cannot make
+ * Advanced mode: the describers (PLAN R-62), the reads reelreader cannot make
  * from pixels and loudness alone, each one optional, all of them writing to
  * one evidence file, `describe.json`, beside the watch's other files.
  *
@@ -56,7 +56,7 @@
  * nowhere else. Not from reelreader.config.json, which people commit and
  * share; never written to the evidence or a log; and reelreader ships no key
  * and calls no service of its own for anyone. There is no cloud describer
- * yet (R-65); the rule is here first so the first one cannot be written
+ * yet (R-66); the rule is here first so the first one cannot be written
  * without it.
  */
 import crypto from 'node:crypto';

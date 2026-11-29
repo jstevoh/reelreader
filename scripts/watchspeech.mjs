@@ -1,5 +1,5 @@
 /**
- * What is said, word by word with its times (PLAN R-62): the `speech`
+ * What is said, word by word with its times (PLAN R-63): the `speech`
  * describer of advanced mode (scripts/watchdescribe.mjs), read by whisper.cpp
  * when the user has it.
  *

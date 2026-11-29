@@ -143,7 +143,7 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
-    // Advanced mode: every describer connected here, into describe.json (scripts/watchdescribe.mjs, R-61).
+    // Advanced mode: every describer connected here, into describe.json (scripts/watchdescribe.mjs, R-62).
     else if (a === '--advanced') opt.advanced = true;
     // Story and critique (scripts/watchstory.mjs, R-58): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
@@ -968,7 +968,7 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
-  // Advanced mode (R-61): what the describers connected here hear and read, as
+  // Advanced mode (R-62): what the describers connected here hear and read, as
   // evidence with its source, in describe.json and a section of the summary.
   const adv = opt.advanced ? await (await import('./watchdescribe.mjs')).describe({ file: opt.file, ff: ff(), shots: shots.shots, from: opt.from, end: opt.from + span, out, log: m => { if (!opt.quiet) console.error(`advanced: ${m}`); } }) : null;
   result.describe = adv?.doc ?? null;

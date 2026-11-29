@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Known answers for advanced mode (scripts/watchdescribe.mjs, watchsound.mjs,
- * watchspeech.mjs; PLAN R-61 and R-62).
+ * watchspeech.mjs; PLAN R-62 and R-63).
  *
  *   (a) the .h5 reader: YAMNet's weights file reads as its 110 arrays, the
  *       first layer's kernel 3x3x1x32, the classifier 1024x521;
