@@ -297,7 +297,7 @@ no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud 
 calls only its provider's own documented host. repotest (c) fails the build on a key or a
 hosted proxy URL (a function host, or an api path on our own sites) in any text file.
 
-- **R-61 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
+- **R-62 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
   version, where it runs (local, cloud or agent), the aspects it reads, its unit (clip, shot,
   frame or audio span), what it needs (a binary, a model, a key in an environment variable),
   `estimate(job)` (seconds, dollars) and `run(job)` (evidence items). Every run writes
@@ -309,34 +309,34 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
   file, never in an output. The core keeps zero required dependencies: a missing describer is a
   line, not a failure. Checks: a stand-in describer in CI (no models there); a second run makes
   zero describer calls; with nothing installed the run passes and names each one missing.
-- **R-62 sound and speech describers** (R-12's words): `sound`, a small AudioSet tagger (YAMNet,
+- **R-63 sound and speech describers** (R-12's words): `sound`, a small AudioSet tagger (YAMNet,
   Apache-2.0, 7.5 MB, 521 classes every 0.48 s) run in plain JavaScript as YuNet is: speech,
   music, applause, silence and the rest, by time; `speech`, whisper.cpp (MIT) or ffmpeg 8's
   whisper filter when installed, with word times. Checks: a made clip of tone, noise, music and
   silence reads each class at the right seconds; speech made by a text-to-speech tool from a
   known script reads at under 15% word error. The agent cannot hear, so this is the first gap.
-- **R-63 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
+- **R-64 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
   `look`, a local vision-language model through Ollama or LM Studio on a few frames a shot
   (place, people, objects, the action), plus an `agent` describer that keeps the agent's own
   per-shot notes for the next run. Checks: text burned in with drawtext reads back exactly with
   its times; on the test set, hand-labelled place, people count and main action per shot, the
   agreement printed; the skill's eval fails a critique that states a caption as measured
   (captions are "the model says", checked on the sheet).
-- **R-64 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
+- **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.
-- **R-65 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
+- **R-66 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
   takes a whole clip with its sound, about one to four cents a minute) for long videos. Off unless
   `--cloud` and `--max-usd` are given (default 0); estimated before upload and refused over the
   cap; a ledger with a monthly cap; the report header names what was uploaded, where and when;
   `--check` warns that free-tier keys may let the provider train on the footage. Checks: the
   estimate within 20% of billed tokens on three clips; an over-cap job refused before upload
   (mocked in CI). Needs the owner's paid key; nothing is signed up for.
-- **R-66 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
+- **R-67 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
   vision model and Whisper together fight for memory); a watch folder on the NAS (`inbox/` to
   `done/`) run by launchd, so a cloud session drops a clip and reads `describe.json` back.
   Check: a dropped clip lands in `done/` with its evidence; a second drop is served from cache.
-- **R-67 a bench, so new models are compared with numbers**: a small set of made and public
+- **R-68 a bench, so new models are compared with numbers**: a small set of made and public
   domain clips with known answers per aspect (spoken script, burned-in text and times, sound
   classes by second, hand-labelled place, people count and action per shot, scene groups), kept
   beside the test set; `reelreader advanced --bench` runs every connected describer on it and
