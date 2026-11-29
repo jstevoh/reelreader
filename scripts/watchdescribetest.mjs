@@ -124,7 +124,11 @@ const standin = (version = 1) => ({
   async run(job) { calls++; const w = await job.audio(); return [{ t0: job.t0, t1: job.t1, aspect: 'test', value: `shot ${job.shot}: ${w.length} samples`, confidence: 1 }]; },
 });
 const missingOne = { name: 'absent', version: 1, where: 'local', aspects: ['test'], unit: 'clip', model: 'none', connected: () => ({ ok: false, how: 'needs a thing that is not here' }), estimate: () => ({}), run: async () => { throw new Error('must not run'); } };
+// The user's own whisper settings must not reach the cases built to have none
+// (the owner's Mac ran this with REELREADER_WHISPER_MODEL set, and two of (g)
+// saw that model); only (i), the real speech, reads them.
 const env = { ...process.env, REELREADER_CACHE: path.join(tmp, 'cache') };
+delete env.REELREADER_WHISPER; delete env.REELREADER_WHISPER_MODEL;
 const shots = [{ n: 1, start: 0, length: 1.5 }, { n: 2, start: 1.5, length: 2.5 }];
 const out1 = fs.mkdtempSync(path.join(tmp, 'o1-'));
 const r1 = await describe({ file: clip, ff: FF, shots, from: 0, end: 4, out: out1, list: [standin(), missingOne], env });
