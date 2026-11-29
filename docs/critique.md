@@ -3,7 +3,7 @@
 The owner looked at the omnibrains.org sample report (2026-11-28, the animated short in the test
 set) and saw what every report until then left out: what happens, who it happens to, and what
 it amounts to. This note is the research behind the report's **Story and critique** section
-(PLAN R-62): how people who study film and art write about a work, which part of that a program
+(PLAN R-69): how people who study film and art write about a work, which part of that a program
 can measure, which part only an agent that sees the frames can write, and how reelreader keeps
 the written part honest. It sits beside [narrative.md](narrative.md), which covers the
 measured side of narrative (cutting, shot scale, camera, pace, R-8 to R-15); this note builds on
@@ -119,7 +119,7 @@ agent's first honesty rule (SKILL.md) and the reader's eyes.
   writers on a set of films with published analyses would measure the routine itself (R-14's
   narrative set is where that would live).
 - **Sparse frames.** 24 frames and one at every cut are a frame a second on the 22 s sample and
-  one every 25 s on a ten-minute film. Story sheets (R-65) give every shot its first, middle and
+  one every 25 s on a ten-minute film. Story sheets (R-72) give every shot its first, middle and
   last frame, so the frames grow with the shots, and the brief's Look closer list names where to
   take full-size stills. A shot shorter than one sample has no frame of its own; the brief names
   it. A feature of a thousand shots is two hundred story sheets: read them in windows.
