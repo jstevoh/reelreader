@@ -173,7 +173,7 @@ if (isMain) {
     // directory refuses. Each file is compared, so an empty folder fails.
     const DIR = path.join(out, 'directory');
     const dirPlugin = JSON.parse(fs.readFileSync(path.join(DIR, '.claude-plugin', 'plugin.json'), 'utf8'));
-    const same = ['SKILL.md', 'watch-words.md', 'example.md', 'evals.md', 'testset/README.md', 'testset/answers.json']
+    const same = ['SKILL.md', 'watch-words.md', 'example.md', 'evals.md', 'testset/README.md', 'testset/answers.json', 'testset/general-film-critique.md']
       .map(f => [path.join('skills', 'reelreader', f), path.join('skills', 'reelreader', f)]).concat([[path.join('agents', 'video-watcher.md'), path.join('agents', 'video-watcher.md')]]);
     const drift = same.filter(([a, b]) => !fs.existsSync(path.join(DIR, b)) || !fs.readFileSync(path.join(out, a)).equals(fs.readFileSync(path.join(DIR, b)))).map(([, b]) => b);
     const refused = walk(DIR).map(f => posix(path.relative(DIR, f))).filter(f => !/\.(md|json|ya?ml|png|jpe?g|gif|webp)$|^LICENSE$/.test(f) || /(^|\/)(claude|agents)\.md$/i.test(f) || f.startsWith('bin'));

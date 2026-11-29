@@ -26,6 +26,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
+| R-58 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
 
@@ -254,7 +255,15 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     with people (R-14) is what would measure the read's agreement with a graded shot list.
   - **R-11d speed.** About 0.3 s a frame, three frames a shot: a 60-shot film adds about a
     minute. Worker threads over the shots would divide it by the cores.
-- **R-12 speech and words**: from the sound alone first (no model): where someone is speaking
+- **R-59 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
+  check holds each to the clip, not to each other. On R-14's narrative set with published
+  analyses (or the owner's own notes), measure how often two critiques name the same climax
+  shot and the same characters, and whether their cited beats cover the same shots.
+- **R-60 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
+  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
+  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
+  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
+- **R-12 speech and words** (a sidecar `.srt`/`.vtt` or `--subs` already feeds the story brief, R-58): from the sound alone first (no model): where someone is speaking
   (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
   a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
   `.srt`/`.vtt` beside a file, or an optional speech-to-text tool when installed (ffmpeg 8's

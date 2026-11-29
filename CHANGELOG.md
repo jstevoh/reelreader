@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.4 (2026-11-29)
+
+- Story and critique (`scripts/watchstory.mjs`, PLAN R-58; research in `docs/critique.md`).
+  Reports had no plot, characters or judgment of the story. Every run now writes `story.md` (a
+  brief and the evidence: each shot's times, scale and camera, the pace sections, the intensity
+  peak and calm, the best moment, and a transcript when an `.srt`/`.vtt` sits beside the clip or
+  comes with `--subs`) and `story.json`, and the report gets a **Story and critique** section.
+  The agent running the skill writes `critique.md` in seven sections in Feldman's order
+  (Synopsis, Characters, Structure, Form and style, Theme, Tone and genre, Judgment), every moment
+  cited by its time; `reelreader --critique critique.md --out <dir>` (or `--critique` in a run)
+  checks it against the clip and puts it in the report, listing any problem and exiting 1. The
+  check: every section present, every cited time inside the clip, ranges forward, the Synopsis
+  cited beat by beat in time order from the first shot to the last, each character cited, at
+  least two moments in Structure, each interpretation and the judgment cited, and no judging
+  words in the describing sections outside a "Reading:". The test set's worked critique of
+  `general-film.mp4` passes (63 cited moments); each rule broken once is caught
+  (`scripts/watchstorytest.mjs`, 36 checks). New exports, none changed.
+
 ## 0.2.3 (2026-11-28)
 
 - The structure and light read (`readFile` in `scripts/watchstructure.mjs`, and every watch
