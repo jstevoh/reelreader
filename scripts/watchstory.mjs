@@ -281,14 +281,14 @@ export function findSidecarSubs(file) {
  * each shot (times, scale, camera), the pace read's sections, peak and calm,
  * the opening, the best moment, and the words when there are subtitles.
  */
-export function storyEvidence({ shots, camera = null, pace = null, best = null, from = 0, end, hasSound = false, subs = null, title = null }) {
+export function storyEvidence({ storySheets = [], shots, camera = null, pace = null, best = null, from = 0, end, hasSound = false, subs = null, title = null }) {
   const list = shots?.shots ?? [];
   const cam = new Map((camera?.shots ?? []).map(s => [s.n, s]));
   const r2 = x => (x == null ? null : Math.round(x * 100) / 100);
   const stop = end ?? (list.length ? list[list.length - 1].end : from);
   const cues = subs?.cues ? subs.cues.filter(c => c.to > from && c.from < stop) : null;
   return {
-    title, from: r2(from), end: r2(stop), hasSound,
+    title, from: r2(from), end: r2(stop), hasSound, storySheets,
     shots: list.map(s => {
       const c = cam.get(s.n);
       const move = c ? (c.parts?.length > 1 ? c.parts.map(p => `${p.move} ${stamp(p.from)}–${stamp(p.to)}`).join(', then ') : c.move) : null;
@@ -332,6 +332,11 @@ export function storyBrief(ev) {
     ...ev.shots.map(s => `| ${s.n} | ${stamp(s.start)} | ${stamp(s.end)} | ${s.length.toFixed(1)} s | ${s.after} | ${s.scale ?? ''} | ${s.move ?? ''} |`),
     '',
   ];
+  const shown = new Set((ev.storySheets ?? []).flatMap(x => x.shown ?? []));
+  const unseen = ev.storySheets?.length ? ev.shots.filter(x => !shown.has(x.n)).map(x => x.n) : [];
+  if (ev.storySheets?.length) out.splice(out.indexOf('## Evidence'), 0, `Read the story sheets first: each shot's first, middle and last frame, one row a shot${unseen.length ? ` (shot${unseen.length > 1 ? 's' : ''} ${unseen.join(', ')} too short for a sample of ${unseen.length > 1 ? 'their' : 'its'} own: look with --at)` : ''}.`, ...ev.storySheets.map(s => `- ${s.file}: shot${s.shots[0] === s.shots[1] ? ` ${s.shots[0]}` : `s ${s.shots[0]} to ${s.shots[1]}`}`), '');
+  const closer = lookCloser(ev);
+  if (closer.length) out.push('## Look closer', '', `Where more can happen than three frames show: \`reelreader <the clip> --out <a new folder> --at ${closer.map(c => c.t).join(',')}\` gives a full-size still at each.`, '', ...closer.map(c => `- ${stamp(c.t)}: ${c.why}`), '');
   if (ev.speech) out.push(`## Transcript (from ${ev.speech.source})`, '', ...ev.speech.cues.map(c => `- [${stamp(c.from)}–${stamp(c.to)}] ${c.text}`), '');
   return out.join('\n');
 }
@@ -341,6 +346,105 @@ export function writeStory(ev, out) {
   fs.writeFileSync(path.join(out, 'story.json'), JSON.stringify(ev, null, 1) + '\n');
   fs.writeFileSync(path.join(out, 'story.md'), storyBrief(ev));
   return { json: path.join(out, 'story.json'), md: path.join(out, 'story.md') };
+}
+
+// ─── story sheets ─────────────────────────────────────────────────────────────
+
+/**
+ * Story sheets (R-61): every shot's first, middle and last frame, one row a
+ * shot. The contact sheets sample a clip evenly, 24 frames by default plus
+ * one at every cut: a frame a second on the test set's 22 s short, which is
+ * enough to tell its plot, and one every 25 s on a ten-minute film, which is
+ * not (the owner, 2026-11-28: "it seems very sparse"). A plot is told shot by
+ * shot, and what changes inside a shot (a character walks in, picks something
+ * up, turns away) is between its first frame and its last. So the story read
+ * gets its own sheets, sized by the number of shots rather than by a fixed
+ * count: no shot is skipped, however short, and none is shown by one frame
+ * when it holds three. A shot under three samples long shows the frames it
+ * has. A dissolve's first samples are a mix of two shots, so a shot that
+ * starts with one shows its first frame after the dissolve ends.
+ *
+ * `rows` are the run's samples (t on the clip's clock), `shots` the shot list.
+ * Returns [{ shot, k, t, role }] with role 'in', 'mid' or 'out', in time order.
+ */
+export const STORY_ROWS = 5;
+export function storyPicks(rows, shots) {
+  const n = rows?.length ?? 0;
+  if (!n) return [];
+  // A sample shows the last frame at or before its time (watch.mjs's sampleAt), so a shot found
+  // to the frame at 9.43 s starts at the first sample at or after it, 9.5 at ten a second: the
+  // sample at 9.4 still shows the shot before (seen on the test set's short, shot 4).
+  const first = t => { let k = 0; while (k < n && rows[k].t < t - 1e-6) k++; return k; };
+  const out = [];
+  for (const s of shots?.shots ?? []) {
+    let k0 = first(s.start), k1 = Math.min(n, first(s.end));
+    if (s.startsWith === 'dissolve') { let k = k0; while (k < k1 - 1 && rows[k].fade) k++; k0 = k; }
+    // Shorter than a sample: no sample shows it (the one before shows the shot before, the one
+    // after the shot after), so it has no frame here; the brief says which (a flash frame, R-10).
+    if (k1 <= k0 || k0 >= n) continue;
+    const ks = [...new Set([k0, Math.round((k0 + k1 - 1) / 2), k1 - 1])].sort((a, b) => a - b);
+    const roles = ks.length === 3 ? ['in', 'mid', 'out'] : ks.length === 2 ? ['in', 'out'] : ['mid'];
+    ks.forEach((k, i) => out.push({ shot: s.n, k, t: rows[k].t, role: roles[i] }));
+  }
+  return out;
+}
+
+/**
+ * Draw the story sheets: STORY_ROWS shots a sheet, three columns, each row
+ * labelled with its shot number and each tile with its time, no sheet over
+ * 1568 px either way. `tiles` are { k, px, W, H } (decoded at the size
+ * storyTileSize gives), `label` and `writePng` watch.mjs's own. Returns
+ * [{ f, shots: [first, last], count }].
+ */
+export function storyTileSize(w, h, max = 1568, gap = 4) {
+  const aspect = w / h;
+  let tw = Math.floor((max - 2 * gap) / 3);
+  let th = Math.round(tw / aspect);
+  if (STORY_ROWS * th + (STORY_ROWS - 1) * gap > max) { th = Math.floor((max - (STORY_ROWS - 1) * gap) / STORY_ROWS); tw = Math.floor(th * aspect); }
+  return { tw: tw - (tw % 2), th: th - (th % 2), gap };
+}
+export function writeStorySheets({ picks, tiles, out, label, writePng, gap = 4 }) {
+  const byK = new Map(tiles.map(t => [t.k, t]));
+  const shotsIn = [...new Set(picks.map(p => p.shot))];
+  const sheets = [];
+  for (let s = 0; s * STORY_ROWS < shotsIn.length; s++) {
+    const group = shotsIn.slice(s * STORY_ROWS, (s + 1) * STORY_ROWS);
+    const t0 = byK.get(picks.find(p => p.shot === group[0])?.k);
+    if (!t0) continue;
+    const TW = t0.W, TH = t0.H, SW = 3 * TW + 2 * gap, SH = group.length * TH + (group.length - 1) * gap;
+    const img = new Uint8Array(SW * SH * 3).fill(40);
+    group.forEach((n, r) => {
+      const mine = picks.filter(p => p.shot === n);
+      mine.forEach(p => {
+        const t = byK.get(p.k);
+        if (!t) return;
+        const col = mine.length === 1 ? 1 : p.role === 'in' ? 0 : p.role === 'mid' ? 1 : 2;
+        const x0 = col * (TW + gap), y0 = r * (TH + gap);
+        for (let y = 0; y < TH; y++) img.set(t.px.subarray(y * TW * 3, (y + 1) * TW * 3), ((y0 + y) * SW + x0) * 3);
+        label(img, SW, SH, x0 + 4, y0 + 4, `${col === 0 || mine.length === 1 ? `S${n} ` : ''}${stamp(p.t)}`);
+      });
+    });
+    const f = path.join(out, `story-${s + 1}.png`);
+    writePng(f, SW, SH, img);
+    sheets.push({ f, shots: [group[0], group[group.length - 1]], shown: group, count: group.length });
+  }
+  return sheets;
+}
+
+/**
+ * Where the brief asks the agent to look closer with --at stills: the middle
+ * of each of the three longest shots (most can happen inside them), the
+ * intensity peak (a candidate climax) and the best moment's frame, in time
+ * order, a second apart at least.
+ */
+export function lookCloser(ev) {
+  const want = [];
+  for (const s of [...(ev.shots ?? [])].sort((a, b) => b.length - a.length).slice(0, 3)) if (s.length >= 2) want.push({ t: (s.start + s.end) / 2, why: `the middle of shot ${s.n}, ${s.length.toFixed(1)} s long` });
+  if (ev.peak != null) want.push({ t: ev.peak, why: 'the intensity peak' });
+  if (ev.best) want.push({ t: ev.best.at, why: 'the best frame' });
+  const out = [];
+  for (const w of want.sort((a, b) => a.t - b.t)) if (!out.length || w.t - out[out.length - 1].t >= 1) out.push({ ...w, t: Math.round(w.t * 10) / 10 });
+  return out;
 }
 
 // ─── the report's section ─────────────────────────────────────────────────────

@@ -118,6 +118,8 @@ agent's first honesty rule (SKILL.md) and the reader's eyes.
   check makes both honest about the clip; it does not make them agree. Agreement between
   writers on a set of films with published analyses would measure the routine itself (R-14's
   narrative set is where that would live).
-- **Long films.** The Synopsis rule (one cited beat a line, in order) scales to a feature, but
-  24 sampled frames do not: a feature needs `--frames` raised and windows read in turn, as the
-  skill already says for any long clip.
+- **Sparse frames.** 24 frames and one at every cut are a frame a second on the 22 s sample and
+  one every 25 s on a ten-minute film. Story sheets (R-61) give every shot its first, middle and
+  last frame, so the frames grow with the shots, and the brief's Look closer list names where to
+  take full-size stills. A shot shorter than one sample has no frame of its own; the brief names
+  it. A feature of a thousand shots is two hundred story sheets: read them in windows.

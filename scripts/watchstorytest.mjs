@@ -32,7 +32,17 @@
  *       section saying there is none yet; `--critique` on the finished folder
  *       puts a passing critique in the report and exits 0, a failing one shows
  *       its problems in the report and exits 1, and `--critique` in the run
- *       itself puts it in the first report.
+ *       itself puts it in the first report; the story sheets (R-61) are
+ *       written, one row a shot, and no shot's frame comes from before its cut;
+ *   (g) story sheets on rows made to have one answer: a shot found to the
+ *       frame between two samples starts at the sample after the cut (the
+ *       sample before still shows the shot before: the test set's shot 4 was
+ *       shown by shot 3's last frame until this held); a shot of one sample
+ *       shows that one, of two samples both; a shot that opens on a dissolve
+ *       shows its first frame after the mix; each tile is drawn in its shot's
+ *       row and its role's column; no sheet passes 1568 px; and the brief's
+ *       look-closer times are the longest shots' middles, the peak and the best
+ *       frame, a second apart.
  *
  * Each rule in checkCritique was broken by hand once and turned this red
  * (2026-11-29). About ten seconds.
@@ -42,7 +52,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CRITIQUE_SECTIONS, parseStamp, citesIn, checkCritique, parseSubtitles, findSidecarSubs, storySection, storyBrief, shotAt } from './watchstory.mjs';
+import { CRITIQUE_SECTIONS, STORY_ROWS, storyPicks, storyTileSize, writeStorySheets, lookCloser, parseStamp, citesIn, checkCritique, parseSubtitles, findSidecarSubs, storySection, storyBrief, shotAt } from './watchstory.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 
 let total = 0, failed = 0;
@@ -128,6 +138,50 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     CRITIQUE_SECTIONS.every((s, i, a) => brief.indexOf(`## ${s.title} (`) > (i ? brief.indexOf(`## ${a[i - 1].title} (`) : 0)) && /no transcript: report no dialogue/.test(brief) && brief.includes('| 8 | 0:20.0 | 0:22.0 |'));
 }
 
+// ─── (g) story sheets ─────────────────────────────────────────────────────────
+{
+  const rate = 10, rows = Array.from({ length: 60 }, (_, k) => ({ t: k / rate, fade: k >= 40 && k < 44 }));
+  const shots = { shots: [
+    { n: 1, start: 0, end: 2.43, startsWith: 'start' },
+    { n: 2, start: 2.43, end: 2.5, startsWith: 'cut' },     // no sample at or after its cut and before its end
+    { n: 3, start: 2.5, end: 2.7, startsWith: 'cut' },      // two samples, 2.5 and 2.6
+    { n: 4, start: 2.7, end: 4.0, startsWith: 'cut' },
+    { n: 5, start: 4.0, end: 6.0, startsWith: 'dissolve' }, // mixed 4.0 to 4.3
+  ] };
+  const p = storyPicks(rows, shots);
+  const of = n => p.filter(x => x.shot === n);
+  check('(g) a shot found between samples starts at the sample after its cut; the one before stays the shot before\'s', of(1).at(-1).t === 2.4 && of(1)[0].t === 0 && of(1).map(x => x.role).join() === 'in,mid,out', JSON.stringify(of(1)));
+  check('(g) a shot shorter than a sample shows no other shot\'s frame in its place', of(2).length === 0, JSON.stringify(of(2)));
+  const one = storyPicks(rows, { shots: [{ n: 1, start: 0, end: 0.1, startsWith: 'start' }] });
+  const w1 = [];
+  writeStorySheets({ picks: one, tiles: [{ k: 0, W: 40, H: 22, px: Buffer.alloc(40 * 22 * 3, 255) }], out: os.tmpdir(), label: () => {}, writePng: (f, W, H, img) => w1.push({ W, img }) });
+  check('(g) its one frame is drawn in the middle column', w1[0].img[(11 * w1[0].W + 64) * 3] === 255 && w1[0].img[(11 * w1[0].W + 20) * 3] === 40);
+  check('(g) a shot of one sample shows that one', one.length === 1 && one[0].role === 'mid' && one[0].t === 0, JSON.stringify(one));
+  check('(g) a shot of two samples shows both', of(3).map(x => x.t).join() === '2.5,2.6' && of(3).map(x => x.role).join() === 'in,out', JSON.stringify(of(3)));
+  check('(g) a shot opening on a dissolve shows its first frame after the mix', of(5)[0].t === 4.4 && of(5).at(-1).t === 5.9, JSON.stringify(of(5)));
+  const { tw, th } = storyTileSize(1920, 1080);
+  check('(g) tiles fit three across and five down inside 1568 px', 3 * tw + 8 <= 1568 && STORY_ROWS * th + 16 <= 1568 && tw > 400, `${tw}x${th}`);
+  const colour = k => [k % 256, (k * 7) % 256, 200];
+  const tiles = [...new Set(p.map(x => x.k))].map(k => ({ k, W: 40, H: 22, px: Buffer.from(new Uint8Array(40 * 22 * 3).map((_, i) => colour(k)[i % 3])) }));
+  const written = [];
+  const sheets = writeStorySheets({ picks: p, tiles, out: os.tmpdir(), label: () => {}, writePng: (f, W, H, img) => written.push({ f, W, H, img }) });
+  const at = (w, x, y) => [...w.img.subarray((y * w.W + x) * 3, (y * w.W + x) * 3 + 3)];
+  const w0 = written[0];
+  const cell = (r, c) => at(w0, c * 44 + 20, r * 26 + 11);
+  check('(g) one sheet, a row for each shot shown (four of five), each tile in its shot\'s row and its role\'s column',
+    sheets.length === 1 && sheets[0].shown.join() === '1,3,4,5' && w0.W === 3 * 40 + 8 && w0.H === 4 * 22 + 12
+      && cell(0, 2).join() === colour(of(1)[2].k).join() && cell(1, 0).join() === colour(of(3)[0].k).join() && cell(1, 2).join() === colour(of(3)[1].k).join() && cell(1, 1).join() === '40,40,40'
+      && cell(3, 0).join() === colour(of(5)[0].k).join(),
+    `${sheets.length} ${w0.W}x${w0.H} ${cell(0, 2)} ${cell(1, 1)} ${cell(1, 0)}`);
+  const b = storyBrief({ from: 0, end: 6, hasSound: false, sections: [], peak: null, calm: null, opening: null, best: null, speech: null,
+    shots: shots.shots.map(x => ({ ...x, length: x.end - x.start, after: x.startsWith, scale: null, move: null })), storySheets: [{ file: 'story-1.png', shots: [1, 5], shown: sheets[0].shown }] });
+  check('(g) the brief sends the agent to the story sheets and names the shot too short for one', b.includes('Read the story sheets first') && b.includes('- story-1.png: shots 1 to 5') && b.includes('(shot 2 too short for a sample of its own'), b.split('\n').find(l => l.startsWith('Read the story')));
+  const lc = lookCloser({ shots: [{ n: 1, start: 0, end: 10, length: 10 }, { n: 2, start: 10, end: 11, length: 1 }, { n: 3, start: 11, end: 15, length: 4 }, { n: 4, start: 15, end: 20, length: 5 }], peak: 8, best: { at: 19.5 } });
+  const near = lookCloser({ shots: [{ n: 1, start: 15, end: 20, length: 5 }], peak: 17.9, best: null });
+  check('(g) look closer: two times under a second apart are one still', near.length === 1 && near[0].t === 17.5, JSON.stringify(near));
+  check('(g) look closer: the longest shots\' middles, the peak and the best frame, in order, a second apart', lc.map(c => c.t).join() === '5,8,13,17.5,19.5', lc.map(c => `${c.t} ${c.why}`).join('; '));
+}
+
 // ─── (f) end to end ───────────────────────────────────────────────────────────
 {
   const ffmpeg = findFfmpeg();
@@ -143,6 +197,10 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     const ev = JSON.parse(fs.readFileSync(path.join(out, 'story.json'), 'utf8'));
     check('(f) story.json: two shots split near 3 s, both cues, the span', ev.shots.length === 2 && Math.abs(ev.shots[1].start - 3) < 0.3 && ev.speech?.cues.length === 2 && ev.speech.source === 'twoshots.srt' && ev.end > 5.5,
       `${ev.shots.map(s => s.start).join(',')}; cues ${ev.speech?.cues.length}; end ${ev.end}`);
+    const sheet = ev.storySheets?.[0];
+    const picks = storyPicks(r.rows, r.shots);
+    check('(f) a story sheet for both shots, and no frame of shot 2 from before its cut', ev.storySheets?.length === 1 && sheet.shots.join() === '1,2' && fs.existsSync(path.join(out, sheet.file))
+      && picks.filter(x => x.shot === 2).every(x => x.t >= r.shots.shots[1].start - 1e-6) && picks.filter(x => x.shot === 2).length === 3, JSON.stringify(ev.storySheets));
     const md = fs.readFileSync(path.join(out, 'story.md'), 'utf8');
     check('(f) story.md: the seven sections and the transcript', CRITIQUE_SECTIONS.every(s => md.includes(`## ${s.title} (`)) && md.includes('Is anyone there?') && md.includes('Quote speech only from the transcript'));
     let html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
@@ -165,7 +223,6 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     const out2 = path.join(dir, 'out2');
     const r2 = await watchVideo(clip, { out: out2, quiet: true, faces: false, liquid: false, critique: path.join(dir, 'good.md') });
     check('(f) --critique in the run itself puts it in the first report', r2.critique?.ok && /every check passed/.test(fs.readFileSync(path.join(out2, 'report.html'), 'utf8')), r2.critique?.problems.join(' | '));
-    void r;
   }
   fs.rmSync(dir, { recursive: true, force: true });
 }

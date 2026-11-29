@@ -146,11 +146,15 @@ is happy" is a reading, and is marked as one.
 
 ## Story and critique: what happens, to whom, and what it amounts to
 
-Every run writes `story.md` (a brief and the evidence: each shot's times, scale and camera,
+Every run writes story sheets, `story-N.png` (each shot's first, middle and last frame, one row
+a shot, five shots a sheet: no shot skipped however short, the frame count growing with the
+shots), `story.md` (a brief and the evidence: each shot's times, scale and camera,
 the pace sections, the intensity peak and the calmest stretch, the best moment, and a
 transcript when there is a subtitle file) and `story.json`. Whenever the clip tells a story, has
 characters or is a piece of film or art the person wants judged (and always for the Anyone
-lens on narrative footage), write `critique.md` from the brief, the sheets and the stills, then
+lens on narrative footage), read the story sheets, take the brief's **Look closer** stills
+(`--at`: the longest shots, the intensity peak, the best frame), and write `critique.md` from
+them and the brief, then
 run `reelreader --critique critique.md --out <the run's folder>`. It checks the critique
 against the clip and puts it in report.html as **Story and critique**; it exits 1 and lists
 the problems (in the report too) until they are fixed. The method is the one film and art
