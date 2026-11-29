@@ -4,8 +4,8 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces]
- *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--subs F] [--critique F]
+ *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
@@ -94,11 +94,12 @@ import { scaleRead, scaleOut } from './watchscale.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines } from './watchquality.mjs';
+import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '' };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -141,6 +142,12 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
+    // Story and critique (scripts/watchstory.mjs, R-58): the agent's critique.md,
+    // checked against the clip and put in the report; with no clip, into the
+    // report already in --out. --subs: a transcript for the brief (an .srt or
+    // .vtt beside the clip is found by itself).
+    else if (a === '--critique') opt.critique = v();
+    else if (a === '--subs') opt.subs = v();
     // A folder, a playlist or a list of links as one ranked table and a rating page; refit the card to the ratings; what the notes say (watchbatch.mjs, 47p-5).
     else if (a === '--batch') opt.batch = v();
     else if (a === '--rank') opt.rank = v();
@@ -942,7 +949,22 @@ async function watch() {
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
-  const result = { file: opt.file, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  // The evidence a critique is written from and checked against, and the brief (R-58).
+  const subsFile = opt.subs || findSidecarSubs(opt.file);
+  let subs = null;
+  if (subsFile) {
+    if (!fs.existsSync(subsFile)) fail(`--subs: no file ${subsFile}`, 2);
+    subs = { source: path.basename(subsFile), cues: parseSubtitles(fs.readFileSync(subsFile, 'utf8')) };
+  }
+  const story = storyEvidence({ shots, camera, pace, best: moment, from: opt.from, end: opt.from + span, hasSound: !!loud, subs, title: info?.title ?? path.basename(opt.file) });
+  writeStory(story, out);
+  let critique = null;
+  if (opt.critique) {
+    if (!fs.existsSync(opt.critique)) fail(`--critique: no file ${opt.critique}`, 2);
+    critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
+    fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
+  }
+  const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
   fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera) }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
@@ -995,6 +1017,8 @@ async function watch() {
     ...(opt.report ? [`- ${path.join(out, 'report.html')} (all of it on one page, for a person)`] : []),
     ...[bestFiles.clip, bestFiles.still].filter(Boolean).map(f => `- ${f} (the best moment)`),
     `- ${path.join(out, 'stats.tsv')} (every sample)`,
+    `- ${path.join(out, 'story.md')} (the brief for the story and critique: write critique.md from it and the sheets, then reelreader --critique critique.md --out ${out})`,
+    ...(critique ? [`- critique: ${critique.ok ? `${critique.cites.length} cited moments, every check passed` : `${critique.problems.length} problems: ${critique.problems.join('; ')}`}`] : []),
     '',
     ...designOut,
     '',
@@ -1004,7 +1028,7 @@ async function watch() {
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [shotSection(shots), paceSection(pace), cameraSection(camera)] });
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), shotSection(shots), paceSection(pace), cameraSection(camera)] });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
   if (opt.keep) {
@@ -1674,6 +1698,13 @@ if (main) {
         const { watchPair } = await import('./watchpair.mjs');
         const res = await watchPair(opt.before, opt.after, { ...opt });
         if (!opt.quiet) console.log(res.diff.lines.join('\n'));
+      } else if (!opt.input && opt.critique) {
+        // A finished run's folder: check the critique and put it in its report (R-58).
+        if (!opt.out) fail('--critique without a clip needs --out <the run\'s folder>', 2);
+        let check;
+        try { check = applyCritique(opt.out, opt.critique); } catch (e) { fail(e.message, 2); }
+        console.log(check.ok ? `critique: ${check.cites.length} cited moments, every check passed; in ${path.join(opt.out, 'report.html')}` : `critique: ${check.problems.length} problems (shown in the report too):\n${check.problems.map(p => `- ${p}`).join('\n')}`);
+        process.exit(check.ok ? 0 : 1);
       } else if (!opt.input) { printHelp(); process.exit(2); }
       else await watch();
     } catch (e) {

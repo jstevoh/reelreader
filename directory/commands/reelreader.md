@@ -7,4 +7,5 @@ Watch $ARGUMENTS with the reelreader skill: run `reelreader $ARGUMENTS --out <a 
 (the reelreader command from npm; the skill says how to run it if it is not installed), then
 read what it made in the order the skill gives (Footage and Read as first, then the timeline,
 the sheets, the summary), follow its honesty rules, and give the account for the person
-asking. Hand them the run's `report.html`.
+asking. If it tells a story, write its critique as the skill's Story and critique part says and
+put it in the report with `--critique` before you hand them the run's `report.html`.

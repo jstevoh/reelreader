@@ -31,7 +31,7 @@
  *   (f) report.html: opens on a phone (viewport, pictures that shrink, tables
  *       that scroll), holds every picture inside it (no file, no link, no
  *       script), the clip both beside it and inside it, its sections in
- *       reading order with one figure per contact sheet, the summary's words,
+ *       reading order (the story and critique, R-58, right after the best moment) with one figure per contact sheet, the summary's words,
  *       and no folder of the machine that made it; the page's title and
  *       description from the video's page are escaped, so a title holding
  *       markup shows as text;
@@ -218,7 +218,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order', ids.join(',') === 'best,timeline,shots,pace,camera,read,words,numbers,sheets,detail', ids.join(','));
+check('(f) its sections, in reading order', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.
