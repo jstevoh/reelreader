@@ -94,7 +94,7 @@ import { scaleRead, scaleOut } from './watchscale.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines } from './watchquality.mjs';
-import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique } from './watchstory.mjs';
+import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
@@ -142,7 +142,7 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
-    // Story and critique (scripts/watchstory.mjs, R-58): the agent's critique.md,
+    // Story and critique (scripts/watchstory.mjs, R-62): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
     // report already in --out. --subs: a transcript for the brief (an .srt or
     // .vtt beside the clip is found by itself).
@@ -530,7 +530,7 @@ async function watch() {
   const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
+  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|story-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
 
   let info = null;
   if (/^https?:\/\//.test(opt.input)) ({ file: opt.file, info } = download(opt.input, out));
@@ -949,14 +949,26 @@ async function watch() {
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
-  // The evidence a critique is written from and checked against, and the brief (R-58).
+  // The evidence a critique is written from and checked against, and the brief (R-62).
   const subsFile = opt.subs || findSidecarSubs(opt.file);
   let subs = null;
   if (subsFile) {
     if (!fs.existsSync(subsFile)) fail(`--subs: no file ${subsFile}`, 2);
     subs = { source: path.basename(subsFile), cues: parseSubtitles(fs.readFileSync(subsFile, 'utf8')) };
   }
-  const story = storyEvidence({ shots, camera, pace, best: moment, from: opt.from, end: opt.from + span, hasSound: !!loud, subs, title: info?.title ?? path.basename(opt.file) });
+  // Story sheets: every shot's first, middle and last frame (R-65).
+  const sPicks = storyPicks(rows, shots);
+  let storySheets = [];
+  if (sPicks.length) {
+    const { tw: stw, th: sth } = storyTileSize(w, h);
+    const ks = [...new Set(sPicks.map(p => p.k))].sort((a, b) => a - b);
+    const sTiles = [];
+    try {
+      await decode(`${pre}${sampleAt(rate)},select='${ks.map(k => `eq(n,${k})`).join('+')}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
+      storySheets = writeStorySheets({ picks: sPicks, tiles: sTiles, out, label, writePng });
+    } catch { storySheets = []; }
+  }
+  const story = storyEvidence({ storySheets: storySheets.map(x => ({ file: path.basename(x.f), shots: x.shots, shown: x.shown })), shots, camera, pace, best: moment, from: opt.from, end: opt.from + span, hasSound: !!loud, subs, title: info?.title ?? path.basename(opt.file) });
   writeStory(story, out);
   let critique = null;
   if (opt.critique) {
@@ -1017,6 +1029,7 @@ async function watch() {
     ...(opt.report ? [`- ${path.join(out, 'report.html')} (all of it on one page, for a person)`] : []),
     ...[bestFiles.clip, bestFiles.still].filter(Boolean).map(f => `- ${f} (the best moment)`),
     `- ${path.join(out, 'stats.tsv')} (every sample)`,
+    ...storySheets.map(x => `- ${x.f} (story sheet: shot${x.shots[0] === x.shots[1] ? ` ${x.shots[0]}` : `s ${x.shots[0]} to ${x.shots[1]}`}, first, middle and last frame of each)`),
     `- ${path.join(out, 'story.md')} (the brief for the story and critique: write critique.md from it and the sheets, then reelreader --critique critique.md --out ${out})`,
     ...(critique ? [`- critique: ${critique.ok ? `${critique.cites.length} cited moments, every check passed` : `${critique.problems.length} problems: ${critique.problems.join('; ')}`}`] : []),
     '',
@@ -1699,7 +1712,7 @@ if (main) {
         const res = await watchPair(opt.before, opt.after, { ...opt });
         if (!opt.quiet) console.log(res.diff.lines.join('\n'));
       } else if (!opt.input && opt.critique) {
-        // A finished run's folder: check the critique and put it in its report (R-58).
+        // A finished run's folder: check the critique and put it in its report (R-62).
         if (!opt.out) fail('--critique without a clip needs --out <the run\'s folder>', 2);
         let check;
         try { check = applyCritique(opt.out, opt.critique); } catch (e) { fail(e.message, 2); }

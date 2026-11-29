@@ -2,7 +2,7 @@
 
 ## 0.2.4 (2026-11-29)
 
-- Story and critique (`scripts/watchstory.mjs`, PLAN R-58; research in `docs/critique.md`).
+- Story and critique (`scripts/watchstory.mjs`, PLAN R-62; research in `docs/critique.md`).
   Reports had no plot, characters or judgment of the story. Every run now writes `story.md` (a
   brief and the evidence: each shot's times, scale and camera, the pace sections, the intensity
   peak and calm, the best moment, and a transcript when an `.srt`/`.vtt` sits beside the clip or
@@ -17,6 +17,13 @@
   words in the describing sections outside a "Reading:". The test set's worked critique of
   `general-film.mp4` passes (63 cited moments); each rule broken once is caught
   (`scripts/watchstorytest.mjs`, 36 checks). New exports, none changed.
+- Story sheets (PLAN R-65): every run writes `story-N.png`, each shot's first, middle and last
+  frame, one row a shot, five shots a sheet, so the frames a story is read from grow with the
+  shots (24 even frames are one every 25 s on a ten-minute film). A shot found to the frame
+  between two samples starts at the first sample after its cut: built the first way, the test
+  set's shot 4 opened on shot 3's last frame. The brief lists the sheets first and a Look closer
+  set of stills (the three longest shots' middles, the intensity peak, the best frame).
+  `watchstorytest` (g), 48 checks in all.
 
 ## 0.2.3 (2026-11-28)
 
