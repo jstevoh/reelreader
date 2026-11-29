@@ -29,6 +29,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
+| R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
@@ -68,6 +69,20 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   against the borders, or take the bright phase as the structure when it is the minority by
   area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
   black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
+- **R-82** hard cuts missed that PySceneDetect and TransNet V2 both find (R-78's made reels,
+  `docs/agreement.md`): 28 of 33. A cut into a fast shot is judged against the larger side's
+  median motion (reel A 7.7 s: change 30 at the cut, about 36 needed, because the new shot moves 6 to
+  10 a sample), and a cut to black reads motion 0 so the `motion > 2` gate drops it (29.1 s).
+  Judge a cut against the old shot alone when the new one is fast, and a cut into or out of
+  black by brightness. Check: the two reels' 33 cuts, and the self-test's calm-into-fast case.
+- **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
+  agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
+  P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
+  alarms can be counted.
+- **R-84** dissolves: 6 of 13 on the made reels (PySceneDetect 3 to 5, TransNet V2 12). A 1 s
+  fade between two made test pictures is found inside its span but called a hard cut
+  (`watchagreetest`'s made clip: 8.72 s, "cut"). The dissolve read (47w-2) asks for a mix of
+  its two ends; a check of which of the 13 failed which of its four steps comes first.
 - **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
   worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
   from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
@@ -230,7 +245,8 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
   cannot tell a render that clips at white from a camera file that holds highlight headroom;
   read with R-54.
-- **R-55** noise against grain: whether noise rises with brightness (sensor shot noise, as the
+- **R-55** (R-78 found the need on real footage: the noise read follows DOVER's technical score at
+  rho +0.50 over 36 YouTube-UGC clips, so it reads fine detail as noise) noise against grain: whether noise rises with brightness (sensor shot noise, as the
   square root of the signal), is texture fixed to the frame (film grain), or sits in compression
   blocks. R-40's noise sigma is one number for all three.
 - **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly

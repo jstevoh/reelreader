@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Graded against reference tools (`scripts/watchagree.mjs`, PLAN R-78; numbers in
+  `docs/agreement.md`). `reelreader agree cuts` scores cuts against a key or another tool's read
+  (precision, recall and F1, matched one-to-one within 0.25 s, a dissolve matched anywhere in its
+  span), reading reelreader's `design.json`, PySceneDetect's CSV and TransNet V2's CSV or
+  `.scenes.txt`; `agree scores` sets every numeric column of a table against a target (Spearman's
+  rho, within groups when given, a bootstrap 95% interval, a shuffled p, Kendall's tau-b,
+  Pearson's r); `agree run` runs the reference tools the user has installed on a clip (VMAF
+  against `--ref`). None of the tools ships. First numbers: on two made reels exact to the frame
+  (33 cuts, 13 dissolves) cuts F1 0.85 (PySceneDetect 0.88 to 0.89, TransNet V2 0.99); on 36
+  YouTube-UGC clips blockiness follows the opinion scores at rho -0.55 (DOVER 0.64); on 84 encodes of 12 of them,
+  blur ranks each source's encodes as VMAF does (rho -1.00 within every source).
+  `scripts/watchagreetest.mjs`, 21 checks. New exports, none changed.
 - Where each claim comes from (`scripts/watchsource.mjs`, PLAN R-79; why in
   `docs/provenance.md`). The report said counts, published bands, our own thresholds, a face
   detector's finds and the agent's critique in one voice. Every section of `report.html` now
