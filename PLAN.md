@@ -30,11 +30,29 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
+| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
 
+- **R-85** a focus pull is not read. The known-answer reel's `focus-pull` (a held shot whose blur
+  grows evenly from 0 to 4 px over 6 s; its re-blur ratio, measured on the encoded file, rises
+  0.35 to 0.55) says nothing about focus: the quality read keeps one median blur over its
+  stills, and the focus layers read pools every still. A blur per sample (the re-blur ratio on
+  the 320-wide frames the first pass decodes), its trend per shot, and a line "focus pulled off
+  (blur 0.35 → 0.55 over 6 s)" or "racked" when two layers trade sharpness. Check: the reel's
+  `focus-pull` (its answer is marked open; take that off when this ships).
+- **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
+  held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
+  no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
+  against a still bar of 0.005, so the stillness splits into 2.6 to 4.0 s and 4.1 to 5.5 s, each
+  under the 2 s a freeze needs. Every freeze of 2 s or more in footage with a 2 s group of pictures
+  holds a key frame. `freezes()` already bridges such a blip (`blipSeconds`, measured on
+  ChromaGlass's recorder) but only when asked; a general read should bridge one sample whose
+  change is under a key frame's re-send, when the picture is still again straight after (on a
+  soft texture the re-send was under the bar and the freeze read 2.6 to 5.5 s). Check: the reel's
+  `freeze` (open; take that off when this ships).
 - ~~**47p-5c**~~ shipped (R-4): a title span must differ from the footage a second either side
   by 4 times the footage's own one-second change (cards 11.5 to 12.6 times, a freeze at most 1.7,
   slow moments 2.1); the frozen take keeps every sample, the header and the Overall say "freezes
@@ -88,7 +106,9 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
   from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
   Below a loudness floor the summary should say "no sound" once and leave out motion-against-sound,
-  the beat and the opening's loudness. Check: a made clip with a silent track.
+  the beat and the opening's loudness. Check: a made clip with a silent track: the known-answer
+  reel's `silent` (a pan with a track of digital silence) prints "motion vs loudness by window"
+  (open in `watchknowntest.mjs`; take that off when this ships).
 - **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
   that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
   as the median or as none. A rate per shot would name them; no test clip has one yet.
@@ -138,6 +158,13 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   focus-layer read cannot separate layers at all yet. A macro foam film shot through two depths
   reads as 1 layer, and a one-plate render with no depth reads as 2, the wrong way round both
   times; the read needs a known-answer clip with two made layers at set blurs before it is trusted.
+  The known-answer reel now has both (R-82): `two-depths` (the left half pin sharp, the right half
+  another picture 3 px out of focus) reads 3 layers, and `one-plane` (both halves sharp) reads 2.
+  The made world has soft forms in focus as well as sharp strokes, as a real scene has, and the
+  read takes every soft block for a blurred one. Before the made world had its surface texture
+  (soft discs, large forms and strokes on flat grey) two-depths read 2, but as 0.25 at 0 px and
+  0.75 at 2.05 px where the truth is half and half at 0 and 3 px, and one-plane read 3. Both
+  answers are open in `watchknowntest.mjs`.
 - **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
   turn (a background off the dish) or one that turns at another rate tells them apart.
 - **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
@@ -479,3 +506,13 @@ Add each approach that did not work, with why, so it is not retried.
   side all of one pace, so the best t was 3.9 and nothing split. Replaced by the best-fitting
   runs by dynamic programming with a penalty, which splits them exactly at every penalty tried.
   Welch's t on four alike shots also split films with no sections at their edges (3 of 50).
+
+- R-82, the known-answer reel's first made worlds, 2026-11-29: each read right or wrong for the
+  world's sake, not the read's. Soft discs alone (no edge finer than a disc) made every focus
+  read soft, so a focus pull's re-blur ratio fell (0.46 to 0.37) as the blur grew; discs on flat
+  grey with no large forms made two pictures alike in a 32×18 thumbnail, so a 1 s dissolve was
+  never a candidate. The world now has large forms, surface texture at 4 to 16 px and one- and
+  two-pixel strokes. And one renderer bug read as a reelreader miss: the frame buffer was reused
+  while ffmpeg's pipe still held it, so every queued frame became the last one drawn, a held
+  shot read as a title card and its cuts vanished. Check the footage itself (the test's (c))
+  before blaming a read.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The known-answer reel (`scripts/watchknown.mjs`, PLAN R-82; notes in `docs/known-answers.md`).
+  18 clips made here with a planned answer each (camera moves at set rates, cuts at set times, a
+  dissolve, a freeze, two depths, a focus pull, an exposure ramp, a flicker, a hue, a click track
+  at 120 bpm, a silent track), encoded with libx264 and read end to end. `watchknowntest.mjs`
+  grades 41 answers: 36 right, five known misses planned as R-73, R-85, R-86 and 47q-3, each
+  failing the test the day it starts to read right. New exports (`makeKnownReel`, `makeClip`,
+  `gradeKnown`, `knownTable`, `knownTexture`, `boxBlur3`, `KNOWN_CLIPS`), none changed.
 - Graded against reference tools (`scripts/watchagree.mjs`, PLAN R-78; numbers in
   `docs/agreement.md`). `reelreader agree cuts` scores cuts against a key or another tool's read
   (precision, recall and F1, matched one-to-one within 0.25 s, a dissolve matched anywhere in its
