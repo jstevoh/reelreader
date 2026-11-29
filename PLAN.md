@@ -489,6 +489,35 @@ first two lead, the rest follow in the order listed.
   Needs the owner's OK to publish (with R-90's account). Checks: the Space's report on the test
   set's clip matches a local run of the same version byte for byte in its numbers; a two-minute
   clip is refused with a plain message; repotest (c) still finds no key or hosted proxy URL.
+- **R-96 DINOv2 features as a second realism and quality judge**. A distance between DINOv2
+  image features of a clip and of real footage (an FVD-style score with DINOv2 in place of the
+  older video network), a second learned judge beside DOVER (R-91), which published comparisons
+  find tracks people's judgments of realism more closely. Optional and local like the rest,
+  labelled "model" in the report (R-79). Licence of code and weights to confirm first (DINOv2's
+  repository says Apache-2.0). Check: against human ratings (YouTube-UGC MOS as in R-78, and the
+  owner's takes ratings when they are in), its rho is printed beside DOVER's and our own reads;
+  it ships only if it adds to them (a partial correlation above zero with the bootstrap interval
+  clear of it).
+- **R-97 Physics-IQ's real liquid clips to calibrate the physics read**. Physics-IQ films real
+  lab scenes (pouring, splashing, fluids and solids) from several angles; its liquid clips give
+  the physics read (flow speed, turning, spreading, carried vs fading, lifetime) real liquids to
+  be calibrated on, where today it is calibrated on ChromaGlass's plate and made clips. Licence of
+  the clips read and written here first; if it does not allow tuning anything shipped, the clips
+  only grade. Check: on its liquid clips the physics read's numbers fall in a stated band per
+  scene, and a rigid object scene is not read as a liquid.
+- **R-98 a small public benchmark: do video models' liquids move like real liquids?** Real
+  liquid clips (R-97, and ChromaGlass's own filmed ones) beside clips that video models make
+  from the same prompts or first frames, scored by reelreader's physics read and R-96's judge;
+  the result is a short table per model. Shared with ChromaGlass, which films and judges liquids
+  daily. Published under omnibrains.org and as a Hugging Face dataset with R-90's account, only
+  with the owner's OK, and with every clip's licence in its row (made clips from a model only
+  under that model's terms). Check: the real clips score as real (inside R-97's bands), and a
+  clip stretched in time or frozen is caught, so the benchmark is shown to tell them apart before
+  any model is ranked.
+- Cross-project, ChromaGlass's to plan: **Basic Pitch** (a guitar or piano on the mic played as
+  notes, no MIDI) and **The Well** (expert physics simulations as reference answers for its
+  checks). Noted here so the two plans do not both take them; if The Well's fluid runs prove
+  useful as known answers for the physics read, they join R-97.
 
 ## Open: platform and reach
 
