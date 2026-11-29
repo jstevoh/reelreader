@@ -1,6 +1,6 @@
 # Where each claim comes from
 
-Decided 2026-11-29 (the owner's pick, PLAN R-75). Shipped in `scripts/watchsource.mjs`.
+Decided 2026-11-29 (the owner's pick, PLAN R-79). Shipped in `scripts/watchsource.mjs`.
 
 ## The problem
 
@@ -33,8 +33,8 @@ A section is one read made one way, while its lines are built by many functions.
 would have to be threaded through all of them and would drift; a table keyed by section id is one
 place to keep true, and `scripts/watchreporttest.mjs` (i) fails when a run's report has a section
 the table does not label, so a new read cannot ship unlabelled. The cost: a section that mixes
-counts with our names for them (the overall read) carries one coarse label. PLAN R-76 takes labels
-down to the line, starting with `story.md`, which is what the critique's agent reads; R-77 carries
+counts with our names for them (the overall read) carries one coarse label. PLAN R-80 takes labels
+down to the line, starting with `story.md`, which is what the critique's agent reads; R-81 carries
 the confidences the reads already compute (face scores, the cut detector's margin) into the labels.
 
 ## For other projects

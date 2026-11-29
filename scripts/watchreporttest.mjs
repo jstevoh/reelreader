@@ -39,7 +39,7 @@
  *       the folder;
  *   (h) piece 5's way in: an extra section placed after a named one lands
  *       there, in the order given.
- *   (i) where each claim comes from (R-75, scripts/watchsource.mjs): every
+ *   (i) where each claim comes from (R-79, scripts/watchsource.mjs): every
  *       section opens with its sources (measured, published, fitted, model,
  *       rule of thumb, agent), the known ones right, and the page ends with a
  *       key holding exactly the kinds it uses.
@@ -223,7 +223,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order, the key to their sources last (R-75)', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail,sources', ids.join(','));
+check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail,sources', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.
@@ -238,7 +238,7 @@ check('(f) the video page\'s title and words are escaped',
   html.includes('&lt;img src=x onerror=alert(1)&gt; Oils &amp; &quot;dyes&quot;') && !html.includes('<img src=x') && html.includes('&lt;script&gt;') && html.includes('&lt;b&gt;bold') && !html.includes('<b>bold'));
 check('(f) Markdown is escaped before it is marked up', mdToHtml(['# a <b>', '- **x** & `<y>`']) === '<h2>a &lt;b&gt;</h2>\n<ul><li><strong>x</strong> &amp; <code>&lt;y&gt;</code></li></ul>');
 
-// ─── (i) where each claim comes from (R-75) ──────────────────────────────────
+// ─── (i) where each claim comes from (R-79) ──────────────────────────────────
 // Every section but the key opens with its sources, each a kind the key
 // defines; the ones whose answer is known by construction have it (the numbers
 // are counts and nothing else; the best moment is counts weighted by our rule;
@@ -296,7 +296,7 @@ check('(g) --no-report writes none and clears the last run\'s', !r2.best && !lef
   fs.mkdirSync(d);
   writeReport({ out: d, title: 't', overall: ['x'], words: ['- y'], timeline: null }, { extra: [{ after: 'read', id: 'shots', title: 'Shots', html: '<p>s</p>' }, { after: 'read', id: 'beats', title: 'Beats', html: '' }, { after: 'nowhere', id: 'end', title: 'End', html: '' }] });
   const got = [...fs.readFileSync(path.join(d, 'report.html'), 'utf8').matchAll(/<section id="([^"]+)"/g)].map(m => m[1]).join(',');
-  check('(h) extra sections land after the one they name, in order (the key to their sources, R-75, after all)', got === 'read,shots,beats,words,numbers,end,sources', got);
+  check('(h) extra sections land after the one they name, in order (the key to their sources, R-79, after all)', got === 'read,shots,beats,words,numbers,end,sources', got);
   check('(h) renderPage escapes its title', renderPage({ title: '<x>' }).includes('<title>&lt;x&gt;</title>'));
 }
 

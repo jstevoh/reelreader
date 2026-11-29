@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Where each claim comes from (`scripts/watchsource.mjs`, PLAN R-75; why in
+- Where each claim comes from (`scripts/watchsource.mjs`, PLAN R-79; why in
   `docs/provenance.md`). The report said counts, published bands, our own thresholds, a face
   detector's finds and the agent's critique in one voice. Every section of `report.html` now
   opens with a line naming the kinds of claim in it (measured, published, fitted, model, rule of

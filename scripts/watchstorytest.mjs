@@ -29,7 +29,7 @@
  *   (f) end to end on a 6 s clip made here (red, a hard cut at 3 s, blue) with
  *       an .srt beside it: story.json holds both shots and the cues, story.md
  *       the seven sections and the transcript, the report a Story and critique
- *       section saying there is none yet (labelled measured, R-75); `--critique` on the finished folder
+ *       section saying there is none yet (labelled measured, R-79); `--critique` on the finished folder
  *       puts a passing critique in the report (labelled the agent's, and the
  *       page's key gains the agent) and exits 0, a failing one shows
  *       its problems in the report and exits 1, and `--critique` in the run
@@ -219,7 +219,7 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
     check('(f) --critique on the finished folder: passes, exits 0, in the report with its chips', g.status === 0 && /<section id="story">[\s\S]*every check passed[\s\S]*class="cite" title="shot 2"/.test(html) && !html.includes('No critique yet')
       && (html.match(/<section id="story">/g) ?? []).length === 1, `${g.status} ${g.stdout}${g.stderr}`);
-    // Where each claim comes from (R-75, scripts/watchsource.mjs): before a
+    // Where each claim comes from (R-79, scripts/watchsource.mjs): before a
     // critique the story section is labelled measured and the page's key has
     // no agent; the critique puts the agent's label on the section, with the
     // check's result, and the agent into the key.

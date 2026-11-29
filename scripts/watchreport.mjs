@@ -353,7 +353,7 @@ export function writeReport(doc, { ff, extra = [], sources: sourceCtx = {} } = {
     const i = sections.findIndex(s => s.id === x.after);
     sections.splice(i < 0 ? sections.length : i + 1 + sections.slice(i + 1).filter(s => s.extraOf === x.after).length, 0, { ...x, extraOf: x.after });
   }
-  // Each section's sources (scripts/watchsource.mjs, PLAN R-75): what a
+  // Each section's sources (scripts/watchsource.mjs, PLAN R-79): what a
   // section declares itself, else the table's entry for its id; then the key
   // to the kinds used, last.
   const used = new Set();
