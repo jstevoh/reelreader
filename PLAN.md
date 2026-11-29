@@ -30,6 +30,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
 | R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-83, R-84, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
+| R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 
 ## Open: reads that misfire
 
@@ -64,6 +65,15 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
+- **R-80** the source labels are per section, not per line (R-79): the read section's overall
+  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
+  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
+  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
+  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
+  (story.md first), from the same table.
+- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
+  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
+  threshold; the mode read has how far past each threshold it is. Carry each to the label.
 - **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
   are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
   bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
