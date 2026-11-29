@@ -142,7 +142,7 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
-    // Story and critique (scripts/watchstory.mjs, R-58): the agent's critique.md,
+    // Story and critique (scripts/watchstory.mjs, R-62): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
     // report already in --out. --subs: a transcript for the brief (an .srt or
     // .vtt beside the clip is found by itself).
@@ -949,14 +949,14 @@ async function watch() {
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
-  // The evidence a critique is written from and checked against, and the brief (R-58).
+  // The evidence a critique is written from and checked against, and the brief (R-62).
   const subsFile = opt.subs || findSidecarSubs(opt.file);
   let subs = null;
   if (subsFile) {
     if (!fs.existsSync(subsFile)) fail(`--subs: no file ${subsFile}`, 2);
     subs = { source: path.basename(subsFile), cues: parseSubtitles(fs.readFileSync(subsFile, 'utf8')) };
   }
-  // Story sheets: every shot's first, middle and last frame (R-61).
+  // Story sheets: every shot's first, middle and last frame (R-65).
   const sPicks = storyPicks(rows, shots);
   let storySheets = [];
   if (sPicks.length) {
@@ -1712,7 +1712,7 @@ if (main) {
         const res = await watchPair(opt.before, opt.after, { ...opt });
         if (!opt.quiet) console.log(res.diff.lines.join('\n'));
       } else if (!opt.input && opt.critique) {
-        // A finished run's folder: check the critique and put it in its report (R-58).
+        // A finished run's folder: check the critique and put it in its report (R-62).
         if (!opt.out) fail('--critique without a clip needs --out <the run\'s folder>', 2);
         let check;
         try { check = applyCritique(opt.out, opt.critique); } catch (e) { fail(e.message, 2); }

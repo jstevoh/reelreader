@@ -31,7 +31,7 @@
  *   (f) report.html: opens on a phone (viewport, pictures that shrink, tables
  *       that scroll), holds every picture inside it (no file, no link, no
  *       script), the clip both beside it and inside it, its sections in
- *       reading order (the story and critique, R-58, right after the best moment) with one figure per contact sheet, the summary's words,
+ *       reading order (the story and critique, R-62, right after the best moment) with one figure per contact sheet, the summary's words,
  *       and no folder of the machine that made it; the page's title and
  *       description from the video's page are escaped, so a title holding
  *       markup shows as text;

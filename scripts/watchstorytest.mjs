@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Story and critique (PLAN R-58, scripts/watchstory.mjs).
+ * Story and critique (PLAN R-62, scripts/watchstory.mjs).
  *
  *   node scripts/watchstorytest.mjs
  *
@@ -32,7 +32,7 @@
  *       section saying there is none yet; `--critique` on the finished folder
  *       puts a passing critique in the report and exits 0, a failing one shows
  *       its problems in the report and exits 1, and `--critique` in the run
- *       itself puts it in the first report; the story sheets (R-61) are
+ *       itself puts it in the first report; the story sheets (R-65) are
  *       written, one row a shot, and no shot's frame comes from before its cut;
  *   (g) story sheets on rows made to have one answer: a shot found to the
  *       frame between two samples starts at the sample after the cut (the
