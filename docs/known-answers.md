@@ -62,10 +62,10 @@ is still graded: the test fails the day it starts reading right, so its plan ite
 | cuts-low | four shots at 40% contrast in like colours | shots, cut times | 4; 1.5, 3, 4.5 | the same | right |
 | cuts-alike | three busy shots in near colours | shots, cut times | 3; 2, 4 | the same | right |
 | dissolve | a 1 s dissolve centred on 4 s, a cut at 6.5 s | dissolve, cut | 3.5 to 4.5; 6.5 | 3.50 to 4.50; 6.50 | right |
-| freeze | a pan frozen from 2.5 to 5.5 s | freezes | 2.5 to 5.5 | none | open, PLAN R-84 |
+| freeze | a pan frozen from 2.5 to 5.5 s | freezes | 2.5 to 5.5 | none | open, PLAN R-86 |
 | two-depths | left half sharp, right half 3 px out of focus | focus layers | 2 | 3 | open, PLAN 47q-3 |
 | one-plane | both halves sharp | focus layers | 1 | 2 | open, PLAN 47q-3 |
-| focus-pull | blur growing evenly 0 to 4 px over 6 s | a read of blur over time | rises | no such read | open, PLAN R-83 |
+| focus-pull | blur growing evenly 0 to 4 px over 6 s | a read of blur over time | rises | no such read | open, PLAN R-85 |
 | exposure | exposure rising 40% to 130% over 6 s | last second over first | ×2.58 | ×2.67 | right |
 | flicker | light pulsing ±12% at 2 Hz | flicker | over 3× the held shot's | 10.4 against 0.13 | right |
 | orange | a grey picture tinted orange | strongest hue | orange | orange | right |
@@ -79,11 +79,11 @@ tempo within 2 bpm; counts and names exact.
 
 ## What it found
 
-- **A freeze across a key frame is missed** (R-84). The held frame is re-sent at the key frame,
+- **A freeze across a key frame is missed** (R-86). The held frame is re-sent at the key frame,
   the change there (0.32%) is over the still bar (0.005%), and the stillness splits into two
   halves under the 2 s a freeze needs. Any freeze of 2 s or more in footage with a 2 s group of
   pictures holds a key frame, so this is the common case, not an edge.
-- **A focus pull is not read at all** (R-83): blur is kept as one median over the stills.
+- **A focus pull is not read at all** (R-85): blur is kept as one median over the stills.
 - **Focus layers count soft things as far things** (47q-3): a scene with soft forms in focus
   reads as two or three planes, and a true two-plane scene as three.
 - **A silent track still gets sound sentences** (R-73, first seen on the Apollo 11 reel).

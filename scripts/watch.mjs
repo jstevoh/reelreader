@@ -1703,6 +1703,8 @@ if (main) {
       if (['install', 'update', '--version', '-v'].includes(verb) && !fs.existsSync(verb)) {
         process.exit(await (await import('./watchinstall.mjs')).command(process.argv.slice(2)));
       }
+      // How closely reelreader's reads agree with reference tools (scripts/watchagree.mjs, R-78).
+      if (verb === 'agree' && !fs.existsSync(verb)) process.exit(await (await import('./watchagree.mjs')).command(process.argv.slice(3)));
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));

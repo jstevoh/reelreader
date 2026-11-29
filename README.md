@@ -149,6 +149,9 @@ reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pa
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
+reelreader agree cuts --truth key.json run/design.json other-tool.csv   # cuts against a key: P, R, F1
+reelreader agree scores table.csv --target mos [--group source]    # rho, tau, PLCC with a 95% interval
+reelreader agree run <file> [--ref original]  # run the reference tools you have installed on it
 reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]] [--force]
 reelreader update | --version                # every installed copy to this version; which version this is
 ```
@@ -179,6 +182,14 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
 with no face reads "wide, or no one in it".
+
+**Graded against reference tools.** `reelreader agree` sets reelreader's reads beside the
+tools a video person already trusts, with the numbers their own papers use: cuts against
+PySceneDetect and TransNet V2 (or a key) as precision, recall and F1; a quality measure against
+VMAF, a learned quality model or a rated set's opinion scores as Spearman's rho, Kendall's tau
+and Pearson's r, with a bootstrap interval and a shuffled p. The tools are your own installs,
+run only by `agree run`; none ships with reelreader. What they agree on, with the numbers:
+[docs/agreement.md](docs/agreement.md).
 
 ## Liquid or general
 

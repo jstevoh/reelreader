@@ -269,7 +269,7 @@ export const KNOWN_CLIPS = [
   {
     name: 'freeze', about: 'a pan right at 8%/s whose picture freezes from 2.5 s to 5.5 s, then pans on, 8 s',
     shots: [{ secs: 8, seed: 41, cam: pan(8), hold: [2.5, 5.5] }],
-    answer: { shots: 1, cuts: [], freezes: [{ from: 2.5, to: 5.5 }], open: { freezes: 'R-84' } },
+    answer: { shots: 1, cuts: [], freezes: [{ from: 2.5, to: 5.5 }], open: { freezes: 'R-86' } },
   },
   {
     name: 'two-depths', about: 'a held shot of two planes: the left half pin sharp, the right half a second picture 3 px out of focus',
@@ -284,7 +284,7 @@ export const KNOWN_CLIPS = [
   {
     name: 'focus-pull', about: 'a held shot whose focus is pulled off it: the blur growing evenly from 0 to 4 px over 6 s',
     shots: [{ secs: 6, seed: 61, cam: still, blur: t => (4 * t) / 6 }],
-    answer: { focusPull: { from: 0, to: 4 }, open: { focusPull: 'R-83' } },
+    answer: { focusPull: { from: 0, to: 4 }, open: { focusPull: 'R-85' } },
   },
   {
     name: 'exposure', about: 'a held shot brightening steadily from 40% to 130% of its exposure over 6 s (a lamp coming up)',
