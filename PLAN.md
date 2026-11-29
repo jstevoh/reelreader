@@ -46,6 +46,18 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
+- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
+  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
+  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
+  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
+  structure's border as the thin line between regions and the interior as what lies more than
+  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
+  the segmentation makes the band itself a region, so its bright middle is counted as interior
+  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
+  where the light sits against the dark phase (the background the regions sit in) as well as
+  against the borders, or take the bright phase as the structure when it is the minority by
+  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
+  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
 - **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
   worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
   from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
