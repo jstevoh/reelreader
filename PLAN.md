@@ -1,12 +1,38 @@
 # reelreader plan
 
-What is open, in order. Item ids keep the ids they had in the ChromaGlass plan (§47p, §47x),
+What is open, in three tiers (see Order). Item ids keep the ids they had in the ChromaGlass plan (§47p, §47x),
 (and §47q, the structure read), where reelreader grew, so old commits and comments still find them; new items here are
 `R-<n>`, the next number above the highest in this file. Two open PRs can take the same
 number: when merging main, look for a repeated id (`grep -o '\*\*R-[0-9]*' PLAN.md | sort | uniq -d`)
 and give the newer item the next free one (2026-11-28: R-10, R-11, R-18 and R-19 were each taken
 twice by four PRs; the turn and freeze items became R-22 and R-23, the grouped-fit and rate-script
 items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 became R-62 to R-65, the photoreal audit (#26) having merged them first, and then R-69 to R-72, the advanced-mode plan (#28) having merged R-62 to R-68 first). Mark an item ~~shipped~~ in the PR that ships it, with the PR's number.
+
+## Order (the owner, 2026-11-29: "prioritize things that help us first, then things that help others, then things we can share")
+
+1. **Tier 1, helps us**: the owner's own use and the reads' accuracy (missed cuts, freezes and focus pulls, the ratings refit, calibration, liquid misreads).
+2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
+3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
+
+The top five, in order: R-89 TransNet V2 as a local cut reader (from Dec 4), R-86 a freeze
+across a key frame, R-85 a focus pull, 47p-5f the refit from the owner's ratings, and R-97
+Physics-IQ's real liquids to calibrate the physics read (from Dec 4).
+
+### Rules for every tier
+
+**Rule: the user's own key, always** (the owner, 2026-11-29: "so we never pay for other
+people's work"). Every paid or cloud describer runs on the user's own key or account, read
+from their environment, their Keychain or their own `reelreader.config.json`. reelreader ships
+no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud describer
+calls only its provider's own documented host. repotest (c) fails the build on a key or a
+hosted proxy URL (a function host, or an api path on our own sites) in any text file.
+
+**Hugging Face work starts Fri 2026-12-04** (the owner, 2026-11-29: "add this all to our plan to
+start end of next week"): R-89 to R-98, sorted into the tiers below (R-89, R-91, R-94, R-96 and
+R-97 in tier 1; R-92 and R-93 in tier 2; R-90, R-95 and R-98 in tier 3). Every model runs on the
+user's own machine; anything hosted runs on free CPU or the visitor's own key, never ours. Each
+model's code **and weights** licence is read and written here before it ships; a set without a
+licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 
 ## Status
 
@@ -34,15 +60,26 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 
-## Open: reads that misfire
+## Tier 1: helps us (the owner's own use and the reads' accuracy)
 
-- **R-85** a focus pull is not read. The known-answer reel's `focus-pull` (a held shot whose blur
-  grows evenly from 0 to 4 px over 6 s; its re-blur ratio, measured on the encoded file, rises
-  0.35 to 0.55) says nothing about focus: the quality read keeps one median blur over its
-  stills, and the focus layers read pools every still. A blur per sample (the re-blur ratio on
-  the 320-wide frames the first pass decodes), its trend per shot, and a line "focus pulled off
-  (blur 0.35 → 0.55 over 6 s)" or "racked" when two layers trade sharpness. Check: the reel's
-  `focus-pull` (its answer is marked open; take that off when this ships).
+What the owner and ChromaGlass hit every day, and what makes reelreader right: misses the
+known-answer reel and the reference tools found, the ratings refit and its calibration,
+misreads on liquid footage. In order within each group, groups in order.
+
+### Cuts, freezes and focus: misses with a known answer
+
+- **R-89 TransNet V2 as an optional local cut reader** (starts Fri 2026-12-04). R-78 already runs TransNet V2
+  as a reference when it is installed, and it found cuts at F1 0.99 against the made reels'
+  frame-exact key where reelreader scores 0.85 (R-82, R-83, R-84 are those misses). Make it a
+  reader, not only a grader: `--cuts transnet` (or a config line) runs the published weights
+  locally, its cuts and dissolve spans replace or join ours in shots.csv and the report, and the
+  report's sources line says "model: TransNet V2" (R-79's table). Off by default; the core keeps
+  zero required dependencies, so a missing model is a line, not a failure (R-62). Licence to
+  confirm (code and weights) before shipping; run where the model is (onnxruntime-node or the
+  Python package the user has), fetched once and checked by SHA-256 as YuNet is (R-11). Checks:
+  on the known-answer reel and R-78's made reels its cuts F1 is printed beside ours and must be at
+  least 0.95; R-82's known hard-cut misses pass with it on and stay known misses with it off
+  (watchknowntest); with the model absent the run passes and names it missing.
 - **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
   held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
   no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
@@ -53,55 +90,27 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   change is under a key frame's re-send, when the picture is still again straight after (on a
   soft texture the re-send was under the bar and the freeze read 2.6 to 5.5 s). Check: the reel's
   `freeze` (open; take that off when this ships).
-- ~~**47p-5c**~~ shipped (R-4): a title span must differ from the footage a second either side
-  by 4 times the footage's own one-second change (cards 11.5 to 12.6 times, a freeze at most 1.7,
-  slow moments 2.1); the frozen take keeps every sample, the header and the Overall say "freezes
-  0:05.0 to 0:10.1" (made at 5 to 10 s; was "one steady pace"), and the flow is read outside it
-  (own flow 2.7, was 2.1 with it counted). `FREEZE_READ` carries the codec's re-send inside a
-  freeze (H.264 settles for two samples and re-sends once, 0.167% at 8.4 s).
-- ~~**47p-5d**~~ shipped (R-4): `findTurn` turns the picture itself between samples one apart
-  (block matching cannot see a 45° turn over the second); a turn takes the flow pairs back and is
-  added to every vector. Turned take: one turn in 7.9 s clockwise (true 8), own flow 3.3 (was
-  17.2, the good take 2.9), whole-field 99% (was 31%), carried 0.29 (was 0.10). A made texture
-  turned once every 8 s: 8.01 s, curl 1.57/s (was 0.89), own 0.6 (was 11.2).
-- **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
-  overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
-  "title spans" are gone with 47p-5c; the overlays are open.
-- **R-80** the source labels are per section, not per line (R-79): the read section's overall
-  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
-  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
-  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
-  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
-  (story.md first), from the same table.
-- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
-  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
-  threshold; the mode read has how far past each threshold it is. Carry each to the label.
-- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
-  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
-  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
-  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
-  structure's border as the thin line between regions and the interior as what lies more than
-  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
-  the segmentation makes the band itself a region, so its bright middle is counted as interior
-  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
-  where the light sits against the dark phase (the background the regions sit in) as well as
-  against the borders, or take the bright phase as the structure when it is the minority by
-  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
-  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
+- **R-85** a focus pull is not read. The known-answer reel's `focus-pull` (a held shot whose blur
+  grows evenly from 0 to 4 px over 6 s; its re-blur ratio, measured on the encoded file, rises
+  0.35 to 0.55) says nothing about focus: the quality read keeps one median blur over its
+  stills, and the focus layers read pools every still. A blur per sample (the re-blur ratio on
+  the 320-wide frames the first pass decodes), its trend per shot, and a line "focus pulled off
+  (blur 0.35 → 0.55 over 6 s)" or "racked" when two layers trade sharpness. Check: the reel's
+  `focus-pull` (its answer is marked open; take that off when this ships).
 - **R-82** hard cuts missed that PySceneDetect and TransNet V2 both find (R-78's made reels,
   `docs/agreement.md`): 28 of 33. A cut into a fast shot is judged against the larger side's
   median motion (reel A 7.7 s: change 30 at the cut, about 36 needed, because the new shot moves 6 to
   10 a sample), and a cut to black reads motion 0 so the `motion > 2` gate drops it (29.1 s).
   Judge a cut against the old shot alone when the new one is fast, and a cut into or out of
   black by brightness. Check: the two reels' 33 cuts, and the self-test's calm-into-fast case.
-- **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
-  agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
-  P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
-  alarms can be counted.
 - **R-84** dissolves: 6 of 13 on the made reels (PySceneDetect 3 to 5, TransNet V2 12). A 1 s
   fade between two made test pictures is found inside its span but called a hard cut
   (`watchagreetest`'s made clip: 8.72 s, "cut"). The dissolve read (47w-2) asks for a mix of
   its two ends; a check of which of the 13 failed which of its four steps comes first.
+- **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
+  agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
+  P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
+  alarms can be counted.
 - **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
   worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
   from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
@@ -109,25 +118,110 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   the beat and the opening's loudness. Check: a made clip with a silent track: the known-answer
   reel's `silent` (a pan with a track of digital silence) prints "motion vs loudness by window"
   (open in `watchknowntest.mjs`; take that off when this ships).
-- **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
-  that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
-  as the median or as none. A rate per shot would name them; no test clip has one yet.
 - **R-23** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
-- ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
-  now a tiling only where its walls are under half a cell thick and, with fewer than 8 whole
-  cells, its junction angles sit within 25° of 120°; the summary says "no cell structure" where
-  most stills are not, and leaves out the borders, colour-by-structure and satellites lines.
-  Made foams read 0.05 to 0.24 of a cell (angles 2° to 17° off, down to 3 whole cells), all still
-  tilings. `general-film.mp4` read "5 whole cells", "8 junctions, 32° from 120°" in 0.2.0; it
-  reads 9 regions with "borders" 1.26 of a region, 24° off, 0 of 6 stills a tiling (alone), and 4
-  regions, 1.09, 0 of 5 (in `watch.mjs`). A drawn meadow read 38 cells, now none (0.83).
-  `good-take.mp4` (the liquid dish) read 5 cells too, borders 1.99 of a cell: also no tiling now.
-- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
-  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
-  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
-  still read on the segmentation's border pixels: an edge map of its own would be truer.
+- **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
+  that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
+  as the median or as none. A rate per shot would name them; no test clip has one yet.
+
+### Ratings, refit and calibration
+
+- **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
+  real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
+  faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
+- **R-97 Physics-IQ's real liquid clips to calibrate the physics read**. Physics-IQ films real
+  lab scenes (pouring, splashing, fluids and solids) from several angles; its liquid clips give
+  the physics read (flow speed, turning, spreading, carried vs fading, lifetime) real liquids to
+  be calibrated on, where today it is calibrated on ChromaGlass's plate and made clips. Licence of
+  the clips read and written here first; if it does not allow tuning anything shipped, the clips
+  only grade. Check: on its liquid clips the physics read's numbers fall in a stated band per
+  scene, and a rigid object scene is not read as a liquid.
+- **R-94 more rated video sets, licence first**. Look on Hugging Face for rated or labelled video
+  sets (quality opinion scores, shot boundaries, shot types, aesthetics) beyond YouTube-UGC and
+  LIVE. Each gets a line here: name, size, what it rates, its licence as published, and whether
+  it may tune anything shipped (clean licence) or only grade (no licence or non-commercial). The
+  read goes on the Mac beside the other sets (`public-ratings/`). Check: R-78's tables gain a
+  row per set used, with its licence in the row.
+- **R-91 DOVER for quality** (optional local describer, R-62's layer). R-78 put DOVER's
+  technical score at rho 0.64 with YouTube-UGC opinion scores against our blockiness at -0.55,
+  and R-55 found our noise read follows it. As an optional reader it gives a learned
+  technical and aesthetic score per shot, labelled "model" in the report. Licence of code and
+  weights to confirm first (trained on rated sets whose own terms matter). Check: on the
+  YouTube-UGC subset R-78 used, its rho with MOS is printed and must stay within 0.05 of 0.64.
+- **R-96 DINOv2 features as a second realism and quality judge**. A distance between DINOv2
+  image features of a clip and of real footage (an FVD-style score with DINOv2 in place of the
+  older video network), a second learned judge beside DOVER (R-91), which published comparisons
+  find tracks people's judgments of realism more closely. Optional and local like the rest,
+  labelled "model" in the report (R-79). Licence of code and weights to confirm first (DINOv2's
+  repository says Apache-2.0). Check: against human ratings (YouTube-UGC MOS as in R-78, and the
+  owner's takes ratings when they are in), its rho is printed beside DOVER's and our own reads;
+  it ships only if it adds to them (a partial correlation above zero with the bootstrap interval
+  clear of it).
+- **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
+  measure rows, fit a rank ridge (weights printed per measure), and ship it with attribution as
+  the `--general` grade only if it beats the real-show card on each set's held-out split and
+  across sets. Full YouTube-UGC at 360p is about 21 hours of reading in the cloud.
+- **R-42** the refit blends a person's marks with the R-41 prior, shrinking toward the prior when
+  few clips are rated (`n_prior` chosen by left-out agreement within groups); the takes-only
+  round decides prior, own fit or blend.
+- **R-24** the grouped fit takes one set of bands, the union of each group's best. A card per
+  group (a take graded against the best takes) would be finer for a program that knows its
+  footage's group; `card-fit.json` would carry each group's bands and `loadFit` take a group.
+- **47x-18** the card cannot rank one take against another: among ChromaGlass's 12 takes the
+  real-show card agreed -0.05. The leads found by hand (coloured share -0.63, sound rms 0.63,
+  hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
+  along them would test them, and a canon built on the ones that hold would rank takes.
+- **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
+  leave-one-out scoring passes on at least five canons a row.
+- **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
+  Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
+  (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
+  sets report a rho and p only; nothing fitted on them ships.
+- **Public rated video** (survey 2026-11-28, nineteen rated sets checked on their own pages).
+  Only YouTube-UGC (videos CC BY, MOS 1-5 from 100+ raters, ~1,500 clips), LIVE-VQC and LSVQ
+  (LIVE's notice: "for any purpose", notice kept) and TIGER-Lab's VideoFeedback sets (apache-2.0)
+  clearly let this MIT package ship something fitted on them. Maxwell (13 named factors:
+  composition, colour, lighting, camera trajectory, sharpness, noise ...), DIVIDE-3k and VADB
+  (film-school experts) fit the card best but state no licence. Engagement sets (SnapUGC,
+  MicroLens, LVU) carry platform terms and measure the account as much as the picture: not for
+  training. A pilot on 36 YouTube-UGC clips at 360p (MOS 1.48 to 4.52, ten categories,
+  `--batch --general`, about 50 s a clip) found the real-show card agrees rho 0.02 with MOS
+  (shuffled scores match it in 46% of draws), the band refit 0.21 left out, and a rank ridge on
+  the card's measures 0.35 left out at lambda 1 (p 0.019) but 0.21 and 0.05 at lambda 3 and 10:
+  a hint on 36 clips, not a result. No card measure passed chance (best lifetime +0.36 over
+  24, p 0.08), but the footage check's 8 px blockiness, which the card leaves out, follows MOS
+  at rho -0.55 over 36 and the structure read's strong-edge count at +0.47. Nothing from the sets is in this repository.
+  Decided by the owner (2026-11-28): no requests to authors; Maxwell, DIVIDE-3k and VADB are used
+  to evaluate and tune measures, but their videos, ratings and feature rows never enter this
+  repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
+  reads run on the owner's Mac.
+- **R-55** (R-78 found the need on real footage: the noise read follows DOVER's technical score at
+  rho +0.50 over 36 YouTube-UGC clips, so it reads fine detail as noise) noise against grain: whether noise rises with brightness (sensor shot noise, as the
+  square root of the signal), is texture fixed to the frame (film grain), or sits in compression
+  blocks. R-40's noise sigma is one number for all three.
+- **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
+  (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
+  flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
+  checks), and `cardMetrics` now carries them with the footage check's blockiness, cutoff and
+  bits per pixel. On the 36 pilot clips only blockiness follows MOS (-0.55, p 0.0005); blur
+  -0.19 (p 0.27), noise +0.20 (p 0.23, the wrong way: fine detail on good phones reads as
+  noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
+  hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
+  (T-3) marks over 4,543 clips before any fit leans on them.
+  Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
+  with no bin); it reads grey now.
+- **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
+  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
+  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
+  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
+  Chromium with touch.
+- **R-25** the rating page's script is checked here only through its text and by hand in a
+  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
+  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
+
+### Shots and story misreads
+
 - **R-46** shot scale counts a shot with no face found as wide. On the testset's
   `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
   74%), roughly the reverse of the clip: shot 2 (0:00.7, a medium close-up, face plain) reads "no
@@ -146,6 +240,58 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   the way in", while the best moment is 0:08 to 0:20 (frame 0:17.9) and the intensity peak
   0:17.5. "Rests longest at 0:09, for 4 s" runs across the 0:11.3 cut. "From start to end it
   darkens" for a brightness of 0.68, 0.31 in the middle, 0.64 at the end (a dip, not a darkening).
+- **R-71 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
+  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
+  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
+  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
+- R-9 follow-ups, found while building it: (a) whip pans: a smeared pair has no blocks to
+  match and reads "not read"; a burst of unmatched pairs between two fast pans is the sign,
+  for R-10. (b) Parallax would tell a dolly from a zoom and a truck from a pan (the near
+  blocks move more than the far ones in a dolly or truck, not in a zoom or pan); the structure
+  read's glide with parallax has the start of it. (c) Run it on real footage with a known
+  shot list (R-14, R-15): the bars (PAN_MIN 2%/s, ZOOM_MIN 2%/s, ROLL_MIN 2°/s, SHAKE_MIN
+  0.25%) were set on made clips only. (d) A subject that fills the frame and moves is read as
+  the camera moving; a check against the shot's own parts (does the background agree?) needs
+  real footage to calibrate.
+
+### Liquid footage and the structure read (ChromaGlass's takes)
+
+- **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
+  overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
+  "title spans" are gone with 47p-5c; the overlays are open.
+- **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
+  fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
+  program's own takes; a real show's splices (3 cuts a minute) should not flip it.
+- **47p-3c** continuous, coloured footage on a dark ground that moves by itself reads liquid though
+  it is not (neon street on a tripod, a VJ loop, a fish tank). A fourth cue, rigid motion (blocks
+  moving as solid pieces), would tell them apart.
+- **47x-17** own flow speed on a rigid slide is the read's own floor (0.11 to 0.16% of the width a
+  second), so a ratio between two takes that only slide can still reach most of a step. Take the
+  floor out, as carried does (47v-5), or compare under the floor as held.
+- **47x-9** the overall read against itself: run two takes of one look and mark which sentences
+  hold between takes, as 47x-2 did for the words. No check of its own yet.
+- **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
+  (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
+  every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
+  flips sign every few samples), each with a made bad take in the test set.
+- **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
+  is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
+- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
+  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
+  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
+  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
+  structure's border as the thin line between regions and the interior as what lies more than
+  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
+  the segmentation makes the band itself a region, so its bright middle is counted as interior
+  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
+  where the light sits against the dark phase (the background the regions sit in) as well as
+  against the borders, or take the bright phase as the structure when it is the minority by
+  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
+  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
+- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
+  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
+  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
+  still read on the segmentation's border pixels: an edge map of its own would be truer.
 - **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
   tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
 - **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
@@ -171,6 +317,8 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   refit them on ratings when there are some (47p-5f).
 - **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
+- **47q-6** the structure read in report.html and the report card, and `--vs` against a
+  reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
 - **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
   chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
   (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
@@ -184,99 +332,10 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 - **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
   compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
   check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
-- **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
-  fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
-  program's own takes; a real show's splices (3 cuts a minute) should not flip it.
-- **47p-3c** continuous, coloured footage on a dark ground that moves by itself reads liquid though
-  it is not (neon street on a tripod, a VJ loop, a fish tank). A fourth cue, rigid motion (blocks
-  moving as solid pieces), would tell them apart.
-- **47x-17** own flow speed on a rigid slide is the read's own floor (0.11 to 0.16% of the width a
-  second), so a ratio between two takes that only slide can still reach most of a step. Take the
-  floor out, as carried does (47v-5), or compare under the floor as held.
-- **47x-9** the overall read against itself: run two takes of one look and mark which sentences
-  hold between takes, as 47x-2 did for the words. No check of its own yet.
-
-## Open: features
-
-- **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
-  models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
-  wide shot, and the others proposed with them) and ship them with reelreader, even though they
-  make the package heavier. Each model gets a known-answer test on the test set (and made clips),
-  its size and run time stated in the README, and a way to run without it.
-- **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
-  (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
-  every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
-  flips sign every few samples), each with a made bad take in the test set.
-- **47q-6** the structure read in report.html and the report card, and `--vs` against a
-  reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
-- **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
-  is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
-  real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
-  faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
-- **47x-18** the card cannot rank one take against another: among ChromaGlass's 12 takes the
-  real-show card agreed -0.05. The leads found by hand (coloured share -0.63, sound rms 0.63,
-  hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
-  along them would test them, and a canon built on the ones that hold would rank takes.
-- **R-24** the grouped fit takes one set of bands, the union of each group's best. A card per
-  group (a take graded against the best takes) would be finer for a program that knows its
-  footage's group; `card-fit.json` would carry each group's bands and `loadFit` take a group.
-- **R-25** the rating page's script is checked here only through its text and by hand in a
-  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
-  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
-- **Public rated video** (survey 2026-11-28, nineteen rated sets checked on their own pages).
-  Only YouTube-UGC (videos CC BY, MOS 1-5 from 100+ raters, ~1,500 clips), LIVE-VQC and LSVQ
-  (LIVE's notice: "for any purpose", notice kept) and TIGER-Lab's VideoFeedback sets (apache-2.0)
-  clearly let this MIT package ship something fitted on them. Maxwell (13 named factors:
-  composition, colour, lighting, camera trajectory, sharpness, noise ...), DIVIDE-3k and VADB
-  (film-school experts) fit the card best but state no licence. Engagement sets (SnapUGC,
-  MicroLens, LVU) carry platform terms and measure the account as much as the picture: not for
-  training. A pilot on 36 YouTube-UGC clips at 360p (MOS 1.48 to 4.52, ten categories,
-  `--batch --general`, about 50 s a clip) found the real-show card agrees rho 0.02 with MOS
-  (shuffled scores match it in 46% of draws), the band refit 0.21 left out, and a rank ridge on
-  the card's measures 0.35 left out at lambda 1 (p 0.019) but 0.21 and 0.05 at lambda 3 and 10:
-  a hint on 36 clips, not a result. No card measure passed chance (best lifetime +0.36 over
-  24, p 0.08), but the footage check's 8 px blockiness, which the card leaves out, follows MOS
-  at rho -0.55 over 36 and the structure read's strong-edge count at +0.47. Nothing from the sets is in this repository.
-  Decided by the owner (2026-11-28): no requests to authors; Maxwell, DIVIDE-3k and VADB are used
-  to evaluate and tune measures, but their videos, ratings and feature rows never enter this
-  repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
-  reads run on the owner's Mac.
-- **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
-  (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
-  flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
-  checks), and `cardMetrics` now carries them with the footage check's blockiness, cutoff and
-  bits per pixel. On the 36 pilot clips only blockiness follows MOS (-0.55, p 0.0005); blur
-  -0.19 (p 0.27), noise +0.20 (p 0.23, the wrong way: fine detail on good phones reads as
-  noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
-  hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
-  (T-3) marks over 4,543 clips before any fit leans on them.
-  Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
-  with no bin); it reads grey now.
-- **R-41** a public-ratings prior: read YouTube-UGC, LIVE-VQC and LSVQ once, keep only the card's
-  measure rows, fit a rank ridge (weights printed per measure), and ship it with attribution as
-  the `--general` grade only if it beats the real-show card on each set's held-out split and
-  across sets. Full YouTube-UGC at 360p is about 21 hours of reading in the cloud.
-- **R-42** the refit blends a person's marks with the R-41 prior, shrinking toward the prior when
-  few clips are rated (`n_prior` chosen by left-out agreement within groups); the takes-only
-  round decides prior, own fit or blend.
-- **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
-  Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
-  (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
-  sets report a rho and p only; nothing fitted on them ships.
 - **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
   (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
   percentile of luminance; among the strongest cues of a photograph against a render. R-40's
   blown and crushed shares are the start.
-- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
-  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
-  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
-  cannot tell a render that clips at white from a camera file that holds highlight headroom;
-  read with R-54.
-- **R-55** (R-78 found the need on real footage: the noise read follows DOVER's technical score at
-  rho +0.50 over 36 YouTube-UGC clips, so it reads fine detail as noise) noise against grain: whether noise rises with brightness (sensor shot noise, as the
-  square root of the signal), is texture fixed to the frame (film grain), or sits in compression
-  blocks. R-40's noise sigma is one number for all three.
 - **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
   with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
 - **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
@@ -287,55 +346,50 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
   against hue that changes in any order.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
-- **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
-  leave-one-out scoring passes on at least five canons a row.
-- **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
-  different read as one. The design read's palette per shot would be finer, at a pass's cost.
-- **47p-5h** the beat comes only from music with a steady pulse; ambient, rubato or a live band
-  reads "no steady beat". A beat from the motion's own swells would read those.
-- **47p-5i** the notes' themes read English words from a fixed list of fault names; another
-  language, or an unlisted fault, comes up only as a repeated word.
-- **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
-  general-versus-liquid cases with no map would cover the mode choice here.
+- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
+  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
+  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
+  cannot tell a render that clips at white from a camera file that holds highlight headroom;
+  read with R-54.
 
-## Open: narrative reads (research in `docs/narrative.md`)
+### Our own tooling
+
+- **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
+  models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
+  wide shot, and the others proposed with them) and ship them with reelreader, even though they
+  make the package heavier. Each model gets a known-answer test on the test set (and made clips),
+  its size and run time stated in the README, and a way to run without it.
+- **R-7** the structure read costs about a minute and a half of its test here (55 checks in
+  82 s on the cloud); `npm test` is now past ten minutes. If CI time grows, split the test
+  jobs rather than drop checks.
+- **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
+  ffmpeg-full.
+
+## Tier 2: helps others (anyone running reelreader on their own footage)
+
+Reads and reach other users need that the owner's own work does not: where each claim comes
+from, narrative reads, advanced mode on the user's own models, other languages and platforms.
+
+### Where each claim comes from
+
+- **R-80** the source labels are per section, not per line (R-79): the read section's overall
+  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
+  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
+  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
+  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
+  (story.md first), from the same table.
+- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
+  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
+  threshold; the mode read has how far past each threshold it is. Carry each to the label.
+
+### Narrative reads (research in `docs/narrative.md`)
 
 In order. Each comes with known-answer checks like R-8's; none claims a video "works".
 
-- R-9 follow-ups, found while building it: (a) whip pans: a smeared pair has no blocks to
-  match and reads "not read"; a burst of unmatched pairs between two fast pans is the sign,
-  for R-10. (b) Parallax would tell a dolly from a zoom and a truck from a pan (the near
-  blocks move more than the far ones in a dolly or truck, not in a zoom or pan); the structure
-  read's glide with parallax has the start of it. (c) Run it on real footage with a known
-  shot list (R-14, R-15): the bars (PAN_MIN 2%/s, ZOOM_MIN 2%/s, ROLL_MIN 2°/s, SHAKE_MIN
-  0.25%) were set on made clips only. (d) A subject that fills the frame and moves is read as
-  the camera moving; a check against the shot's own parts (does the background agree?) needs
-  real footage to calibrate.
 - **R-10 more transitions**: wipes (a moving edge between two shots, which the cut finder now
   reads as several small changes), whip pans, flash frames (one or two frames of white or
   black), jump cuts (same framing, small change across the cut), match cuts (shape or colour
   layout alike across a cut). From the 32×18 thumbnails watchcuts already keeps.
-- ~~**R-11 shot scale**~~: shipped as `scripts/watchscale.mjs` (option (b), the owner's call
-  2026-11-28). What is still open on it:
-  - **R-11b long against empty.** Decoded at 320 high the detector finds faces down to about
-    6% of the frame's height, so a long shot (face under 5%) reads "no face", wide all the
-    same but not told from a shot with no one in it. Decoding at 448 finds 4% for 1.8 times
-    the time; a person detector would see a body where the face is too small.
-  - **R-11c faces that are not people.** On the test set's animated short the rabbit's face,
-    filling the frame at the end of shot 3, read as a close-up (face 53%), and shot 2, a medium
-    close shot of the same face, read no face. YuNet is trained on people; an animal or a drawn
-    face is found when it looks like one. The skill says so; a check on real narrative footage
-    with people (R-14) is what would measure the read's agreement with a graded shot list.
-  - **R-11d speed.** About 0.3 s a frame, three frames a shot: a 60-shot film adds about a
-    minute. Worker threads over the shots would divide it by the cores.
-- **R-70 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
-  check holds each to the clip, not to each other. On R-14's narrative set with published
-  analyses (or the owner's own notes), measure how often two critiques name the same climax
-  shot and the same characters, and whether their cited beats cover the same shots.
-- **R-71 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
-  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
-  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
-  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
 - **R-12 speech and words** (a sidecar `.srt`/`.vtt` or `--subs` already feeds the story brief, R-69): from the sound alone first (no model): where someone is speaking
   (voice-band energy with a syllable-rate modulation near 4 Hz), talk share, pauses, syllables
   a second, speech over music. Then the words: subtitles from yt-dlp for links, a sidecar
@@ -352,8 +406,12 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   test whether any opening measure tracks an audience.
 - **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
   log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+- **R-70 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
+  check holds each to the clip, not to each other. On R-14's narrative set with published
+  analyses (or the owner's own notes), measure how often two critiques name the same climax
+  shot and the same characters, and whether their cited beats cover the same shots.
 
-## Open: advanced mode, the reads reelreader cannot make from pixels alone
+### Advanced mode: the reads reelreader cannot make from pixels alone
 
 Research and plan (2026-11-29, the owner asked for "significantly more aspects of videos using
 vision models"): the full survey of cloud services, the agent's own sight and local models on
@@ -362,13 +420,6 @@ the always-on Mac, with prices, licences and speeds, lives in the project's shar
 **advanced mode** turns on deeper reads when the user connects their own model, local (Ollama,
 LM Studio, whisper.cpp) or a cloud account of their own. Local first, one evidence file, every
 describer optional, nothing leaves the machine unless asked for by name and capped.
-
-**Rule: the user's own key, always** (the owner, 2026-11-29: "so we never pay for other
-people's work"). Every paid or cloud describer runs on the user's own key or account, read
-from their environment, their Keychain or their own `reelreader.config.json`. reelreader ships
-no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud describer
-calls only its provider's own documented host. repotest (c) fails the build on a key or a
-hosted proxy URL (a function host, or an api path on our own sites) in any text file.
 
 - **R-62 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
   version, where it runs (local, cloud or agent), the aspects it reads, its unit (clip, shot,
@@ -388,6 +439,13 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
   whisper filter when installed, with word times. Checks: a made clip of tone, noise, music and
   silence reads each class at the right seconds; speech made by a text-to-speech tool from a
   known script reads at under 15% word error. The agent cannot hear, so this is the first gap.
+- **R-92 Whisper and CLAP for advanced mode's speech and sound** (folds into R-63). Whisper
+  (MIT) through whisper.cpp or ffmpeg's filter is already R-63's speech describer; add CLAP, a
+  sound and text embedding, so sound can be asked about in words ("crowd", "rain", "a door")
+  beyond YAMNet's 521 fixed classes, and so a shot's sound and picture can be compared. Weights
+  only under Apache-2.0, MIT or CC0. Checks: R-63's made tone, noise, music and silence clip
+  reads right through CLAP's zero-shot labels; a text-to-speech clip from a known script reads at
+  under 15% word error (R-63's bar).
 - **R-64 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
   `look`, a local vision-language model through Ollama or LM Studio on a few frames a shot
   (place, people, objects, the action), plus an `agent` describer that keeps the agent's own
@@ -398,6 +456,11 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
 - **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.
+- **R-93 SigLIP-style captions and similarity** (folds into R-64 and R-65). A SigLIP-class image
+  embedding per shot (SigLIP is Apache-2.0) for shots alike within and across clips, scenes and
+  loops (R-65's checks: an A B A B clip groups into two scenes, a clip ending on its first shot is
+  a loop), and zero-shot labels for place and subject from a word list, kept as "the model says"
+  (R-64). Check: on the test set's hand-labelled shots, the label agreement is printed.
 - **R-66 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
   takes a whole clip with its sound, about one to four cents a minute) for long videos. Off unless
   `--cloud` and `--max-usd` are given (default 0); estimated before upload and refused over the
@@ -423,13 +486,22 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
 - Not to use: Ultralytics YOLO (AGPL-3.0: its code and trained weights cannot ship in an MIT
   package); face expression stays opt-in, never on by default, since it reads people.
 
-## Open: platform and reach
+### General reads
 
-- **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
-  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
-  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
-  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
-  Chromium with touch.
+- **47p-5g** a shot's palette is its share of 64 colour bins: two greens a colourist calls
+  different read as one. The design read's palette per shot would be finer, at a pass's cost.
+- **47p-5h** the beat comes only from music with a steady pulse; ambient, rubato or a live band
+  reads "no steady beat". A beat from the motion's own swells would read those.
+- **47p-5i** the notes' themes read English words from a fixed list of fault names; another
+  language, or an unlisted fault, comes up only as a repeated word.
+- **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
+  general-versus-liquid cases with no map would cover the mode choice here.
+- **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
+  the control that gives it) is ChromaGlass's own layer and stays there; a general version
+  (gaps between any two reads, in words) would serve anyone comparing their take to a film.
+
+### Platforms
+
 - **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests
   (scripts/watchtools.mjs; CI job `test-windows`, ffmpeg from Chocolatey), and for
   `reelreader install` and `update` (agy found with `where`, an agy.cmd run through cmd.exe;
@@ -437,8 +509,59 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
   Windows (CI has no network video), a real Codex or Antigravity on Windows, and the
   Microsoft Store Python. Traps found: npm.cmd started as `"npm"` (quoted, no extension) looks
   for npm-cli.js in the working folder; a child env holding both Path and PATH.
-- **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
-  ffmpeg-full.
+- **R-31** Codex and Antigravity are untried by hand: the install paths and plugin files follow
+  their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
+  Antigravity `.agents/skills`, `agy plugin install`), and the test plays `agy` with a stand-in.
+  Run `codex plugin marketplace add jstevoh/reelreader` and `agy plugin install` on a machine
+  that has them, watch the test set's cartoon through each, and note what differs. Listing in
+  the official Codex and Antigravity marketplaces is a submission (with 47p-6c, the owner's OK).
+
+Later, not now: photosensitivity (flash) screening, real units (mm/s), dance and pose, "what is
+in it". The reference library stays private and ships empty.
+
+## Tier 3: shared outward (Hugging Face, omnibrains.org, listings)
+
+What reelreader gives back where others find it: the known-answer clips as a dataset, a demo
+Space, a liquids benchmark, the directory and community listings, the site's card.
+
+### Hugging Face
+
+- **R-90 the 18 known-answer clips as a public Hugging Face dataset** (from Fri 2026-12-04). The
+  clips of R-82 are made here from nothing, so they are clean to share, and no other tool
+  publishes a graded set like it: each clip, its planned answer (`*.key.json`), the script that
+  makes it, and a dataset card saying how each answer was planned, what reelreader scores (36 of
+  41 right, which 5 it misses and why) and how to grade any tool against it with `reelreader
+  agree`. Licence: the repository's MIT, or CC0 for the clips, the owner's pick at publish.
+  Needs the owner's hands once: a Hugging Face account or organisation for OmniBrains and a
+  write token kept on the Mac (never in the repository; repotest (c)). Publishing is outward and
+  public, so it goes only with the owner's OK on the final card. Checks: a script rebuilds every
+  clip from the repository and its SHA-256 matches the published file; the card's scores are
+  read from watchknowntest's output, not typed.
+- **R-95 a free reelreader demo Space**. A Hugging Face Space where a visitor drops in a short
+  clip and gets the report back, linked from omnibrains.org's reelreader page. It runs on the
+  Space's free CPU (a length cap, about a minute of video, and the plain reads only), or on the
+  visitor's own key if a cloud describer is ever offered there; it holds no key of ours and calls
+  no endpoint of ours. Uploads are deleted after the report is made, and the page says so. It
+  installs the published npm package at a pinned version, so the Space is what users get.
+  Needs the owner's OK to publish (with R-90's account). Checks: the Space's report on the test
+  set's clip matches a local run of the same version byte for byte in its numbers; a two-minute
+  clip is refused with a plain message; repotest (c) still finds no key or hosted proxy URL.
+- **R-98 a small public benchmark: do video models' liquids move like real liquids?** Real
+  liquid clips (R-97, and ChromaGlass's own filmed ones) beside clips that video models make
+  from the same prompts or first frames, scored by reelreader's physics read and R-96's judge;
+  the result is a short table per model. Shared with ChromaGlass, which films and judges liquids
+  daily. Published under omnibrains.org and as a Hugging Face dataset with R-90's account, only
+  with the owner's OK, and with every clip's licence in its row (made clips from a model only
+  under that model's terms). Check: the real clips score as real (inside R-97's bands), and a
+  clip stretched in time or frozen is caught, so the benchmark is shown to tell them apart before
+  any model is ranked.
+- Cross-project, ChromaGlass's to plan: **Basic Pitch** (a guitar or piano on the mic played as
+  notes, no MIDI) and **The Well** (expert physics simulations as reference answers for its
+  checks). Noted here so the two plans do not both take them; if The Well's fluid runs prove
+  useful as known answers for the physics read, they join R-97.
+
+### Listings and the site
+
 - **47p-6c** community lists (awesome-claude-skills, awesome-claude-plugins, marketplaces):
   submissions drafted; post only with the owner's OK.
 - **47p-6c** community lists. Anthropic's plugin directory: its validator takes from an
@@ -449,30 +572,51 @@ hosted proxy URL (a function host, or an api path on our own sites) in any text 
   14 days past their first commit (here 2026-12-12) or with 100 stars, through its web issue
   form, filed by a person, not a tool: the owner files it from the drafted text after that
   date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
+- **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
+  point at `releases/latest`, so they follow each release, but its version line does not. A
+  release step that redeploys it (or a card that reads the version from npm) would close that.
 - **R-5** icon: shipped (`.claude-plugin/icon.png`, a film strip with a slit-scan and two cuts,
   1024 px). The directory takes the listing icon once, at first save. The Codex and Antigravity
   plugin files use it as their logo (R-30).
   Replaced 2026-11-29 by a reel in the OmniBrains logo's family (R-88, `docs/brand/`); the
   directory has the new icon uploaded, waiting for its review.
   The directory edition also names its support, documentation and privacy links.
-- **R-31** Codex and Antigravity are untried by hand: the install paths and plugin files follow
-  their pages as read on 2026-11-28 (Codex `~/.agents/skills`, `.agents/plugins/marketplace.json`;
-  Antigravity `.agents/skills`, `agy plugin install`), and the test plays `agy` with a stand-in.
-  Run `codex plugin marketplace add jstevoh/reelreader` and `agy plugin install` on a machine
-  that has them, watch the test set's cartoon through each, and note what differs. Listing in
-  the official Codex and Antigravity marketplaces is a submission (with 47p-6c, the owner's OK).
-- **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
-  point at `releases/latest`, so they follow each release, but its version line does not. A
-  release step that redeploys it (or a card that reads the version from npm) would close that.
-- **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
-  the control that gives it) is ChromaGlass's own layer and stays there; a general version
-  (gaps between any two reads, in words) would serve anyone comparing their take to a film.
-- **R-7** the structure read costs about a minute and a half of its test here (55 checks in
-  82 s on the cloud); `npm test` is now past ten minutes. If CI time grows, split the test
-  jobs rather than drop checks.
 
-Later, not now: photosensitivity (flash) screening, real units (mm/s), dance and pose, "what is
-in it". The reference library stays private and ships empty.
+## Shipped, kept for the record
+
+- ~~**47p-5c**~~ shipped (R-4): a title span must differ from the footage a second either side
+  by 4 times the footage's own one-second change (cards 11.5 to 12.6 times, a freeze at most 1.7,
+  slow moments 2.1); the frozen take keeps every sample, the header and the Overall say "freezes
+  0:05.0 to 0:10.1" (made at 5 to 10 s; was "one steady pace"), and the flow is read outside it
+  (own flow 2.7, was 2.1 with it counted). `FREEZE_READ` carries the codec's re-send inside a
+  freeze (H.264 settles for two samples and re-sends once, 0.167% at 8.4 s).
+- ~~**47p-5d**~~ shipped (R-4): `findTurn` turns the picture itself between samples one apart
+  (block matching cannot see a 45° turn over the second); a turn takes the flow pairs back and is
+  added to every vector. Turned take: one turn in 7.9 s clockwise (true 8), own flow 3.3 (was
+  17.2, the good take 2.9), whole-field 99% (was 31%), carried 0.29 (was 0.10). A made texture
+  turned once every 8 s: 8.01 s, curl 1.57/s (was 0.89), own 0.6 (was 11.2).
+- ~~**R-16**~~ shipped (#15): the structure read named cells on footage with none. A frame is
+  now a tiling only where its walls are under half a cell thick and, with fewer than 8 whole
+  cells, its junction angles sit within 25° of 120°; the summary says "no cell structure" where
+  most stills are not, and leaves out the borders, colour-by-structure and satellites lines.
+  Made foams read 0.05 to 0.24 of a cell (angles 2° to 17° off, down to 3 whole cells), all still
+  tilings. `general-film.mp4` read "5 whole cells", "8 junctions, 32° from 120°" in 0.2.0; it
+  reads 9 regions with "borders" 1.26 of a region, 24° off, 0 of 6 stills a tiling (alone), and 4
+  regions, 1.09, 0 of 5 (in `watch.mjs`). A drawn meadow read 38 cells, now none (0.83).
+  `good-take.mp4` (the liquid dish) read 5 cells too, borders 1.99 of a cell: also no tiling now.
+- ~~**R-11 shot scale**~~: shipped as `scripts/watchscale.mjs` (option (b), the owner's call
+  2026-11-28). What is still open on it:
+  - **R-11b long against empty.** Decoded at 320 high the detector finds faces down to about
+    6% of the frame's height, so a long shot (face under 5%) reads "no face", wide all the
+    same but not told from a shot with no one in it. Decoding at 448 finds 4% for 1.8 times
+    the time; a person detector would see a body where the face is too small.
+  - **R-11c faces that are not people.** On the test set's animated short the rabbit's face,
+    filling the frame at the end of shot 3, read as a close-up (face 53%), and shot 2, a medium
+    close shot of the same face, read no face. YuNet is trained on people; an animal or a drawn
+    face is found when it looks like one. The skill says so; a check on real narrative footage
+    with people (R-14) is what would measure the read's agreement with a graded shot list.
+  - **R-11d speed.** About 0.3 s a frame, three frames a shot: a 60-shot film adds about a
+    minute. Worker threads over the shots would divide it by the cores.
 
 ## Failed
 
