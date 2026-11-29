@@ -1041,7 +1041,8 @@ async function watch() {
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), shotSection(shots), paceSection(pace), cameraSection(camera)] });
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), shotSection(shots), paceSection(pace), cameraSection(camera)],
+        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
   if (opt.keep) {
