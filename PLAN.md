@@ -177,6 +177,11 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
   percentile of luminance; among the strongest cues of a photograph against a render. R-40's
   blown and crushed shares are the start.
+- **R-57** a still's container facts beside its picture facts: bit depth, colour space or ICC
+  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
+  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
+  cannot tell a render that clips at white from a camera file that holds highlight headroom;
+  read with R-50.
 - **R-51** noise against grain: whether noise rises with brightness (sensor shot noise, as the
   square root of the signal), is texture fixed to the frame (film grain), or sits in compression
   blocks. R-40's noise sigma is one number for all three.
