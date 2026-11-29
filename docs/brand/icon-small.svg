@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<title>reelreader</title>
+<defs><linearGradient id="sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0.000" stop-color="#156dbd"/><stop offset="0.083" stop-color="#1a4ae3"/><stop offset="0.167" stop-color="#231bef"/><stop offset="0.250" stop-color="#5618d8"/><stop offset="0.333" stop-color="#7114af"/><stop offset="0.417" stop-color="#7f1090"/><stop offset="0.500" stop-color="#8b1080"/><stop offset="0.583" stop-color="#a4126e"/><stop offset="0.667" stop-color="#d01954"/><stop offset="0.750" stop-color="#ec1b28"/><stop offset="0.833" stop-color="#e9471a"/><stop offset="0.917" stop-color="#c86f17"/><stop offset="1.000" stop-color="#9f8012"/></linearGradient><linearGradient id="sv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b0a8c0" stop-opacity=".42"/><stop offset=".5" stop-color="#b0a8c0" stop-opacity="0"/><stop offset="1" stop-color="#b0a8c0" stop-opacity=".42"/></linearGradient></defs>
+<rect width="64" height="64" rx="14" fill="#121214"/>
+<rect x="5" y="11" width="54" height="42" rx="5" fill="#2a2a30"/>
+<g fill="#121214"><rect x="9.00" y="15" width="7" height="5" rx="1.5"/><rect x="21.67" y="15" width="7" height="5" rx="1.5"/><rect x="34.34" y="15" width="7" height="5" rx="1.5"/><rect x="47.01" y="15" width="7" height="5" rx="1.5"/><rect x="9.00" y="44" width="7" height="5" rx="1.5"/><rect x="21.67" y="44" width="7" height="5" rx="1.5"/><rect x="34.34" y="44" width="7" height="5" rx="1.5"/><rect x="47.01" y="44" width="7" height="5" rx="1.5"/></g>
+<rect x="8" y="23" width="48" height="18" fill="url(#sh)"/>
+<rect x="8" y="23" width="48" height="18" fill="url(#sv)"/>
+<g fill="#eb3c3c"><rect x="22" y="23" width="2.2" height="18"/><rect x="39.8" y="23" width="2.2" height="18"/></g>
+</svg>

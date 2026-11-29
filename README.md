@@ -1,3 +1,5 @@
+<img src=".claude-plugin/icon.png" alt="" width="96" align="right">
+
 # reelreader
 
 **Analyse any video link or file.** reelreader turns a clip into the pictures and numbers that
