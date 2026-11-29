@@ -21,7 +21,7 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
 | R-8 | pace and structure read: the opening against the rest, shot-length rhythm (ASL, median, CV, neighbours alike, 1/f slope from 64 shots), sections by pace, intensity peak; research in `docs/narrative.md` | ~~shipped~~ #9 |
 | R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
-| R-17 | the omnibrains.org card shows a 0.2.0 report (same testset clip, `--general`); deployed 2026-11-28, live file matches the built one byte for byte | ~~shipped~~ (site, no repo change) |
+| R-17 | the omnibrains.org card shows a 0.2.2 report (same testset clip, `--general`) and the Codex, Antigravity and update install lines, with a Skill zip link to `releases/latest`; deployed 2026-11-28, live index, report and clip match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
 | R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)); 0.2.2 also carries shot scale (#17) and native Windows (#14), whose CHANGELOG entry sat under 0.2.1 until the fix that followed | ~~shipped~~ #22 |
 | R-30 | Codex and Antigravity: `reelreader install` / `update` put the one skill where each agent reads it and keep every copy current; the repository is a Codex marketplace and an Antigravity plugin, its files made from one source | ~~shipped~~ (this PR) |
 | 47p-6f | npm trusted publishing: trusted publisher set on npmjs.com (GitHub Actions, this repo, `release.yml`); 0.2.0 published by OIDC (registry: `trustedPublisher.id` github, SLSA provenance); `NPM_TOKEN` secret gone, `release.yml` holds no secret (repotest (g)) | ~~shipped~~ #7 |
@@ -61,6 +61,24 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
   from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
   still read on the segmentation's border pixels: an edge map of its own would be truer.
+- **R-46** shot scale counts a shot with no face found as wide. On the testset's
+  `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
+  74%), roughly the reverse of the clip: shot 2 (0:00.7, a medium close-up, face plain) reads "no
+  face", shot 6 (0:13.5, an extreme close-up behind flowers) and shot 7 (0:15.6, a top-down
+  medium) read wide. YuNet misses most cartoon faces. A shot with no face should be "unknown" and
+  left out of the close/medium/wide shares (R-20's learned scale model would then fill it).
+- **R-47** a shot that moves from wide to close is graded by its closest frame for all its
+  length: shot 3 opens wide (the character small by a tree) and ends close, reads "close-up" and
+  gives 26% of the running time to close. Grade by the time at each scale within the shot.
+- **R-48** camera moves call a large moving subject the camera: the same clip reads "2 handheld"
+  in a CG film, and shots 3, 6 and 7 (the character walking into the lens, rising behind
+  flowers, rolling on grass) read as tilt, push in and pull out with shake. Shot 8's pan right
+  is right. Fit the camera to the background only (outside the largest moving region), or say
+  "subject motion" when the fit holds only on the subject.
+- **R-49** the Overall contradicts itself on the same clip: "strongest at 0:06, about a third of
+  the way in", while the best moment is 0:08 to 0:20 (frame 0:17.9) and the intensity peak
+  0:17.5. "Rests longest at 0:09, for 4 s" runs across the 0:11.3 cut. "From start to end it
+  darkens" for a brightness of 0.68, 0.31 in the middle, 0.64 at the end (a dip, not a darkening).
 - **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
   tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
 - **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
