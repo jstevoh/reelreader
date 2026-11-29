@@ -23,7 +23,8 @@ Where a paper's figure is quoted for comparison it says so.
 | compression (blockiness) | YouTube-UGC opinion scores (36 clips) | rho -0.55 (95% -0.74 to -0.27) | the one quality measure that follows people; DOVER, a learned model, reaches 0.64 on the same clips |
 | blur, noise | the same scores | rho -0.23 and +0.18, neither past chance | not yet a quality signal on real footage |
 | noise | DOVER's technical score | rho +0.50 (p 0.003) | the "noise" read follows fine detail, which DOVER scores as good: it is not reading noise on real footage |
-| quality on encodes | VMAF, within each source | see the encode ladder below | |
+| blur, cutoff on encodes | VMAF, within each of 12 sources (84 encodes) | blur rho -1.00 on the CRF and the scaling steps alike | **agrees**: a sound read of detail lost within a clip |
+| blockiness on encodes | the same | -0.68 on CRF steps, -0.08 on scaling | does not rank encodes; it grades clips |
 
 ## Cuts
 
@@ -109,7 +110,37 @@ is fetched, run or shipped by reelreader.
 
 ## Quality against VMAF on encodes
 
-LADDER
+VMAF needs the original, so it grades encodes of one clip, not clips against each other: the
+question is whether reelreader ranks the encodes of each source the way VMAF does. Twelve of the
+36 YouTube-UGC originals (every third, at their own sizes), each re-encoded with x264 at CRF 18,
+28, 36, 42 and 48, and scaled down by 2 and by 4 and back up (CRF 18): 84 encodes, VMAF 22 to 98
+on average from CRF 48 to CRF 18, 53 and 88 for the quarter and half sizes. Each encode read by
+`watchVideo` (4 samples a second, 6 stills). rho within each source, averaged; the interval
+resamples sources whole.
+
+| measure | all 7 steps | the CRF steps | the scaling steps |
+|---|---|---|---|
+| blur | -0.84 (-0.88 to -0.80) | -1.00 | -1.00 |
+| noise | +0.93 (0.90 to 0.97) | +1.00 | +1.00 |
+| spectral cutoff | +0.84 (0.80 to 0.87) | +0.98 | +1.00 |
+| bits per pixel | +0.82 (0.77 to 0.87) | +1.00 | +1.00 |
+| blockiness | -0.53 (-0.72 to -0.29) | -0.68 (-0.88 to -0.43) | -0.08 (p 0.77) |
+
+Within one source, blur ranks every CRF step and every scaling step exactly as VMAF does
+(12 sources of 12), and so do noise and the spectral cutoff: as a clip loses detail, all three
+move with it. Bits per pixel ranks the CRF steps perfectly too, but that is the encoder's own
+setting read back, not a picture read. Pooled across sources (no groups) the same measures fall
+to 0.48 to 0.74, because a sharp source and a soft one differ more than one source's encodes do:
+these are reads of loss within a clip, not grades of a clip.
+
+Blockiness, the measure that best follows people across clips, ranks the encodes worst: it is
+not monotone in CRF (mean 1.16 at CRF 18, 1.08 at 28, then 1.13, 1.21, 1.31), because the
+originals are themselves compressed and CRF 18 keeps their block edges where CRF 28 smooths
+them, and it does not see scaling at all (a smooth upscale has no block edges). So the two
+references disagree on what matters, and each measure is good against one of them: blockiness
+against people across clips, blur and the cutoff against VMAF within a clip. Noise is the
+warning: perfect against VMAF and +0.50 with DOVER because it is reading detail, so its name
+says more than it measures (R-55).
 
 ## Running it yourself
 

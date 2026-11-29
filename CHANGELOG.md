@@ -11,7 +11,8 @@
   Pearson's r); `agree run` runs the reference tools the user has installed on a clip (VMAF
   against `--ref`). None of the tools ships. First numbers: on two made reels exact to the frame
   (33 cuts, 13 dissolves) cuts F1 0.85 (PySceneDetect 0.88 to 0.89, TransNet V2 0.99); on 36
-  YouTube-UGC clips blockiness follows the opinion scores at rho -0.55 (DOVER 0.64).
+  YouTube-UGC clips blockiness follows the opinion scores at rho -0.55 (DOVER 0.64); on 84 encodes of 12 of them,
+  blur ranks each source's encodes as VMAF does (rho -1.00 within every source).
   `scripts/watchagreetest.mjs`, 21 checks. New exports, none changed.
 
 ## 0.2.4 (2026-11-29)
