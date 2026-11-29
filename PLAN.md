@@ -98,17 +98,17 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   refit them on ratings when there are some (47p-5f).
 - **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
-- **R-46** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
+- **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
   chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
   (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
   steps whose two sides share a hue or are near neutral, and print how many edges qualified.
-- **R-47** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
+- **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
   tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
   or a second pass at native size for speculars, specks and edge widths.
-- **R-48** speck and specular counts are per frame and grow with pixel area: one image read 72
+- **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
   specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
   megapixel (or per cell) beside the raw count.
-- **R-49** on old film and compressed video the fringe read mostly sees chroma bleed and
+- **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
   compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
   check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
@@ -191,27 +191,27 @@ items R-24 and R-25). Mark an item ~~shipped~~ in the PR that ships it, with the
   Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
   (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
   sets report a rho and p only; nothing fitted on them ships.
-- **R-50** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
+- **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
   (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
   percentile of luminance; among the strongest cues of a photograph against a render. R-40's
   blown and crushed shares are the start.
-- **R-57** a still's container facts beside its picture facts: bit depth, colour space or ICC
+- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
   profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
   values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
   cannot tell a render that clips at white from a camera file that holds highlight headroom;
-  read with R-50.
-- **R-51** noise against grain: whether noise rises with brightness (sensor shot noise, as the
+  read with R-54.
+- **R-55** noise against grain: whether noise rises with brightness (sensor shot noise, as the
   square root of the signal), is texture fixed to the frame (film grain), or sits in compression
   blocks. R-40's noise sigma is one number for all three.
-- **R-52** depth of field: the focus layers count blur levels, not whether blur grows smoothly
+- **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
   with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
-- **R-53** refraction: whether a background is seen bent through drops or cells, and a Fresnel
+- **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
   rim (edges brighter at grazing angles).
-- **R-54** specular consistency: whether the highlights point back to one light, and whether each
+- **R-58** specular consistency: whether the highlights point back to one light, and whether each
   is the right size for its surface's curvature.
-- **R-55** thin-film order: whether hue follows Newton's sequence along a thickness gradient,
+- **R-59** thin-film order: whether hue follows Newton's sequence along a thickness gradient,
   against hue that changes in any order.
-- **R-56** the lens: vignetting (falloff toward the corners), and motion blur's direction against
+- **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
   leave-one-out scoring passes on at least five canons a row.
