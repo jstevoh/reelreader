@@ -456,18 +456,44 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 - **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.
+- **R-100 a video embedding per shot, not a frame embedding** (model watch 2026-12; refines R-65
+  and R-93). R-65 and R-93 embed a still frame, so two shots of the same place, one still and one
+  in a fast pan, read alike, and a shot cannot be found by how it moves. A small (about 1B)
+  embedding model released 2026-11 by an open-weights lab takes images, video and text into one
+  space, so a whole shot (its motion included) can be compared with another shot or with words
+  ("slow push in", "handheld crowd"). Try it beside the frame embedding on R-65's checks and add:
+  a made clip of one picture still and then panned reads as two different shots under the video
+  embedding and one under the frame embedding; a text query for a made motion finds its shot.
+  Licence first (not stated on the release notes read; Apache-2.0 or MIT only), and the bench
+  (R-68) decides which embedding stays.
 - **R-93 SigLIP-style captions and similarity** (folds into R-64 and R-65). A SigLIP-class image
   embedding per shot (SigLIP is Apache-2.0) for shots alike within and across clips, scenes and
   loops (R-65's checks: an A B A B clip groups into two scenes, a clip ending on its first shot is
   a loop), and zero-shot labels for place and subject from a word list, kept as "the model says"
   (R-64). Check: on the test set's hand-labelled shots, the label agreement is printed.
+- **R-99 depth per shot** (model watch 2026-12). Nothing in reelreader reads space: near and far,
+  how deep a shot is, whether the camera moved through the scene or the scene moved past it (R-9
+  reads camera moves from flow alone, which cannot tell a dolly from a zoom on a flat subject). A
+  monocular metric-depth model, run locally on a few frames a shot, now extends to video (a
+  2026-11 release from a hardware maker). A `depth` describer
+  (R-62's layer) would add per shot: median depth and its spread (a deep or a shallow shot), the
+  share of the frame in the nearest third, and, with R-9's flow, dolly against zoom (parallax
+  between near and far against one uniform scale). Weights only under a permissive licence (check
+  the release's own licence before any line of code; the earlier version shipped under the maker's
+  own sample-code terms). Checks: a made clip of two flat planes at known depths, one scaled
+  (zoom) and one moved with parallax (dolly), reads the right move and the planes' depth order;
+  on the test set, hand-labelled deep or shallow shots, the agreement printed.
 - **R-66 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
   takes a whole clip with its sound, about one to four cents a minute) for long videos. Off unless
   `--cloud` and `--max-usd` are given (default 0); estimated before upload and refused over the
   cap; a ledger with a monthly cap; the report header names what was uploaded, where and when;
   `--check` warns that free-tier keys may let the provider train on the footage. Checks: the
   estimate within 20% of billed tokens on three clips; an over-cap job refused before upload
-  (mocked in CI). Needs the owner's paid key; nothing is signed up for.
+  (mocked in CI). Needs the owner's paid key; nothing is signed up for. Model watch 2026-12: the
+  provider's newer models price video and audio by tokens (about $1.50 to $3 per million input
+  tokens, well above the older per-minute figure above) and can read only a time slice of an
+  upload, so the estimate reads each model's own rate from the config, never a fixed per-minute
+  number, and a describer asks only for the shots that need a look.
 - **R-67 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
   vision model and Whisper together fight for memory); a watch folder on the NAS (`inbox/` to
   `done/`) run by launchd, so a cloud session drops a clip and reads `describe.json` back.
