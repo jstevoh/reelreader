@@ -57,6 +57,57 @@ export const HOP = 0.01;
 export const ONSET_DB = 3;
 const SR = 8000;
 
+/**
+ * A still stretch broken by a jump inside one shot (PLAN R-115). A user's 2.0 s
+ * closing shot stood still for about a second (motion 0.57) and then lurched into a fast
+ * zoom and tilt (10.92); story.md called the shot static, though timeline.png showed the
+ * spike. A renderer that stalls and then catches up does exactly this, and so does a
+ * still scene where something suddenly moves: the line names the shape and both readings.
+ *
+ * The bars, in the motion column's units (mean % change between samples): a run of at
+ * least LURCH_STILL_S under LURCH_STILL_MAX (a tripod on a still scene reads well under
+ * 0.1, H.264's grain a few hundredths; a slow drift 0.5 to 1.5), then within
+ * LURCH_WITHIN_S of its end a sample of at least LURCH_MIN that is also LURCH_RATIO times
+ * the pace just before the still run (its median over LURCH_STILL_S), when the shot moved
+ * before it. Against the pace before and not the shot's whole pace: in the user's shot the
+ * fast zoom after the jump is most of the shot, so its own pace hides the jump; and a busy
+ * shot that holds and carries on at its own pace is a hold, not a lurch. On the made clips
+ * (a test pattern moving about 3 a sample, frozen for a second): resuming where it left
+ * off reads 2.4 on release (under LURCH_MIN), resuming three seconds on reads 8.1 (2.5
+ * times the pace before: a lurch).
+ */
+export const LURCH_STILL_S = 0.5;
+export const LURCH_STILL_MAX = 1.0;
+export const LURCH_WITHIN_S = 0.3;
+export const LURCH_MIN = 4;
+export const LURCH_RATIO = 1.5;
+
+/** The first still-then-jump in rows [k0, k1) (cut and fade samples never count), or null. */
+export function shotLurch(rows, k0, k1, rate) {
+  const ok = k => k > k0 && k < k1 && Number.isFinite(rows[k]?.motion) && !rows[k].cut && !rows[k].fade;
+  const need = Math.max(2, Math.round(LURCH_STILL_S * rate)), within = Math.max(1, Math.round(LURCH_WITHIN_S * rate));
+  const med = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+  for (let k = k0 + 1; k < k1; k++) {
+    if (!ok(k) || rows[k].motion >= LURCH_STILL_MAX) continue;
+    let e = k; while (e + 1 < k1 && ok(e + 1) && rows[e + 1].motion < LURCH_STILL_MAX) e++;
+    if (e - k + 1 >= need) {
+      let best = -1;
+      for (let j = e + 1; j <= Math.min(k1 - 1, e + within); j++) if (ok(j) && (best < 0 || rows[j].motion > rows[best].motion)) best = j;
+      const before = [];
+      for (let j = Math.max(k0 + 1, k - need); j < k; j++) if (ok(j)) before.push(rows[j].motion);
+      const pace = med(before) ?? 0;
+      if (best >= 0 && rows[best].motion >= LURCH_MIN && rows[best].motion >= LURCH_RATIO * pace) {
+        return { from: rows[k - 1]?.t ?? rows[k].t, to: rows[e].t, at: rows[best].t, still: med(rows.slice(k, e + 1).map(r => r.motion)), jump: rows[best].motion, pace };
+      }
+    }
+    k = e;
+  }
+  return null;
+}
+
+/** The lurch in words, for the summary and the story brief. */
+export const lurchWords = l => `still ${stamp(l.from)}–${stamp(l.to)} (motion ${l.still.toFixed(2)}), then a jump at ${stamp(l.at)} (${l.jump.toFixed(1)}, ${l.pace ? `${(l.jump / l.pace).toFixed(1)}× the pace before it` : 'from a standing start'}): a stall that catches up, or a sudden move`;
+
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
 /**
@@ -258,7 +309,7 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
     const k1 = i + 1 < starts.length ? starts[i + 1].k : n;
     const off = s.kind === 'cut' && onBeat ? onBeat.offsets[ci++] : null;
     return { n: i + 1, start: s.t, end: e, length: e - s.t, startsWith: s.kind,
-      onBeat: off == null ? null : Math.abs(off) <= BEAT_TOL, beatOffset: off, palette: shotPalette(rows.slice(s.k, k1)) };
+      onBeat: off == null ? null : Math.abs(off) <= BEAT_TOL, beatOffset: off, palette: shotPalette(rows.slice(s.k, k1)), lurch: shotLurch(rows, s.k, k1, rate) };
   });
   const lens = shots.map(s => s.length);
   const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
@@ -280,7 +331,9 @@ export function shotLines(s, { hasSound = true } = {}) {
   else if (!s.beat) beatLine = 'no steady beat found in the sound';
   else if (!s.onBeat?.of) beatLine = `a beat at about ${s.beat.bpm.toFixed(0)} bpm, no hard cuts to land on it`;
   else beatLine = `${s.onBeat.on} of ${s.onBeat.of} hard cuts on a beat (within ${Math.round(s.onBeat.tol * 1000)} ms) at about ${s.beat.bpm.toFixed(0)} bpm, against ${Math.round(s.onBeat.of * s.onBeat.chance * 10) / 10} by chance (${(s.onBeat.chance * 100).toFixed(0)}%)`;
-  return [`- shots: ${pace}; ${beatLine}${s.count > 1 && !s.frameExact ? '; cut times to the sample only' : ''}`];
+  const lurches = s.shots.filter(x => x.lurch);
+  return [`- shots: ${pace}; ${beatLine}${s.count > 1 && !s.frameExact ? '; cut times to the sample only' : ''}`,
+    ...lurches.map(x => `- a still stretch broken by a jump in shot ${x.n}: ${lurchWords(x.lurch)}`)];
 }
 
 /** shots.csv in `out`; with the scale read's columns once it has graded the shots (scripts/watchscale.mjs). */

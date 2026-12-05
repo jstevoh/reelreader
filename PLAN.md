@@ -555,8 +555,16 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   change; now loudness -29.0 to -13.5 dB and spread 0.0 to 7.4 dB, no picture measure moved.
   watchwordstest, 2 new. Gap: the made pair's tempo is not compared (the steady tone has no
   beat); a pair of two beats at known tempi would check the tempo step.
-- **R-115** a shot that sits still for a second and then lurches (motion 0.57, then 10.92) is
-  called "static" in story.md. Flag a near-still stretch followed by a spike inside one shot.
+- ~~**R-115**~~ shipped: a shot that sat still for a second and then lurched (motion 0.57, then
+  10.92) was called "static" in story.md. `shotLurch` finds a run of 0.5 s under 1.0 followed
+  within 0.3 s by a sample of 4 or more that is 1.5 times the pace just before the run; the
+  summary names it, the brief's camera column says it and Look closer asks for a still at the
+  jump (a lurch now outranks a shot's middle when the two are under a second apart). Made clips
+  (a test pattern frozen 2 to 3 s): resuming three seconds on was "static" in the brief's camera
+  column with no lurch; now "still 0:02.0–0:02.9, then a sudden jump at 0:03.0 (motion 0.0 to
+  8.1)". Resuming where it left off reads 2.4 on release: no lurch. watchshotstest (g), 3 new.
+  Gap: tried only on made clips and the user's figures; the bars want a look on real footage
+  with holds (a held title, a hold-frame edit) for false alarms.
 - **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
   --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
   which run on one thread, so Promise.all over the two reads would not help. Worker threads for
