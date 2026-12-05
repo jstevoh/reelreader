@@ -57,7 +57,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tools for working on reelreader that a user never runs: kept out of the
 // package without being tests.
-export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs'];
+export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs'];
 const isTest = f => /test\.mjs$/.test(f);
 
 // What no shipped text may hold. Two kinds of line are let through, both in

@@ -5,6 +5,7 @@
  *   node scripts/watchknowntest.mjs            # make, read and grade every clip
  *   node scripts/watchknowntest.mjs --table    # and print the scorecard as Markdown
  *   node scripts/watchknowntest.mjs --only pan-right,cuts
+ *   node scripts/watchknowntest.mjs --json grades.json  # every line, for scripts/hfdataset.mjs
  *
  * Each clip of KNOWN_CLIPS is drawn here, encoded with libx264, and read by
  * watchVideo exactly as a user's file is (no flag but the output folder),
@@ -126,6 +127,10 @@ if (reads['focus-pull']) {
 const secs = Object.values(reads).map(r => r.seconds);
 console.log(`\n${clips.length} clips, ${lines.length} answers: ${lines.filter(l => l.ok).length} right, ${lines.filter(l => !l.ok && l.open).length} open, ${lines.filter(l => !l.ok && !l.open).length} wrong; made in ${secs.reduce((s, v) => s + v.make, 0).toFixed(0)} s and read in ${secs.reduce((s, v) => s + v.read, 0).toFixed(0)} s of work, ${((Date.now() - t0) / 1000).toFixed(0)} s on ${lanes} lanes`);
 if (args.includes('--table')) console.log(`\n${knownTable(lines)}\n`);
+// --json <file>: every graded line and the counts, for the Hugging Face card
+// (scripts/hfdataset.mjs), so the scores it prints are read, never typed.
+const ji = args.indexOf('--json');
+if (ji >= 0) fs.writeFileSync(args[ji + 1], `${JSON.stringify({ clips: clips.length, answers: lines.length, right: lines.filter(l => l.ok).length, open: lines.filter(l => !l.ok && l.open).length, wrong: lines.filter(l => !l.ok && !l.open).length, lines }, null, 2)}\n`);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${total - failed}/${total} ok`);
 process.exit(failed ? 1 : 0);
