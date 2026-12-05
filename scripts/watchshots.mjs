@@ -234,6 +234,62 @@ function tinyFrames({ ff, seek, pre = '', from = 0 }) {
 }
 
 /**
+ * The stretches of the samples' clock that frame-exact cut times need: for
+ * each hard cut at sample k, from `pad` before the sample before it to `pad`
+ * after it (refineCut looks inside (t(k-1), t(k)] and compares each frame
+ * with the one before, so the pad keeps that one in), joined where they
+ * touch, and kept inside [from, end].
+ */
+export function cutWindows(rows, hard, { pad = 0.15, from = 0, end = Infinity } = {}) {
+  const wins = hard.map(k => [Math.max(from, (rows[k - 1]?.t ?? rows[k].t) - pad), Math.min(end, rows[k].t + pad)]).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const w of wins) { if (out.length && w[0] <= out.at(-1)[1]) out.at(-1)[1] = Math.max(out.at(-1)[1], w[1]); else out.push([...w]); }
+  return out;
+}
+
+/** How many seconds of picture a window costs to decode beyond its own length: the seek lands on the keyframe before it. */
+export const SEEK_COST_S = 1.5;
+/** The longest stretch read whole: below it the windows' seeks save too little to be worth their ffmpeg starts. */
+export const WINDOWS_FROM_S = 30;
+
+/**
+ * The same frames as tinyFrames, for the windows only (R-120). Each window is
+ * its own ffmpeg run with an input seek, which lands on the keyframe before
+ * the window and decodes from there (ffmpeg's accurate seek), not from the
+ * start of the file.
+ *
+ * The clock: a seek by `-ss S` puts the file's time F at F - S, while the
+ * samples' clock puts F at F - ps, ps being where the watched window's first
+ * frame sits (watch.mjs's pictureStart, which is on the same seek-shifted
+ * clock as the full read). So a window [a, b] on the samples' clock is read
+ * from S = a + ps, and a frame there at p is at p + S - ps. Four at a time:
+ * each run is mostly the decoder's start and its keyframe's distance.
+ */
+function tinyWindows({ ff, file, pre = '', windows, ps = 0 }) {
+  const one = ([a, b]) => new Promise((resolve, reject) => {
+    const S = Math.max(0, a + ps);
+    const p = spawn(ff, ['-hide_banner', '-nostats', '-ss', S.toFixed(4), '-i', file, '-t', (b - a + 1e-3).toFixed(4), '-an', '-vf', `${pre}scale=32:18:flags=area,format=gray,showinfo`,
+      '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1']);
+    const chunks = []; let err = '';
+    p.stdout.on('data', d => chunks.push(d));
+    p.stderr.on('data', d => (err += d));
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`));
+      const times = [...err.matchAll(/\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)/g)].map(m => Number(m[1]) + S - ps);
+      const buf = Buffer.concat(chunks), size = 32 * 18, frames = [];
+      for (let i = 0; i < Math.min(times.length, Math.floor(buf.length / size)); i++) frames.push({ t: times[i], px: buf.subarray(i * size, (i + 1) * size) });
+      resolve(frames);
+    });
+  });
+  return (async () => {
+    const res = new Array(windows.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, windows.length) }, async () => { while (next < windows.length) { const i = next++; res[i] = await one(windows[i]); } }));
+    return res.flat().sort((x, y) => x.t - y.t);
+  })();
+}
+
+/**
  * A hard cut's time to the frame: inside (t(k-1), t(k)], the frame that
  * differs most from the one before it. The sample at k is the last frame at
  * or before t(k) (watch.mjs's clock), so the new shot's first frame lies in
@@ -287,13 +343,28 @@ export function cutsOnBeat(cutTimes, beat, tol = BEAT_TOL) {
  * `ff`, `seek`, `pre`, `from` to decode the picture again for the frame-exact
  * cuts; `end` the watched window's end. Writes shots.csv into `out`.
  */
-export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null }) {
+export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null, frameExact = true, file = null, ps = 0, seekable = false, refine = 'auto' }) {
   const n = rows.length;
   const stop = end ?? (n ? rows[n - 1].t + 1 / rate : 0);
   const dissolveAt = new Map(dissolves.map(v => [v.mid, v]));
   const hard = cuts.filter(k => !dissolveAt.has(k));
-  let frames = [];
-  if (hard.length && ff && seek) { try { frames = await tinyFrames({ ff, seek, pre, from }); } catch { frames = []; } }
+  // Frame-exact cut times (R-120). What was reported: on 5-20 minute videos
+  // this was the slowest step of a batch, past a 180 s timeout, since it
+  // decoded every native frame of the whole video for a handful of cuts.
+  // Now a long, seekable clip decodes only a window around each cut, when
+  // the windows (and a keyframe's distance before each) come to under half
+  // the clip; a short clip, a stream with no duration in its header (a
+  // MediaRecorder WebM, which seeks badly), or one cut every few seconds,
+  // still reads whole. `frameExact: false` (--no-frame-exact, --metrics-only)
+  // keeps the samples' times. `refine` forces 'whole' or 'windows' (tests).
+  let frames = [], how = null;
+  if (hard.length && ff && seek && frameExact) {
+    const wins = cutWindows(rows, hard, { from, end: stop });
+    const cost = wins.reduce((a, [x, y]) => a + y - x + SEEK_COST_S, 0);
+    how = refine !== 'auto' ? refine : file && seekable && stop - from > WINDOWS_FROM_S && cost < (stop - from) / 2 ? 'windows' : 'whole';
+    try { frames = how === 'windows' ? await tinyWindows({ ff, file, pre, windows: wins, ps }) : await tinyFrames({ ff, seek, pre, from }); } catch { frames = []; }
+    if (!frames.length) how = null;
+  }
   const bounds = cuts.map(k => {
     const v = dissolveAt.get(k);
     if (v) return { k, t: rows[k].t, kind: 'dissolve', from: rows[v.from].t, to: rows[v.to].t };
@@ -315,7 +386,7 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
   const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
   const res = { count: shots.length, avg, shortest: Math.min(...lens), longest: Math.max(...lens), shots,
     beat: beat?.bpm ? { bpm: beat.bpm, beats: beat.beats.length } : null, onBeat: onBeat && { on: onBeat.on, of: onBeat.of, chance: onBeat.chance, tol: onBeat.tol },
-    frameExact: frames.length > 0 };
+    frameExact: frames.length > 0, refined: how };
   res.lines = shotLines(res, { hasSound: !!pcm });
   if (out) res.csv = writeShotsCsv(res, out);
   return res;
