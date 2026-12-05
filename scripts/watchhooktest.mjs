@@ -1,5 +1,5 @@
 /**
- * Known answers for the hook score (scripts/watchhook.mjs, R-140).
+ * Known answers for the hook score (scripts/watchhook.mjs, R-141).
  *
  *   (a) on reads made here, no video: each component's known score (a face a
  *       quarter of the frame tall scores full, a small one about half and a
