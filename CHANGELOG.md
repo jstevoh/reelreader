@@ -2,12 +2,34 @@
 
 ## Unreleased
 
-- The hook (PLAN R-124): one score out of 100 for the first 3 s from face, motion and cuts,
+- The hook (PLAN R-140): one score out of 100 for the first 3 s from face, motion and cuts,
   on-screen text and sound onset, in summary.md, the report's Hook section (a row per part) and
   design.json `hook`. A part not read is left out and named.
 - Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
   the library a `weights` option over it, so a score can be fitted to your own audience data.
   A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
+
+## 0.3.0 (2026-12-05)
+
+A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a
+`reelreader.config.json` found in the working folder no longer loads its `settingsMap` (pass
+`--config`; ChromaGlass's `npm run watch` must become `reelreader --config reelreader.config.json`
+when it bumps to this version), and `--batch` reads every clip at 4 samples a second unless `--rate`
+is given. Every other change adds fields; nothing in stats.tsv, shots.csv, design.json or
+summary.md was renamed or dropped.
+
+- Cut finding that does not change with the sampling rate (PLAN R-121, from a user's review):
+  the hard-cut finder's windows are in seconds, so long videos (read at two samples a second)
+  no longer lose cuts that short ones find; at ten a second it picks the same samples as
+  before. design.json gains `rate` and `motionPerSec` ({ median, p90, max }), and the run's
+  result `motionPerSec`. `--batch` now watches every clip at 4 samples a second unless
+  `--rate` is given. New exports `hardCuts`, `motionPerSec`, `WIN_S`, `SAME_S`, `BLEND`
+  (watchcuts.mjs) and `BATCH_RATE` (watchbatch.mjs).
+- Voice, music and silence from the sound alone (PLAN R-122, from a user's v0.3.0 brief):
+  design.json gains `audio` (speechBandRatio, spectralFlatness, zcr, speechActiveShare,
+  firstSpeechSec, loudnessRangeDb, silenceShare, clippingShare; null with no sound) and
+  summary.md a "voice and music" line. New module `scripts/watchaudio.mjs` exports `audioRead`,
+  `audioLines` and `fft`. stats.tsv is unchanged.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they

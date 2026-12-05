@@ -1,5 +1,5 @@
 /**
- * Known answers for the hook score (scripts/watchhook.mjs, R-124).
+ * Known answers for the hook score (scripts/watchhook.mjs, R-140).
  *
  *   (a) on reads made here, no video: each component's known score (a face a
  *       quarter of the frame tall scores full, a small one about half and a
@@ -23,10 +23,10 @@
  *       `tuned` lays a config's `weights.hook` and a call's `weights` over
  *       HOOK, later over earlier, and refuses a misspelt key, a score it does
  *       not know, a negative or non-number value and weights adding to 0.
- *       End to end: the late clip, which scores 8 on the defaults, scores 0
- *       with the sound weighted 0 through a config file, and 100 with the
+ *       End to end: the late clip, which scores 4 on the defaults, scores 0
+ *       with the sound weighted 0 through a config file, and 50 with the
  *       sound alone weighted and its onset counted full up to 3 s through
- *       the call's `weights`; the summary line and the report say which keys
+ *       the call's `weights` (half: its tone is no voice); the summary line and the report say which keys
  *       were set.
  */
 import { spawnSync } from 'node:child_process';
@@ -136,10 +136,12 @@ check('(b) the report has a hook section with the score and a row for each of th
   const quiet = await read('late-cfg', lateFile, { config: cfg });
   const loud = await read('late-call', lateFile, { weights: { hook: { weights: { face: 0, motion: 0, text: 0, sound: 1 }, onsetFull: 3 } } });
   console.log(`  late, sound weighted 0 by the config: ${quiet.h?.lines[0]}\n  late, sound alone by the call: ${loud.h?.lines[0]}`);
-  check('(c) a config file weighting the sound 0: the late clip 8 -> 0, from motion alone, the line names weights.sound',
+  check('(c) a config file weighting the sound 0: the late clip 4 -> 0, from motion alone, the line names weights.sound',
     quiet.h?.score === 0 && quiet.h.used.join() === 'motion' && /weights set by the config or caller: weights.sound/.test(quiet.h.lines[0]), quiet.h && `${quiet.h.score}; used ${quiet.h.used}`);
-  check('(c) a call\'s weights, sound alone and full up to 3 s: the late clip 100, the report says who set them, its table in the new full marks',
-    loud.h?.score === 100 && /whoever ran it set weights.face, weights.motion, weights.text, weights.sound, onsetFull/.test(loud.html) && /Full by 3 s, nothing at 3 s/.test(loud.html),
+  // The tone is not a voice (the voice read, R-122, finds none), so the sound
+// part is half: the sound's onset full, the voice's nothing.
+check('(c) a call\'s weights, sound alone and full up to 3 s: the late clip 50 (a tone, no voice), the report says who set them, its table in the new full marks',
+    loud.h?.score === 50 && loud.h.components.sound.voiceSec === null && /whoever ran it set weights.face, weights.motion, weights.text, weights.sound, onsetFull/.test(loud.html) && /Full by 3 s, nothing at 3 s/.test(loud.html),
     loud.h && `${loud.h.score}; tuned ${loud.h.tuned}`);
   let bad = '';
   try { await read('late-bad', lateFile, { weights: { hook: { weights: { faces: 1 } } } }); bad = 'accepted'; } catch (e) { bad = e.message; }

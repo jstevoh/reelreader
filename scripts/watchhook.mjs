@@ -1,5 +1,5 @@
 /**
- * The hook: one number for the first three seconds (R-124).
+ * The hook: one number for the first three seconds (R-140).
  *
  * Asked for by the owner (2026-12-05) alongside a dead-stretch finder and an
  * on-screen text reader, from a list of what decides whether people keep
@@ -68,6 +68,7 @@ const r2 = v => Math.round(v * 100) / 100;
 /** 1 by onsetFull, falling straight to 0 at the opening's end; 0 for none. */
 export function onsetScore(sec, o = HOOK) {
   if (sec == null || sec >= o.seconds) return 0;
+  if (sec <= o.onsetFull) return 1; // also when onsetFull is set to the whole opening
   return r2(clamp01(1 - (sec - o.onsetFull) / (o.seconds - o.onsetFull)));
 }
 
