@@ -94,6 +94,7 @@ import { scaleRead, scaleOut } from './watchscale.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines } from './watchquality.mjs';
+import { audioRead, audioLines } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
@@ -665,6 +666,9 @@ async function watch() {
     });
     rows.forEach((r, k) => (r.loud = loud[k]));
   }
+  // Voice, music and silence from the same samples (watchaudio.mjs): no
+  // second decode. Null with no sound.
+  const audio = pcm ? audioRead(pcm, { loud }) : null;
 
   // Hard cuts. Motion alone cannot find them: liquid footage changes
   // smoothly however fast it moves, and a fast pour changes more every
@@ -991,9 +995,9 @@ async function watch() {
     critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
-  const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, story, critique, audio, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera) }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1012,6 +1016,7 @@ async function watch() {
     ...camera.lines,
     ...shapeLines,
     sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',
+    ...audioLines(audio),
     ...(moment ? [`- best moment: ${stamp(moment.from)} to ${stamp(moment.to)} (${moment.why}); its frame at ${stamp(moment.at)}`] : []),
   ];
   const lines = [

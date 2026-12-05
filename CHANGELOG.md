@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Voice, music and silence from the sound alone (PLAN R-122, from a user's v0.3.0 brief):
+  design.json gains `audio` (speechBandRatio, spectralFlatness, zcr, speechActiveShare,
+  firstSpeechSec, loudnessRangeDb, silenceShare, clippingShare; null with no sound) and
+  summary.md a "voice and music" line. New module `scripts/watchaudio.mjs` exports `audioRead`,
+  `audioLines` and `fft`. stats.tsv is unchanged.
 - The skill and the story brief ask for a morph check on generated clips (each shot's first,
   middle and last frame) and for the why, the cost and the kind of claim behind each change a
   critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.

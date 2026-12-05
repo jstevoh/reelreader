@@ -584,6 +584,21 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
 
 ### Platforms
 
+- ~~**R-122**~~ shipped: no read could tell a voice from music or silence without subtitles, so
+  the opening's "sound from 0.0 s" fired on intro music ten seconds before anyone spoke (item 4
+  of a user's v0.3.0 brief). `scripts/watchaudio.mjs` reads the 8 kHz samples watch.mjs already
+  decodes (no second decode, no model): speech-band ratio, spectral flatness, zero-crossing rate,
+  a voice share and first-speech time (band, flatness, a 3-8 Hz syllable-rate swing of over 6 dB
+  in the second around each frame, and an envelope that does not repeat at 0.2-1 s lags),
+  loudness range, silence and clipping shares, as `audio` in design.json and one summary line.
+  Made signals: a steady tone, a held chord, plucks over a 4 Hz tremolo, a 4.5 Hz tremolo and a
+  click track read no voice (the two tremolos read 99% before the repetition test); unevenly
+  paced harmonic speech 69%; noise 0%, also opened at the syllable pace; music then speech at
+  5.0 s reads 5.25 s. watchaudiotest, 23 checks. Gaps: (1) never held to real speech with known
+  times (a labelled speech/music set such as MUSAN, eval only unless the licence allows);
+  (2) a whisper is missed and fast-phrased singing or rap may read as voice; (3) pace.hook could
+  report `speechAt` beside `soundAt` once (1) is done; (4) advanced mode's YAMNet describer
+  (PR #30) should be compared against it on the same clips.
 - **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests
   (scripts/watchtools.mjs; CI job `test-windows`, ffmpeg from Chocolatey), and for
   `reelreader install` and `update` (agy found with `where`, an agy.cmd run through cmd.exe;
