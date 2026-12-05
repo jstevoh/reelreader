@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { endingRead, endingLine } from './watchending.mjs';
+import { endingRead, endingLine, ENDING } from './watchending.mjs';
 import { TW, TH } from './watchcuts.mjs';
 import { blobTake } from './watchreadtest.mjs';
 
@@ -52,6 +52,10 @@ const show = e => (e ? `${e.ending.kind}; seam ${e.seam.ratio}x (jump ${e.seam.j
   const round = Array.from({ length: 24 }, (_, k) => at((2 * Math.PI * k) / 24));
   const l = endingRead({ thumbs: round, rows: rowsOf(24) });
   check('(a) a phase that comes round: seamless, kind loop', l?.seam.seamless === true && l.ending.kind === 'loop' && l.seam.ratio < 1.5, show(l));
+  // The thresholds are the caller's: the same clip with a seam limit of half
+  // a step is not seamless.
+  const strict = endingRead({ thumbs: round, rows: rowsOf(24) }, { ...ENDING, seamRatio: 0.5 });
+  check("(a) a caller's own ENDING (seamRatio 0.5): the same turn is not seamless", strict?.seam.seamless === false && strict.ending.kind === 'abrupt', show(strict));
   const half = Array.from({ length: 24 }, (_, k) => at((Math.PI * k) / 24));
   const h = endingRead({ thumbs: half, rows: rowsOf(24) });
   check('(a) half a turn: not seamless, kind abrupt', h?.seam.seamless === false && h.ending.kind === 'abrupt' && h.seam.ratio > 5, show(h));

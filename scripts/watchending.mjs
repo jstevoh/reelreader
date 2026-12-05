@@ -90,6 +90,10 @@
  *            motion level, so it does not depend on the sampling rate or on
  *            the kind of footage: a calm plate that stays calm holds.
  *
+ * Every threshold above is a key of ENDING, endingRead's second argument,
+ * so whoever runs the read can pass their own; the defaults are the ones the
+ * known-answer clips hold (scripts/watchendingtest.mjs).
+ *
  * The read is of the window watch.mjs read (--from, --to): when that is not
  * the whole file, the seam is the seam of that window. Null when there are
  * under four usable samples.
@@ -97,7 +101,7 @@
 
 import { TW, TH } from './watchcuts.mjs';
 
-export const ENDING = Object.freeze({ hold: 0.1, seamRatio: 2, endWin: 1, audioWin: 0.05, audioFloor: 3, silent: -55, endCard: 1, fade: 2, dark: 0.06, white: 0.9 });
+export const ENDING = Object.freeze({ hold: 0.1, seamRatio: 2, endWin: 1, audioWin: 0.05, audioFloor: 3, silent: -55, endCard: 1, fade: 2, dark: 0.06, white: 0.9, fadeDb: 10, cutOffDb: 6, tailShare: 0.15, tailMin: 1, tailMax: 3, builds: 1.3, trails: 0.7 });
 
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return (s / a.length) * 100; };
 const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN);
@@ -160,8 +164,8 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING
       const fadeWin = tailOf(o.fade), end = median(tailOf(0.25));
       let kind = 'settles';
       if (Math.max(...tailOf(0.5)) < o.silent && med >= o.silent) kind = 'silent';
-      else if (med >= o.silent && end <= med - 10 && fadeWin[0] - end >= 10) kind = 'fade';
-      else if (end >= med - 6) kind = 'cut off';
+      else if (med >= o.silent && end <= med - o.fadeDb && fadeWin[0] - end >= o.fadeDb) kind = 'fade';
+      else if (end >= med - o.cutOffDb) kind = 'cut off';
       audio = { jumpDb: r2(aJump), stepDb: r2(aStep), seamless: both || aJump <= Math.max(o.audioFloor, 2 * aStep), ending: med < o.silent ? 'silent' : kind, medianDb: r2(med), endDb: r2(end) };
     }
   }
@@ -200,7 +204,7 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING
   else if (kind === 'fade') while (from > 1 && (toDark ? rows[from - 1].lum > rows[from].lum : rows[from - 1].lum < rows[from].lum)) from--;
   else if (kind === 'cut to black') while (from > 1 && !rows[from].cut) from--;
   const stop = kind === 'end card' || kind === 'fade' || kind === 'cut to black' ? rows[from].t : tEnd;
-  const tailSec = Math.min(3, Math.max(1, dur * 0.15));
+  const tailSec = Math.min(o.tailMax, Math.max(o.tailMin, dur * o.tailShare));
   const inTail = k => rows[k].t >= stop - tailSec - 1e-9 && rows[k].t < stop - 1e-9;
   const moving = k => k > 0 && !rows[k].cut && !rows[k].fade && !rows[k].title && !rows[k - 1].title;
   const mAll = [], mTail = [];
@@ -210,7 +214,7 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING
   const tailLouds = rows.filter((r, k) => inTail(k) && Number.isFinite(r.loud)).map(r => r.loud);
   const cutsAll = rows.filter(r => r.cut).length, cutsTail = rows.filter((r, k) => r.cut && inTail(k)).length;
   const cutRatio = cutsAll ? (cutsTail / tailSec) / (cutsAll / dur) : null;
-  const verdict = !Number.isFinite(motionRatio) || still ? null : motionRatio > 1.3 ? 'builds' : motionRatio < 0.7 ? 'trails off' : 'holds';
+  const verdict = !Number.isFinite(motionRatio) || still ? null : motionRatio > o.builds ? 'builds' : motionRatio < o.trails ? 'trails off' : 'holds';
 
   return {
     seam: { jump: r3(jump), step: r3(endStep), ratio: r2(ratio), seamless, crossfade, audioJumpDb: audio?.jumpDb ?? null, audioStepDb: audio?.stepDb ?? null, audioSeamless: audio ? audio.seamless : null },

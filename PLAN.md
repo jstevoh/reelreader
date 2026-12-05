@@ -676,7 +676,7 @@ spec of five bottlenecks, each checked against the code before it was taken:
   0.49 "trails off". On ChromaGlass's own films: the landing hero (wide and tall) mix their
   last second into the first picture; judged against the drift's step they read 2.7 steps and
   "end card" (every dissolve sample read as held), now crossfade loops at 1.08 and 1.12. The
-  landing films machina and undertow loop at 1.12 and 1.13. watchendingtest, 15 new.
+  landing films machina and undertow loop at 1.12 and 1.13. Every threshold is a key of `ENDING`, endingRead's second argument, for the shared weights config to override. watchendingtest, 16 new.
   Gaps: **R-138** the live stand-by card (`public/live/standby.mp4`, looped on the stream) jumps
   4.8 steps at its seam: a ChromaGlass fix (re-cut it as a crossfade loop), not reelreader's;
   **R-139** the seam hears level, not a waveform click (needs the full-rate sound); not yet in
