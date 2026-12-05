@@ -36,7 +36,19 @@
  *       freeze-then-lurch shot read "static"): two 5 s clips made here, a
  *       moving test pattern frozen from 2 to 3 s; one resumes three seconds
  *       on (a lurch, flagged in shots and in the story brief with a
- *       look-closer time), the other where it left off (no lurch).
+ *       look-closer time), the other where it left off (no lurch);
+ *   (h) cut times refined in windows (R-120: a user's batch timed out
+ *       decoding every frame of 5-20 minute videos for a few cuts): the 24 s
+ *       film twice over as a 48 s H.264 file, fifteen cuts, rows at four
+ *       samples a second; refined from windows around each cut, every cut is
+ *       within one frame of the whole decode's time and of where it was made,
+ *       watched from 0 and from 10 s in (a seek, so the windows' clock is the
+ *       samples'); a long seekable clip with few cuts takes the windows, a
+ *       stream with no duration or a short clip reads whole, and
+ *       --no-frame-exact keeps the samples' times;
+ *   (i) --metrics-only writes stats.tsv, shots.csv, design.json and
+ *       summary.md and no picture, page or video, with cut times to the
+ *       sample.
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the
  * grid in place of the tracker (a), cut times left at the sample (c), the
@@ -45,12 +57,13 @@
  * half a minute.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+const spawnSyncText = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' }).stderr ?? '';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { onsetEnvelope, trackBeats, cutsOnBeat, shotList, BEAT_TOL } from './watchshots.mjs';
+import { onsetEnvelope, trackBeats, cutsOnBeat, shotList, BEAT_TOL, cutWindows } from './watchshots.mjs';
 import { blobTake } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 
@@ -208,6 +221,60 @@ check('(e) with a steady tone: "no steady beat", no count', /no steady beat/.tes
     L.shots.lines.some(x => /still stretch broken by a jump in shot 1/.test(x)) && /\| 1 \|.*then a sudden jump at 0:03/.test(brief) && /the jump after a still stretch in shot 1/.test(brief),
     brief.split('\n').find(x => x.startsWith('| 1 |')));
   check('(g) the same freeze resuming where it left off is no lurch', R.shots.count === 1 && !R.shots.shots.some(x => x.lurch), JSON.stringify(R.shots.shots.map(x => x.lurch)));
+}
+
+// ─── (h) cut times refined in windows ───────────────────────────────────────
+{
+  const long = path.join(dir, 'long.mp4');
+  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0',
+    '-c:v', 'libx264', '-g', '30', '-pix_fmt', 'yuv420p', '-an', long], { stdio: ['pipe', 'ignore', 'pipe'] });
+  const done = new Promise((res, rej) => p.on('close', c => (c === 0 ? res() : rej(new Error(`ffmpeg ${c}`)))));
+  for (let f = 0; f < FPS * SEC * 2; f++) if (!p.stdin.write(frame(f % (FPS * SEC)))) await new Promise(r => p.stdin.once('drain', r));
+  p.stdin.end();
+  await done;
+  const made = [...CUTS, SEC, ...CUTS.map(c => c + SEC)].map(t => Math.round(t * FPS) / FPS);
+  const RATE = 4;
+  const setup = from => {
+    const n = Math.round((2 * SEC - from) * RATE);
+    const rows = Array.from({ length: n }, (_, k) => ({ t: from + k / RATE }));
+    const mine = made.filter(m => m > from);
+    const cuts = mine.map(m => Math.ceil((m - from) * RATE - 1e-9));
+    const seek = from ? ['-ss', String(from), '-i', long] : ['-i', long];
+    // Where the window's first frame sits, as watch.mjs's pictureStart reads it.
+    const ps = Number(/pts_time:\s*(-?[\d.]+)/.exec(spawnSyncText(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf', 'showinfo', '-frames:v', '1', '-f', 'null', '-']))?.[1] ?? 0);
+    return { rows, cuts, mine, base: { rows, cuts, rate: RATE, ff, seek, from, end: 2 * SEC, file: long, ps, seekable: true } };
+  };
+  for (const from of [0, 10]) {
+    const { cuts, mine, base } = setup(from);
+    const t0 = Date.now(); const whole = await shotList({ ...base, refine: 'whole' }); const tw = Date.now() - t0;
+    const t1 = Date.now(); const win = await shotList({ ...base, refine: 'windows' }); const tn = Date.now() - t1;
+    const ws = whole.shots.slice(1).map(x => x.start), ns = win.shots.slice(1).map(x => x.start);
+    const vsWhole = Math.max(...ns.map((t, i) => Math.abs(t - ws[i]))), vsMade = Math.max(...ns.map((t, i) => Math.abs(t - mine[i])));
+    check(`(h) from ${from} s: ${cuts.length} cuts from windows, each within a frame of the whole decode and of where it was made`,
+      win.refined === 'windows' && whole.refined === 'whole' && ns.length === cuts.length && vsWhole <= 1 / FPS + 1e-3 && vsMade <= 1 / FPS + 1e-3,
+      `worst ${(vsWhole * 1000).toFixed(0)} ms from the whole decode, ${(vsMade * 1000).toFixed(0)} ms from the made times; whole ${tw} ms, windows ${tn} ms`);
+  }
+  const { rows, base } = setup(0);
+  const three = [made[0], made[7], made[13]].map(m => Math.ceil(m * RATE - 1e-9));
+  check('(h) the windows join where they touch', cutWindows(rows, [12, 13]).length === 1 && cutWindows(rows, [12, 40]).length === 2);
+  const auto = await shotList({ ...base, cuts: three });
+  const noDur = await shotList({ ...base, cuts: three, seekable: false });
+  const short = await shotList({ ...base, cuts: [three[0]], rows: rows.slice(0, 100), end: 25 });
+  const busy = await shotList({ ...base });
+  check('(h) a long seekable clip with few cuts takes windows; no duration, a short clip or a cut every few seconds reads whole',
+    auto.refined === 'windows' && noDur.refined === 'whole' && short.refined === 'whole' && busy.refined === 'whole', [auto, noDur, short, busy].map(x => x.refined).join(', '));
+  const coarse = await shotList({ ...base, cuts: three, frameExact: false });
+  check('(h) --no-frame-exact keeps the samples\' times and says so', coarse.frameExact === false && coarse.refined === null && coarse.shots[1].start === rows[three[0]].t && /to the sample only/.test(coarse.lines[0]));
+}
+
+// ─── (i) --metrics-only ─────────────────────────────────────────────────────
+{
+  const o = path.join(dir, 'metrics');
+  const m = await watchVideo(film, { out: o, rate: 4, frames: 12, quiet: true, liquid: false, faces: false, metricsOnly: true });
+  const files = fs.readdirSync(o);
+  const dj = JSON.parse(fs.readFileSync(path.join(o, 'design.json'), 'utf8'));
+  check('(i) --metrics-only: stats.tsv, shots.csv, design.json and summary.md, no picture, page or video', ['stats.tsv', 'shots.csv', 'design.json', 'summary.md'].every(f => files.includes(f)) && !files.some(f => /\.(png|html|mp4)$/.test(f)) && m.sheets.length === 0, files.join(' '));
+  check('(i) …and its cuts to the sample, the same seven', dj.shots.frameExact === false && m.shots.shots.filter(x => x.startsWith === 'cut').length === 7, `${m.shots.count} shots`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

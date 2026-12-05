@@ -4,7 +4,7 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--subs F] [--critique F]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--no-frame-exact] [--metrics-only] [--subs F] [--critique F]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
@@ -100,7 +100,7 @@ import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watcht
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -143,6 +143,12 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
+    // Cut times to the sample, not the frame: no second decode for them (R-120).
+    else if (a === '--no-frame-exact') opt.frameExact = false;
+    // The numbers and nothing to look at, for a batch where only the data is
+    // read: stats.tsv, shots.csv, design.json and summary.md, with no sheets,
+    // timeline, palette, story sheets, report or best moment (R-120).
+    else if (a === '--metrics-only') opt.metricsOnly = true;
     // Story and critique (scripts/watchstory.mjs, R-69): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
     // report already in --out. --subs: a transcript for the brief (an .srt or
@@ -543,6 +549,7 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 // ─── the watch ───────────────────────────────────────────────────────────────
 
 async function watch() {
+  if (opt.metricsOnly) { opt.report = false; opt.frameExact = false; }
   const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
@@ -738,7 +745,7 @@ async function watch() {
   // Bracketed (anyOf): at most 60 picks parse flat, but the story sheets'
   // decode below lost every long video to the same flat chain (R-119).
   const sel = anyOf(picks.map(k => `eq(n,${k})`));
-  await decode(`${pre}${sampleAt(rate)},select='${sel}',scale=${tw}:${th}:flags=lanczos`, (px, i, W, H) => tiles.push({ k: picks[i], px: Buffer.from(px), W, H }));
+  if (!opt.metricsOnly) await decode(`${pre}${sampleAt(rate)},select='${sel}',scale=${tw}:${th}:flags=lanczos`, (px, i, W, H) => tiles.push({ k: picks[i], px: Buffer.from(px), W, H }));
   const sheets = [];
   for (let s = 0; s * per < tiles.length; s++) {
     const group = tiles.slice(s * per, (s + 1) * per);
@@ -793,8 +800,10 @@ async function watch() {
   label(tl, cols, TH2, 4, 4, 'CENTRE COLUMN OVER TIME', 1);
   label(tl, cols, TH2, 4, SLH + 3, 'MOTION', 1);
   if (loud) label(tl, cols, TH2, 4, SLH + BAR + 3, 'LOUDNESS', 1);
-  const timeline = path.join(out, 'timeline.png');
-  writePng(timeline, cols, TH2, tl);
+  // --metrics-only draws the picture above (cheap) but neither compresses nor
+  // writes it: the PNG's deflate is most of its cost.
+  const timeline = opt.metricsOnly ? null : path.join(out, 'timeline.png');
+  if (timeline) writePng(timeline, cols, TH2, tl);
 
   // Stills at full size, by seeking: few, and asked for by time.
   const stills = [];
@@ -961,7 +970,11 @@ async function watch() {
   const moment = opt.report ? bestMoment(rows, { rate }) : null;
   const bestFiles = moment ? exportBest({ ff: ff(), file: opt.file, out, best: moment, crop: c, hasAudio: !!pr.audio }) : {};
   // Cuts to the frame, each shot's length and palette, cuts on a beat (47p-5).
-  const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out });
+  // A long clip with a duration in its header refines its cuts in windows
+  // (R-120); pictureStart puts those windows on the samples' clock.
+  const seekable = pr.duration != null && !/^https?:/.test(opt.file);
+  const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out,
+    frameExact: opt.frameExact, file: opt.file, seekable, ps: opt.frameExact && seekable && span > 30 ? pictureStart() : 0 });
   // How it opens, the rhythm of its shot lengths, its sections and its peak (R-8).
   // Close, medium or wide, from the largest face in each shot (R-11). The
   // model is fetched once and cached; without it the line says why.
@@ -988,7 +1001,7 @@ async function watch() {
   // Story sheets: every shot's first, middle and last frame (R-72).
   const sPicks = storyPicks(rows, shots);
   let storySheets = [];
-  if (sPicks.length) {
+  if (sPicks.length && !opt.metricsOnly) {
     const { tw: stw, th: sth } = storyTileSize(w, h);
     const ks = [...new Set(sPicks.map(p => p.k))].sort((a, b) => a - b);
     const sTiles = [];
@@ -1009,7 +1022,7 @@ async function watch() {
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
   fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
-  if (ds.palette.length) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
+  if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
   const numbers = [
     `- file: ${opt.file}`,
@@ -1051,11 +1064,11 @@ async function watch() {
     ...words.lines,
     ...(refWords ? ['', `## Reference in words (${refTitle})`, '', ...refWords.lines] : []),
     '',
-    'Read first: the timeline (how it moves over the whole clip), then the sheets.',
-    `- ${timeline}`,
+    opt.metricsOnly ? 'Numbers only (--metrics-only): no timeline, sheets or report were drawn.' : 'Read first: the timeline (how it moves over the whole clip), then the sheets.',
+    ...(timeline ? [`- ${timeline}`] : []),
     ...sheets.map(s => `- ${s.f} (${s.count} frames, ${stamp(s.from)} to ${stamp(s.to)}, ${s.SW}x${s.SH})`),
     ...stills.map(f => `- ${f}`),
-    ...(ds.palette.length ? [`- ${palettePng} (the palette, each colour as wide as its share)`] : []),
+    ...(ds.palette.length && !opt.metricsOnly ? [`- ${palettePng} (the palette, each colour as wide as its share)`] : []),
     ...(opt.report ? [`- ${path.join(out, 'report.html')} (all of it on one page, for a person)`] : []),
     ...[bestFiles.clip, bestFiles.still].filter(Boolean).map(f => `- ${f} (the best moment)`),
     `- ${path.join(out, 'stats.tsv')} (every sample)`,
