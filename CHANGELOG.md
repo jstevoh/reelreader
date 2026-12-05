@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Cut finding that does not change with the sampling rate (PLAN R-121, from a user's review):
+  the hard-cut finder's windows are in seconds, so long videos (read at two samples a second)
+  no longer lose cuts that short ones find; at ten a second it picks the same samples as
+  before. design.json gains `rate` and `motionPerSec` ({ median, p90, max }), and the run's
+  result `motionPerSec`. `--batch` now watches every clip at 4 samples a second unless
+  `--rate` is given. New exports `hardCuts`, `motionPerSec`, `WIN_S`, `SAME_S`, `BLEND`
+  (watchcuts.mjs) and `BATCH_RATE` (watchbatch.mjs).
 - The skill and the story brief ask for a morph check on generated clips (each shot's first,
   middle and last frame) and for the why, the cost and the kind of claim behind each change a
   critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.

@@ -581,6 +581,22 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   stage with a native audio/video model for speech, music and sync, is advanced mode's
   (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
   eval (testset/general-film-critique.md) should carry one.
+- ~~**R-121**~~ shipped: cut finding and motion that do not change with the sampling rate (a
+  user's batch of 15 s clips at ten samples a second and ten-minute videos at two lost cuts on
+  the long ones). The hard-cut finder moved to watchcuts.mjs (`hardCuts`) with its windows in
+  seconds: 0.6 s either side (at least three samples), which is the old six samples at ten a
+  second, so every short clip reads exactly as before (watchcutstest (a): the same samples on
+  93 made cuts; the known-answer reel 36 of 41 right, unchanged); two cuts under a third of a
+  second apart are one; a cut on the very next sample is a new one unless the sample between
+  is a mix of its neighbours (a blend). Made film (watchcutratetest, twelve cuts, shots of 1 to 4.5 s):
+  7 found at one sample a second before, 12 of 12 at 1, 2, 4 and 10 after. design.json gains `rate` and
+  `motionPerSec` (median, p90, max of motion times rate, cuts, fades and titles left out): one
+  steady take reads 8.0, 7.7, 8.1 at 2, 4, 10 a second where motion per sample is 4.0, 1.9,
+  0.8. `--batch` watches every clip at 4 a second unless `--rate` is given (watchbatchtest
+  (j)). Not taken from the brief: its 1.5 s window, which reaches into the next shot on fast
+  edits and would move every calibration at ten a second. Gap: an edit whose shots are all
+  under two samples long cannot be read by any outlier test; the floor rate of two a second
+  stays for that reason.
 
 ### Platforms
 
