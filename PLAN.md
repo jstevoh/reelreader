@@ -373,6 +373,8 @@ misreads on liquid footage. In order within each group, groups in order.
   said awake (today such a run waits for the Mac to wake).
   Fixed the same day: `vars` are read when a run is made, so the probe measures the heartbeat's
   age against the run's start, not the job's (a queued probe skipped an awake Mac on #52).
+  And: when the Mac is awake it runs Node 20 too and Linux drops it (8 hosted jobs a run, not 12;
+  the owner's choice, 2026-12-05, after runs queued 20+ minutes with eight PRs pushing).
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
