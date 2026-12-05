@@ -145,6 +145,7 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
@@ -186,6 +187,15 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
 with no face reads "wide, or no one in it".
+
+**Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
+`faces` line and design.json's `scale.faces` give how much of the running time a face is on
+screen, and how often the largest face is turned to the camera, from its eyes, nose and mouth
+(the head, not the gaze: an eye is a few pixels at this size). `--expressions` adds what that
+face expresses (angry, disgust, fearful, happy, neutral, sad or surprised, each with the
+model's probability) from a second small model, opencv_zoo's facial expression model (Apache
+2.0, 4.8 MB), fetched and checked the same way (`REELREADER_EXPRESSION_MODEL` offline). It is
+off unless asked: it names what a face shows, never what a person feels.
 
 **Graded against reference tools.** `reelreader agree` sets reelreader's reads beside the
 tools a video person already trusts, with the numbers their own papers use: cuts against
