@@ -476,7 +476,9 @@ describer optional, nothing leaves the machine unless asked for by name and capp
     1-cell crop margin ("tthird linesnow)" for "third line now"; 3 cells reads it), grey crops
     for Tesseract on outlined captions ("MitlelOver Fractal"; the letters' fill alone reads
     right), and a learned detector (EAST, DBNet: 25-90 MB in operators not written here).
-    Gaps: not yet tried on real captioned footage, or on the Mac's Vision reader; scene text (a
+    On the owner's Mac (macOS Vision, Homebrew ffmpeg 8 without drawtext, so the test lays
+    pictures of words with overlay) all 29 ok, and Vision read the fractal title exactly.
+    Gaps: not yet tried on real captioned footage; scene text (a
     sign) is mostly missed; word-by-word captions that change faster than a sample (0.25 s) are
     lost; vertical and curved text are not found; not shown in report.html yet; the `look` and
     `agent` describers above are still open.
