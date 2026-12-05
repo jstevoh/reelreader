@@ -145,6 +145,8 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
+reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
