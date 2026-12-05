@@ -9,7 +9,8 @@
   (macOS Vision, or Tesseract on PATH; `REELREADER_OCR=tesseract|vision|off`). Finding needs
   nothing installed. New flag `--no-text`, passed on by `--batch`. New module
   `scripts/watchtext.mjs` (exports `textRead`, `textOut`, `textLines`, `findLines`,
-  `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `TEXT`);
+  `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `textOptions`,
+  `TEXT`; every threshold is in `TEXT` and `textRead` takes `o`, so a run can set its own);
   `watchVideo`'s result gains `text`. Checks: `scripts/watchtexttest.mjs`.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,

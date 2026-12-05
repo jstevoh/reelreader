@@ -12,7 +12,7 @@
  * on the fractal, where a zoom that crosses the title's last half second may
  * cost a second sample.
  *
- *   (a) the parts: textRate, sameWords, classify, otsuGrey
+ *   (a) the parts: textRate, sameWords, classify, otsuGrey, textOptions
  *   (b) a still ground: a title, then three captions one after another
  *   (c) moving noise: one caption, at its times
  *   (d) a zooming fractal: a title, at its times
@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { textRead, textRate, sameWords, classify, otsuGrey, findReader, TEXT } from './watchtext.mjs';
+import { textRead, textRate, sameWords, classify, otsuGrey, findReader, textOptions, TEXT } from './watchtext.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -51,6 +51,10 @@ const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.word
   const g = new Uint8Array(1000); g.fill(30, 0, 600); g.fill(220, 600);
   const t = otsuGrey(g);
   check('(a) otsuGrey splits two levels between them', t >= 30 && t < 220, t);
+  const thr = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+  const o2 = textOptions({ edge: 70, minW: 6 });
+  check('(a) textOptions: values over the defaults, the rest kept; none is the defaults', o2.edge === 70 && o2.minW === 6 && o2.cell === TEXT.cell && textOptions() === TEXT && textOptions(null) === TEXT);
+  check('(a) textOptions: an unknown key or a non-number is an error that names it', /"edg"/.test(thr(() => textOptions({ edg: 70 }))) && /minW is "6"/.test(thr(() => textOptions({ minW: '6' }))));
 }
 
 // ─── the clips ──────────────────────────────────────────────────────────────

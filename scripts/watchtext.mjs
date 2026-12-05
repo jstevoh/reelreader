@@ -104,6 +104,23 @@ export const TEXT = Object.freeze({
   readHeight: 720,  // lines the frames a piece is read from are decoded at
 });
 
+/**
+ * TEXT with a run's own values over it (the owner, 2026-12-05: every weight
+ * and threshold adjustable by whoever runs reelreader). `over` is a plain
+ * object of TEXT's keys, from a config's weights section; an unknown key or a
+ * value that is not a finite number is an error naming it, not a quiet
+ * default, so a typo cannot pass for a tuned run. No `over` is TEXT itself.
+ */
+export function textOptions(over) {
+  if (over == null) return TEXT;
+  if (typeof over !== 'object' || Array.isArray(over)) throw new Error('text weights: expected an object of numbers');
+  for (const [k, v] of Object.entries(over)) {
+    if (!(k in TEXT)) throw new Error(`text weights: no such setting "${k}" (one of ${Object.keys(TEXT).join(', ')})`);
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`text weights: ${k} is ${JSON.stringify(v)}, not a number`);
+  }
+  return Object.freeze({ ...TEXT, ...over });
+}
+
 /** Samples a second: four for a short clip, two for most, fewer past ten minutes, so a watch never decodes more than 1500 frames for this. */
 export function textRate(span) {
   if (span <= 60) return 4;
