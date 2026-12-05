@@ -46,6 +46,8 @@
  * into a black take, which for counting takes is what it is.
  */
 
+import { defineWeights } from './watchweights.mjs';
+
 export const TW = 32, TH = 18;
 
 /** A TW×TH box average of a W×H brightness frame (values 0..1). */
@@ -90,14 +92,24 @@ export function mixFit(F, A, B) {
  * that turned it down (`len`, `cut`, `gap`, `mix`, `revisit`), so the
  * self-test can hold each step to the case only it catches.
  */
+/**
+ * The cut and dissolve finders' bars, adjustable through the config's
+ * `weights.cuts` (scripts/watchweights.mjs, docs/weights.md). The defaults
+ * are the values each step's comment above and below gives its reason for.
+ */
+export const cutWeights = defineWeights('cuts', {
+  hard: { winSec: 0.6, sameSec: 0.33, blend: 0.8, colourMin: 0.25, colourOver: 3, colourPlus: 0.05, motionMin: 8, motionOver: 4, motionPlus: 1, motionFloor: 2 },
+  dissolve: { baseSec: 3, raisedOver: 1.6, raisedPlus: 0.3, cutGuardDiv: 3, gapMin: 4, gapOver: 2.5, leftMax: 0.1, revisitSec: 3, revisitShare: 0.5 },
+}, 'hard cuts and dissolves (watchcuts.mjs)');
+
 export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
-  const n = thumbs.length;
+  const n = thumbs.length, w = cutWeights().dissolve;
   if (n < 6) return [];
   const d = [0];
   for (let k = 1; k < n; k++) d.push(diff(thumbs[k], thumbs[k - 1]));
-  const W = Math.max(3, Math.round(3 * rate));
+  const W = Math.max(3, Math.round(w.baseSec * rate));
   const base = d.map((_, k) => median(d.slice(Math.max(1, k - W), k + W + 1)));
-  const raised = d.map((v, k) => k > 0 && v > 1.6 * base[k] + 0.3);
+  const raised = d.map((v, k) => k > 0 && v > w.raisedOver * base[k] + w.raisedPlus);
   // One quiet sample inside a dissolve (the codec, or the takes' own motion
   // cancelling the mix for a moment) does not end it.
   const runs = [];
@@ -107,7 +119,7 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
     while (e + 1 < n && (raised[e + 1] || (e + 2 < n && raised[e + 2]))) e += raised[e + 1] ? 1 : 2;
     runs.push([k, e]); k = e;
   }
-  const near = Math.max(1, Math.round(rate / 3)), W3 = Math.round(3 * rate);
+  const near = Math.max(1, Math.round(rate / w.cutGuardDiv)), W3 = Math.round(w.revisitSec * rate);
   const out = [];
   for (const [s, e] of runs) {
     // Sample s's change is from s−1 to s, so the run spans frames s−1 to e.
@@ -127,7 +139,7 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
     if (!sides.length) { no('len'); continue; }
     const inside = Math.max(...sides);
     Object.assign(at, { gap, inside });
-    if (!(gap > 4 && gap > 2.5 * inside)) { no('gap'); continue; }
+    if (!(gap > w.gapMin && gap > w.gapOver * inside)) { no('gap'); continue; }
     const fits = [];
     for (let j = from + 1; j < to; j++) fits.push(mixFit(thumbs[j], thumbs[from], thumbs[to]));
     const left = fits.reduce((a, f) => a + f.left, 0) / fits.length;
@@ -137,11 +149,11 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
     // nothing the other steps let through (the check-skeptic pass).
     const fall = fits[0].a - fits.at(-1).a;
     Object.assign(at, { left, fall });
-    if (!(left < 0.1)) { no('mix'); continue; }
+    if (!(left < w.leftMax)) { no('mix'); continue; }
     let seen = Infinity;
     for (let j = Math.max(0, from - W3); j < from; j++) seen = Math.min(seen, diff(thumbs[to], thumbs[j]));
     for (let j = to + 1; j <= Math.min(n - 1, to + W3); j++) seen = Math.min(seen, diff(thumbs[from], thumbs[j]));
-    if (!(seen > 0.5 * gap)) { no('revisit'); continue; }
+    if (!(seen > w.revisitShare * gap)) { no('revisit'); continue; }
     out.push({ from, to, mid: Math.round((from + to) / 2), gap, inside, left, fall, seen });
   }
   return out;
@@ -192,24 +204,26 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
  * returns the indices. Held by scripts/watchcutstest.mjs at 1, 2, 4 and 10
  * samples a second on rows made with known cuts.
  */
-export const WIN_S = 0.6, SAME_S = 0.33, BLEND = 0.8;
+// The defaults, still exported under their old names (the package's API); hardCuts reads the
+// weights in force (weights.cuts.hard).
+export const { winSec: WIN_S, sameSec: SAME_S, blend: BLEND } = cutWeights.defaults.hard;
 
 export function hardCuts(rows, rate) {
-  const n = rows.length, cuts = [];
+  const n = rows.length, cuts = [], w = cutWeights().hard;
   const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
   const change = rows.map((r, k) => (k ? r.hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 1].hist[i]), 0) / 2 : 0));
-  const half = Math.max(3, Math.round(WIN_S * rate));
+  const half = Math.max(3, Math.round(w.winSec * rate));
   for (let k = 1; k < n; k++) {
     if (rows[k].title || rows[k - 1].title) continue;
     const lo = Math.max(1, k - half, (cuts.at(-1) ?? 0) + 1), hi = Math.min(n, k + half + 1);
     const cB = median(change.slice(lo, k)), cA = median(change.slice(k + 1, hi));
     const mB = median(rows.slice(lo, k).map(r => r.motion)), mA = median(rows.slice(k + 1, hi).map(r => r.motion));
-    const colours = change[k] > 0.25 && change[k] > 3 * Math.max(cB, cA) + 0.05;
-    const picture = rows[k].motion > 8 && rows[k].motion > 4 * Math.max(mB, mA) + 1;
+    const colours = change[k] > w.colourMin && change[k] > w.colourOver * Math.max(cB, cA) + w.colourPlus;
+    const picture = rows[k].motion > w.motionMin && rows[k].motion > w.motionOver * Math.max(mB, mA) + w.motionPlus;
     const last = cuts.at(-1);
     const across = k >= 2 ? rows[k].hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 2].hist[i]), 0) / 2 : 0;
-    const same = last != null && (rows[k].t - rows[last].t < SAME_S - 1e-9 || (k - last === 1 && across > BLEND * (change[k - 1] + change[k])));
-    if ((colours || picture) && rows[k].motion > 2 && !same) { cuts.push(k); rows[k].cut = true; }
+    const same = last != null && (rows[k].t - rows[last].t < w.sameSec - 1e-9 || (k - last === 1 && across > w.blend * (change[k - 1] + change[k])));
+    if ((colours || picture) && rows[k].motion > w.motionFloor && !same) { cuts.push(k); rows[k].cut = true; }
   }
   return cuts;
 }

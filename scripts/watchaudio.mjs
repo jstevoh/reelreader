@@ -68,17 +68,27 @@
  * A singer phrasing in quick syllables can read as voice; rap will.
  */
 
+import { defineWeights } from './watchweights.mjs';
+
 const SR = 8000, N = 256, HOP = 128;
-const SILENT_DB = -45, CLIP = 32700;
 const BIN = SR / N;                                  // 31.25 Hz
-const BAND_LO = Math.ceil(300 / BIN), BAND_HI = Math.floor(3400 / BIN); // bins 10..108
-// The voice gates (see the comment above for each one's reason).
-const MIN_BAND = 0.5, MAX_FLAT = 0.5, MAX_ZCR = 0.45;
 const MOD_N = 64;                                    // 1.024 s of frames at 62.5 a second
-const MOD_MIN_DEPTH = 6, MOD_MIN_RATIO = 0.5;
-const MOD_STEP = 8;
-const PER_N = 192, PER_LAG = [12, 64], PER_MAX = 0.6;  // 3 s around; lags 0.2 to 1 s                                  // the modulation window moves 0.128 s at a time
-const FILL_GAP = 0.2, MIN_SPEECH = 0.25;
+const MOD_STEP = 8;                                  // the modulation window moves 0.128 s at a time
+const PER_N = 192, PER_LAG = [12, 64];               // 3 s around; lags 0.2 to 1 s
+
+/**
+ * The voice gates and bars (see the comment above for each one's reason),
+ * adjustable through the config's `weights.audio` (scripts/watchweights.mjs,
+ * docs/weights.md). The sample rate, frame and window sizes are how the read
+ * is computed and stay constants. The speech band defaults to bins 10..108.
+ */
+export const audioWeights = defineWeights('audio', {
+  silentDb: -45, clip: 32700, bandLoHz: 300, bandHiHz: 3400,
+  minBand: 0.5, maxFlat: 0.5, maxZcr: 0.45,
+  modMinDepth: 6, modMinRatio: 0.5, syllableLoHz: 3, syllableHiHz: 8, modTopHz: 15, periodicMax: 0.6,
+  fillGapSec: 0.2, minSpeechSec: 0.25,
+  voiceShareMin: 0.02, clippedShareMin: 0.001,
+}, 'voice and music from the sound alone (watchaudio.mjs)');
 
 const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
 const WIN = hann(N), MOD_WIN = hann(MOD_N);
@@ -115,8 +125,10 @@ const r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
  * dB (stats.tsv's loud_db), for the loudness range, else the frames' own
  * levels are used. Null with no samples.
  */
-export function audioRead(pcm, { loud = null } = {}) {
+export function audioRead(pcm, { loud = null, w = audioWeights() } = {}) {
   if (!pcm || pcm.length < N) return null;
+  const CLIP = w.clip, SILENT_DB = w.silentDb;
+  const BAND_LO = Math.ceil(w.bandLoHz / BIN), BAND_HI = Math.floor(w.bandHiHz / BIN);
   let clipped = 0;
   for (let i = 0; i < pcm.length; i++) if (pcm[i] >= CLIP || pcm[i] <= -CLIP) clipped++;
   const F = Math.floor((pcm.length - N) / HOP) + 1;
@@ -151,7 +163,7 @@ export function audioRead(pcm, { loud = null } = {}) {
   // Syllable-rate modulation of the speech band's level, over 1 s windows (a 2 s window let one 0.3 s breath dominate the envelope's spectrum: on the made speech, 52% voice against 69%)
   // moved 0.128 s at a time; each frame takes the window centred nearest it.
   const fps = SR / HOP, modOk = new Uint8Array(F);
-  const lo = Math.round(3 * MOD_N / fps), hi = Math.round(8 * MOD_N / fps), all = Math.round(15 * MOD_N / fps);
+  const lo = Math.round(w.syllableLoHz * MOD_N / fps), hi = Math.round(w.syllableHiHz * MOD_N / fps), all = Math.round(w.modTopHz * MOD_N / fps);
   const mr = new Float64Array(MOD_N), mi = new Float64Array(MOD_N);
   for (let c = 0; c < F; c += MOD_STEP) {
     const s0 = Math.max(0, Math.min(F - MOD_N, c - MOD_N / 2)), len = Math.min(MOD_N, F);
@@ -162,10 +174,10 @@ export function audioRead(pcm, { loud = null } = {}) {
     fft(mr, mi);
     let syl = 0, tot = 0;
     for (let k = 1; k <= all; k++) { const p = mr[k] * mr[k] + mi[k] * mi[k]; tot += p; if (k >= lo && k <= hi) syl += p; }
-    let ok = depth > MOD_MIN_DEPTH && tot > 0 && syl / tot > MOD_MIN_RATIO;
+    let ok = depth > w.modMinDepth && tot > 0 && syl / tot > w.modMinRatio;
     // Syllables come at an uneven pace; a beat, a strum or a tremolo repeats.
     // An envelope that matches itself shifted by 0.2 to 1 s over the three
-    // seconds around (normalised autocorrelation over PER_MAX) is music,
+    // seconds around (normalised autocorrelation over periodicMax) is music,
     // however syllable-like its rate.
     if (ok) {
       const p0 = Math.max(0, c + MOD_STEP / 2 - PER_N / 2), p1 = Math.min(F, p0 + PER_N), L = p1 - p0;
@@ -176,22 +188,22 @@ export function audioRead(pcm, { loud = null } = {}) {
         let cc = 0; for (let i = p0; i + lag < p1; i++) cc += (bandDb[i] - m) * (bandDb[i + lag] - m);
         per = Math.max(per, (cc / e) * (L / (L - lag)));
       }
-      if (e > 0 && per > PER_MAX) ok = false;
+      if (e > 0 && per > w.periodicMax) ok = false;
     }
     for (let f = c; f < Math.min(F, c + MOD_STEP); f++) modOk[f] = ok ? 1 : 0;
   }
 
   const voiced = new Uint8Array(F);
-  for (let f = 0; f < F; f++) voiced[f] = db[f] > SILENT_DB && band[f] > MIN_BAND && flat[f] < MAX_FLAT && zcr[f] < MAX_ZCR && modOk[f] ? 1 : 0;
+  for (let f = 0; f < F; f++) voiced[f] = db[f] > SILENT_DB && band[f] > w.minBand && flat[f] < w.maxFlat && zcr[f] < w.maxZcr && modOk[f] ? 1 : 0;
   // Close short gaps between voice frames.
-  const gap = Math.round(FILL_GAP * fps);
+  const gap = Math.round(w.fillGapSec * fps);
   for (let f = 0, last = -1; f < F; f++) {
     if (!voiced[f]) continue;
     if (last >= 0 && f - last > 1 && f - last - 1 <= gap) for (let g = last + 1; g < f; g++) voiced[g] = 1;
     last = f;
   }
   let active = 0, firstSpeechSec = null;
-  const need = Math.ceil((MIN_SPEECH * SR - N) / HOP) + 1;
+  const need = Math.ceil((w.minSpeechSec * SR - N) / HOP) + 1;
   for (let f = 0, run = 0; f < F; f++) {
     if (voiced[f]) { active++; run++; if (run >= need && firstSpeechSec == null) firstSpeechSec = ((f - run + 1) * HOP) / SR; } else run = 0;
   }
@@ -214,14 +226,14 @@ export function audioRead(pcm, { loud = null } = {}) {
 }
 
 /** One line for summary.md, or none without a read. */
-export function audioLines(a) {
+export function audioLines(a, w = audioWeights()) {
   if (!a) return [];
   const pct = x => `${Math.round(x * 100)}%`;
-  const voice = a.speechActiveShare >= 0.02
+  const voice = a.speechActiveShare >= w.voiceShareMin
     ? `a voice in about ${pct(a.speechActiveShare)} of it, first at ${a.firstSpeechSec != null ? `${a.firstSpeechSec.toFixed(1)} s` : 'no steady stretch'}`
     : 'no voice heard';
   const parts = [voice, `silent ${pct(a.silenceShare)}`];
   if (a.loudnessRangeDb != null) parts.push(`loudness range ${a.loudnessRangeDb.toFixed(0)} dB`);
-  if (a.clippingShare >= 0.001) parts.push(`clipped on ${(a.clippingShare * 100).toFixed(1)}% of samples`);
+  if (a.clippingShare >= w.clippedShareMin) parts.push(`clipped on ${(a.clippingShare * 100).toFixed(1)}% of samples`);
   return [`- voice and music (from the sound alone, a rule of thumb): ${parts.join('; ')}; speech band ${pct(a.speechBandRatio ?? 0)} of the energy, flatness ${a.spectralFlatness?.toFixed(2) ?? '?'}`];
 }

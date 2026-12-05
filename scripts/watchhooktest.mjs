@@ -152,7 +152,8 @@ check('(c) a call\'s weights, sound alone and full up to 3 s: the late clip 50 (
     loud.h && `${loud.h.score}; tuned ${loud.h.tuned}`);
   let bad = '';
   try { await read('late-bad', lateFile, { weights: { hook: { weights: { faces: 1 } } } }); bad = 'accepted'; } catch (e) { bad = e.message; }
-  check('(c) a run with a misspelt weight stops and says so, not a quiet default', /no setting "weights.faces"/.test(bad), bad);
+  // Since R-150 the run checks every section through scripts/watchweights.mjs, whose message names the path.
+  check('(c) a run with a misspelt weight stops and says so, not a quiet default', /weights\.hook \(useWeights\)\.weights\.faces is not a weight/.test(bad), bad);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

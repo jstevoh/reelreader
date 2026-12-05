@@ -75,8 +75,17 @@
  */
 
 import { TW, TH } from './watchcuts.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const REPEAT = Object.freeze({ maxFrames: 300, hold: 0.1, floor: 0.2, loopGap: 2.0, loopWindow: 1.0 });
+/**
+ * The read's numbers, adjustable through the config's `weights.repetition`
+ * (scripts/watchweights.mjs, docs/weights.md); `loopScoreMin` is the loop
+ * score from which a period and its times are named. REPEAT is the defaults,
+ * kept as the package's API; a caller's own `o` still wins.
+ */
+export const repeatWeights = defineWeights('repetition', { maxFrames: 300, hold: 0.1, floor: 0.2, loopGap: 2.0, loopWindow: 1.0, loopScoreMin: 0.5 },
+  'unique frames, loops and held stills (watchrepeat.mjs)');
+export const REPEAT = repeatWeights.defaults;
 
 // Mean absolute difference in percent of full brightness, as watchcuts.mjs's.
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return (s / a.length) * 100; };
@@ -88,7 +97,7 @@ const r3 = v => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
  * flags title, cut, fade). Returns { frames, uniqueFrameShare, loopScore,
  * loopSimilarity, loopPeriod, loopAt, staticHoldShare } or null.
  */
-export function repetitionRead({ thumbs, rows }, o = REPEAT) {
+export function repetitionRead({ thumbs, rows }, o = repeatWeights()) {
   const n = Math.min(thumbs.length, rows.length);
   const ok = [];
   for (let k = 0; k < n; k++) if (!rows[k].title && thumbs[k]?.length === TW * TH) ok.push(k);
@@ -151,8 +160,8 @@ export function repetitionRead({ thumbs, rows }, o = REPEAT) {
     uniqueFrameShare: r3(unique / m),
     loopScore: at ? r3(Math.max(0, score)) : null,
     loopSimilarity: at ? r3(1 - best / 100) : null,
-    loopPeriod: at && score >= 0.5 ? r3(t[at[1]] - t[at[0]]) : null,
-    loopAt: at && score >= 0.5 ? [r3(t[at[0]]), r3(t[at[1]])] : null,
+    loopPeriod: at && score >= (o.loopScoreMin ?? 0.5) ? r3(t[at[1]] - t[at[0]]) : null,
+    loopAt: at && score >= (o.loopScoreMin ?? 0.5) ? [r3(t[at[0]]), r3(t[at[1]])] : null,
     staticHoldShare: pairs ? r3(held / pairs) : null,
   };
 }

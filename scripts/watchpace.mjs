@@ -72,12 +72,27 @@
  */
 
 import { esc } from './watchreport.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const HOOK_S = 3;
-export const MIN_SHOTS = 4;
-export const PENALTY = 5;
-export const SIGMA_FLOOR = 0.15;
-export const SPLIT_RATIO = 1.5;
+/**
+ * The pace read's numbers, adjustable through the config's `weights.pace`
+ * (scripts/watchweights.mjs, docs/weights.md). The exported names below are
+ * the defaults, kept as the package's API; the read uses the weights in force.
+ * `alphaMin` (the 1/f slope's segment) is how the slope is computed, not a bar,
+ * so it stays a constant.
+ */
+export const paceWeights = defineWeights('pace', {
+  hookSec: 3, hookMinSpans: 4, soundDb: -45,
+  minShots: 4, penalty: 5, sigmaFloor: 0.15, splitRatio: 1.5,
+  paceRatio: 1.33,
+  curve: { windowDiv: 10, windowMinSec: 5 },
+}, 'shot rhythm, sections by pace, the opening against the rest (watchpace.mjs)');
+const PD = paceWeights.defaults;
+export const HOOK_S = PD.hookSec;
+export const MIN_SHOTS = PD.minShots;
+export const PENALTY = PD.penalty;
+export const SIGMA_FLOOR = PD.sigmaFloor;
+export const SPLIT_RATIO = PD.splitRatio;
 export const ALPHA_MIN = 64;
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -145,12 +160,12 @@ export function shotRhythm(lengths) {
  * MIN_SHOTS long at least. Then neighbouring runs whose average lengths
  * differ by less than SPLIT_RATIO are joined, the closest pair first.
  */
-export function paceBreaks(lengths, { minShots = MIN_SHOTS, penalty = PENALTY, ratio = SPLIT_RATIO } = {}) {
+export function paceBreaks(lengths, { minShots = paceWeights().minShots, penalty = paceWeights().penalty, ratio = paceWeights().splitRatio, sigmaFloor = paceWeights().sigmaFloor } = {}) {
   const x = lengths.map(v => Math.log(Math.max(1e-3, v)));
   const n = x.length;
   if (n < 2 * minShots) return [];
   const d = []; for (let i = 1; i < n; i++) d.push(Math.abs(x[i] - x[i - 1]));
-  const sigma = Math.max(SIGMA_FLOOR, (median(d) ?? 0) / (0.6745 * Math.SQRT2));
+  const sigma = Math.max(sigmaFloor, (median(d) ?? 0) / (0.6745 * Math.SQRT2));
   const beta = penalty * sigma * sigma * Math.log(n);
   const S = [0], Q = [0];
   for (let i = 0; i < n; i++) { S.push(S[i] + x[i]); Q.push(Q[i] + x[i] * x[i]); }
@@ -187,8 +202,8 @@ export function paceBreaks(lengths, { minShots = MIN_SHOTS, penalty = PENALTY, r
  * motion and its median loudness (whichever of them vary across windows).
  */
 export function intensityCurve({ rows, boundaries, from, end }) {
-  const span = end - from;
-  const W = Math.max(5, span / 10);
+  const span = end - from, cw = paceWeights().curve;
+  const W = Math.max(cw.windowMinSec, span / cw.windowDiv);
   if (span < 2 * W) return null;
   const wins = [];
   for (let a = from; a + W <= end + 1e-6; a += W / 2) {
@@ -216,8 +231,9 @@ export function intensityCurve({ rows, boundaries, from, end }) {
  * under four openings long (nothing to hold the opening against).
  */
 export function hookRead({ rows, boundaries, from, end, hasSound }) {
-  const span = end - from, H = HOOK_S;
-  if (span < 4 * H) return null;
+  const w = paceWeights();
+  const span = end - from, H = w.hookSec;
+  if (span < w.hookMinSpans * H) return null;
   const inHook = boundaries.filter(t => t < from + H).length;
   const after = boundaries.filter(t => t >= from + H).length;
   const restPerHook = (after / (span - H)) * H;
@@ -229,14 +245,14 @@ export function hookRead({ rows, boundaries, from, end, hasSound }) {
     const lH = median(rows.filter(r => r.t < from + H && r.loud != null).map(r => r.loud));
     const lR = median(rows.filter(r => r.t >= from + H && r.loud != null).map(r => r.loud));
     if (lH != null && lR != null) loudDiff = lH - lR;
-    const first = rows.find(r => r.loud != null && r.loud > -45);
+    const first = rows.find(r => r.loud != null && r.loud > w.soundDb);
     soundAt = first ? first.t - from : null;
   }
   return { seconds: H, firstCut: boundaries.length ? boundaries[0] - from : null, cuts: inHook, restPerHook,
     motionRatio: mH != null && mR ? mH / mR : null, loudDiff, soundAt };
 }
 
-const paceWord = (len, overall) => (len < overall / 1.33 ? 'quick' : len > overall * 1.33 ? 'slow' : 'even');
+const paceWord = (len, overall, k = paceWeights().paceRatio) => (len < overall / k ? 'quick' : len > overall * k ? 'slow' : 'even');
 
 /**
  * The whole read. `shots` is shotList's result; `rows` watch.mjs's samples;
@@ -275,7 +291,7 @@ export function paceLines(p) {
     if (h.loudDiff != null) parts.push(`loudness ${h.loudDiff >= 0 ? '+' : ''}${h.loudDiff.toFixed(0)} dB against the rest`);
     if (h.soundAt != null) parts.push(`sound from ${h.soundAt.toFixed(1)} s`);
     out.push(`- opening: ${parts.join('; ')} (what the opening does, not whether it holds an audience)`);
-  } else out.push(`- opening: under ${4 * 3} s watched, so no opening to hold against the rest`);
+  } else out.push(`- opening: under ${paceWeights().hookMinSpans * paceWeights().hookSec} s watched, so no opening to hold against the rest`);
   const r = p.rhythm;
   if (r.n > 1) {
     const bits = [`${r.n} shots, average ${r.mean.toFixed(1)} s, median ${r.median.toFixed(1)} s, spread (CV) ${r.cv.toFixed(2)}`];
