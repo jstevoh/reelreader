@@ -98,8 +98,13 @@ export function hookRead({ rows = [], from = 0, cutTimes = [], opening = null, a
     c.motion = { score: s, mean: r2(mean), cuts, why: `mean change ${mean.toFixed(1)}% a sample${cuts ? `, ${cuts} cut${cuts > 1 ? 's' : ''}` : ', no cut'}` };
   } else c.motion = { score: null, why: 'not read (fewer than two samples in the opening)' };
 
-  if (text) {
-    const first = text.map(x => x.t).filter(t => t >= 0 && t < o.seconds).sort((a, b) => a - b)[0];
+  // `text` is either finds ([{ t }]) or the on-screen text read itself
+  // (watchtext.mjs: its `opening.firstAt`, seconds from the window's
+  // start, corner logos already left out). A read that failed ({ error })
+  // counts as not read.
+  const finds = Array.isArray(text) ? text : text && !text.error && text.opening ? (text.opening.firstAt != null ? [{ t: text.opening.firstAt }] : []) : null;
+  if (finds) {
+    const first = finds.map(x => x.t).filter(t => t >= 0 && t < o.seconds).sort((a, b) => a - b)[0];
     const s = first == null ? 0 : first <= o.TEXT_FULL ? 1 : o.TEXT_LATE;
     c.text = { score: s, firstSec: first ?? null, why: first == null ? 'no words on screen' : `words on screen at ${first.toFixed(1)} s` };
   } else c.text = { score: null, why: 'not read (no on-screen text reader yet)' };

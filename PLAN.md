@@ -643,7 +643,7 @@ spec of five bottlenecks, each checked against the code before it was taken:
   report's Hook section (a row per part, why it scored) and design.json `hook` say which.
   Made 6 s clips at 4/s, faces off: drifting colour with a cut at 1.5 s and a tone from 0.2 s
   100 (strong); a grey still with no sound 0 (weak, motion alone); the first frame held 3 s and
-  a tone from 2.5 s 0 motion, sound 0.2, about 8. watchhooktest, 15 new. Gaps: the weights and
+  a tone from 2.5 s 0 motion, sound 0.2, about 8. watchhooktest, 16 new. Gaps: the weights and
   full marks are a rule of thumb, not fitted to anything an audience did; wire `text` to the
   on-screen text reader and `audio` to R-122's read when each lands on main; the face part
   reads three frames (0.5, 1.5, 2.5 s) and misses a face that is gone between them; not tried

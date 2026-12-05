@@ -48,6 +48,9 @@ const parts = h => Object.entries(h.components).map(([k, v]) => `${k} ${v.score}
   check('(a) a still opening with two cuts inside it (the third after): motion 0.5', cut.components.motion.score === 0.5 && cut.components.motion.cuts === 2, cut.components.motion.why);
   const late = hookRead({ rows: rows(0), text: [{ t: 2.2 }, { t: 4 }] }), none = hookRead({ rows: rows(0), text: [{ t: 3.5 }] });
   check('(a) text at 2.2 s: 0.6; text only after 3 s: 0', late.components.text.score === 0.6 && none.components.text.score === 0, `${late.components.text.score}, ${none.components.text.score}`);
+  const tr = hookRead({ rows: rows(0), text: { opening: { textBy3s: true, firstAt: 1.0 } } }), tn = hookRead({ rows: rows(0), text: { opening: { textBy3s: false, firstAt: null } } }), te = hookRead({ rows: rows(0), text: { error: 'x', lines: [] } });
+  check('(a) the text read\'s own shape: first at 1 s full, none 0, a failed read not read', tr.components.text.score === 1 && tn.components.text.score === 0 && te.components.text.score === null,
+    `${tr.components.text.score}, ${tn.components.text.score}, ${te.components.text.score}`);
   const voice = hookRead({ rows: rows(0, 0), hasAudio: true, audio: { firstSpeechSec: 1.75 } });
   check('(a) sound at once and a voice at 1.75 s: sound part 0.75', voice.components.sound.score === 0.75 && /a voice at 1.8 s/.test(voice.components.sound.why), voice.components.sound.why);
   const noVoice = hookRead({ rows: rows(0, 0), hasAudio: true, audio: { firstSpeechSec: null } });
