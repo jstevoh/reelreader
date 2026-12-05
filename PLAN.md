@@ -462,6 +462,24 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   its times; on the test set, hand-labelled place, people count and main action per shot, the
   agreement printed; the skill's eval fails a critique that states a caption as measured
   (captions are "the model says", checked on the sheet).
+  - ~~on-screen text~~ shipped (the first half of R-64, `scripts/watchtext.mjs`): when words are
+    on the picture, how long each piece stays, its box, place and kind (caption, title, lower
+    third, corner mark), the coverage, burned-in captions and their share of the time, and
+    `opening.textBy3s` for the hook read, in design.json `text` and a summary line. The finder is
+    plain JavaScript (edge-dense cells joined into lines, held for two samples by a stroke
+    signature, a harder second pass on busy grounds); the words come from macOS Vision or
+    Tesseract when one is on the machine, and a piece neither reads three letters from at a mean
+    confidence of 60 is dropped. Made clips (watchtexttest, 29 checks): a title and three
+    captions on a still ground read back with their times to the sample and their words exactly
+    (Tesseract); a caption on moving noise and a title on a zooming fractal are found at their
+    times; noise, a fractal and a moving gradient with no text read none. Tried and dropped: a
+    1-cell crop margin ("tthird linesnow)" for "third line now"; 3 cells reads it), grey crops
+    for Tesseract on outlined captions ("MitlelOver Fractal"; the letters' fill alone reads
+    right), and a learned detector (EAST, DBNet: 25-90 MB in operators not written here).
+    Gaps: not yet tried on real captioned footage, or on the Mac's Vision reader; scene text (a
+    sign) is mostly missed; word-by-word captions that change faster than a sample (0.25 s) are
+    lost; vertical and curved text are not found; not shown in report.html yet; the `look` and
+    `agent` describers above are still open.
 - **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.

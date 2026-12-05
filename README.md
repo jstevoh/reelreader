@@ -145,6 +145,7 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader <file> --no-text                 # no on-screen text read
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
@@ -186,6 +187,15 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
 with no face reads "wide, or no one in it".
+
+**On-screen text.** reelreader finds the words put on the picture (captions, titles, lower
+thirds, a corner logo) in plain JavaScript, with nothing to install: when each piece appears,
+how long it stays, where it sits and how much of the frame it covers, and whether a run of
+them is burned-in captions. It reads the words themselves only with a reader already on your
+machine: Apple's Vision on a Mac (part of macOS), else Tesseract if it is on your PATH
+(`brew install tesseract`, `apt install tesseract-ocr`). `REELREADER_OCR=off` keeps it to
+finding; `--no-text` skips the read. It finds straight, high-contrast text laid on by an
+editor; text in the scene (a sign, a T-shirt) it mostly misses.
 
 **Graded against reference tools.** `reelreader agree` sets reelreader's reads beside the
 tools a video person already trusts, with the numbers their own papers use: cuts against
