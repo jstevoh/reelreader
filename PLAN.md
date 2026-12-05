@@ -61,6 +61,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
 | R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
+| R-130 | niche benchmarks: `reelreader benchmark` makes a reference set from a folder or a batch, `reelreader compare … --against` places a clip among it as percentiles per measure (pace, shots, beat, motion, colour, loops, card) | ~~shipped~~ this PR |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 | R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-126); without the model the run says so and goes on | ~~shipped~~ (this PR) |
 | R-135 | platform fit: shape, length, resolution, loudness (BS.1770 via ffmpeg `ebur128`) and safe zones against YouTube Shorts, TikTok, Instagram Reels and YouTube, from the platforms' own pages as read 2026-12-05 (`PLATFORMS` in `scripts/watchplatform.mjs`, sources in `docs/platforms.md`); burnt-in overlays and where the detail sits checked against each app's buttons and caption; design.json `platform`, a summary section; `watchplatformtest.mjs`, 25 known answers (tones read -9.0 and -22.9 LUFS for -9.0 and -23.0) | ~~shipped~~ (this PR) |
@@ -773,6 +774,31 @@ spec of five bottlenecks, each checked against the code before it was taken:
   box again at full size); **R-140d** expression on real footage against a hand-labelled set
   (RAF-DB and AffectNet are research-only: eval, never shipped); YuNet's landmarks follow an
   in-frame tilt only in part (0.06 rad for 0.35), so roll is not reported.
+
+### Against a niche (the owner, 2026-12-05: the brainstorm's items 2 to 9, built in parallel)
+
+- ~~**R-130**~~ shipped: niche benchmarks. Nothing said whether a clip's 20 cuts a minute is
+  high for its kind: `reelreader benchmark <folder|playlist|list|batch.json> [--name N]` writes
+  `benchmark.json` (each reference clip's measures, named by file name only, read at
+  `--metrics-only`; any finished `--batch` is already one), and `reelreader compare <clip|batch
+  folder> --against <benchmark.json|batch|folder>` writes `compare.md` and `compare.json`: per
+  measure (length, pace, average shot, cuts on a beat, tempo, motion, colourfulness, contrast,
+  hue spread, swells, frames not repeated, loop score, card score) the clip's value, its
+  mid-rank percentile among the n reference clips, their median and middle 80%, and, outside
+  that 80%, the side in the measure's own neutral words ("faster cutting"), never "better". A
+  clip in the set is left out of its own comparison, by name; under 5 clips a measure gets its
+  rank only. `scripts/watchcompare.mjs`; batch rows now carry the repetition read (uniqueShare,
+  loopScore). Made clips: five takes cut every 4 s (10.0 cuts a minute each) against one cut
+  every second (55.0): pace 100th percentile, average shot 0th, a slow take against the rest
+  50th and not called out. watchcomparetest, 20 new (four mutants each turn it red).
+- **R-131** a benchmark that ships: build one per YouTube-UGC category (Gaming, Sports, Vlog,
+  HowTo, Music video and the rest; CC BY, on the NAS) on the Mac and ship the small
+  benchmark.json files, so `--against ugc:vlog` works with no folder of one's own. Only
+  licence-clean sets; the eval-only sets (Maxwell, DIVIDE-3k, VADB) are never committed, as
+  benchmarks either.
+- **R-132** the measures the sibling reads add (hook score, dead stretches, on-screen text, faces
+  to camera, platform fit) join `MEASURES` in watchcompare.mjs as they land, one line each; and
+  the comparison as a section of the clip's report.html, not only compare.md.
 
 ### Platforms
 

@@ -135,6 +135,8 @@ export function batchRow(key, item, r) {
     motion: motions.length ? motions[motions.length >> 1] : null,
     score: cardScore(r.card), verdict: r.card?.verdict ?? null,
     best: r.best ? { from: r.best.from, to: r.best.to } : null,
+    // The repetition read (R-123), so a benchmark can place a loop among loops (R-130).
+    uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
     read: cardMetrics(r),
   };
 }
