@@ -9,6 +9,11 @@
   result `motionPerSec`. `--batch` now watches every clip at 4 samples a second unless
   `--rate` is given. New exports `hardCuts`, `motionPerSec`, `WIN_S`, `SAME_S`, `BLEND`
   (watchcuts.mjs) and `BATCH_RATE` (watchbatch.mjs).
+- Voice, music and silence from the sound alone (PLAN R-122, from a user's v0.3.0 brief):
+  design.json gains `audio` (speechBandRatio, spectralFlatness, zcr, speechActiveShare,
+  firstSpeechSec, loudnessRangeDb, silenceShare, clippingShare; null with no sound) and
+  summary.md a "voice and music" line. New module `scripts/watchaudio.mjs` exports `audioRead`,
+  `audioLines` and `fft`. stats.tsv is unchanged.
 - Long videos refine their cut times from a window around each cut, not a decode of every
   frame (PLAN R-120, from a user's batch): a 5-minute 720p clip with 40 cuts went from 8.2 s to
   1.6 s for the same times. `shots.refined` says `windows` or `whole`. New flags:
