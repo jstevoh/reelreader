@@ -81,6 +81,7 @@ import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
+import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
 import { describe } from './watchwords.mjs';
@@ -605,8 +606,11 @@ async function watch() {
   const isTitle = footage.isTitle;
 
   let prev = null;
+  // Where the picture's detail sits, for the platform safe zones (R-135).
+  const placeDetail = detailAcc();
   for (let k = 0; k < sampled.length; k++) {
     const px = sampled[k], W = w, H = h;
+    detailFrame(placeDetail, px, W, H);
     let lum = 0, sat = 0, dark = 0, bright = 0, diff = 0, coloured = 0, mCount = 0;
     const hue = new Float64Array(8), hist = new Float32Array(64), hue12 = new Float32Array(12), hv = new Float32Array(39);
     const N = W * H;
@@ -673,6 +677,20 @@ async function watch() {
     });
     rows.forEach((r, k) => (r.loud = loud[k]));
   }
+
+  // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
+  // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
+  // The shape is the stored size as a player shows it: turned by a phone's
+  // rotation flag, and stretched by a display aspect when the header has one
+  // (the decoded frames are cropped and scaled for the reads, so not those).
+  const platform = (() => {
+    let [sw, sh] = pr.stored.split('x').map(Number);
+    const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
+    let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
+    if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
+    const ln = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
+    return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [] });
+  })();
 
   // Hard cuts. Motion alone cannot find them: liquid footage changes
   // smoothly however fast it moves, and a fast pour changes more every
@@ -1018,9 +1036,9 @@ async function watch() {
     critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
-  const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, repetition, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), repetition }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), repetition, platform }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1049,6 +1067,7 @@ async function watch() {
     '',
     ...footageLines(footage),
     '',
+    ...(platform ? [...platformLines(platform), ''] : []),
     '## Read as',
     '',
     mode.line,

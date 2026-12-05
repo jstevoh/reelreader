@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Platform fit (PLAN R-135): design.json gains `platform` { aspect, shape, size, duration,
+  loudness { integrated, truePeak }, platforms { shorts, tiktok, reels, youtube: { fits, checks,
+  checked, sources } } }, and summary.md a "Platform fit" section: shape, length, resolution,
+  loudness (BS.1770, ffmpeg `ebur128`) and safe zones (burnt-in overlays and where the detail
+  sits, against each app's buttons and caption), each against the platform's published numbers
+  with the page and date (`docs/platforms.md`). New module `scripts/watchplatform.mjs`, exports
+  `PLATFORMS`, `platformRead`, `platformLines`, `measureLoudness`, `detailAcc`, `detailFrame`,
+  `GX`, `GY`; `watchVideo`'s result gains `platform`.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
