@@ -94,6 +94,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { anyOf } from './watchffmpeg.mjs';
+import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -139,21 +140,23 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
  * that fails is never used (a cached one is fetched again). Throws with a
  * sentence the summary can print when there is none to be had.
  */
-export async function modelBytes({ env = process.env, fetcher = globalThis.fetch } = {}) {
-  if (env.REELREADER_FACE_MODEL) {
-    const b = fs.readFileSync(env.REELREADER_FACE_MODEL);
-    if (sha(b) !== MODEL.sha256) throw new Error(`REELREADER_FACE_MODEL is not ${MODEL.file} (its SHA-256 differs)`);
+export async function modelBytes({ env = process.env, fetcher = globalThis.fetch, model = MODEL, envKey = 'REELREADER_FACE_MODEL', what = 'the face model', off = '--no-faces' } = {}) {
+  // `model`, `envKey`, `what` and `off` let the expression read
+  // (watchfaces.mjs) fetch its own model by the same rules.
+  if (env[envKey]) {
+    const b = fs.readFileSync(env[envKey]);
+    if (sha(b) !== model.sha256) throw new Error(`${envKey} is not ${model.file} (its SHA-256 differs)`);
     return b;
   }
-  const dir = cacheDir(env), file = path.join(dir, MODEL.file);
-  if (fs.existsSync(file)) { const b = fs.readFileSync(file); if (sha(b) === MODEL.sha256) return b; }
+  const dir = cacheDir(env), file = path.join(dir, model.file);
+  if (fs.existsSync(file)) { const b = fs.readFileSync(file); if (sha(b) === model.sha256) return b; }
   let b;
   try {
-    const r = await fetcher(MODEL.url);
+    const r = await fetcher(model.url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     b = Buffer.from(await r.arrayBuffer());
-  } catch (e) { throw new Error(`could not fetch the face model (${e.cause?.code ?? e.message}); set REELREADER_FACE_MODEL to a copy of ${MODEL.file}, or pass --no-faces`); }
-  if (sha(b) !== MODEL.sha256) throw new Error('the face model fetched does not match its SHA-256, so it was not used');
+  } catch (e) { throw new Error(`could not fetch ${what} (${e.cause?.code ?? e.message}); set ${envKey} to a copy of ${model.file}, or ${off === '--no-faces' ? 'pass --no-faces' : off}`); }
+  if (sha(b) !== model.sha256) throw new Error(`${what} fetched does not match its SHA-256, so it was not used`);
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + '.part', b); fs.renameSync(file + '.part', file); } catch { /* an unwritable cache only costs a fetch next time */ }
   return b;
 }
@@ -363,6 +366,26 @@ export function runOnnx(g, input) {
       case 'MaxPool': y = maxPool(a, at); break;
       case 'Resize': y = resize(a, Array.from(c.data), at); break;
       case 'Transpose': y = transpose(a, at.perm); break;
+      // PRelu, Flatten and Gemm are the expression model's (watchfaces.mjs:
+      // MobileFaceNet, a per-channel PRelu after most Convs and one Gemm at
+      // the end); YuNet has none of them.
+      case 'PRelu': {
+        y = T(a.shape); const A = a.data, S = b.data, Y = y.data, C = a.shape[1], plane = A.length / C;
+        for (let ch = 0; ch < C; ch++) { const k = S.length === 1 ? S[0] : S[ch]; for (let i = ch * plane, e = i + plane; i < e; i++) Y[i] = A[i] > 0 ? A[i] : k * A[i]; }
+        break;
+      }
+      case 'Flatten': { const ax = at.axis ?? 1, lead = a.shape.slice(0, ax).reduce((p, d) => p * d, 1); y = T([lead, a.data.length / lead], a.data); break; }
+      case 'Gemm': {
+        // y = alpha * A * B' + beta * C, A one row (batch of one); B as stored, transposed when transB.
+        const [K] = [a.data.length], tb = at.transB, N = tb ? b.dims[0] : b.dims[1], al = at.alpha ?? 1, be = at.beta ?? 1;
+        if (at.transA) throw new Error('Gemm with transA not run here');
+        y = T([1, N]);
+        for (let n = 0; n < N; n++) {
+          let acc = 0; for (let k = 0; k < K; k++) acc += a.data[k] * (tb ? b.data[n * K + k] : b.data[k * N + n]);
+          y.data[n] = al * acc + (c ? be * c.data[c.data.length === 1 ? 0 : n] : 0);
+        }
+        break;
+      }
       case 'Reshape': {
         const want = Array.from(b.data), total = a.data.length;
         const known = want.reduce((p, d, i) => p * (d === -1 ? 1 : d === 0 ? a.shape[i] : d), 1);
@@ -414,7 +437,11 @@ export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
       if (score < minScore) continue;
       const r = Math.floor(i / cols), c = i % cols;
       const cx = (c + box[i * 4]) * s, cy = (r + box[i * 4 + 1]) * s, w = Math.exp(box[i * 4 + 2]) * s, h = Math.exp(box[i * 4 + 3]) * s;
-      found.push({ x: cx - w / 2, y: cy - h / 2, w, h, score });
+      // The five landmarks (R-140, watchfaces.mjs): the eye on the picture's
+      // left, the other eye, the nose tip, then the mouth's left and right
+      // corners, each (column + dx, row + dy) * stride as the box's centre.
+      const kp = out[`kps_${s}`]?.data, kps = kp ? [0, 1, 2, 3, 4].map(j => [(c + kp[i * 10 + 2 * j]) * s, (r + kp[i * 10 + 2 * j + 1]) * s]) : null;
+      found.push({ x: cx - w / 2, y: cy - h / 2, w, h, score, kps });
     }
   }
   found.sort((p, q) => q.score - p.score);
@@ -423,7 +450,7 @@ export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
   // Clip to the picture (padding is not picture).
   return kept.map(f => {
     const x0 = Math.max(0, f.x), y0 = Math.max(0, f.y), x1 = Math.min(W, f.x + f.w), y1 = Math.min(H, f.y + f.h);
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, score: f.score };
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, score: f.score, kps: f.kps };
   }).filter(f => f.w > 0 && f.h > 0);
 }
 
@@ -491,7 +518,7 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
  * decode the picture again. Returns the summary { counts, closest, widest,
  * lines } or, with no detector to be had, { error, lines }.
  */
-export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null }) {
+export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, expressions = false, exprModel = null }) {
   const t0 = Date.now();
   let g = detector;
   if (!g) {
@@ -503,15 +530,28 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const open = openingTimes(from, end);
   const frames = await framesAt({ ff, seek, pre, from, times: [...times, ...open] });
   let k = 0;
+  const perShot = [];
   for (let s = 0; s < list.length; s++) {
     const ff_ = picks[s].map(() => frames[k++]).filter(Boolean);
+    perShot.push(ff_);
     if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
-    const r = shotScaleFrom(ff_.map(f => detectFaces(g, f.px, f.W, f.H)), ff_[0].H);
+    const found = ff_.map(f => (f.faces = detectFaces(g, f.px, f.W, f.H)));
+    const r = shotScaleFrom(found, ff_[0].H);
     Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces });
   }
   const of = frames.slice(times.length).filter(Boolean);
-  const opening = openingFrom(of.map(f => detectFaces(g, f.px, f.W, f.H)), of[0]?.H ?? INPUT_H);
-  return { ...scaleSummary(list, opening), seconds: (Date.now() - t0) / 1000 };
+  const openFaces = of.map(f => detectFaces(g, f.px, f.W, f.H));
+  const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
+  // Turned to the camera in the opening (R-140), for the hook read: the
+  // share of the opening's frames whose largest face is turned to it.
+  if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (q.h > p.h ? q : p)).kps)?.toward).length / of.length;
+  // Screen time, head turn and the opt-in expression read (watchfaces.mjs),
+  // from the frames already decoded and the faces already found.
+  let expr = exprModel, exprError = null;
+  if (expressions && !expr) { try { expr = await loadExpressions({ env }); } catch (e) { exprError = e.message; } }
+  const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
+  const sum = scaleSummary(list, opening);
+  return { ...sum, faces, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
 }
 
 /**
