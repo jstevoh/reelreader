@@ -216,7 +216,13 @@ export async function buildDataset(dir, { grades, license = 'cc0-1.0', repo = HF
   return { dir, version, commit, ffmpeg, clips: made.length };
 }
 
-const listed = dir => fs.readdirSync(dir).filter(f => f !== 'SHA256SUMS' && fs.statSync(path.join(dir, f)).isFile()).sort();
+// Files that are not the dataset's: the sums themselves, and what the Hub adds
+// to every repository it holds. The first `verify` of a copy downloaded from
+// the Hub (2026-12-05) failed on ".gitattributes: not in SHA256SUMS" though
+// all 30 dataset files matched; that file is Hugging Face's (it marks which
+// files go to large-file storage), so it is left out of the sums and the check.
+const NOT_OURS = new Set(['SHA256SUMS', '.gitattributes']);
+const listed = dir => fs.readdirSync(dir).filter(f => !NOT_OURS.has(f) && fs.statSync(path.join(dir, f)).isFile()).sort();
 export function writeSums(dir) {
   fs.writeFileSync(path.join(dir, 'SHA256SUMS'), listed(dir).map(f => `${sha256(path.join(dir, f))}  ${f}\n`).join(''));
 }
