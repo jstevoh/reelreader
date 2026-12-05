@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- TransNet V2 as an optional cut reader (`--cuts transnet`, `scripts/watchtransnet.mjs`, PLAN
+  R-89). The network (MIT, code and weights) runs in plain JavaScript with a small WebAssembly
+  SIMD kernel, no PyTorch and no package to install; its weights are fetched once from the
+  PyTorch port's wheel on PyPI, checked by SHA-256 and cached (`REELREADER_TRANSNET_MODEL` for
+  an offline copy). Its cuts and dissolves replace the rules' in the shots, shot list and report,
+  whose shots section names it as a model source. On the two made reels (46 boundaries) cuts F1
+  0.98 against the rules' 0.85, the same boundaries as the PyTorch port. Off by default; without
+  the model the run goes on and says so. New exports in `watchtransnet.mjs`; `shotList` takes an
+  optional `cutAt` (additive).
 - The skill and the story brief ask for a morph check on generated clips (each shot's first,
   middle and last frame) and for the why, the cost and the kind of claim behind each change a
   critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.
