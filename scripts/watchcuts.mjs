@@ -146,3 +146,91 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null }) {
   }
   return out;
 }
+
+/**
+ * Hard cuts, in seconds rather than samples (PLAN R-121).
+ *
+ * What was reported: a user batching a few hundred clips found the cut rate
+ * drifting with clip length. watch.mjs picks its sampling rate from the
+ * length (ten a second up to about a minute and a half, two a second at ten
+ * minutes), and this finder counted its windows in samples: the samples
+ * around a cut were "six either side", 0.6 s at ten a second and 3 s at two;
+ * and two cuts within "max(2, rate / 3)" samples were one cut, so at one
+ * sample a second a cut one second after another was always thrown away.
+ * A fast edit watched at a low rate lost cuts for no reason but the rate.
+ *
+ * Both are seconds now:
+ *
+ *   - Around a cut is WIN_S either side, and never fewer than three samples
+ *     (a median of one or two samples is one noisy sample). WIN_S is 0.6 s,
+ *     which is the old six samples at ten a second: the default rate for any
+ *     clip under a minute and a half reads exactly as before, so every
+ *     calibration on short clips (the self-test, the known-answer reels, the
+ *     agreement with PySceneDetect in docs/agreement.md) still holds. The
+ *     user's brief suggested 1.5 s; a wider window reaches into the next shot
+ *     on a fast edit (shots of a second are common there) and its median
+ *     then reads that shot's change, so a cut between two fast shots stops
+ *     being an outlier. The floor of three samples makes the window wider
+ *     than 0.6 s below five samples a second, which only matters for the
+ *     median's robustness, not for which cuts are allowed.
+ *   - Two cuts closer than SAME_S (a third of a second) are one cut, blended
+ *     over two samples (a short dissolve). At ten a second that is the old
+ *     rule exactly (three samples). Below three samples a second the next
+ *     sample is already more than a third of a second on, and a cut there is
+ *     a new one unless the sample between is a mix of its neighbours, the
+ *     same arithmetic findDissolves reads: for a blend the colours go from
+ *     the old shot to the new one by way of the middle sample, so the change
+ *     across both samples is the sum of the two steps (the L1 distance is
+ *     additive along a mix); for a shot of its own between two others the
+ *     change across both is well under the sum (to different colours each
+ *     time) or near none (a cut back). Over BLEND (0.8) of the sum is a
+ *     blend. A fixed threshold on the second step's size was tried first and
+ *     failed on made rows: both halves of an even blend change alike.
+ *
+ * `rows` carry t (seconds), motion, hist (64 colour bins' shares) and title;
+ * the finder marks `cut` on each row it picks, as watch.mjs did inline, and
+ * returns the indices. Held by scripts/watchcutstest.mjs at 1, 2, 4 and 10
+ * samples a second on rows made with known cuts.
+ */
+export const WIN_S = 0.6, SAME_S = 0.33, BLEND = 0.8;
+
+export function hardCuts(rows, rate) {
+  const n = rows.length, cuts = [];
+  const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
+  const change = rows.map((r, k) => (k ? r.hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 1].hist[i]), 0) / 2 : 0));
+  const half = Math.max(3, Math.round(WIN_S * rate));
+  for (let k = 1; k < n; k++) {
+    if (rows[k].title || rows[k - 1].title) continue;
+    const lo = Math.max(1, k - half, (cuts.at(-1) ?? 0) + 1), hi = Math.min(n, k + half + 1);
+    const cB = median(change.slice(lo, k)), cA = median(change.slice(k + 1, hi));
+    const mB = median(rows.slice(lo, k).map(r => r.motion)), mA = median(rows.slice(k + 1, hi).map(r => r.motion));
+    const colours = change[k] > 0.25 && change[k] > 3 * Math.max(cB, cA) + 0.05;
+    const picture = rows[k].motion > 8 && rows[k].motion > 4 * Math.max(mB, mA) + 1;
+    const last = cuts.at(-1);
+    const across = k >= 2 ? rows[k].hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 2].hist[i]), 0) / 2 : 0;
+    const same = last != null && (rows[k].t - rows[last].t < SAME_S - 1e-9 || (k - last === 1 && across > BLEND * (change[k - 1] + change[k])));
+    if ((colours || picture) && rows[k].motion > 2 && !same) { cuts.push(k); rows[k].cut = true; }
+  }
+  return cuts;
+}
+
+/**
+ * Motion per second (PLAN R-121). `motion` in stats.tsv is the change between
+ * one sample and the next, so a clip watched at four samples a second reads
+ * bigger numbers than the same clip at ten, and a batch whose rate followed
+ * each clip's length mixed the two. design.json now says the rate it was
+ * watched at, and motion times the rate: the median, 90th percentile and
+ * highest, over samples that are not a cut, inside a dissolve or a title card
+ * (as everything else that reads motion leaves them out). This is per second
+ * only to first order: change over a quarter of a second is less than two and
+ * a half times the change over a tenth when the motion turns inside it (shape()
+ * in watch.mjs measured a peak 7.4 times the median at ten and 5.3 at four), so
+ * the batch now also watches every clip at one rate (watchbatch.mjs, BATCH_RATE).
+ */
+export function motionPerSec(rows, rate) {
+  const v = rows.filter((r, k) => k > 0 && !r.cut && !r.fade && !r.title).map(r => r.motion * rate).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * v.length))];
+  const r2 = x => Math.round(x * 100) / 100;
+  return { median: r2(q(0.5)), p90: r2(q(0.9)), max: r2(v.at(-1)) };
+}
