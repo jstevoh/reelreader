@@ -6,8 +6,8 @@
 # each of GitHub's runners, and a run took 35 to 55 minutes from push to green.
 # The owner chose (2026-12-05) to keep every platform before a merge and run it
 # in parts, with the Mac as a fourth platform, over gating on the Mac alone.
-# Every part runs on Linux (Node 20 and 22) and Windows whether or not the Mac
-# takes its share: the Mac adds macOS, it replaces nothing.
+# Every part runs on Linux (Node 22) and Windows whether or not the Mac takes
+# its share, and on Node 20 either on the Mac (when awake) or on Linux.
 #
 # The Mac is a self-hosted runner, and this repository is public, so three
 # fences keep anyone else's code off it: a fork's pull request never reaches
@@ -34,7 +34,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [22]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: node scripts/testparts.mjs ${{ matrix.part }}/4
+  # Node 20 runs on the owner's Mac when it is awake (test-mac below), and here
+  # only when it is not, or for a fork's pull request (whose `mac` job is
+  # skipped). The owner's choice, 2026-12-05: every Node version and every
+  # system is still tested before a merge, and a run with the Mac awake asks
+  # GitHub for 8 jobs, not 12. GitHub's free plan runs 20 at once, and with
+  # eight pull requests pushing at once runs had queued 20 minutes and more.
+  test-node20:
+    name: test (20, part ${{ matrix.part }}/4)
+    needs: mac
+    if: ${{ !cancelled() && needs.mac.outputs.mac != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +112,7 @@ jobs:
           MAC_RUNNER_OFF: ${{ vars.MAC_RUNNER_OFF }}
         run: node scripts/macrunner.mjs
   test-mac:
-    name: test-mac (22, part ${{ matrix.part }}/4)
+    name: test-mac (${{ matrix.node }}, part ${{ matrix.part }}/4)
     needs: mac
     if: needs.mac.outputs.mac == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, reelreader-mac]
@@ -97,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22]
+        node: [20, 22]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4

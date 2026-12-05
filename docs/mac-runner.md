@@ -16,9 +16,11 @@ before a merge and make each faster, rather than gate pull requests on the Mac a
   the parts lose or repeat a command, or if test.yml runs fewer parts than it deals.
   `node scripts/testparts.mjs --list 4` prints the parts; `node scripts/testparts.mjs 2/4`
   runs one, as CI does.
-- **The Mac adds macOS; it replaces nothing.** When the Mac is awake, a same-repo run also
-  runs the four parts there (label `reelreader-mac`, Node 22, Homebrew's ffmpeg). When it is
-  not, the run is what it was before the Mac.
+- **The Mac adds macOS and takes Node 20.** When the Mac is awake, a same-repo run runs the
+  four parts there on Node 20 and 22 (label `reelreader-mac`, Homebrew's ffmpeg), and Linux
+  runs Node 22 only: 8 jobs asked of GitHub instead of 12 (the owner's choice, 2026-12-05,
+  after a busy hour queued runs 20 minutes on the free plan's 20 jobs at once). When it is
+  asleep, and for a fork's pull request, Linux runs Node 20 as well, as before the Mac.
 - **The probe.** A job that asks for a self-hosted label waits up to a day for one, and the
   queue counts toward no timeout. So the `mac` job first asks whether the Mac is awake
   (`scripts/macrunner.mjs`), and only then are the Mac parts queued. The Mac says so itself:
@@ -29,6 +31,12 @@ before a merge and make each faster, rather than gate pull requests on the Mac a
   notice saying why. No key is stored for any of it (ChromaGlass's probe asks the runners
   API, which needs a stored token with Administration rights). The repository variable
   `MAC_RUNNER_OFF=1` sets the Mac aside without touching it.
+- **Awake and with room.** The Mac is three runners shared by every run; GitHub is twenty
+  jobs at once. So the probe also counts, with the workflow's own token, the Mac jobs of other
+  runs: any waiting for a runner, or all three running, and this run is GitHub's alone, Node 20
+  included. On 2026-12-05, before this rule, eight pull requests each sent the Mac 8 parts and
+  one run's last Mac part started two hours after the run began, its GitHub parts long green.
+  `node scripts/macrunnertest.mjs` holds the counting.
 
 ## The fences (the repository is public)
 
