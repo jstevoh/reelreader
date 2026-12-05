@@ -204,6 +204,9 @@ check('(g) the summary: 6 of 8 shots move, 1 handheld, and the moves', /- camera
   summary.split('\n').filter(l => /^- camera/.test(l)).join(' | '));
 const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
 check('(g) design.json carries it without its lines', dj.camera?.shots?.length === SHOTS.length && dj.camera.moving === 6 && !('lines' in dj.camera), `${dj.camera?.shots?.length} ${dj.camera?.moving}`);
+// R-121: the rate a run was watched at and its motion per second, so runs at different rates compare.
+const mps = dj.motionPerSec;
+check('(g) design.json says its rate (4) and motion per second (median <= p90 <= max)', dj.rate === 4 && mps && mps.median > 0 && mps.median <= mps.p90 && mps.p90 <= mps.max, `rate ${dj.rate} ${JSON.stringify(mps)}`);
 const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
 const ids = [...page.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 check('(g) report.html has Camera moves after Pace and structure', ids[ids.indexOf('pace') + 1] === 'camera' && /<h2[^>]*>Camera moves/.test(page), ids.join(', '));
