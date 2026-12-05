@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Loops and endings (PLAN R-137): design.json gains `ending` { seam { jump, step, ratio,
+  seamless, crossfade, audioJumpDb, audioStepDb, audioSeamless }, ending { kind (loop, end card,
+  fade, cut to black, still, abrupt), audio (fade, silent, cut off, settles, runs on), fadeTo,
+  card, energy { tailSeconds, endsAt, motionRatio, loudnessDeltaDb, cutRatio, verdict (builds,
+  holds, trails off) } } }: whether the end runs back into the start without a jump in picture
+  or sound, how the clip ends, and whether its last stretch keeps up. Made clips of each kind
+  read as that kind (`scripts/watchendingtest.mjs`). New module `scripts/watchending.mjs`,
+  exports `endingRead`, `endingLine` and `ENDING`; `watchVideo`'s result gains `ending`.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
