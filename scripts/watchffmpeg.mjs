@@ -24,3 +24,73 @@ export function clipAudio(ffPath) {
 export function ffmpegVersion(ffPath) {
   return (spawnSync(ffPath, ['-version'], { encoding: 'utf8' }).stdout ?? '').split('\n')[0].trim() || 'unknown ffmpeg';
 }
+
+/**
+ * How deep an expression tree ffmpeg will build (libavutil/eval.c,
+ * MAX_DEPTH): past it the parser's node maker returns nothing and the filter
+ * fails with "Cannot allocate memory", whatever memory is free.
+ */
+export const EXPR_DEPTH = 100;
+
+/**
+ * Join `terms` with `+` for a select filter, nested so ffmpeg can parse it.
+ *
+ * What was reported (a user's batch run on 0.2.4, 2026-12): the shot scale
+ * read failed on every video with more than about thirty shots, ffmpeg
+ * printing "Cannot allocate memory" and the whole watch stopping with it,
+ * and the story sheets were silently missing on long videos. Both built one
+ * select expression that summed a term per wanted frame, a+b+c+...: ffmpeg
+ * parses a chain of `+` left to right into a tree one level deeper per
+ * term, and since ffmpeg 7.1 a tree deeper than 100 levels is refused (the
+ * Ubuntu 6.1 that CI runs has no limit, which is why no test saw it). Three
+ * frames a shot, a term three levels deep each: 98 frames, 33 shots, is the
+ * last that parses, which is the user's "30+ shots".
+ *
+ * The obvious fix, one ffmpeg run per twenty frames, decodes the whole video
+ * again for every twenty: fifteen decodes for a hundred shots. Brackets do
+ * the same job in the one decode: sixteen terms to a bracket, sixteen
+ * brackets to the next, so 4096 frames nest 48 levels deep, and the sum and
+ * so the frames kept are the same as the flat chain's.
+ */
+export function anyOf(terms, group = 16) {
+  if (terms.length <= group) return terms.join('+');
+  const parts = [];
+  for (let i = 0; i < terms.length; i += group) parts.push(`(${terms.slice(i, i + group).join('+')})`);
+  return anyOf(parts, group);
+}
+
+/**
+ * The depth of the tree ffmpeg's parser builds for `expr`, counted as
+ * libavutil/eval.c counts it (a leaf 0; `+ - * / ^` one above the deeper
+ * side; a function one above its deepest argument; brackets add nothing), so
+ * a test can hold an expression under EXPR_DEPTH on an ffmpeg that has no
+ * limit of its own.
+ */
+export function exprDepth(expr) {
+  let i = 0;
+  const s = expr.replace(/\s+/g, '');
+  const chain = (next, ops) => {
+    let d = next();
+    while (i < s.length && ops.includes(s[i])) { i++; d = Math.max(d, next()) + 1; }
+    return d;
+  };
+  const primary = () => {
+    if (s[i] === '+' || s[i] === '-') i++;
+    if (s[i] === '(') { i++; const d = expr_(); i++; return d; }
+    const m = /^[A-Za-z_][\w]*/.exec(s.slice(i));
+    if (m && s[i + m[0].length] === '(') {
+      i += m[0].length + 1;
+      let d = expr_();
+      while (s[i] === ',') { i++; d = Math.max(d, expr_()); }
+      i++;
+      return d + 1;
+    }
+    const n = /^[\w.]+/.exec(s.slice(i));
+    i += n ? n[0].length : 1;
+    return 0;
+  };
+  const pow = () => chain(primary, '^');
+  const term = () => chain(pow, '*/');
+  const expr_ = () => chain(term, '+-');
+  return expr_();
+}

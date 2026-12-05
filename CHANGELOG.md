@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Long videos no longer lose the shot scale read or the story sheets on ffmpeg 7.1 and later
+  (PLAN R-119, from a user's batch): the select filters summed one term per frame in a chain
+  ffmpeg now refuses past 100 levels ("Cannot allocate memory"); they are bracketed, still one
+  decode. A failure inside the scale read now costs only its line. design.json's `scale` gains
+  `opening` (a face in the first three seconds: `hasFace`, `faceCount`, `maxFaceHeight`). New
+  exports: `anyOf`, `exprDepth`, `EXPR_DEPTH` (watchffmpeg.mjs), `framesAt`, `openingTimes`,
+  `openingFrom` (watchscale.mjs); `scaleSummary(list, opening)` takes an optional second argument.
 - The skill and the story brief ask for a morph check on generated clips (each shot's first,
   middle and last frame) and for the why, the cost and the kind of claim behind each change a
   critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.
