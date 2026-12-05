@@ -39,6 +39,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | Item | What | State |
 |---|---|---|
 | 0.1.0 | first public release: npm with provenance, plugin + marketplace, skill zip | ~~shipped~~ 2026-11-28 |
+| 0.3.0 | the batch-scale release: R-111..R-118 (a user's first review) and R-119..R-123 (the same user's batch spec: ffmpeg 7.1 select depth, windowed cut refinement and `--metrics-only`, rate-invariant cuts and `motionPerSec`, voice and music from the sound, repetition and loops) | ~~shipped~~ 2026-12-05 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -366,11 +367,19 @@ misreads on liquid footage. In order within each group, groups in order.
   wide shot, and the others proposed with them) and ship them with reelreader, even though they
   make the package heavier. Each model gets a known-answer test on the test set (and made clips),
   its size and run time stated in the README, and a way to run without it.
-- **R-7** the structure read costs about a minute and a half of its test here (55 checks in
-  82 s on the cloud); `npm test` is now past ten minutes. If CI time grows, split the test
-  jobs rather than drop checks.
-- **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
-  ffmpeg-full.
+- **R-7** shipped (2026-12-05): CI runs `npm test` in four parts side by side
+  (`scripts/testparts.mjs`, which reads the parts from `npm test` itself; repotest (h) holds
+  that the parts run each command exactly once and that test.yml runs every part), on Linux
+  (Node 20, 22) and Windows as before, and on the owner's Mac as a fourth platform when it is
+  awake (self-hosted, `docs/mac-runner.md`; a fork's pull request never reaches it; the Mac says it is awake with a heartbeat, so no key is stored). Before:
+  21 to 32 minutes of `npm test` per job, 35 to 55 minutes push to green over that day's 15
+  runs; 728 s in a row on the Mac. After: see the PR. Open: **R-7a** a separate macOS user for
+  the runners, so a job cannot read the owner's home (needs the owner's admin password once);
+  **R-7b** a watchdog that moves the Mac parts to nothing when the Mac sleeps after the probe
+  said awake (today such a run waits for the Mac to wake).
+- **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
+  (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
+  there. Still open: ffmpeg-full.
 
 ## Tier 2: helps others (anyone running reelreader on their own footage)
 
@@ -603,6 +612,22 @@ spec of five bottlenecks, each checked against the code before it was taken:
   read now costs only its line. The read also says whether a face is on screen in the first
   three seconds (`scale.opening`). watchscaletest (g) 1 new, (h) 7 new. Not tried: ffmpeg 7.1+
   itself (none in the cloud); the depth is counted as eval.c counts it.
+- ~~**R-121**~~ shipped: cut finding and motion that do not change with the sampling rate (a
+  user's batch of 15 s clips at ten samples a second and ten-minute videos at two lost cuts on
+  the long ones). The hard-cut finder moved to watchcuts.mjs (`hardCuts`) with its windows in
+  seconds: 0.6 s either side (at least three samples), which is the old six samples at ten a
+  second, so every short clip reads exactly as before (watchcutstest (a): the same samples on
+  93 made cuts; the known-answer reel 36 of 41 right, unchanged); two cuts under a third of a
+  second apart are one; a cut on the very next sample is a new one unless the sample between
+  is a mix of its neighbours (a blend). Made film (watchcutratetest, twelve cuts, shots of 1 to 4.5 s):
+  7 found at one sample a second before, 12 of 12 at 1, 2, 4 and 10 after. design.json gains `rate` and
+  `motionPerSec` (median, p90, max of motion times rate, cuts, fades and titles left out): one
+  steady take reads 8.0, 7.7, 8.1 at 2, 4, 10 a second where motion per sample is 4.0, 1.9,
+  0.8. `--batch` watches every clip at 4 a second unless `--rate` is given (watchbatchtest
+  (k)). Not taken from the brief: its 1.5 s window, which reaches into the next shot on fast
+  edits and would move every calibration at ten a second. Gap: an edit whose shots are all
+  under two samples long cannot be read by any outlier test; the floor rate of two a second
+  stays for that reason.
 - ~~**R-120**~~ shipped: the frame-exact cut times decoded every native frame of the whole
   video for a few cuts, the step that took the user's 5-20 minute clips past a 180 s timeout.
   A long seekable clip now decodes a window around each cut (`-ss` seeks, four at a time),
@@ -617,8 +642,21 @@ spec of five bottlenecks, each checked against the code before it was taken:
   general read's detail line and before/after compare use it). Gap: the other full decodes
   (autocrop's pre-pass, the blockiness stills, pictureStart) were left as they are; the
   autocrop pass on a long clip is about 30 frames, the stills six.
-- **R-121** cut finding and motion that do not change with the sampling rate.
-- **R-122** speech against music from the sound already decoded (`audio` in design.json).
+- ~~**R-122**~~ shipped: no read could tell a voice from music or silence without subtitles, so
+  the opening's "sound from 0.0 s" fired on intro music ten seconds before anyone spoke (item 4
+  of a user's v0.3.0 brief). `scripts/watchaudio.mjs` reads the 8 kHz samples watch.mjs already
+  decodes (no second decode, no model): speech-band ratio, spectral flatness, zero-crossing rate,
+  a voice share and first-speech time (band, flatness, a 3-8 Hz syllable-rate swing of over 6 dB
+  in the second around each frame, and an envelope that does not repeat at 0.2-1 s lags),
+  loudness range, silence and clipping shares, as `audio` in design.json and one summary line.
+  Made signals: a steady tone, a held chord, plucks over a 4 Hz tremolo, a 4.5 Hz tremolo and a
+  click track read no voice (the two tremolos read 99% before the repetition test); unevenly
+  paced harmonic speech 69%; noise 0%, also opened at the syllable pace; music then speech at
+  5.0 s reads 5.25 s. watchaudiotest, 23 checks. Gaps: (1) never held to real speech with known
+  times (a labelled speech/music set such as MUSAN, eval only unless the licence allows);
+  (2) a whisper is missed and fast-phrased singing or rap may read as voice; (3) pace.hook could
+  report `speechAt` beside `soundAt` once (1) is done; (4) advanced mode's YAMNet describer
+  (PR #30) should be compared against it on the same clips.
 - ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
   thumbnails made for the dissolve read were dropped unread for anything else; now
   `scripts/watchrepeat.mjs` reads three measures from them into design.json `repetition`:

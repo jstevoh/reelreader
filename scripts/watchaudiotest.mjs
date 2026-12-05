@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+/**
+ * The speech, music and silence read (PLAN R-122, scripts/watchaudio.mjs).
+ *
+ *   node scripts/watchaudiotest.mjs
+ *
+ * Each measure is held to 8 kHz signals made here, whose answers are known
+ * because they were made that way:
+ *
+ *   (a) the FFT: a 1 kHz sine in 256 points puts its energy in bin 32 and
+ *       nowhere else (within 1e-9), and an impulse is flat;
+ *   (b) silence: 10 s of zeros is all silent, no voice, no first speech;
+ *   (c) a steady 440 Hz tone: in the speech band and tonal (flatness under
+ *       0.2) but never a voice, since it never rises and falls;
+ *   (d) a chord held as a music bed (220, 277, 330, 440, 554 Hz with their
+ *       harmonics, a slow 0.5 Hz swell): in the band and harmonic, read as
+ *       no voice, and its loudness range under 6 dB;
+ *   (e) syllable-paced "speech": a 140 Hz voice with harmonics through
+ *       3400 Hz, its loudness opened and closed syllable by syllable at an
+ *       uneven pace (0.12 to 0.32 s each) with a breath every 2 s: a voice
+ *       over 60% of the clip, first within 0.1 s of its start, the speech
+ *       band over 0.7 of the energy; and music that moves at a syllable's
+ *       rate but repeats (plucks every half second over a 4 Hz tremolo
+ *       chord, a 4.5 Hz tremolo tone, a 120 bpm click track) is no voice
+ *       (before the repetition test the first two read 99%);
+ *   (f) white noise: flatness over 0.7, zero-crossing rate near 0.5, no
+ *       voice; the same noise opened at the voice's syllable pace (a rattle, bursts
+ *       of applause) passes the syllable-rate and repetition tests and is still no voice, kept
+ *       out by its flatness (a whisper, being noise, is missed the same way);
+ *   (g) a tone at 1.6x full scale, clipped to 16 bits: clippingShare over
+ *       0.3, where the same tone at half scale reads 0;
+ *   (h) the hook case the read was asked for: 5 s of the music bed and then
+ *       the speech over it, the bed ducked 14 dB as a mix does under a
+ *       voice: first speech within 0.3 s of 5.0 s (with a 2 s modulation
+ *       window it read 4.61 s: the window around 4.6 s already held the
+ *       speech; the 1 s window reads 5.25 s);
+ *   (i) the voice moved to 300 frames per second, out of the syllable
+ *       rate (a 25 Hz flutter), is not a voice: the 3-8 Hz test, and not
+ *       the band, does the work;
+ *   (j) end to end: a 12 s film made with ffmpeg, a tone for 4 s then the
+ *       speech, watched; design.json has audio with first speech near 4 s
+ *       and summary.md the voice line; a film with no sound has audio null.
+ *
+ * Mutants (each tried by hand, 2026-12-05, each turned this red): the
+ * modulation gate removed (c, d, h, i, j), the flatness gate removed (f, the
+ * opened noise), the gap closing removed (e, h, j), the repetition test removed (e, the plucks and tremolo). About twenty seconds.
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fft, audioRead, audioLines } from './watchaudio.mjs';
+
+let total = 0, failed = 0;
+const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const near = (a, b, tol) => a != null && Math.abs(a - b) <= tol;
+const show = a => JSON.stringify(a);
+
+let seed = 11;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const SR = 8000;
+const toPcm = xs => Int16Array.from(xs, x => Math.max(-32768, Math.min(32767, Math.round(x * 32767))));
+const gen = (sec, f) => Array.from({ length: Math.round(sec * SR) }, (_, i) => f(i / SR, i));
+
+// (a) FFT
+{
+  const re = Float64Array.from({ length: 256 }, (_, i) => Math.sin((2 * Math.PI * 1000 * i) / SR)), im = new Float64Array(256);
+  fft(re, im);
+  const p = [...re].map((r, k) => Math.hypot(r, im[k]));
+  check('a: a 1 kHz sine lands in bin 32 alone', near(p[32], 128, 1e-6) && p.every((x, k) => k === 32 || k === 224 || x < 1e-9), `bin 32 ${p[32].toFixed(3)}`);
+  const r2 = new Float64Array(256), i2 = new Float64Array(256); r2[0] = 1; fft(r2, i2);
+  check('a: an impulse is flat', [...r2].every((x, k) => near(Math.hypot(x, i2[k]), 1, 1e-12)));
+}
+
+const tone = (t, f, a = 0.3) => a * Math.sin(2 * Math.PI * f * t);
+const chord = t => {
+  const swell = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t);
+  let s = 0; for (const f of [220, 277.2, 329.6, 440, 554.4]) for (let h = 1; h <= 4; h++) s += Math.sin(2 * Math.PI * f * h * t) / h;
+  return 0.06 * swell * s;
+};
+// A voice: harmonics of 140 Hz from 2 to 24 (280-3360 Hz) with a weak
+// fundamental and a light vibrato, opened and closed syllable by syllable at
+// an uneven pace as talk is (each syllable 0.12 to 0.32 s, mean about 4.5 a
+// second, a 0.3 s breath every 2 s). `rate` scales the pace: 25/4.5 makes a
+// flutter.
+const SYL = (() => { const out = []; let t = 0; while (t < 30) { const d = 0.12 + 0.2 * rnd(); out.push([t, d]); t += d; } return out; })();
+const sylEnv = t => { let lo = 0, hi = SYL.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (SYL[m][0] <= t) lo = m; else hi = m - 1; } const [t0, d] = SYL[lo]; return Math.sin(Math.PI * Math.min(1, (t - t0) / d)) ** 1.5; };
+const voice = (t, rate = 4.5) => {
+  // The phase integrated from the pitch (140 Hz, 2% vibrato at 5 Hz), not
+  // f0(t) * t, which would sweep further from 140 Hz the longer it ran.
+  const ph = 2 * Math.PI * 140 * (t - (0.02 / (2 * Math.PI * 5)) * Math.cos(2 * Math.PI * 5 * t));
+  let s = 0.2 * Math.sin(ph); for (let h = 2; h <= 24; h++) s += Math.sin(ph * h) / Math.sqrt(h);
+  const syl = sylEnv((t * rate) / 4.5), breath = (t % 2) < 1.7 ? 1 : 0;
+  return 0.08 * s * syl * breath;
+};
+
+// (b) silence
+{
+  const a = audioRead(new Int16Array(10 * SR));
+  check('b: silence is all silent with no voice', a.silenceShare === 1 && a.speechActiveShare === 0 && a.firstSpeechSec === null && a.loudnessRangeDb === null, show(a));
+  check('b: and its line says no voice', /no voice heard; silent 100%/.test(audioLines(a)[0]), audioLines(a)[0]);
+}
+// (c) steady tone
+{
+  const a = audioRead(toPcm(gen(10, t => tone(t, 440))));
+  check('c: a steady 440 Hz tone is in the band and tonal but no voice', a.speechBandRatio > 0.95 && a.spectralFlatness < 0.2 && a.speechActiveShare === 0 && a.firstSpeechSec === null, show(a));
+}
+// (d) music bed
+{
+  const a = audioRead(toPcm(gen(10, chord)));
+  check('d: a held chord is harmonic, mostly in band, and no voice', a.spectralFlatness < 0.3 && a.speechBandRatio > 0.6 && a.speechActiveShare < 0.02 && a.firstSpeechSec === null, show(a));
+  check('d: its loudness range is under 6 dB', a.loudnessRangeDb < 6, show(a));
+}
+// (e) speech
+let speechA;
+{
+  const a = speechA = audioRead(toPcm(gen(10, t => voice(t))));
+  check('e: syllable-paced speech is a voice over 60% of the clip', a.speechActiveShare > 0.6, show(a));
+  check('e: first speech within 0.1 s of its start', near(a.firstSpeechSec, 0, 0.1), show(a));
+  check('e: the speech band holds over 0.7 of the energy', a.speechBandRatio > 0.7, show(a));
+  check('e: its line names the voice and when it starts', /a voice in about \d+% of it, first at 0\.\d s/.test(audioLines(a)[0]), audioLines(a)[0]);
+}
+// (f) noise
+{
+  const a = audioRead(toPcm(gen(10, () => 0.3 * (rnd() * 2 - 1))));
+  check('f: white noise is flat, crosses zero half the time, and no voice', a.spectralFlatness > 0.7 && near(a.zcr, 0.5, 0.05) && a.speechActiveShare === 0, show(a));
+}
+{
+  // Noise opened and closed at the voice's uneven syllable pace (a rattle,
+  // bursts of applause, a whisper): it passes the 3-8 Hz and repetition
+  // tests, so only the flatness keeps it out.
+  const a = audioRead(toPcm(gen(10, t => 0.3 * (rnd() * 2 - 1) * sylEnv(t))));
+  check('f: noise opened at the syllable pace is still no voice', a.speechActiveShare < 0.02, show(a));
+}
+// (e2) music at a syllable's rate that repeats
+{
+  const plucks = audioRead(toPcm(gen(10, t => 0.3 * Math.sin(2 * Math.PI * 1000 * t) * Math.exp(-12 * (t % 0.5)) + 0.1 * (Math.sin(2 * Math.PI * 330 * t) + Math.sin(2 * Math.PI * 440 * t)) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 4 * t)))));
+  const trem = audioRead(toPcm(gen(10, t => 0.3 * Math.sin(2 * Math.PI * 440 * t) * (0.5 + 0.5 * Math.sin(2 * Math.PI * 4.5 * t)))));
+  const clicks = audioRead(toPcm(gen(10, t => 0.5 * Math.sin(2 * Math.PI * 60 * t) * Math.exp(-30 * (t % 0.5)) + 0.3 * Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-80 * (t % 0.5)) + 0.05 * Math.sin(2 * Math.PI * 220 * t))));
+  check('e: plucks over a 4 Hz tremolo chord, a 4.5 Hz tremolo and a click track are no voice', plucks.speechActiveShare < 0.02 && trem.speechActiveShare < 0.02 && clicks.speechActiveShare < 0.02, `${plucks.speechActiveShare}, ${trem.speechActiveShare}, ${clicks.speechActiveShare}`);
+}
+// (g) clipping
+{
+  const hot = audioRead(toPcm(gen(4, t => tone(t, 440, 1.6)))), ok = audioRead(toPcm(gen(4, t => tone(t, 440, 0.5))));
+  check('g: a tone at 1.6x full scale is clipped on over 30% of samples', hot.clippingShare > 0.3, show(hot));
+  check('g: the same tone at half scale is not clipped', ok.clippingShare === 0, show(ok));
+  check('g: the line says so', /clipped on \d+\.\d% of samples/.test(audioLines(hot)[0]), audioLines(hot)[0]);
+}
+// (h) music then speech
+{
+  const a = audioRead(toPcm(gen(12, t => chord(t) * 0.2 + (t >= 5 ? voice(t - 5) : 0))));
+  check('h: 5 s of music, then speech: first speech within 0.3 s of 5.0 s', near(a.firstSpeechSec, 5, 0.3), show(a));
+}
+// (i) the voice at a 25 Hz flutter
+{
+  const a = audioRead(toPcm(gen(10, t => voice(t, 25))));
+  check('i: the same voice opened 25 times a second is not a voice', a.speechActiveShare < 0.05, `${show(a)} vs 4.5 a second ${speechA.speechActiveShare}`);
+}
+
+// (j) end to end
+{
+  const { watchVideo, findFfmpeg } = await import('./watch.mjs');
+  const ff = findFfmpeg();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-audio-'));
+  const wav = path.join(dir, 's.wav');
+  const xs = toPcm(gen(12, t => (t < 4 ? tone(t, 440, 0.2) : voice(t - 4))));
+  const hdr = Buffer.alloc(44);
+  hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + xs.length * 2, 4); hdr.write('WAVEfmt ', 8); hdr.writeUInt32LE(16, 16);
+  hdr.writeUInt16LE(1, 20); hdr.writeUInt16LE(1, 22); hdr.writeUInt32LE(SR, 24); hdr.writeUInt32LE(SR * 2, 28); hdr.writeUInt16LE(2, 32); hdr.writeUInt16LE(16, 34);
+  hdr.write('data', 36); hdr.writeUInt32LE(xs.length * 2, 40);
+  fs.writeFileSync(wav, Buffer.concat([hdr, Buffer.from(xs.buffer)]));
+  const film = path.join(dir, 'talk.mp4'), mute = path.join(dir, 'mute.mp4');
+  const mk = (args, f) => spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30:duration=12', ...args, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', f], { stdio: 'inherit' });
+  mk(['-i', wav, '-c:a', 'aac', '-b:a', '128k', '-shortest'], film);
+  mk([], mute);
+  const quiet = { report: false, faces: false, quiet: true, liquid: false };
+  const r = await watchVideo(film, { out: path.join(dir, 'o1'), ...quiet });
+  const d = JSON.parse(fs.readFileSync(path.join(r.out, 'design.json'), 'utf8'));
+  const sum = fs.readFileSync(path.join(r.out, 'summary.md'), 'utf8');
+  check('j: design.json carries the audio read, first speech near 4 s', near(d.audio?.firstSpeechSec, 4, 0.4) && d.audio.speechActiveShare > 0.3, show(d.audio));
+  check('j: summary.md has the voice line', /^- voice and music \(from the sound alone, a rule of thumb\): a voice in about \d+% of it, first at [34]\.\d s/m.test(sum), sum.split('\n').find(l => /voice and music/.test(l)) ?? 'no line');
+  check('j: the result carries it too', r.audio?.firstSpeechSec === d.audio.firstSpeechSec);
+  const m = await watchVideo(mute, { out: path.join(dir, 'o2'), ...quiet });
+  const dm = JSON.parse(fs.readFileSync(path.join(m.out, 'design.json'), 'utf8'));
+  check('j: a film with no sound has audio null and no voice line', dm.audio === null && !/voice and music/.test(fs.readFileSync(path.join(m.out, 'summary.md'), 'utf8')), show(dm.audio));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(`\n${total - failed}/${total} passed`);
+process.exit(failed ? 1 : 0);
