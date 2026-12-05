@@ -9,6 +9,28 @@
   longestSec, firstAt, pictureHoldShare } and summary.md a "dead stretches" line. New module
   `scripts/watchdead.mjs`, exports `deadStretchRead`, `soundOnsets`, `deadLines` and `DEAD`;
   `watchVideo`'s result gains `deadStretches`.
+
+## 0.3.1 (2026-12-05)
+
+TransNet V2 as an optional cut reader, and the first of the new reads (faces on screen, beat
+sync). Every change adds fields or options; nothing was renamed or dropped.
+
+- Beat sync (PLAN R-129): `shots.onBeat` gains `lag` (signed mean offset of the cuts that land
+  on a beat, positive when late), `spread` (mean distance of every hard cut from a beat) and `p`
+  (the chance the count is luck); `shots.motionOnBeat` counts big changes of motion inside shots
+  that land on a beat (or says the samples are too far apart to tell). summary.md gains a
+  "beat sync" line. New exports in `scripts/watchshots.mjs`: `offsetRead`, `binomTail`,
+  `motionAccents`, `motionOnBeat`, `syncLines` and the `ACCENT_*` constants.
+
+- TransNet V2 as an optional cut reader (`--cuts transnet`, `scripts/watchtransnet.mjs`, PLAN
+  R-89). The network (MIT, code and weights) runs in plain JavaScript with a small WebAssembly
+  SIMD kernel, no PyTorch and no package to install; its weights are fetched once from the
+  PyTorch port's wheel on PyPI, checked by SHA-256 and cached (`REELREADER_TRANSNET_MODEL` for
+  an offline copy). Its cuts and dissolves replace the rules' in the shots, shot list and report,
+  whose shots section names it as a model source. On the two made reels (46 boundaries) cuts F1
+  0.98 against the rules' 0.85, the same boundaries as the PyTorch port. Off by default; without
+  the model the run goes on and says so. New exports in `watchtransnet.mjs`; `shotList` takes an
+  optional `cutAt` (additive).
 - Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
   short-video audiences answer to, item 6). From the faces the shot scale read already finds:
   summary.md's `faces` line and design.json `scale.faces` { frames, framesWithFace, screenTime,

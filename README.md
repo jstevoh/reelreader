@@ -145,6 +145,7 @@ reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
+reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
@@ -187,6 +188,17 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
 with no face reads "wide, or no one in it".
+
+**Cuts by TransNet V2.** `--cuts transnet` has TransNet V2 (Souček and Lokoč 2020, MIT licence,
+code and weights) read the cuts and dissolves instead of reelreader's own rules. It sees every
+frame, so it finds the cuts the rules miss (into a fast shot, to black) and most dissolves, and
+puts each hard cut on its frame. reelreader runs it itself, in plain JavaScript with a small
+WebAssembly kernel, with no PyTorch and no package to install; it matches the PyTorch port's
+predictions to within 0.0000003. The weights (30 MB) are fetched once from the PyTorch port's
+wheel on PyPI, checked against PyPI's SHA-256 and kept in the same cache folder; offline, point
+`REELREADER_TRANSNET_MODEL` at a copy of the wheel or its `.pth`. It reads about 26 frames a
+second on four cores (a third of PyTorch's speed), so it is off unless asked for; without the model the run goes
+on with the rules' cuts and says so.
 
 **Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
 `faces` line and design.json's `scale.faces` give how much of the running time a face is on

@@ -4,7 +4,7 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-frame-exact] [--metrics-only] [--subs F] [--critique F]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
@@ -93,6 +93,7 @@ import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
 import { scaleRead, scaleOut } from './watchscale.mjs';
+import { transnetRead } from './watchtransnet.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines } from './watchquality.mjs';
@@ -102,7 +103,7 @@ import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watcht
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: 'own' };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -145,6 +146,7 @@ function parseArgs(argv) {
     // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
+    else if (a === '--cuts') { opt.cuts = v(); if (!['own', 'transnet'].includes(opt.cuts)) fail('--cuts wants own (the default) or transnet', 2); }
     // What the largest face is expressing, from a second small model fetched on
     // first use (scripts/watchfaces.mjs, R-140). Opt-in: a judgement about a
     // person is one a user asks for.
@@ -725,6 +727,45 @@ async function watch() {
   const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm, from: opt.from });
   thumbs.length = 0;
 
+  // With --cuts transnet, TransNet V2 reads the cuts and dissolves instead of
+  // the rules above (PLAN R-89; scripts/watchtransnet.mjs says what it is,
+  // where its weights come from and how it was checked). It sees every frame,
+  // so each hard cut keeps its frame's time (`cutAt`) and each gradual
+  // transition its span; on the sampled clock a cut is the first sample at or
+  // after the new shot's first frame, as the rules' cuts are. When the model
+  // cannot be had (offline, no cache) the run goes on with the rules' cuts
+  // and says so: an optional model is a line, not a failure.
+  let cutReader = null;
+  const cutAt = new Map();
+  if (opt.cuts === 'transnet') {
+    try {
+      const tn = await transnetRead({ file: opt.file, ff: ff(), from: opt.from, to: opt.to > opt.from ? opt.to : 0 });
+      const own = { cuts: cuts.length - dissolves.length, dissolves: dissolves.length };
+      for (const r of rows) r.cut = r.dissolve = r.fade = false;
+      cuts.length = 0; dissolves.length = 0;
+      const sampleAtOrAfter = t => { let k = 0; while (k < n - 1 && rows[k].t < t - 1e-6) k++; return k; };
+      for (const v of tn.transitions) {
+        if (v.kind === 'cut') {
+          const k = sampleAtOrAfter(v.t);
+          if (k < 1 || rows[k].t < v.t - 1e-6 || rows[k].cut) continue;
+          cuts.push(k); cutAt.set(k, v.t); rows[k].cut = true;
+        } else {
+          const from = Math.max(0, sampleAtOrAfter(v.tFrom) - 1), to = Math.max(from + 1, Math.min(n - 1, sampleAtOrAfter(v.tTo)));
+          const mid = Math.round((from + to) / 2);
+          if (mid < 1 || rows[mid].cut) continue;
+          dissolves.push({ from, to, mid, model: true });
+          for (let j = from + 1; j <= to; j++) rows[j].fade = true;
+          rows[mid].cut = rows[mid].dissolve = true; cuts.push(mid);
+        }
+      }
+      cuts.sort((x, y) => x - y);
+      cutReader = { model: tn.model, frames: tn.frames, fps: tn.fps, seconds: tn.seconds, own,
+        line: `- cuts read by ${tn.model} (--cuts transnet): ${cuts.length - dissolves.length} hard cuts and ${dissolves.length} gradual transitions in ${tn.frames} frames (${tn.seconds.toFixed(0)} s); the rules alone found ${own.cuts} and ${own.dissolves}` };
+    } catch (e) {
+      cutReader = { error: e.message, line: `- TransNet V2 was asked for but did not run (${e.message}); the cuts are reelreader's own` };
+    }
+  }
+
   // Pass 2: the chosen frames at tile size.
   const want = new Set();
   for (let i = 0; i < opt.frames; i++) want.add(Math.min(n - 1, Math.floor(((i + 0.5) * n) / opt.frames)));
@@ -972,7 +1013,7 @@ async function watch() {
   // A long clip with a duration in its header refines its cuts in windows
   // (R-120); pictureStart puts those windows on the samples' clock.
   const seekable = pr.duration != null && !/^https?:/.test(opt.file);
-  const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out,
+  const shots = await shotList({ rows, cuts, dissolves, cutAt, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out,
     frameExact: opt.frameExact, file: opt.file, seekable, ps: opt.frameExact && seekable && span > 30 ? pictureStart() : 0 });
   // How it opens, the rhythm of its shot lengths, its sections and its peak (R-8).
   // Close, medium or wide, from the largest face in each shot (R-11). The
@@ -1018,9 +1059,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, pace, camera, repetition, deadStretches, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, pace, camera, repetition, deadStretches, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, deadStretches }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, deadStretches, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {})}, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1033,6 +1074,7 @@ async function watch() {
     `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t) + (rows[k].dissolve ? ' (dissolve)' : '')).join(', ') : 'none'}${dissolves.length ? `; ${dissolves.length} of them dissolves, ${dissolves.map(v => `${((v.to - v.from) / rate).toFixed(1)} s`).join(', ')}` : ''}`,
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
+    ...(cutReader ? [cutReader.line] : []),
     ...shots.lines,
     ...(shotScale ? shotScale.lines : []),
     ...pace.lines,
@@ -1086,7 +1128,7 @@ async function watch() {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
       refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), shotSection(shots), paceSection(pace), cameraSection(camera)],
-        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), critique, fit: rated.fitNote ?? null } });
+        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
   if (opt.keep) {
