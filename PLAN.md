@@ -597,8 +597,20 @@ spec of five bottlenecks, each checked against the code before it was taken:
   read now costs only its line. The read also says whether a face is on screen in the first
   three seconds (`scale.opening`). watchscaletest (g) 1 new, (h) 7 new. Not tried: ffmpeg 7.1+
   itself (none in the cloud); the depth is counted as eval.c counts it.
-- **R-120** fewer full decodes for long videos: the frame-exact cut refinement decodes every
-  native frame; windows around each cut would do. `--no-frame-exact`, `--metrics-only`.
+- ~~**R-120**~~ shipped: the frame-exact cut times decoded every native frame of the whole
+  video for a few cuts, the step that took the user's 5-20 minute clips past a 180 s timeout.
+  A long seekable clip now decodes a window around each cut (`-ss` seeks, four at a time),
+  when the windows and a keyframe's distance before each come to under half the clip; short
+  clips, a stream with no duration and busy edits still read whole (`shots.refined` says
+  which). On a 5-minute 720p clip with 40 cuts, 8.2 s became 1.6 s; the cut times were the same
+  to the millisecond (watchshotstest (h), from 0 and from a 10 s seek). `--no-frame-exact`
+  keeps the samples' times; `--metrics-only` writes stats.tsv, shots.csv, design.json and
+  summary.md and draws nothing (no sheets, timeline, palette, story sheets, report, best
+  moment, or batch rate clip). The batch passes both on (watchbatchtest (j)). Not taken: the
+  spec's skipping of the detail spectrum under `--general` (400 FFTs at most, 0.9 s, and the
+  general read's detail line and before/after compare use it). Gap: the other full decodes
+  (autocrop's pre-pass, the blockiness stills, pictureStart) were left as they are; the
+  autocrop pass on a long clip is about 30 frames, the stills six.
 - **R-121** cut finding and motion that do not change with the sampling rate.
 - **R-122** speech against music from the sound already decoded (`audio` in design.json).
 - ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18

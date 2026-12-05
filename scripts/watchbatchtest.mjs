@@ -42,7 +42,10 @@
  *       fault; a word on one clip is no theme; the batch table gains the
  *       person's marks and each clip's themes, and batch.md the themes; a
  *       batch written with `--group` puts the group on every clip of its
- *       rating page (the refit's groups, watchfittest.mjs).
+ *       rating page (the refit's groups, watchfittest.mjs);
+ *   (i) every single-run option reaches each clip, and --no-rate-clip;
+ *   (j) --metrics-only and --no-frame-exact reach each clip, whose folder
+ *       then holds no picture, page or video (R-120).
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the fit
  * always used (f), the held-out clips fitted on (f), the moments dropped on
@@ -230,6 +233,20 @@ check('(h) the table gains the marks and each clip\'s themes; batch.md the theme
   check('(i) --no-faces and --no-report reach the clip\'s run', seen.length === 1 && seen[0].faces === false && seen[0].report === false, JSON.stringify(seen.map(o => ({ faces: o.faces, report: o.report }))));
   check('(i) --no-rate-clip: no rate.mp4, the table and data still written', r2.rows.length === 1 && !r2.rows[0].error && !fs.existsSync(path.join(o2, 'c-calm', 'rate.mp4')) && ['batch.csv', 'batch.json', 'rate.html'].every(f => fs.existsSync(path.join(o2, f))),
     `${r2.rows[0]?.error ?? ''} rate.mp4 ${fs.existsSync(path.join(o2, 'c-calm', 'rate.mp4'))}`);
+}
+
+// ─── (j) --metrics-only and --no-frame-exact reach each clip (R-120) ─────────
+{
+  const one = path.join(dir, 'one-m');
+  fs.mkdirSync(one);
+  fs.copyFileSync(path.join(folder, 'c-calm.webm'), path.join(one, 'c-calm.webm'));
+  const seen = [];
+  const spy = (input, o) => { seen.push(o); return watchVideo(input, o); };
+  const o3 = path.join(dir, 'batch-metrics');
+  const r3 = await runBatch(one, { out: o3, quiet: true, rate: 4, frames: 8, faces: false, metricsOnly: true, frameExact: false }, spy, { ff });
+  const files = fs.existsSync(path.join(o3, 'c-calm')) ? fs.readdirSync(path.join(o3, 'c-calm')) : [];
+  check('(j) --metrics-only and --no-frame-exact reach the clip\'s run', seen.length === 1 && seen[0].metricsOnly === true && seen[0].frameExact === false, JSON.stringify(seen.map(o => ({ metricsOnly: o.metricsOnly, frameExact: o.frameExact }))));
+  check('(j) …and the clip\'s folder holds no picture, page or video, its rate clip included', r3.rows.length === 1 && !r3.rows[0].error && files.includes('design.json') && !files.some(f => /\.(png|html|mp4)$/.test(f)), files.join(' '));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
