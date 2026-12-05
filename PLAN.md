@@ -546,10 +546,15 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   watchstorytest (h), watchtoolstest (f). **ChromaGlass must name its config** (`"watch":
   "reelreader --config reelreader.config.json"`) when it bumps past 0.2.4, or its "Settings to
   try" lines stop (the run says so).
-- **R-114** `--before/--after` compares no sound: two clips with the same picture and different
-  music (-17 dB at 61 bpm against -14 dB at 109 bpm, 16 dB less dynamic range) read "no measure
-  moved". Add loudness, dynamic spread, tempo, on-beat cuts and motion-loudness sync to diff.md,
-  and say when only the sound moved.
+- ~~**R-114**~~ shipped: `--before/--after` compared no sound, so two clips with the same picture
+  and different music (-17 dB at 61 bpm against -14 dB at 109 bpm, 16 dB less dynamic range) read
+  "no measure moved". diff.md now compares loudness (step 2 dB), its p90-p10 spread (3 dB), tempo
+  (8%), the share of cuts on a beat (0.25) and motion-loudness correlation over 1 s (0.3), says
+  "The picture held: only the sound changed." when that is so, and names a track on one side
+  only. Made pair (one picture, a quiet steady tone against a loud one pulsed at 120 bpm): was no
+  change; now loudness -29.0 to -13.5 dB and spread 0.0 to 7.4 dB, no picture measure moved.
+  watchwordstest, 2 new. Gap: the made pair's tempo is not compared (the steady tone has no
+  beat); a pair of two beats at known tempi would check the tempo step.
 - **R-115** a shot that sits still for a second and then lurches (motion 0.57, then 10.92) is
   called "static" in story.md. Flag a near-still stretch followed by a spike inside one shot.
 - **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report

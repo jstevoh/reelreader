@@ -87,7 +87,25 @@ function extract(read) {
   const symMax = mirror != null || halfTurn != null ? Math.max(mirror ?? -Infinity, halfTurn ?? -Infinity) : null;
   const symMeasure = (halfTurn ?? -Infinity) > (mirror ?? -Infinity) ? 'half-turn symmetry' : 'mirror symmetry';
 
+  // Sound (PLAN R-114, from a user's review): two clips with the same picture and different
+  // music read "no measure moved", because nothing here listened. The loudness is each
+  // sample's RMS in dB (watch.mjs, -80 for silence); its median is the level, and the spread
+  // from the 10th to the 90th percentile is how much it moves (a heavily compressed track
+  // holds within a few dB, a dynamic one swings 15 or more). Only read when the clip has a
+  // track: a silent clip's rows carry no loudness, and nothing is compared.
+  const louds = rows.map(r => r?.loud).filter(Number.isFinite).sort((a, b) => a - b);
+  const q = f => louds[Math.min(louds.length - 1, Math.floor(f * louds.length))];
+  const audible = louds.length >= 10 && q(0.9) > -70;
+  const beat = read?.shots?.beat, onBeat = read?.shots?.onBeat;
+
   return {
+    // Sound
+    loudMed: audible ? q(0.5) : null,
+    loudSpread: audible ? q(0.9) - q(0.1) : null,
+    bpm: audible ? finite(beat?.bpm) : null,
+    onBeatShare: audible && onBeat?.of >= 4 ? onBeat.on / onBeat.of : null,
+    sync1: audible ? finite(sh.sections?.[1]?.r) : null,
+    hasSound: !!read?.pr?.audio,
     // Motion (Laban)
     motionRatio,
     motionP90,
@@ -601,6 +619,18 @@ export function describe(read, { liquid = read?.mode?.liquid ?? true } = {}) {
  * and Weight as log ratios against 1.5x.
  */
 const COMPARE_SPECS = [
+  // Sound (R-114). Steps: 2 dB of level (listeners place two programmes' loudness a decibel
+  // or two apart; EBU R 128 holds a programme to its target within 1 LU, and 2 is a change
+  // nobody misses); 3 dB of spread; tempo 8% (tempo discrimination runs 4 to 8%, and a beat
+  // tracker's own wobble on one track is a few percent, so a smaller step would flicker;
+  // a tracker that halves or doubles reads a whole octave, which the line shows by its
+  // numbers); a quarter of the cuts on the beat; 0.3 of correlation between motion and
+  // loudness over one-second windows.
+  { area: 'sound', measure: 'loudness median (dB)', label: 'loudness', read: m => m.loudMed, kind: 2, steady: true, up: 'the sound got louder', down: 'the sound got quieter' },
+  { area: 'sound', measure: 'loudness spread p90-p10 (dB)', label: 'dynamic range', read: m => m.loudSpread, kind: 3, steady: true, up: 'the sound swung wider between loud and quiet', down: 'the sound got more compressed, holding nearer one level' },
+  { area: 'sound', measure: 'tempo (bpm)', label: 'tempo', read: m => m.bpm, kind: 'tempo', steady: true, up: 'the beat got faster', down: 'the beat got slower' },
+  { area: 'sound', measure: 'share of hard cuts on a beat', label: 'cuts on the beat', read: m => m.onBeatShare, kind: 0.25, steady: true, up: 'more of the cuts landed on the beat', down: 'fewer of the cuts landed on the beat' },
+  { area: 'sound', measure: 'motion-loudness correlation over 1 s', label: 'picture and sound together', read: m => m.sync1, kind: 0.3, steady: false, up: 'the picture moved more with the sound', down: 'the picture moved less with the sound' },
   // Time and Weight (log ratio against 1.5x)
   { area: 'time', measure: 'motion p90/p50', label: 'motion timing', read: m => m.motionRatio, kind: 'ratio', steady: true, up: 'the motion came more in jumps', down: 'the motion ran more evenly' },
   { area: 'weight', measure: 'motion p90', label: 'motion weight', read: m => m.motionP90, kind: 'ratio', steady: true, up: 'the moves got stronger', down: 'the moves got lighter' },
@@ -674,9 +704,9 @@ export function compareReads(before, after) {
     if (from == null || to == null || !Number.isFinite(from) || !Number.isFinite(to)) continue;
 
     let steps = 0;
-    if (s.kind === 'ratio') {
+    if (s.kind === 'ratio' || s.kind === 'tempo') {
       if (from <= 0 || to <= 0) continue;
-      steps = Math.abs(Math.log(to / from)) / Math.log(1.5);
+      steps = Math.abs(Math.log(to / from)) / Math.log(s.kind === 'tempo' ? 1.08 : 1.5);
     } else {
       steps = Math.abs(to - from) / s.kind;
     }
@@ -722,8 +752,15 @@ export function compareReads(before, after) {
 
   changed.sort((u, v) => v.steps - u.steps);
 
+  // When only the sound moved, say so first: an A/B of two mixes over one picture is exactly
+  // the case the old diff called "nothing changed". A track on one side only is said too,
+  // since no sound measure can compare against silence.
+  const soundOnly = changed.length > 0 && changed.every(c => c.area === 'sound');
+  const track = bm.hasSound === am.hasSound ? null : bm.hasSound ? 'The before has a sound track and the after has none, so no sound measure is compared.' : 'The after has a sound track and the before has none, so no sound measure is compared.';
   const lines = [
     changed.length ? '## Changes' : '## Changes\n\nNo measure moved by one just-noticeable step.',
+    ...(soundOnly ? ['', 'The picture held: only the sound changed.', ''] : []),
+    ...(track ? ['', track, ''] : []),
     ...changed.map(c => `- (${c.steps.toFixed(1)} steps, ${c.area}) ${c.text}`),
     '',
     '## Held',
@@ -733,5 +770,5 @@ export function compareReads(before, after) {
     ...(edge.length ? ['', '## Near an edge', '',
       `A word differs between the two reads while its measure moved under a step, so the measure sits near that word's edge and it is not a change: ${edge.join('; ')}.`] : []),
   ];
-  return { changed, held, edge, lines };
+  return { changed, held, edge, lines, soundOnly };
 }
