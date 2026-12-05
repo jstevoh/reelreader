@@ -6,6 +6,7 @@
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--no-frame-exact] [--metrics-only] [--subs F] [--critique F]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
+ *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
@@ -185,7 +186,7 @@ export function cutRateWords(perMin, dissolves, all) {
 }
 
 function printHelp() {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 11).map(l => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 12).map(l => l.replace(/^ \* ?/, '')).join('\n'));
 }
 
 // ─── tools ───────────────────────────────────────────────────────────────────
@@ -1751,6 +1752,14 @@ if (main) {
       }
       // How closely reelreader's reads agree with reference tools (scripts/watchagree.mjs, R-78).
       if (verb === 'agree' && !fs.existsSync(verb)) process.exit(await (await import('./watchagree.mjs')).command(process.argv.slice(3)));
+      // Where a clip stands among clips of its own kind, as percentiles (scripts/watchcompare.mjs, R-130).
+      if ((verb === 'compare' || verb === 'benchmark') && !fs.existsSync(verb)) {
+        const { splitArgs, command } = await import('./watchcompare.mjs');
+        const { own, rest } = splitArgs(process.argv.slice(3));
+        parseArgs(rest);
+        try { await command(verb, own, { ...opt }, watchVideo); } catch (e) { console.error(`${verb}: ${e.message}`); process.exit(2); }
+        return;
+      }
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));
