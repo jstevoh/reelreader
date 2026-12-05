@@ -79,7 +79,7 @@ import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, co
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
-import { thumb, findDissolves } from './watchcuts.mjs';
+import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
@@ -96,6 +96,7 @@ import { textRead, textOut } from './watchtext.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines } from './watchquality.mjs';
+import { audioRead, audioLines } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 
@@ -675,6 +676,9 @@ async function watch() {
     });
     rows.forEach((r, k) => (r.loud = loud[k]));
   }
+  // Voice, music and silence from the same samples (watchaudio.mjs): no
+  // second decode. Null with no sound.
+  const audio = pcm ? audioRead(pcm, { loud }) : null;
 
   // Hard cuts. Motion alone cannot find them: liquid footage changes
   // smoothly however fast it moves, and a fast pour changes more every
@@ -690,26 +694,13 @@ async function watch() {
   //     This finds a cut between two calm shots in the same colours (the
   //     same white table from another angle), which the colours miss.
   //
-  // "Around" is the samples since the last cut (the old shot) and the six
+  // "Around" is the samples since the last cut (the old shot) and 0.6 s
   // after. The first version used one window across both sides and judged
   // motion only; a cut from a calm shot into a fast one sat in a window half
   // fast, and the last sample of a fast shot before a calm one looked like
   // a cut against the calm samples after it. The self-test holds both.
-  const cuts = [];
-  const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
-  const change = rows.map((r, k) => (k ? r.hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 1].hist[i]), 0) / 2 : 0));
-  for (let k = 1; k < n; k++) {
-    if (rows[k].title || rows[k - 1].title) continue;
-    const lo = Math.max(1, k - 6, (cuts.at(-1) ?? 0) + 1), hi = Math.min(n, k + 7);
-    const cB = median(change.slice(lo, k)), cA = median(change.slice(k + 1, hi));
-    const mB = median(rows.slice(lo, k).map(r => r.motion)), mA = median(rows.slice(k + 1, hi).map(r => r.motion));
-    const colours = change[k] > 0.25 && change[k] > 3 * Math.max(cB, cA) + 0.05;
-    const picture = rows[k].motion > 8 && rows[k].motion > 4 * Math.max(mB, mA) + 1;
-    // A cut blended over two samples (a short dissolve) shows as two in a
-    // row; one within a third of a second of another (or the next sample, at
-    // two samples a second, where a third of a second is under one) is the same cut.
-    if ((colours || picture) && rows[k].motion > 2 && !(cuts.length && k - cuts.at(-1) < Math.max(2, rate / 3))) { cuts.push(k); rows[k].cut = true; }
-  }
+  // The finder lives in watchcuts.mjs (hardCuts), where its windows are in seconds (R-121).
+  const cuts = hardCuts(rows, rate);
   // Dissolves (47w-2): a take boundary spread over a second, which no one
   // sample shows; scripts/watchcuts.mjs says how they are told from the
   // liquid's own change. Each counts as one cut, at its middle sample, and
@@ -1029,9 +1020,10 @@ async function watch() {
     critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
-  const result = { file: opt.file, story, critique, shots, scale: shotScale, text, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const mps = motionPerSec(rows, rate);
+  const result = { file: opt.file, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, text, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), repetition }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1051,6 +1043,7 @@ async function watch() {
     ...camera.lines,
     ...shapeLines,
     sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',
+    ...audioLines(audio),
     ...(moment ? [`- best moment: ${stamp(moment.from)} to ${stamp(moment.to)} (${moment.why}); its frame at ${stamp(moment.at)}`] : []),
   ];
   const lines = [
