@@ -447,12 +447,15 @@ export function motionOnBeat(rows, rate, beat) {
  * as watch.mjs keeps them; `pcm` the sound it decoded (null without one);
  * `ff`, `seek`, `pre`, `from` to decode the picture again for the frame-exact
  * cuts; `end` the watched window's end. Writes shots.csv into `out`.
+ * `cutAt` (sample index to seconds) gives a hard cut's time when a reader
+ * that saw every frame already placed it (TransNet V2, R-89): it is kept, not
+ * found again.
  */
-export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null, frameExact = true, file = null, ps = 0, seekable = false, refine = 'auto' }) {
+export async function shotList({ rows, cuts, dissolves = [], cutAt = new Map(), rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null, frameExact = true, file = null, ps = 0, seekable = false, refine = 'auto' }) {
   const n = rows.length;
   const stop = end ?? (n ? rows[n - 1].t + 1 / rate : 0);
   const dissolveAt = new Map(dissolves.map(v => [v.mid, v]));
-  const hard = cuts.filter(k => !dissolveAt.has(k));
+  const hard = cuts.filter(k => !dissolveAt.has(k) && !cutAt.has(k));
   // Frame-exact cut times (R-120). What was reported: on 5-20 minute videos
   // this was the slowest step of a batch, past a 180 s timeout, since it
   // decoded every native frame of the whole video for a handful of cuts.
@@ -473,6 +476,7 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
   const bounds = cuts.map(k => {
     const v = dissolveAt.get(k);
     if (v) return { k, t: rows[k].t, kind: 'dissolve', from: rows[v.from].t, to: rows[v.to].t };
+    if (cutAt.has(k)) return { k, t: cutAt.get(k), kind: 'cut' };
     return { k, t: frames.length ? refineCut(frames, rows[k - 1]?.t ?? rows[k].t - 1 / rate, rows[k].t) : rows[k].t, kind: 'cut' };
   });
   const env = pcm && pcm.length > SR ? onsetEnvelope(pcm) : null;
@@ -493,7 +497,7 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
     beat: beat?.bpm ? { bpm: beat.bpm, beats: beat.beats.length } : null,
     onBeat: onBeat && { on: onBeat.on, of: onBeat.of, chance: onBeat.chance, tol: onBeat.tol, lag: onBeat.lag, spread: onBeat.spread, p: onBeat.p },
     motionOnBeat: beat?.bpm ? motionOnBeat(rows, rate, beat) : null,
-    frameExact: frames.length > 0, refined: how };
+    frameExact: frames.length > 0 || (cutAt.size > 0 && cutAt.size === bounds.filter(b => b.kind === 'cut').length), refined: how };
   res.lines = shotLines(res, { hasSound: !!pcm });
   if (out) res.csv = writeShotsCsv(res, out);
   return res;

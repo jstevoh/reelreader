@@ -46,6 +46,9 @@ export const SECONDS = {
   'watchstorytest.mjs': 5, 'reelsettest.mjs': 55, 'watchknowntest.mjs': 122, 'watchinstalltest.mjs': 1,
   'watchagreetest.mjs': 3, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchtoolstest.mjs': 1,
   'repotest.mjs': 19,
+  // Not measured on the Mac yet: 455 s on four cloud cores, which run about
+  // half as fast as the Mac's (PLAN R-124 asks for its Mac figure).
+  'watchtransnettest.mjs': 230,
 };
 const UNMEASURED = 30;
 

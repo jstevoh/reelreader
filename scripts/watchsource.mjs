@@ -23,7 +23,7 @@
  *   measured   counted or computed from the pixels or the sound;
  *   published  a band, scale or term from a paper or book, applied to a measure;
  *   fitted     bands or weights fitted to clips people rated;
- *   model      the output of a trained model (today only YuNet, for shot scale);
+ *   model      the output of a trained model (YuNet for shot scale; TransNet V2 for cuts with --cuts transnet);
  *   rule       our rule of thumb: a threshold, weight or name we chose;
  *   agent      written by the AI agent running the skill.
  *
@@ -52,7 +52,7 @@ export const KINDS = {
 
 /**
  * The sources of one report section, as [{ kind, what }], from the section's
- * id and the run (`doc`: watch.mjs's report doc; `ctx`: { scaled, critique,
+ * id and the run (`doc`: watch.mjs's report doc; `ctx`: { scaled, cutModel, critique,
  * fit } for the parts the doc does not carry). Null for an id this table does
  * not know: the report shows such a section unlabelled and the test fails.
  */
@@ -67,7 +67,7 @@ export function sectionSources(id, doc = {}, ctx = {}) {
       return [S('agent', `the critique; the check ${n ? `found ${n} problem${n === 1 ? '' : 's'}` : `passed, ${c.cites?.length ?? 0} cited times inside the clip`}`), S('measured', 'the shots its times are matched to')];
     }
     case 'timeline': return [S('measured', 'the frames and the motion, loudness and cuts under them')];
-    case 'shots': return [S('measured', 'cut times, lengths, palettes, beat offsets and motion hits on the beat'),
+    case 'shots': return [...(ctx.cutModel ? [S('model', `cut times and transitions, from ${ctx.cutModel} (--cuts transnet: a frame over 0.5 is inside a transition)`), S('measured', 'lengths, palettes, beat offsets and motion hits on the beat')] : [S('measured', 'cut times, lengths, palettes, beat offsets and motion hits on the beat')]),
       ...(ctx.scaled ? [S('model', `shot scale, from the YuNet face detector (a find counts at score ${MIN_SCORE} or over, and a shot needs faces in half its frames)`)] : [])];
     case 'pace': return [S('measured', 'shot lengths and their statistics'), S('published', 'the feature-film figures they are set beside (Cutting and others)'), S('rule', 'where one section ends and the next begins')];
     case 'camera': return [S('measured', 'a similarity fit to the flow a quarter second apart'), S('rule', 'the speeds that name a move a pan, a push or a hold')];
