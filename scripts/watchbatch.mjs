@@ -60,7 +60,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'frameExact', 'metricsOnly'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -227,7 +227,8 @@ export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {
       const row = batchRow(key, it, r);
       // --no-rate-clip: someone who wants only batch.csv and batch.json for a corpus skips one
       // re-encode a clip; rate.html then lists no clips to play, and says nothing false.
-      if (opt.rateClip !== false) row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: dir, hasAudio: !!r.pr?.audio });
+      // --metrics-only writes no video, the batch's rate clip included (R-120).
+      if (opt.rateClip !== false && !opt.metricsOnly) row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: dir, hasAudio: !!r.pr?.audio });
       rows.push(row);
     } catch (e) {
       rows.push({ key, input: it.input, title: it.name || key, error: e?.message ?? String(e) });

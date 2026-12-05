@@ -9,6 +9,14 @@
   result `motionPerSec`. `--batch` now watches every clip at 4 samples a second unless
   `--rate` is given. New exports `hardCuts`, `motionPerSec`, `WIN_S`, `SAME_S`, `BLEND`
   (watchcuts.mjs) and `BATCH_RATE` (watchbatch.mjs).
+- Long videos refine their cut times from a window around each cut, not a decode of every
+  frame (PLAN R-120, from a user's batch): a 5-minute 720p clip with 40 cuts went from 8.2 s to
+  1.6 s for the same times. `shots.refined` says `windows` or `whole`. New flags:
+  `--no-frame-exact` (cut times to the sample) and `--metrics-only` (stats.tsv, shots.csv,
+  design.json and summary.md; no sheets, timeline, palette, story sheets, report or best moment),
+  both passed on by `--batch`, which writes no rate clip under `--metrics-only`. `shotList` takes
+  `frameExact`, `file`, `ps`, `seekable` and `refine`; new exports `cutWindows`, `SEEK_COST_S`,
+  `WINDOWS_FROM_S`.
 - Long videos no longer lose the shot scale read or the story sheets on ffmpeg 7.1 and later
   (PLAN R-119, from a user's batch): the select filters summed one term per frame in a chain
   ffmpeg now refuses past 100 levels ("Cannot allocate memory"); they are bracketed, still one

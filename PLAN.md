@@ -611,10 +611,24 @@ spec of five bottlenecks, each checked against the code before it was taken:
   `motionPerSec` (median, p90, max of motion times rate, cuts, fades and titles left out): one
   steady take reads 8.0, 7.7, 8.1 at 2, 4, 10 a second where motion per sample is 4.0, 1.9,
   0.8. `--batch` watches every clip at 4 a second unless `--rate` is given (watchbatchtest
-  (j)). Not taken from the brief: its 1.5 s window, which reaches into the next shot on fast
+  (k)). Not taken from the brief: its 1.5 s window, which reaches into the next shot on fast
   edits and would move every calibration at ten a second. Gap: an edit whose shots are all
   under two samples long cannot be read by any outlier test; the floor rate of two a second
   stays for that reason.
+- ~~**R-120**~~ shipped: the frame-exact cut times decoded every native frame of the whole
+  video for a few cuts, the step that took the user's 5-20 minute clips past a 180 s timeout.
+  A long seekable clip now decodes a window around each cut (`-ss` seeks, four at a time),
+  when the windows and a keyframe's distance before each come to under half the clip; short
+  clips, a stream with no duration and busy edits still read whole (`shots.refined` says
+  which). On a 5-minute 720p clip with 40 cuts, 8.2 s became 1.6 s; the cut times were the same
+  to the millisecond (watchshotstest (h), from 0 and from a 10 s seek). `--no-frame-exact`
+  keeps the samples' times; `--metrics-only` writes stats.tsv, shots.csv, design.json and
+  summary.md and draws nothing (no sheets, timeline, palette, story sheets, report, best
+  moment, or batch rate clip). The batch passes both on (watchbatchtest (j)). Not taken: the
+  spec's skipping of the detail spectrum under `--general` (400 FFTs at most, 0.9 s, and the
+  general read's detail line and before/after compare use it). Gap: the other full decodes
+  (autocrop's pre-pass, the blockiness stills, pictureStart) were left as they are; the
+  autocrop pass on a long clip is about 30 frames, the stills six.
 - **R-122** speech against music from the sound already decoded (`audio` in design.json).
 - **R-123** repetition and loops from the thumbnails before they are dropped (`repetition`).
 
