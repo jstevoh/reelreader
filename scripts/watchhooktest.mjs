@@ -19,6 +19,15 @@
  *       component of four, late between them and at least 30 under busy.
  *       design.json carries the read under `hook`, and the report a section
  *       with the score and a row for each part.
+ *   (c) the weights are whoever runs it's to set (the owner, 2026-12-05):
+ *       `tuned` lays a config's `weights.hook` and a call's `weights` over
+ *       HOOK, later over earlier, and refuses a misspelt key, a score it does
+ *       not know, a negative or non-number value and weights adding to 0.
+ *       End to end: the late clip, which scores 8 on the defaults, scores 0
+ *       with the sound weighted 0 through a config file, and 100 with the
+ *       sound alone weighted and its onset counted full up to 3 s through
+ *       the call's `weights`; the summary line and the report say which keys
+ *       were set.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,6 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { hookRead, onsetScore, HOOK } from './watchhook.mjs';
+import { tuned } from './watchconfig.mjs';
 import { blobTake } from './watchreadtest.mjs';
 
 let failed = 0, total = 0;
@@ -57,7 +67,7 @@ const parts = h => Object.entries(h.components).map(([k, v]) => `${k} ${v.score}
   check('(a) music at once and no voice in a read that looked: 0.5', noVoice.components.sound.score === 0.5 && /no voice/.test(noVoice.components.sound.why), noVoice.components.sound.why);
   const shifted = hookRead({ rows: rows(3, null, 10).map(r => ({ ...r, motion: r.t < 13 ? 0 : 3 })), from: 10 });
   check('(a) a window from 10 s: the opening is 10 to 13 s (still), not the file\'s start', shifted.components.motion.score === 0, shifted.components.motion.why);
-  const ws = Object.values(HOOK.WEIGHTS).reduce((a, b) => a + b, 0);
+  const ws = Object.values(HOOK.weights).reduce((a, b) => a + b, 0);
   check('(a) the weights add to 1', Math.abs(ws - 1) < 1e-9, ws);
 }
 
@@ -77,9 +87,9 @@ function clip(name, frame, toneFrom = null) {
   }
   return file;
 }
-async function read(name, file) {
+async function read(name, file, extra = {}) {
   const out = path.join(dir, `${name}-out`);
-  const r = await watchVideo(file, { out, rate: 4, frames: 12, quiet: true, liquid: false, faces: false });
+  const r = await watchVideo(file, { out, rate: 4, frames: 12, quiet: true, liquid: false, faces: false, ...extra });
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
   const html = fs.existsSync(path.join(out, 'report.html')) ? fs.readFileSync(path.join(out, 'report.html'), 'utf8') : '';
   return { h: r.hook, dj: dj.hook, html };
@@ -89,7 +99,8 @@ const grey = Buffer.alloc(W * H * 3, 120);
 const driftA = blobTake(31, WARM, 3, W, H), driftB = blobTake(32, COOL, 3, W, H), driftC = blobTake(33, [...WARM, ...COOL], 3, W, H);
 const still = await read('still', clip('still', () => grey));
 const busy = await read('busy', clip('busy', f => (f < 1.5 * FPS ? driftA(f) : driftB(f)), 0.2));
-const late = await read('late', clip('late', f => driftC(Math.max(0, f - 3 * FPS)), 2.5));
+const lateFile = clip('late', f => driftC(Math.max(0, f - 3 * FPS)), 2.5);
+const late = await read('late', lateFile);
 for (const [n, x] of [['still', still], ['busy', busy], ['late', late]]) console.log(`  ${n}: ${x.h?.lines[0]}`);
 
 check('(b) busy: strong (70 and up), motion, cut and sound all read', busy.h?.score >= 70 && busy.h.components.motion.cuts >= 1 && busy.h.components.sound.soundSec <= 0.5, busy.h && `${busy.h.score}, ${parts(busy.h)}`);
@@ -100,6 +111,40 @@ check('(b) design.json carries the read under hook, without the summary lines', 
 check('(b) the report has a hook section with the score and a row for each of the four parts, its sources labelled',
   /id="hook"/.test(busy.html) && busy.html.includes(`${busy.h?.score} of 100`) && ['face', 'motion', 'text', 'sound'].every(k => busy.html.includes(`<td>${k}</td>`)) && /id="hook"[\s\S]{0,400}class="src"/.test(busy.html),
   busy.html ? `${(busy.html.match(/<td>(face|motion|text|sound)<\/td>/g) ?? []).length} part rows` : 'no report');
+
+// ─── (c) the weights, set by whoever runs it ───────────────────────────────
+{
+  const t = tuned('hook', HOOK, { hook: { weights: { face: 0.5 }, motionFull: 4 } }, { hook: { motionFull: 6 } });
+  check('(c) config then call: face 0.5, the call\'s motionFull 6 over the config\'s 4, the rest default, the keys named',
+    t.values.weights.face === 0.5 && t.values.weights.motion === 0.3 && t.values.motionFull === 6 && t.values.faceFull === HOOK.faceFull && t.changed.join() === 'weights.face,motionFull',
+    `${JSON.stringify(t.values.weights)}, ${t.values.motionFull}, ${t.changed}`);
+  const none = tuned('hook', HOOK, {}, null);
+  check('(c) nothing set: HOOK itself, nothing named', none.values.motionFull === HOOK.motionFull && !none.changed.length);
+  const refuses = [
+    [{ hook: { WEIGHT: { face: 1 } } }, /no setting "WEIGHT"/],
+    [{ hook: { weights: { faces: 1 } } }, /no setting "weights.faces"/],
+    [{ hookk: {} }, /no score "hookk"/],
+    [{ hook: { motionFull: -1 } }, /0 or more/],
+    [{ hook: { motionFull: '3' } }, /0 or more/],
+    [{ hook: { weights: 1 } }, /wants an object/],
+    [{ hook: { weights: { face: 0, motion: 0, text: 0, sound: 0 } } }, /add to 0/],
+  ].map(([layer, re]) => { try { tuned('hook', HOOK, layer); return 'accepted'; } catch (e) { return re.test(e.message) ? 'ok' : e.message; } });
+  check('(c) refused, each with its reason: a misspelt key or score, a negative, a string, an object\'s place, weights adding to 0', refuses.every(x => x === 'ok'), refuses.join(' | '));
+
+  const cfg = path.join(dir, 'reelreader.config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ weights: { hook: { weights: { sound: 0 } } } }));
+  const quiet = await read('late-cfg', lateFile, { config: cfg });
+  const loud = await read('late-call', lateFile, { weights: { hook: { weights: { face: 0, motion: 0, text: 0, sound: 1 }, onsetFull: 3 } } });
+  console.log(`  late, sound weighted 0 by the config: ${quiet.h?.lines[0]}\n  late, sound alone by the call: ${loud.h?.lines[0]}`);
+  check('(c) a config file weighting the sound 0: the late clip 8 -> 0, from motion alone, the line names weights.sound',
+    quiet.h?.score === 0 && quiet.h.used.join() === 'motion' && /weights set by the config or caller: weights.sound/.test(quiet.h.lines[0]), quiet.h && `${quiet.h.score}; used ${quiet.h.used}`);
+  check('(c) a call\'s weights, sound alone and full up to 3 s: the late clip 100, the report says who set them, its table in the new full marks',
+    loud.h?.score === 100 && /whoever ran it set weights.face, weights.motion, weights.text, weights.sound, onsetFull/.test(loud.html) && /Full by 3 s, nothing at 3 s/.test(loud.html),
+    loud.h && `${loud.h.score}; tuned ${loud.h.tuned}`);
+  let bad = '';
+  try { await read('late-bad', lateFile, { weights: { hook: { weights: { faces: 1 } } } }); bad = 'accepted'; } catch (e) { bad = e.message; }
+  check('(c) a run with a misspelt weight stops and says so, not a quiet default', /no setting "weights.faces"/.test(bad), bad);
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);

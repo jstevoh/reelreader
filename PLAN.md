@@ -643,11 +643,17 @@ spec of five bottlenecks, each checked against the code before it was taken:
   report's Hook section (a row per part, why it scored) and design.json `hook` say which.
   Made 6 s clips at 4/s, faces off: drifting colour with a cut at 1.5 s and a tone from 0.2 s
   100 (strong); a grey still with no sound 0 (weak, motion alone); the first frame held 3 s and
-  a tone from 2.5 s 0 motion, sound 0.2, about 8. watchhooktest, 16 new. Gaps: the weights and
+  a tone from 2.5 s 0 motion, sound 0.2, about 8. watchhooktest, 22 new (with (c)). Gaps: the weights and
   full marks are a rule of thumb, not fitted to anything an audience did; wire `text` to the
   on-screen text reader and `audio` to R-122's read when each lands on main; the face part
   reads three frames (0.5, 1.5, 2.5 s) and misses a face that is gone between them; not tried
   on real short-form footage.
+  Its weights and full marks are whoever runs it's to set (the owner, 2026-12-05: companies
+  with their own audience data can fit them): the config's `weights.hook`, then a library
+  call's `weights`, through watchconfig.mjs `tuned` (a misspelt key, an unknown score, a
+  negative or a string stops the run). The late clip, 8 on the defaults, scores 0 with the sound
+  weighted 0 by a config file and 100 with the sound alone by a call; watchhooktest (c), 7
+  checks. Every other score follows in its own thread ("make all weights configurable").
 
 ### Platforms
 

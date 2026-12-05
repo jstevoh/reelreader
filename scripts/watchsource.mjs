@@ -71,7 +71,8 @@ export function sectionSources(id, doc = {}, ctx = {}) {
       ...(ctx.scaled ? [S('model', `shot scale, from the YuNet face detector (a find counts at score ${MIN_SCORE} or over, and a shot needs faces in half its frames)`)] : [])];
     case 'hook': return [S('measured', 'motion, cuts and loudness in the first three seconds'),
       ...(ctx.hookFace ? [S('model', 'the faces, from the YuNet face detector')] : []),
-      S('rule', 'the weights (face 0.3, motion 0.3, text 0.2, sound 0.2) and where each part scores full; no audience data')];
+      ctx.hookTuned?.length ? S('rule', `the weights and full marks, ${ctx.hookTuned.join(', ')} set by whoever ran it (reelreader's own defaults are a rule of thumb)`)
+        : S('rule', 'the weights (face 0.3, motion 0.3, text 0.2, sound 0.2) and where each part scores full; no audience data')];
     case 'pace': return [S('measured', 'shot lengths and their statistics'), S('published', 'the feature-film figures they are set beside (Cutting and others)'), S('rule', 'where one section ends and the next begins')];
     case 'camera': return [S('measured', 'a similarity fit to the flow a quarter second apart'), S('rule', 'the speeds that name a move a pan, a push or a hold')];
     case 'read': return [S('rule', `"read as" and the overall read, from thresholds on the measures${doc.overall?.some(l => /vary from take to take/.test(l)) ? ' (the swells, rests and peak are one take\'s)' : ''}`),

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The hook (PLAN R-124): one score out of 100 for the first 3 s from face, motion and cuts,
+  on-screen text and sound onset, in summary.md, the report's Hook section (a row per part) and
+  design.json `hook`. A part not read is left out and named.
+- Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
+  the library a `weights` option over it, so a score can be fitted to your own audience data.
+  A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they

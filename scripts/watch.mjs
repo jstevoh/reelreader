@@ -81,13 +81,13 @@ import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
-import { hookRead, hookOut, hookSection } from './watchhook.mjs';
+import { hookRead, hookLines, hookOut, hookSection, HOOK } from './watchhook.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
 import { describe } from './watchwords.mjs';
 import { detectAutocrop, analyseFootage, footageLines, footageOut } from './watchfootage.mjs';
 import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs';
-import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
+import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere, tuned } from './watchconfig.mjs';
 import { readMode, cueNumbers, generalMotionLines } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
@@ -101,7 +101,7 @@ import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watcht
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, weights: null };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -993,8 +993,13 @@ async function watch() {
   // text and sound reads already made (watchhook.mjs, R-124). The voice read
   // (R-122) and the on-screen text reader feed it where they ran; until then
   // those parts are named "not read" and the rest share their weight.
+  // Its weights and full marks are whoever runs it's to set: the config's
+  // `weights.hook`, then a library call's `weights` (watchconfig.mjs tuned).
+  let hookTuning;
+  try { hookTuning = tuned('hook', HOOK, loadConfig().weights, opt.weights); } catch (e) { fail(e.message, 2); }
   const hook = hookRead({ rows, from: opt.from, cutTimes: cuts.map(k => rows[k].t), opening: shotScale?.opening ?? null,
-    audio: null, hasAudio: !!loud, text: null });
+    audio: null, hasAudio: !!loud, text: null }, hookTuning.values);
+  if (hookTuning.changed.length) { hook.tuned = hookTuning.changed; hook.lines = hookLines(hook); }
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
@@ -1092,7 +1097,7 @@ async function watch() {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
       refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera)].filter(Boolean),
-        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), hookFace: hook.components.face.score != null, critique, fit: rated.fitNote ?? null } });
+        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
   if (opt.keep) {
