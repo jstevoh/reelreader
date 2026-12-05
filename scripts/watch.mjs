@@ -81,6 +81,7 @@ import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
+import { hookRead, hookOut, hookSection } from './watchhook.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
 import { describe } from './watchwords.mjs';
@@ -988,6 +989,12 @@ async function watch() {
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
+  // The hook: one number for the first three seconds, from the face, motion,
+  // text and sound reads already made (watchhook.mjs, R-124). The voice read
+  // (R-122) and the on-screen text reader feed it where they ran; until then
+  // those parts are named "not read" and the rest share their weight.
+  const hook = hookRead({ rows, from: opt.from, cutTimes: cuts.map(k => rows[k].t), opening: shotScale?.opening ?? null,
+    audio: null, hasAudio: !!loud, text: null });
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
@@ -1018,9 +1025,9 @@ async function watch() {
     critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
-  const result = { file: opt.file, story, critique, shots, scale: shotScale, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, story, critique, shots, scale: shotScale, hook, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), repetition }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), pace: paceOut(pace), camera: cameraOut(camera), repetition }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1035,6 +1042,7 @@ async function watch() {
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
     ...shots.lines,
     ...(shotScale ? shotScale.lines : []),
+    ...hook.lines,
     ...pace.lines,
     ...camera.lines,
     ...shapeLines,
@@ -1083,8 +1091,8 @@ async function watch() {
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), shotSection(shots), paceSection(pace), cameraSection(camera)],
-        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), critique, fit: rated.fitNote ?? null } });
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera)].filter(Boolean),
+        sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), hookFace: hook.components.face.score != null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
   if (opt.keep) {
