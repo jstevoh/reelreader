@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "reelreader",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Analyse any video link or file: contact sheets, a slit-scan timeline and numbers for motion, colour, light, form, cuts and sound, so a person or Claude can read how it looks and moves.",
   "author": {
     "name": "OmniBrains",

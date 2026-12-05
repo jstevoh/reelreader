@@ -60,7 +60,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'frameExact', 'metricsOnly'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -135,6 +135,8 @@ export function batchRow(key, item, r) {
     motion: motions.length ? motions[motions.length >> 1] : null,
     score: cardScore(r.card), verdict: r.card?.verdict ?? null,
     best: r.best ? { from: r.best.from, to: r.best.to } : null,
+    // The repetition read (R-123), so a benchmark can place a loop among loops (R-130).
+    uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
     read: cardMetrics(r),
   };
 }

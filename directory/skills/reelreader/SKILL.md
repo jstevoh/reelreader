@@ -126,8 +126,11 @@ the page; read the files above yourself. `--no-report` skips the three.
 
 The tool cannot see content; you can. The one thing it sees of what is in frame is a face's
 size: the **shot scale** line and `shots.csv` grade each shot from the height of its largest
-face (a small detector; it finds that a face is there, never whose). From the sheets and
-stills, write:
+face (a small detector; it finds that a face is there, never whose). The **faces** line beside
+it says how long a face is on screen, how often the largest one is turned to the camera (the
+head, not the eyes), and, only with `--expressions`, what it shows (one of seven expressions,
+with the model's probability): take a low probability or a small face count as a hint, never
+as what a person feels. From the sheets and stills, write:
 
 - **The shots**, one line each, from the cut list in the header: time in and out, shot size
   (wide, medium, close), angle (eye level, low, high, overhead), what is in frame and what
@@ -220,6 +223,10 @@ median, spread, whether neighbouring shots are alike, and from 64 shots the 1/f 
 sections the cutting falls into by pace, and where cuts, motion and loudness peak together.
 They say what the cutting does, never whether it holds an audience: no measure here has been
 held against real retention, so do not promise a hook "works".
+The hook line (summary, report's Hook section, design.json `hook`) scores the first 3 s out
+of 100 from face, motion and cuts, on-screen text and when the sound starts, and names any
+part it could not read. Quote the parts with the score; it says what the opening has, not
+whether anyone stayed.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a

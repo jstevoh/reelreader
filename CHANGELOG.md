@@ -11,6 +11,83 @@
   read as that kind (`scripts/watchendingtest.mjs`). New module `scripts/watchending.mjs`,
   exports `endingRead`, `endingLine` and `ENDING`; `watchVideo`'s result gains `ending`.
 
+## 0.3.2 (2026-12-05)
+
+The new reads, part two. Every change adds fields or options; nothing was renamed or dropped.
+
+- The hook (PLAN R-141): one score out of 100 for the first 3 s from face, motion and cuts,
+  on-screen text and sound onset, in summary.md, the report's Hook section (a row per part) and
+  design.json `hook`. A part not read is left out and named. Its text part comes from the
+  on-screen text read below (`hookRead` takes the read itself, or bare finds).
+- Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
+  the library a `weights` option over it, so a score can be fitted to your own audience data.
+  A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
+- Dead stretches (PLAN R-151): windows of 2 s or more where the picture shows nothing new (no
+  frame 0.8% away from those 0.5 to 2 s before it, no cut, dissolve or title) and no new sound
+  starts (no onset within 0.6 s), the likely drop-off points. design.json gains `deadStretches`
+  { minSec, hasSound, stretches [{ from, to, sec, sound }], count, deadSec, deadShare,
+  longestSec, firstAt, pictureHoldShare } and summary.md a "dead stretches" line. New module
+  `scripts/watchdead.mjs`, exports `deadStretchRead`, `soundOnsets`, `deadLines` and `DEAD`;
+  `watchVideo`'s result gains `deadStretches`.
+- On-screen text (PLAN R-64, its first half): design.json gains `text` { share, firstAt,
+  coverage, captions, captionShare, captionCount, opening { textBy3s, firstAt }, counts, marks,
+  pieces [{ from, to, seconds, box, place, centred, kind, words }], reader, rate } and summary.md
+  an "on-screen text" line, with a "words on screen" line when a reader is on the machine
+  (macOS Vision, or Tesseract on PATH; `REELREADER_OCR=tesseract|vision|off`). Finding needs
+  nothing installed. New flag `--no-text`, passed on by `--batch`. New module
+  `scripts/watchtext.mjs` (exports `textRead`, `textOut`, `textLines`, `findLines`,
+  `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `textOptions`,
+  `TEXT`; every threshold is in `TEXT` and `textRead` takes `o`, so a run can set its own);
+  `watchVideo`'s result gains `text`. Checks: `scripts/watchtexttest.mjs`.
+- Platform fit (PLAN R-135): design.json gains `platform` { aspect, shape, size, duration,
+  loudness { integrated, truePeak }, platforms { shorts, tiktok, reels, youtube: { fits, checks,
+  checked, sources } } }, and summary.md a "Platform fit" section: shape, length, resolution,
+  loudness (BS.1770, ffmpeg `ebur128`) and safe zones (burnt-in overlays and where the detail
+  sits, against each app's buttons and caption), each against the platform's published numbers
+  with the page and date (`docs/platforms.md`). New module `scripts/watchplatform.mjs`, exports
+  `PLATFORMS`, `platformRead`, `platformLines`, `measureLoudness`, `detailAcc`, `detailFrame`,
+  `GX`, `GY`; `watchVideo`'s result gains `platform`.
+- Niche benchmarks (PLAN R-130): `reelreader benchmark <folder | batch.json> [--name NAME]`
+  reads a folder of clips of one kind into `benchmark.json` (numbers only), and
+  `reelreader compare <file | batch folder> --against <benchmark.json | folder>` places a clip
+  among them: per measure its percentile, the set's median and middle 80%, and which side it
+  falls on when outside it. New module `scripts/watchcompare.mjs`.
+
+## 0.3.1 (2026-12-05)
+
+TransNet V2 as an optional cut reader, and the first of the new reads (faces on screen, beat
+sync). Every change adds fields or options; nothing was renamed or dropped.
+
+- Beat sync (PLAN R-129): `shots.onBeat` gains `lag` (signed mean offset of the cuts that land
+  on a beat, positive when late), `spread` (mean distance of every hard cut from a beat) and `p`
+  (the chance the count is luck); `shots.motionOnBeat` counts big changes of motion inside shots
+  that land on a beat (or says the samples are too far apart to tell). summary.md gains a
+  "beat sync" line. New exports in `scripts/watchshots.mjs`: `offsetRead`, `binomTail`,
+  `motionAccents`, `motionOnBeat`, `syncLines` and the `ACCENT_*` constants.
+
+- TransNet V2 as an optional cut reader (`--cuts transnet`, `scripts/watchtransnet.mjs`, PLAN
+  R-89). The network (MIT, code and weights) runs in plain JavaScript with a small WebAssembly
+  SIMD kernel, no PyTorch and no package to install; its weights are fetched once from the
+  PyTorch port's wheel on PyPI, checked by SHA-256 and cached (`REELREADER_TRANSNET_MODEL` for
+  an offline copy). Its cuts and dissolves replace the rules' in the shots, shot list and report,
+  whose shots section names it as a model source. On the two made reels (46 boundaries) cuts F1
+  0.98 against the rules' 0.85, the same boundaries as the PyTorch port. Off by default; without
+  the model the run goes on and says so. New exports in `watchtransnet.mjs`; `shotList` takes an
+  optional `cutAt` (additive).
+- Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
+  short-video audiences answer to, item 6). From the faces the shot scale read already finds:
+  summary.md's `faces` line and design.json `scale.faces` { frames, framesWithFace, screenTime,
+  screenSeconds, mostFaces, toward { share, frames, margin }, expressions, perShot }, and
+  `scale.opening.towardCamera` for the hook. Turned to the camera is read from YuNet's five
+  landmarks (the head, not the eyes). `--expressions` (opt-in, passed on by `--batch`) adds the
+  largest face's expression from opencv_zoo's facial expression model (Apache 2.0, 4.8 MB,
+  fetched on first use, SHA-256 checked; `REELREADER_EXPRESSION_MODEL` offline), with the
+  model's probabilities. New module `scripts/watchfaces.mjs` (exports `faceRead`, `faceLines`,
+  `headTurn`, `similarity`, `alignedInput`, `expressionOf`, `loadExpressions`, `EXPR_MODEL`,
+  `EXPRESSIONS`, `TEMPLATE`); `detectFaces` gains each face's `kps`; `modelBytes` takes
+  `model`, `envKey`, `what` and `off`; `scaleRead` takes `expressions` and `exprModel`; the
+  in-repo .onnx runner runs PRelu, Flatten and Gemm.
+
 ## 0.3.0 (2026-12-05)
 
 A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a

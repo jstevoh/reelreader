@@ -14,9 +14,9 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order: R-89 TransNet V2 as a local cut reader (from Dec 4), R-86 a freeze
-across a key frame, R-85 a focus pull, 47p-5f the refit from the owner's ratings, and R-97
-Physics-IQ's real liquids to calibrate the physics read (from Dec 4).
+The top five, in order: R-86 a freeze across a key frame, R-85 a focus pull, 47p-5f the refit
+from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
+Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
 ### Rules for every tier
 
@@ -40,6 +40,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 |---|---|---|
 | 0.1.0 | first public release: npm with provenance, plugin + marketplace, skill zip | ~~shipped~~ 2026-11-28 |
 | 0.3.0 | the batch-scale release: R-111..R-118 (a user's first review) and R-119..R-123 (the same user's batch spec: ffmpeg 7.1 select depth, windowed cut refinement and `--metrics-only`, rate-invariant cuts and `motionPerSec`, voice and music from the sound, repetition and loops) | ~~shipped~~ 2026-12-05 |
+| 0.3.1 | TransNet V2 as an optional cut reader (R-89, R-124..R-126), faces on screen and beat sync (R-129, R-140) | ~~shipped~~ 2026-12-05 |
+| 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-151), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -60,7 +62,10 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
 | R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
+| R-130 | niche benchmarks: `reelreader benchmark` makes a reference set from a folder or a batch, `reelreader compare … --against` places a clip among it as percentiles per measure (pace, shots, beat, motion, colour, loops, card) | ~~shipped~~ this PR |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
+| R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-126); without the model the run says so and goes on | ~~shipped~~ (this PR) |
+| R-135 | platform fit: shape, length, resolution, loudness (BS.1770 via ffmpeg `ebur128`) and safe zones against YouTube Shorts, TikTok, Instagram Reels and YouTube, from the platforms' own pages as read 2026-12-05 (`PLATFORMS` in `scripts/watchplatform.mjs`, sources in `docs/platforms.md`); burnt-in overlays and where the detail sits checked against each app's buttons and caption; design.json `platform`, a summary section; `watchplatformtest.mjs`, 25 known answers (tones read -9.0 and -22.9 LUFS for -9.0 and -23.0) | ~~shipped~~ (this PR) |
 
 ## Tier 1: helps us (the owner's own use and the reads' accuracy)
 
@@ -70,18 +75,23 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Cuts, freezes and focus: misses with a known answer
 
-- **R-89 TransNet V2 as an optional local cut reader** (starts Fri 2026-12-04). R-78 already runs TransNet V2
-  as a reference when it is installed, and it found cuts at F1 0.99 against the made reels'
-  frame-exact key where reelreader scores 0.85 (R-82, R-83, R-84 are those misses). Make it a
-  reader, not only a grader: `--cuts transnet` (or a config line) runs the published weights
-  locally, its cuts and dissolve spans replace or join ours in shots.csv and the report, and the
-  report's sources line says "model: TransNet V2" (R-79's table). Off by default; the core keeps
-  zero required dependencies, so a missing model is a line, not a failure (R-62). Licence to
-  confirm (code and weights) before shipping; run where the model is (onnxruntime-node or the
-  Python package the user has), fetched once and checked by SHA-256 as YuNet is (R-11). Checks:
-  on the known-answer reel and R-78's made reels its cuts F1 is printed beside ours and must be at
-  least 0.95; R-82's known hard-cut misses pass with it on and stay known misses with it off
-  (watchknowntest); with the model absent the run passes and names it missing.
+- **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-124, R-125 and R-126 below.
+- **R-124 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
+  a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
+  ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
+  second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
+  the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
+  the module's memory, are the next steps if it is too slow.
+- **R-126 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
+  one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
+  the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
+  miss. A transition could also be taken where the every-frame head passes 0.9 and the one-frame
+  head 0.3, but only after checking on real footage (R-83's UGC clips) that it adds no false alarm.
+- **R-125 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
+  a default run still misses 12 of the made reels' 46 boundaries. Fix the rules (a cut into a
+  fast shot, a cut to black, dissolves) or make the model the default once it is fast enough.
+  Also: `bykind.mjs` in R-78's shared scripts counts a dissolve that starts 0.1 s after a hard
+  cut as found by the cut's detection, so its per-kind counts add to one more than the total.
 - **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
   held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
   no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
@@ -371,6 +381,8 @@ misreads on liquid footage. In order within each group, groups in order.
   the runners, so a job cannot read the owner's home (needs the owner's admin password once);
   **R-7b** a watchdog that moves the Mac parts to nothing when the Mac sleeps after the probe
   said awake (today such a run waits for the Mac to wake).
+  Fixed the same day: `vars` are read when a run is made, so the probe measures the heartbeat's
+  age against the run's start, not the job's (a queued probe skipped an awake Mac on #52).
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
@@ -463,6 +475,26 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   its times; on the test set, hand-labelled place, people count and main action per shot, the
   agreement printed; the skill's eval fails a critique that states a caption as measured
   (captions are "the model says", checked on the sheet).
+  - ~~on-screen text~~ shipped (the first half of R-64, `scripts/watchtext.mjs`): when words are
+    on the picture, how long each piece stays, its box, place and kind (caption, title, lower
+    third, corner mark), the coverage, burned-in captions and their share of the time, and
+    `opening.textBy3s` for the hook read, in design.json `text` and a summary line. The finder is
+    plain JavaScript (edge-dense cells joined into lines, held for two samples by a stroke
+    signature, a harder second pass on busy grounds); the words come from macOS Vision or
+    Tesseract when one is on the machine, and a piece neither reads three letters from at a mean
+    confidence of 60 is dropped. Made clips (watchtexttest, 29 checks): a title and three
+    captions on a still ground read back with their times to the sample and their words exactly
+    (Tesseract); a caption on moving noise and a title on a zooming fractal are found at their
+    times; noise, a fractal and a moving gradient with no text read none. Tried and dropped: a
+    1-cell crop margin ("tthird linesnow)" for "third line now"; 3 cells reads it), grey crops
+    for Tesseract on outlined captions ("MitlelOver Fractal"; the letters' fill alone reads
+    right), and a learned detector (EAST, DBNet: 25-90 MB in operators not written here).
+    On the owner's Mac (macOS Vision, Homebrew ffmpeg 8 without drawtext, so the test lays
+    pictures of words with overlay) all 29 ok, and Vision read the fractal title exactly.
+    Gaps: not yet tried on real captioned footage; scene text (a
+    sign) is mostly missed; word-by-word captions that change faster than a sample (0.25 s) are
+    lost; vertical and curved text are not found; not shown in report.html yet; the `look` and
+    `agent` describers above are still open.
 - **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.
@@ -535,6 +567,30 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
+- ~~**R-151**~~ shipped: dead stretches, the likely drop-off points (the owner's 2026-12-05 list,
+  item 2). `scripts/watchdead.mjs` marks a sample dead when its 32x18 thumbnail comes within 0.8%
+  of a thumbnail 0.5 to 2 s before it in the same shot (no new picture; a cut, a dissolve or a
+  title card is always new) and no sound onset (a 6 dB rise over the 128 ms before, plain or
+  pre-emphasised, re-armed by a 3 dB dip) falls within 0.6 s; two seconds or more of those is a
+  stretch. design.json `deadStretches` (stretches with from, to, sec and sound silent or steady;
+  count, deadSec, deadShare, longestSec, firstAt, pictureHoldShare) and a summary.md line. Made
+  12 s clips: a 5 s held frame between drifts reads 4.5 to 9.0 s at 4/s and at 10/s; a still
+  under a made voice none (picture held 96%); a still under a hum 0.5 to 12 s, steady; dye
+  swaying on a 1 s cycle 0.75 to 12 s; a slow drift none. Real footage: the Apollo 11 launch
+  film (210 s, silent) 4 stretches, 13.9 s, all slow crowd and sky shots; the Fillmore 1968 show
+  4 stretches, 11.4 s, a held eye and a slow pool. watchdeadtest, 17 new. Gaps: **R-152** use
+  the voice frames of the audio read (R-122) once it exposes them, so a voice reads as voice and
+  not only as onsets; **R-153** a liquid light show evolving slowly reads dead (the Fillmore pool,
+  0:17 to 0:21): `--liquid` may want a lower bar; **R-154** a legato melody with no attacks reads
+  as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
+  picture (on-screen text, item 4 of the same list, would close that); **R-155** not shown in the
+  report yet, and not yet tried on real speech or real short-form edits.
+- **R-136** platform fit checks burnt-in overlays and detail against the safe zones, not text or
+  faces: pass the on-screen text read's boxes as `textBoxes` when it lands, and place the face
+  read's boxes (watchscale.mjs) the same way.
+- **R-137** platform safe zones are the ad templates (no platform publishes one for organic
+  posts; TikTok prints no pixels at all) and the -14 LUFS target is measured, not published.
+  Recheck `PLATFORMS` every few months against the pages in `docs/platforms.md`.
 
 ### From a user's review (2026-12)
 
@@ -664,6 +720,86 @@ spec of five bottlenecks, each checked against the code before it was taken:
   watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
   ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
   score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
+- ~~**R-129**~~ shipped: beat sync (the owner's brainstorm, 2026-12-05, item 5: do the edits
+  land with the music). The share of hard cuts on a beat and the tempo were already there
+  (47p-5); now `shots.onBeat` adds `lag` (signed mean offset of the on-beat cuts, + late),
+  `spread` (mean distance of every cut from a beat; chance is a quarter period) and `p` (the
+  binomial chance the count is luck), and `shots.motionOnBeat` reads big changes of motion
+  inside shots (a local peak 3x the shot's median over 2 s, at least 1%) against the same beats,
+  with the window widened to half a sample interval and no count when that makes chance over
+  40% (at 4 samples a second it says so and asks for --rate 10). summary.md gains a
+  "beat sync" line, the report's shot list a sentence. Measured on made clips
+  (watchshotstest (b), (c), (j), 11 new): the 24 s film's five on-beat cuts land 0 ms off,
+  spread 48 ms (made: 50), p 0.021; a test card jumping 8 px on every beat at 10/s puts 19 of 19
+  jumps on a beat (p < 0.001), on the off-beat 0 of 20 at 250 ms, called off-beat. Gaps: the
+  motion hits are timed to the sample, so no lag for them (frame-exact refinement as for cuts
+  would give one); a change of colour or brightness on the beat (a flash) is not counted unless
+  it moves the motion column; not yet tried on real music videos or ChromaGlass takes against a
+  track; watchwords and the batch rank still use only the cut share.
+- ~~**R-141**~~ shipped: the hook, one score for the first 3 s (the owner, 2026-12-05, from a
+  list of what keeps people watching short video; audience retention data was ruled out).
+  `scripts/watchhook.mjs` adds four parts the run already reads: face (the scale read's
+  opening, R-119), motion (mean change plus a quarter a cut), on-screen text (no reader yet:
+  "not read") and sound onset (loudness, and the voice read's firstSpeechSec once R-122 is
+  wired in). A part not read is left out and the rest share its weight; the summary line, the
+  report's Hook section (a row per part, why it scored) and design.json `hook` say which.
+  Made 6 s clips at 4/s, faces off: drifting colour with a cut at 1.5 s and a tone from 0.2 s
+  80 (strong: a tone is no voice, so sound scores half); a grey still with no sound 0 (weak,
+  motion alone); the first frame held 3 s and a tone from 2.5 s 4 (weak). watchhooktest, 22 new (with (c)). Gaps: the weights and
+  full marks are a rule of thumb, not fitted to anything an audience did; `text` is wired to the
+  on-screen text read (R-64) since the 0.3.2 integration (the still with the read on: text 0, no
+  words, used with motion; watchhooktest (b), 23 checks); the voice read (R-122) is wired in; the face part
+  reads three frames (0.5, 1.5, 2.5 s) and misses a face that is gone between them; not tried
+  on real short-form footage; the face read's `opening.towardCamera` (R-140) is not used yet.
+  Its weights and full marks are whoever runs it's to set (the owner, 2026-12-05: companies
+  with their own audience data can fit them): the config's `weights.hook`, then a library
+  call's `weights`, through watchconfig.mjs `tuned` (a misspelt key, an unknown score, a
+  negative or a string stops the run). The late clip, 4 on the defaults, scores 0 with the sound
+  weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
+  checks. Every other score follows in its own thread ("make all weights configurable").
+
+- ~~**R-140**~~ shipped: faces on screen, turned to the camera, and expression (the owner's
+  2026-12-05 list, item 6). `scripts/watchfaces.mjs` reads the frames the shot scale read already
+  decoded: screen time (each shot's share of frames with a face, weighted by its length),
+  turned to the camera from YuNet's five landmarks (nose within 0.2 eye distances of the eyes'
+  middle and within 0.17 of the frontal 0.49 down to the mouth line; about 18 degrees), and,
+  opt-in with `--expressions`, opencv_zoo's MobileFaceNet expression model (Apache 2.0, 4.8 MB,
+  seven expressions, softmax kept) on the largest face aligned to 112x112 by the landmarks.
+  The in-repo runner matches onnxruntime's seven outputs within 0.01 on the test portrait; the
+  portrait reads happy 1.00 (and mirrored); a made film of close-up, nobody, medium close-up
+  reads 67% on screen, 100% of 6 frames turned to the camera, happy in 6 of 6; opening
+  towardCamera 2/3 for the hook. About 0.3 s a face for expressions, nothing extra for the rest.
+  watchfacestest, 32 new. Gaps: **R-140b** a real head turn graded by hand (only made
+  landmarks test the turned-away side; no turned-head photo with a clean licence in testdata
+  yet); **R-140c** eye gaze itself needs a larger face crop than 320 high gives (decode the face
+  box again at full size); **R-140d** expression on real footage against a hand-labelled set
+  (RAF-DB and AffectNet are research-only: eval, never shipped); YuNet's landmarks follow an
+  in-frame tilt only in part (0.06 rad for 0.35), so roll is not reported.
+
+### Against a niche (the owner, 2026-12-05: the brainstorm's items 2 to 9, built in parallel)
+
+- ~~**R-130**~~ shipped: niche benchmarks. Nothing said whether a clip's 20 cuts a minute is
+  high for its kind: `reelreader benchmark <folder|playlist|list|batch.json> [--name N]` writes
+  `benchmark.json` (each reference clip's measures, named by file name only, read at
+  `--metrics-only`; any finished `--batch` is already one), and `reelreader compare <clip|batch
+  folder> --against <benchmark.json|batch|folder>` writes `compare.md` and `compare.json`: per
+  measure (length, pace, average shot, cuts on a beat, tempo, motion, colourfulness, contrast,
+  hue spread, swells, frames not repeated, loop score, card score) the clip's value, its
+  mid-rank percentile among the n reference clips, their median and middle 80%, and, outside
+  that 80%, the side in the measure's own neutral words ("faster cutting"), never "better". A
+  clip in the set is left out of its own comparison, by name; under 5 clips a measure gets its
+  rank only. `scripts/watchcompare.mjs`; batch rows now carry the repetition read (uniqueShare,
+  loopScore). Made clips: five takes cut every 4 s (10.0 cuts a minute each) against one cut
+  every second (55.0): pace 100th percentile, average shot 0th, a slow take against the rest
+  50th and not called out. watchcomparetest, 20 new (four mutants each turn it red).
+- **R-131** a benchmark that ships: build one per YouTube-UGC category (Gaming, Sports, Vlog,
+  HowTo, Music video and the rest; CC BY, on the NAS) on the Mac and ship the small
+  benchmark.json files, so `--against ugc:vlog` works with no folder of one's own. Only
+  licence-clean sets; the eval-only sets (Maxwell, DIVIDE-3k, VADB) are never committed, as
+  benchmarks either.
+- **R-132** the measures the sibling reads add (hook score, dead stretches, on-screen text, faces
+  to camera, platform fit) join `MEASURES` in watchcompare.mjs as they land, one line each; and
+  the comparison as a section of the clip's report.html, not only compare.md.
 - ~~**R-156**~~ shipped: loops and endings (the 2026-12-05 audience list, item 7). The
   repetition read finds a loop inside a clip; nothing asked whether the clip itself is one turn
   of a loop, or how it ends. `scripts/watchending.mjs` reads, from the same thumbnails, rows and
