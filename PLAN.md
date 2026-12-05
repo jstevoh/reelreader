@@ -664,7 +664,7 @@ spec of five bottlenecks, each checked against the code before it was taken:
   watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
   ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
   score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
-- ~~**R-137**~~ shipped: loops and endings (the 2026-12-05 audience list, item 7). The
+- ~~**R-156**~~ shipped: loops and endings (the 2026-12-05 audience list, item 7). The
   repetition read finds a loop inside a clip; nothing asked whether the clip itself is one turn
   of a loop, or how it ends. `scripts/watchending.mjs` reads, from the same thumbnails, rows and
   8 kHz sound, design.json `ending`: the seam (last sample against the first, in the clip's own
@@ -677,9 +677,9 @@ spec of five bottlenecks, each checked against the code before it was taken:
   last second into the first picture; judged against the drift's step they read 2.7 steps and
   "end card" (every dissolve sample read as held), now crossfade loops at 1.08 and 1.12. The
   landing films machina and undertow loop at 1.12 and 1.13. Every threshold is a key of `ENDING`, endingRead's second argument, for the shared weights config to override. watchendingtest, 16 new.
-  Gaps: **R-138** the live stand-by card (`public/live/standby.mp4`, looped on the stream) jumps
+  Gaps: **R-157** the live stand-by card (`public/live/standby.mp4`, looped on the stream) jumps
   4.8 steps at its seam: a ChromaGlass fix (re-cut it as a crossfade loop), not reelreader's;
-  **R-139** the seam hears level, not a waveform click (needs the full-rate sound); not yet in
+  **R-158** the seam hears level, not a waveform click (needs the full-rate sound); not yet in
   summary.md or the report; a fade that is also the loop's way back (fade out, fade in) reads as
   a loop through black, which is what it is but is not named.
 

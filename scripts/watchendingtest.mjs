@@ -1,5 +1,5 @@
 /**
- * Known answers for the loops and endings read (scripts/watchending.mjs, R-137).
+ * Known answers for the loops and endings read (scripts/watchending.mjs, R-156).
  *
  *   (a) on thumbnails made here, no video: too few samples give null; a
  *       still at both ends is "still", not a loop; a drift that comes back

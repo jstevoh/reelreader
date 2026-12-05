@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Loops and endings (PLAN R-137): design.json gains `ending` { seam { jump, step, ratio,
+- Loops and endings (PLAN R-156): design.json gains `ending` { seam { jump, step, ratio,
   seamless, crossfade, audioJumpDb, audioStepDb, audioSeamless }, ending { kind (loop, end card,
   fade, cut to black, still, abrupt), audio (fade, silent, cut off, settles, runs on), fadeTo,
   card, energy { tailSeconds, endsAt, motionRatio, loudnessDeltaDb, cutRatio, verdict (builds,

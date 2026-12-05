@@ -716,7 +716,7 @@ async function watch() {
   // Repetition and loops (R-123): read from the same thumbnails, now that
   // the cuts and dissolves are known, before they go (scripts/watchrepeat.mjs).
   const repetition = repetitionRead({ thumbs, rows });
-  // Loops and endings (R-137): does the end run back into the start, and how
+  // Loops and endings (R-156): does the end run back into the start, and how
   // does the clip end (scripts/watchending.mjs). The same thumbnails and sound.
   const ending = endingRead({ thumbs, rows, pcm, span });
   thumbs.length = 0;

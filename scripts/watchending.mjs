@@ -1,5 +1,5 @@
 /**
- * Loops and endings, for the watch tool (scripts/watch.mjs, PLAN R-137).
+ * Loops and endings, for the watch tool (scripts/watch.mjs, PLAN R-156).
  *
  * What was asked: for a short that plays on repeat, does the end run back
  * into the start without a visible or audible jump; and for any video, how
