@@ -810,6 +810,24 @@ spec of five bottlenecks, each checked against the code before it was taken:
 - **R-132** the measures the sibling reads add (hook score, dead stretches, on-screen text, faces
   to camera, platform fit) join `MEASURES` in watchcompare.mjs as they land, one line each; and
   the comparison as a section of the clip's report.html, not only compare.md.
+- ~~**R-156**~~ shipped: loops and endings (the 2026-12-05 audience list, item 7). The
+  repetition read finds a loop inside a clip; nothing asked whether the clip itself is one turn
+  of a loop, or how it ends. `scripts/watchending.mjs` reads, from the same thumbnails, rows and
+  8 kHz sound, design.json `ending`: the seam (last sample against the first, in the clip's own
+  steps near its ends; seamless at 2 steps or under; the sound's level jump against its own
+  50 ms steps), the kind of ending (loop, end card, fade, cut to black, still, abrupt), the
+  sound's ending, and the last 15% (1 to 3 s) of motion against the clip's, read before any fade
+  or card. Made 6 s clips at 4/s: a sine out-and-back loop 1.21 steps (1.03 at 10/s), a trimmed
+  drift 13.2 with a 32 dB level jump, a fade to black, a held card, a drift that slows to a stop
+  0.49 "trails off". On ChromaGlass's own films: the landing hero (wide and tall) mix their
+  last second into the first picture; judged against the drift's step they read 2.7 steps and
+  "end card" (every dissolve sample read as held), now crossfade loops at 1.08 and 1.12. The
+  landing films machina and undertow loop at 1.12 and 1.13. Every threshold is a key of `ENDING`, endingRead's second argument, for the shared weights config to override. watchendingtest, 16 new.
+  Gaps: **R-157** the live stand-by card (`public/live/standby.mp4`, looped on the stream) jumps
+  4.8 steps at its seam: a ChromaGlass fix (re-cut it as a crossfade loop), not reelreader's;
+  **R-158** the seam hears level, not a waveform click (needs the full-rate sound); not yet in
+  summary.md or the report; a fade that is also the loop's way back (fade out, fade in) reads as
+  a loop through black, which is what it is but is not named.
 
 ### Platforms
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Loops and endings (PLAN R-156): design.json gains `ending` { seam { jump, step, ratio,
+  seamless, crossfade, audioJumpDb, audioStepDb, audioSeamless }, ending { kind (loop, end card,
+  fade, cut to black, still, abrupt), audio (fade, silent, cut off, settles, runs on), fadeTo,
+  card, energy { tailSeconds, endsAt, motionRatio, loudnessDeltaDb, cutRatio, verdict (builds,
+  holds, trails off) } } }: whether the end runs back into the start without a jump in picture
+  or sound, how the clip ends, and whether its last stretch keeps up. Made clips of each kind
+  read as that kind (`scripts/watchendingtest.mjs`). New module `scripts/watchending.mjs`,
+  exports `endingRead`, `endingLine` and `ENDING`; `watchVideo`'s result gains `ending`.
+
 ## 0.3.2 (2026-12-05)
 
 The new reads, part two. Every change adds fields or options; nothing was renamed or dropped.
