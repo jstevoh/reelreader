@@ -31,7 +31,12 @@
  *   (e) the same film without its sound says "no sound", and with a steady
  *       tone "no steady beat", and neither counts a cut on a beat;
  *   (f) a dissolve is a shot boundary but not a cut on a beat (rows made by
- *       hand, so the count is the tool's and not the dissolve finder's).
+ *       hand, so the count is the tool's and not the dissolve finder's);
+ *   (g) a still stretch broken by a jump inside one shot (R-115, a user's
+ *       freeze-then-lurch shot read "static"): two 5 s clips made here, a
+ *       moving test pattern frozen from 2 to 3 s; one resumes three seconds
+ *       on (a lurch, flagged in shots and in the story brief with a
+ *       look-closer time), the other where it left off (no lurch).
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the
  * grid in place of the tracker (a), cut times left at the sample (c), the
@@ -180,6 +185,29 @@ check('(e) with a steady tone: "no steady beat", no count', /no steady beat/.tes
   check('(f) four shots, one after a dissolve', sl.count === 4 && sl.shots[2].startsWith === 'dissolve', sl.shots.map(x => x.startsWith).join(', '));
   check('(f) the beat count is the two hard cuts only', sl.onBeat?.of === 2, `${sl.onBeat?.on} of ${sl.onBeat?.of}`);
   check('(f) cut times stay at the sample with no picture to read, and say so', /to the sample only/.test(sl.lines[0]), sl.lines[0]);
+}
+
+// ─── (g) a still stretch broken by a jump ────────────────────────────────────
+{
+  const make = (name, resume) => new Promise((res, rej) => {
+    const f = path.join(dir, name);
+    const p = spawn(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=8', '-filter_complex',
+      `[0:v]split=3[a][b][c];[a]trim=end_frame=48,setpts=PTS-STARTPTS[x];[b]trim=start_frame=47:end_frame=48,loop=loop=23:size=1,setpts=N/24/TB[y];[c]trim=start_frame=${resume}:end_frame=${resume + 48},setpts=PTS-STARTPTS[z];[x][y][z]concat=n=3:v=1[v]`,
+      '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f]);
+    p.on('close', c => (c === 0 ? res(f) : rej(new Error(`ffmpeg ${c}`))));
+  });
+  const lurchClip = await make('lurch.mp4', 120), resumeClip = await make('resume.mp4', 48);
+  const L = await watchVideo(lurchClip, { out: path.join(dir, 'g-lurch'), quiet: true, frames: 8, faces: false, report: false, liquid: false });
+  const R = await watchVideo(resumeClip, { out: path.join(dir, 'g-resume'), quiet: true, frames: 8, faces: false, report: false, liquid: false });
+  const l = L.shots.shots.find(x => x.lurch)?.lurch;
+  check('(g) frozen 2 to 3 s, then three seconds on: one shot, a still stretch to about 3 s and a jump just after it',
+    L.shots.count === 1 && l && Math.abs(l.from - 2) <= 0.25 && Math.abs(l.to - 3) <= 0.25 && l.at > 2.9 && l.at <= 3.35 && l.jump >= 4 && l.still < 0.1,
+    l ? `${L.shots.count} shot; still ${l.from}–${l.to} (${l.still.toFixed(3)}), jump at ${l.at} to ${l.jump.toFixed(1)}, pace ${l.pace.toFixed(1)}` : `${L.shots.count} shots, no lurch`);
+  const brief = fs.readFileSync(path.join(dir, 'g-lurch', 'story.md'), 'utf8');
+  check('(g) the summary and the story brief name it, and the brief asks for a still at the jump',
+    L.shots.lines.some(x => /still stretch broken by a jump in shot 1/.test(x)) && /\| 1 \|.*then a sudden jump at 0:03/.test(brief) && /the jump after a still stretch in shot 1/.test(brief),
+    brief.split('\n').find(x => x.startsWith('| 1 |')));
+  check('(g) the same freeze resuming where it left off is no lurch', R.shots.count === 1 && !R.shots.shots.some(x => x.lurch), JSON.stringify(R.shots.shots.map(x => x.lurch)));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

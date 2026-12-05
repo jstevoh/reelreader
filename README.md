@@ -148,7 +148,7 @@ reelreader <file> --no-faces                # no shot scale read (and no model f
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
-reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
+reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -272,6 +272,11 @@ module packed, every test run, one version everywhere, the command working throu
 skill zip running from its own folder, the Codex and Antigravity plugin files made from one
 source (about ten minutes). `scripts/watchinstalltest.mjs` installs and updates the skill for
 each agent in a made-up home folder.
+
+The known-answer reel (18 made clips whose answers were planned before they were drawn, graded
+by `scripts/watchknowntest.mjs`) is also a public dataset, MIT, for grading any video tool:
+[omnibrains/reelreader-known-answers](https://huggingface.co/datasets/omnibrains/reelreader-known-answers)
+on Hugging Face. How it was made: `docs/known-answers.md`.
 
 ## Use it from code
 

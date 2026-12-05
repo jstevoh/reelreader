@@ -51,13 +51,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { skillZip } from './skillzip.mjs';
 import { agentFiles } from './agentfiles.mjs';
-import { isMainModule } from './watchtools.mjs';
+import { cmdLine, isMainModule } from './watchtools.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tools for working on reelreader that a user never runs: kept out of the
 // package without being tests.
-export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs'];
+export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs'];
 const isTest = f => /test\.mjs$/.test(f);
 
 // What no shipped text may hold. Two kinds of line are let through, both in
@@ -116,7 +116,7 @@ const run = (cmd, args, cwd) => { const r = spawnSync(cmd, args, { cwd, encoding
 const WIN = process.platform === 'win32';
 const runCmd = (cmd, args, cwd) => {
   if (!WIN) return run(cmd, args, cwd);
-  const r = spawnSync([cmd, ...args].map(a => (/[\s&()^%!"]/.test(a) ? `"${a}"` : a)).join(' '), { cwd, encoding: 'utf8', maxBuffer: 1 << 28, shell: true, windowsHide: true });
+  const r = spawnSync(cmdLine([cmd, ...args]), { cwd, encoding: 'utf8', maxBuffer: 1 << 28, shell: true, windowsHide: true });
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 // A path as the repository writes it, with forward slashes, on any system.

@@ -344,6 +344,33 @@ if (watchPair) {
   }
 }
 
+// ─── only the sound changed (R-114) ──────────────────────────────────────────
+// A user's A/B: one picture, two mixes, and the diff said nothing moved. Made here: the same
+// 10 s picture with a quiet steady tone (about -29 dB, no swing) and with a loud tone pulsed
+// at 120 bpm (about -13 dB between pulses, -7 on them).
+if (watchPair) {
+  const mk = (name, audio) => {
+    const f = path.join(dir, name);
+    const r = spawnSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=10', '-f', 'lavfi', '-i', audio,
+      '-map', '0:v', '-map', '1:a', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', f]);
+    return r.status === 0 ? f : null;
+  };
+  const calmMix = mk('mix-calm.mp4', 'aevalsrc=0.05*sin(2*PI*220*t):s=44100:d=10');
+  const loudMix = mk('mix-loud.mp4', 'aevalsrc=(0.3+0.4*lt(mod(t\\,0.5)\\,0.1))*sin(2*PI*220*t):s=44100:d=10');
+  let mix = null;
+  try { mix = calmMix && loudMix ? await watchPair(calmMix, loudMix, { out: path.join(dir, 'p5'), quiet: true, frames: 8, perSheet: 8, faces: false, report: false, liquid: false }) : null; }
+  catch (e) { check('calm mix → loud mix: watched as a pair', false, e.message.split('\n')[0]); }
+  if (mix) {
+    const md = fs.readFileSync(path.join(dir, 'p5', 'diff.md'), 'utf8');
+    const by = m => mix.diff.changed.find(c => c.measure === m);
+    const lv = by('loudness median (dB)'), sp = by('loudness spread p90-p10 (dB)');
+    check('one picture, two mixes: the loudness rose by about 16 dB and the spread widened, each past a step',
+      lv && lv.to - lv.from > 12 && lv.to - lv.from < 20 && sp && sp.to - sp.from > 3, `${lv ? `${lv.from.toFixed(1)} → ${lv.to.toFixed(1)} dB` : 'no loudness change'}; ${sp ? `spread ${sp.from.toFixed(1)} → ${sp.to.toFixed(1)}` : 'no spread change'}`);
+    check('one picture, two mixes: no picture measure moved, and diff.md says only the sound changed',
+      mix.diff.soundOnly && mix.diff.changed.every(c => c.area === 'sound') && /The picture held: only the sound changed\./.test(md), list(mix.diff));
+  }
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 const failed = results.filter(x => !x).length;
 // The closing line is the tally scripts/checks.mjs reads to hold a quarantined line

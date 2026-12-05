@@ -6,7 +6,7 @@
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--cuts transnet] [--subs F] [--critique F]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
- *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
@@ -100,7 +100,7 @@ import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watcht
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', cuts: 'own' };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, cuts: 'own' };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -153,6 +153,8 @@ function parseArgs(argv) {
     // A folder, a playlist or a list of links as one ranked table and a rating page; refit the card to the ratings; what the notes say (watchbatch.mjs, 47p-5).
     else if (a === '--batch') opt.batch = v();
     else if (a === '--rank') opt.rank = v();
+    // The batch's table and data alone: no rate.mp4 copied a clip for the rating page.
+    else if (a === '--no-rate-clip') opt.rateClip = false;
     // The group a batch's clips are rated in ("take", "real show"): the refit fits and checks within groups (47p-5j).
     else if (a === '--group') opt.group = v();
     else if (a === '--refit') opt.refit = true;
@@ -162,6 +164,19 @@ function parseArgs(argv) {
     else if (!opt.input) opt.input = a;
     else fail(`unexpected argument ${a}`, 2);
   }
+}
+
+/**
+ * The cut rate in words. A dissolve counts as one cut at its middle sample (47w-2), so the
+ * rate is every transition; a user comparing summary.md with shots.csv, which keeps hard
+ * cuts and dissolves apart, read 41.8 "cuts a minute" against 37.97 hard cuts and took one
+ * of them for a bug. With any dissolve the line says transitions and splits them; with none
+ * the two are the same number and it stays "cuts a minute".
+ */
+export function cutRateWords(perMin, dissolves, all) {
+  if (!dissolves || !all) return `${perMin.toFixed(1)} cuts a minute`;
+  const hard = all - dissolves, per = n => (perMin * n / all).toFixed(1);
+  return `${perMin.toFixed(1)} transitions a minute (${per(hard)} hard cuts and ${per(dissolves)} dissolves)`;
 }
 
 function printHelp() {
@@ -875,7 +890,7 @@ async function watch() {
   const f1 = x => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(1));
   const shapeLines = [
     `- shape: ${sh.swells.perMin.toFixed(1)} swells a minute (median gap ${f1(sh.swells.gap)} s, rise ${f1(sh.swells.rise)} s, decay ${f1(sh.swells.decay)} s, peak ${f1(sh.swells.peakOverMedian)}× the median); calm ${pct(sh.calm)} of the time; motion half-life ${f1(sh.halfLife)} s`,
-    `- near black ${pct(sh.black.p5)} to ${pct(sh.black.p95)} (5th to 95th percentile); ${sh.hues} hues a frame; ${sh.reorgPerMin.toFixed(1)} composition changes and ${sh.cutsPerMin.toFixed(1)} cuts a minute`,
+    `- near black ${pct(sh.black.p5)} to ${pct(sh.black.p95)} (5th to 95th percentile); ${sh.hues} hues a frame; ${sh.reorgPerMin.toFixed(1)} composition changes and ${cutRateWords(sh.cutsPerMin, activeCuts.filter(k => useRows[k].dissolve).length, activeCuts.length)}`,
     ...(sh.sections ? [`- motion vs loudness by window: ${[1, 5, 10, 20].map(w => `${w} s ${sh.sections[w].r == null ? '–' : sh.sections[w].r.toFixed(2)}`).join(', ')}`] : []),
   ];
 
@@ -1458,6 +1473,10 @@ async function selftest() {
     DF.dissolves.length === 2 && DF.cuts.length === 3 && Math.abs(tAt(DF, DF.cuts[0]) - 4.75) <= 0.3 && Math.abs(tAt(DF, DF.cuts[1]) - 8) <= 0.1
       && Math.abs(tAt(DF, DF.cuts[2]) - 10.5) <= 0.3 && DF.rows[DF.cuts[0]].dissolve && !DF.rows[DF.cuts[1]].dissolve && DF.rows[DF.cuts[2]].dissolve,
     `cuts at ${ts(DF)}; dissolves ${dv(DF)}`);
+  // The summary's cut rate says transitions when some are dissolves, and splits them (a user
+  // read the total as hard cuts against shots.csv). Two dissolves and one hard cut in the 14 s clip: 3 / 14 × 60 = 12.9 a minute.
+  const dfLine = fs.readFileSync(path.join(DF.out, 'summary.md'), 'utf8').split('\n').find(l => /composition changes and/.test(l)) ?? '';
+  check('F: summary.md says 12.9 transitions a minute, 4.3 hard cuts and 8.6 dissolves', / 12\.9 transitions a minute \(4\.3 hard cuts and 8\.6 dissolves\)/.test(dfLine), dfLine);
   // The first dissolve is in the takes' own colours, so the hard-cut test
   // (colours, or one sample's change) sees nothing of it: what finds it is
   // the mix. Every sample inside each dissolve is a fade, and none outside.

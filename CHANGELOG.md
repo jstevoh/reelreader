@@ -11,6 +11,28 @@
   0.98 against the rules' 0.85, the same boundaries as the PyTorch port. Off by default; without
   the model the run goes on and says so. New exports in `watchtransnet.mjs`; `shotList` takes an
   optional `cutAt` (additive).
+- The skill and the story brief ask for a morph check on generated clips (each shot's first,
+  middle and last frame) and for the why, the cost and the kind of claim behind each change a
+  critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.
+- A still stretch broken by a jump inside one shot (PLAN R-115, from a user's review): each shot
+  gains `lurch` (still from, to, the jump's time and size, the pace before), named in the
+  summary, the story brief's camera column and its Look closer times. New exports `shotLurch`,
+  `lurchWords` and the `LURCH_*` bars.
+- `--before/--after` compares the sound (PLAN R-114, from a user's review): loudness, dynamic
+  spread, tempo, cuts on the beat and motion-loudness sync join diff.md, which says when only
+  the sound changed. `compareReads` returns `soundOnly`; its changes may have the area `sound`.
+- **Changed (a minor break):** a `reelreader.config.json` found in the folder a command runs in
+  no longer loads its `settingsMap`, which is code: name the config with `--config` or
+  `$REELREADER_CONFIG` to keep it (the run says so). Watching a clip inside a downloaded folder
+  could otherwise run that folder's module (PLAN R-113, from a user's review). The config beside
+  the scripts still loads its map. `settingsMapFor(cfg, warn)` takes an optional second argument;
+  the config gains `settingsMapSkipped`. The fetch line now quotes every configured path; the
+  story brief flattens the video's title and captions and marks them as data (`untrusted`, new);
+  a cmd.exe line refuses `"`, `%` and line breaks (`cmdLine`, new).
+- `--batch` passes `--no-faces` to each clip (it was dropped, so an offline batch fetched the face
+  model), and `--no-rate-clip` skips the per-clip rate.mp4 (PLAN R-111).
+- summary.md says "transitions a minute (N hard cuts and M dissolves)" when a clip has dissolves,
+  where it called them all cuts (PLAN R-112; `cutRateWords`, new).
 - The known-answer reel (`scripts/watchknown.mjs`, PLAN R-82; notes in `docs/known-answers.md`).
   18 clips made here with a planned answer each (camera moves at set rates, cuts at set times, a
   dissolve, a freeze, two depths, a focus pull, an exposure ramp, a flicker, a hue, a click track

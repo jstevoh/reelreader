@@ -16,7 +16,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 
 The top five, in order: R-86 a freeze across a key frame, R-85 a focus pull, 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
-Dec 4), and R-101 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
+Dec 4), and R-119 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
 ### Rules for every tier
 
@@ -48,6 +48,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.2 report (same testset clip, `--general`) and the Codex, Antigravity and update install lines, with a Skill zip link to `releases/latest`; deployed 2026-11-28, live index, report and clip match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
+| R-90 | the known-answer reel as a Hugging Face dataset, the repository's half: `scripts/hfdataset.mjs` (a dev tool, never packed) builds the folder (18 clips, cut keys, answers.json, metadata.csv for the Hub's viewer, LICENSE, SHA256SUMS) and its card, whose scores are a table of `watchknowntest --json`; `verify` rebuilds every clip and compares bytes (all 18 matched on a second build, 2026-12-05); `hfdatasettest.mjs` in npm test. Published 2026-12-05 as [omnibrains/reelreader-known-answers](https://huggingface.co/datasets/omnibrains/reelreader-known-answers), MIT (the owner's pick), built and verified on the Mac (ffmpeg 9.0.2), a downloaded copy matching all 30 sums; `verify` now skips the Hub's `.gitattributes` | ~~shipped~~ #40 and this PR |
 | R-74 | omnibrains.org is now a site of several pages (home, a page each for reelreader, sendreel and Chromesthesia, videos, about), and its sample report is three and a half minutes of the Apollo 11 launch (NASA footage, public domain) read with 0.2.4 `--general`; deployed 2026-11-29, all 11 live files match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
 | R-88 | New icon in the OmniBrains logo's family: a film reel drawn as one liquid blob split into the logo's two halves (pink; violet to cyan) with masked ring windows, no tile. `docs/brand/` holds the SVG, every size, favicons and a 1280 x 640 social preview; replaces `.claude-plugin/icon.png`; the README, GitHub's social preview and omnibrains.org use it. The new icon is uploaded in the Anthropic directory's portal, waiting for its review | ~~shipped~~ |
 | R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)); 0.2.2 also carries shot scale (#17) and native Windows (#14), whose CHANGELOG entry sat under 0.2.1 until the fix that followed | ~~shipped~~ #22 |
@@ -59,7 +60,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
-| R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-103); without the model the run says so and goes on | ~~shipped~~ (this PR) |
+| R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-121); without the model the run says so and goes on | ~~shipped~~ (this PR) |
 
 ## Tier 1: helps us (the owner's own use and the reads' accuracy)
 
@@ -69,19 +70,19 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Cuts, freezes and focus: misses with a known answer
 
-- **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-101 and R-102 below.
-- **R-101 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
+- **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-119, R-120 and R-121 below.
+- **R-119 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
   a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
   ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
   second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
   the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
   the module's memory, are the next steps if it is too slow.
-- **R-103 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
+- **R-121 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
   one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
   miss. A transition could also be taken where the every-frame head passes 0.9 and the one-frame
   head 0.3, but only after checking on real footage (R-83's UGC clips) that it adds no false alarm.
-- **R-102 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
+- **R-120 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
   a default run still misses 12 of the made reels' 46 boundaries. Fix the rules (a cut into a
   fast shot, a cut to black, dissolves) or make the model the default once it is fast enough.
   Also: `bykind.mjs` in R-78's shared scripts counts a dissolve that starts 0.1 s after a hard
@@ -532,6 +533,61 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
 
+### From a user's review (2026-12)
+
+A user who ran 0.2.4 hard on short vertical clips, long clips and A/B mixes, beside native video
+models, sent seven suggestions. They found reelreader caught a 0.4 s dissolve and a
+freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each became:
+
+- ~~**R-111**~~ shipped: `--batch` dropped `--no-faces` (its pass-on list had no `faces`), so an
+  offline batch ran the face detector and fetched its model on every clip; and `--no-rate-clip`
+  skips the per-clip rate.mp4 when only batch.csv and batch.json are wanted. watchbatchtest (i).
+- ~~**R-112**~~ shipped: summary.md called every transition a cut (a dissolve counts as one at its
+  middle); it now says "12.9 transitions a minute (4.3 hard cuts and 8.6 dissolves)" when there
+  are dissolves, and "cuts a minute" when there are none. Selftest F.
+- ~~**R-113**~~ shipped: a reelreader.config.json found in the folder a command runs in no longer
+  loads its `settingsMap` (code) unless named with `--config` or `$REELREADER_CONFIG`; the fetch
+  line quotes every configured path; the story brief flattens the video's title and captions and
+  says they are data; a cmd.exe line refuses `"`, `%` and line breaks. watchconfigtest (new),
+  watchstorytest (h), watchtoolstest (f). **ChromaGlass must name its config** (`"watch":
+  "reelreader --config reelreader.config.json"`) when it bumps past 0.2.4, or its "Settings to
+  try" lines stop (the run says so).
+- ~~**R-114**~~ shipped: `--before/--after` compared no sound, so two clips with the same picture
+  and different music (-17 dB at 61 bpm against -14 dB at 109 bpm, 16 dB less dynamic range) read
+  "no measure moved". diff.md now compares loudness (step 2 dB), its p90-p10 spread (3 dB), tempo
+  (8%), the share of cuts on a beat (0.25) and motion-loudness correlation over 1 s (0.3), says
+  "The picture held: only the sound changed." when that is so, and names a track on one side
+  only. Made pair (one picture, a quiet steady tone against a loud one pulsed at 120 bpm): was no
+  change; now loudness -29.0 to -13.5 dB and spread 0.0 to 7.4 dB, no picture measure moved.
+  watchwordstest, 2 new. Gap: the made pair's tempo is not compared (the steady tone has no
+  beat); a pair of two beats at known tempi would check the tempo step.
+- ~~**R-115**~~ shipped: a shot that sat still for a second and then lurched (motion 0.57, then
+  10.92) was called "static" in story.md. `shotLurch` finds a run of 0.5 s under 1.0 followed
+  within 0.3 s by a sample of 4 or more that is 1.5 times the pace just before the run; the
+  summary names it, the brief's camera column says it and Look closer asks for a still at the
+  jump (a lurch now outranks a shot's middle when the two are under a second apart). Made clips
+  (a test pattern frozen 2 to 3 s): resuming three seconds on was "static" in the brief's camera
+  column with no lurch; now "still 0:02.0–0:02.9, then a sudden jump at 0:03.0 (motion 0.0 to
+  8.1)". Resuming where it left off reads 2.4 on release: no lurch. watchshotstest (g), 3 new.
+  Gap: tried only on made clips and the user's figures; the bars want a look on real footage
+  with holds (a held title, a hold-frame edit) for false alarms.
+- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
+  --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
+  which run on one thread, so Promise.all over the two reads would not help. Worker threads for
+  the two reads, skipping the second read when the two streams hash the same, and a `--fast`
+  preset (pacing, loudness, timeline and sheets only) would. Measure first.
+- **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
+  single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
+  each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
+  splits or merges, a face or lettering that changes shape), and ask every suggested change in
+  Judgment for its why, its cost and whether it is measured, seen or a hypothesis to test. The
+  skill also says the before/after diff compares sound (R-114) and that Look closer asks for a
+  jump after a still stretch (R-115). watchstorytest (i), 2 new. The user's other idea, a second
+  stage with a native audio/video model for speech, music and sync, is advanced mode's
+  (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
+  eval (testset/general-film-critique.md) should carry one.
+
 ### Platforms
 
 - **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests
@@ -569,6 +625,15 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   public, so it goes only with the owner's OK on the final card. Checks: a script rebuilds every
   clip from the repository and its SHA-256 matches the published file; the card's scores are
   read from watchknowntest's output, not typed.
+  **The tool is in (2026-12-05):** `node scripts/watchknowntest.mjs --json g.json && node
+  scripts/hfdataset.mjs build out/ --grades g.json [--license cc0-1.0|mit]`, then `verify out/`,
+  then `hf upload omnibrains/reelreader-known-answers out/ . --repo-type dataset` on the Mac.
+  Only the 18 made clips go: R-78's reel-a and reel-b are cut from YouTube-UGC windows (CC BY,
+  other people's footage) and stay out. **Published 2026-12-05** (MIT, the
+  owner's pick) under the new `omnibrains` organisation; linked from the README and
+  `docs/known-answers.md`. Open: a link from omnibrains.org's reelreader page (the site's own
+  project); republish when the reel or its scores change (rebuild, verify, upload on one machine,
+  since bytes follow the ffmpeg build).
 - **R-95 a free reelreader demo Space**. A Hugging Face Space where a visitor drops in a short
   clip and gets the report back, linked from omnibrains.org's reelreader page. It runs on the
   Space's free CPU (a length cap, about a minute of video, and the plain reads only), or on the

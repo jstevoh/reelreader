@@ -35,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { INSTALL, WINDOWS, findPython, isMainModule, whichBin } from './watchtools.mjs';
+import { INSTALL, WINDOWS, cmdLine, findPython, isMainModule, whichBin } from './watchtools.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -68,6 +68,13 @@ check('(f) a module is the file node was handed when both name one file, and onl
     && !isMainModule(import.meta.url, '') && (!WINDOWS || isMainModule(import.meta.url, flip(me))),
   `${me}; ${copy}`);
 fs.rmSync(spaced, { recursive: true, force: true });
+
+// A cmd.exe line (runBin's .cmd and .bat, repotest's npm on Windows): a space or & is quoted,
+// and a word quoting cannot make safe there (" % or a line break) is refused, on any system.
+const refuses = w => { try { cmdLine(['npm', w]); return false; } catch { return true; } };
+check('(f) cmd.exe line: spaces and & quoted, a bare word bare; " % and a line break refused',
+  cmdLine(['npm.cmd', 'pack', 'C:\\a b\\x&y']) === 'npm.cmd pack "C:\\a b\\x&y"' && ['a"&calc', '%PATH%', 'a\nb'].every(refuses) && !refuses('plain'),
+  cmdLine(['npm.cmd', 'pack', 'C:\\a b\\x&y']));
 
 console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);
 process.exit(failed ? 1 : 0);

@@ -27,7 +27,7 @@
  *       --cuts transnet: every cut and dissolve answer right, the cuts F1
  *       against each clip's key at least 0.95 and printed beside the rules'
  *       F1 on the same clips, the summary's line and the report's sources
- *       naming the model. The model's own known miss (beat, R-103, see
+ *       naming the model. The model's own known miss (beat, R-121, see
  *       MODEL_MISSES) is held as a miss.
  *   (f) a model that cannot be had is a line, not a failure: the run goes on
  *       with the rules' cuts and says TransNet V2 did not run.
@@ -86,7 +86,7 @@ export function madeFrames() {
  * while the every-frame head reads 0.98 there. The PyTorch port reads the
  * same 0.49, so it is the model's, not this copy's; 8 of 9 cuts.
  */
-export const MODEL_MISSES = { beat: { aspect: 'shots', plan: 'R-103', f1: 0.9 } };
+export const MODEL_MISSES = { beat: { aspect: 'shots', plan: 'R-121', f1: 0.9 } };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const HERE = path.dirname(fileURLToPath(import.meta.url));
