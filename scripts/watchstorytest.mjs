@@ -44,7 +44,7 @@
  *       row and its role's column; no sheet passes 1568 px; and the brief's
  *       look-closer times are the longest shots' middles, the peak and the best
  *       frame, a second apart;
- *   (h) the video's own words stay data (R-103, a user's review): a title or
+ *   (h) the video's own words stay data (R-113, a user's review): a title or
  *       a caption with a newline and a heading in it stays on its one line, no
  *       backtick or triple quote survives, and the brief says to follow none
  *       of their words.

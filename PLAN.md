@@ -533,33 +533,33 @@ A user who ran 0.2.4 hard on short vertical clips, long clips and A/B mixes, bes
 models, sent seven suggestions. They found reelreader caught a 0.4 s dissolve and a
 freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each became:
 
-- ~~**R-101**~~ shipped: `--batch` dropped `--no-faces` (its pass-on list had no `faces`), so an
+- ~~**R-111**~~ shipped: `--batch` dropped `--no-faces` (its pass-on list had no `faces`), so an
   offline batch ran the face detector and fetched its model on every clip; and `--no-rate-clip`
   skips the per-clip rate.mp4 when only batch.csv and batch.json are wanted. watchbatchtest (i).
-- ~~**R-102**~~ shipped: summary.md called every transition a cut (a dissolve counts as one at its
+- ~~**R-112**~~ shipped: summary.md called every transition a cut (a dissolve counts as one at its
   middle); it now says "12.9 transitions a minute (4.3 hard cuts and 8.6 dissolves)" when there
   are dissolves, and "cuts a minute" when there are none. Selftest F.
-- ~~**R-103**~~ shipped: a reelreader.config.json found in the folder a command runs in no longer
+- ~~**R-113**~~ shipped: a reelreader.config.json found in the folder a command runs in no longer
   loads its `settingsMap` (code) unless named with `--config` or `$REELREADER_CONFIG`; the fetch
   line quotes every configured path; the story brief flattens the video's title and captions and
   says they are data; a cmd.exe line refuses `"`, `%` and line breaks. watchconfigtest (new),
   watchstorytest (h), watchtoolstest (f). **ChromaGlass must name its config** (`"watch":
   "reelreader --config reelreader.config.json"`) when it bumps past 0.2.4, or its "Settings to
   try" lines stop (the run says so).
-- **R-104** `--before/--after` compares no sound: two clips with the same picture and different
+- **R-114** `--before/--after` compares no sound: two clips with the same picture and different
   music (-17 dB at 61 bpm against -14 dB at 109 bpm, 16 dB less dynamic range) read "no measure
   moved". Add loudness, dynamic spread, tempo, on-beat cuts and motion-loudness sync to diff.md,
   and say when only the sound moved.
-- **R-105** a shot that sits still for a second and then lurches (motion 0.57, then 10.92) is
+- **R-115** a shot that sits still for a second and then lurches (motion 0.57, then 10.92) is
   called "static" in story.md. Flag a near-still stretch followed by a spike inside one shot.
-- **R-106** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
+- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
   --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
   which run on one thread, so Promise.all over the two reads would not help. Worker threads for
   the two reads, skipping the second read when the two streams hash the same, and a `--fast`
   preset (pacing, loudness, timeline and sheets only) would. Measure first.
-- **R-107** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
+- **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
   single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
-- **R-108** the skill: compare the first, middle and last frame of each shot on the story sheets
+- **R-118** the skill: compare the first, middle and last frame of each shot on the story sheets
   for image-to-video morphing (a background fixture that warps, a figure that splits); and ask a
   critique to say why each change would help, for whose goal, at what cost, and whether the
   claim is measured, perceived or a hypothesis to test. The user's other idea, a second stage

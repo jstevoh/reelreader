@@ -5,15 +5,15 @@
 - **Changed (a minor break):** a `reelreader.config.json` found in the folder a command runs in
   no longer loads its `settingsMap`, which is code: name the config with `--config` or
   `$REELREADER_CONFIG` to keep it (the run says so). Watching a clip inside a downloaded folder
-  could otherwise run that folder's module (PLAN R-103, from a user's review). The config beside
+  could otherwise run that folder's module (PLAN R-113, from a user's review). The config beside
   the scripts still loads its map. `settingsMapFor(cfg, warn)` takes an optional second argument;
   the config gains `settingsMapSkipped`. The fetch line now quotes every configured path; the
   story brief flattens the video's title and captions and marks them as data (`untrusted`, new);
   a cmd.exe line refuses `"`, `%` and line breaks (`cmdLine`, new).
 - `--batch` passes `--no-faces` to each clip (it was dropped, so an offline batch fetched the face
-  model), and `--no-rate-clip` skips the per-clip rate.mp4 (PLAN R-101).
+  model), and `--no-rate-clip` skips the per-clip rate.mp4 (PLAN R-111).
 - summary.md says "transitions a minute (N hard cuts and M dissolves)" when a clip has dissolves,
-  where it called them all cuts (PLAN R-102; `cutRateWords`, new).
+  where it called them all cuts (PLAN R-112; `cutRateWords`, new).
 - The known-answer reel (`scripts/watchknown.mjs`, PLAN R-82; notes in `docs/known-answers.md`).
   18 clips made here with a planned answer each (camera moves at set rates, cuts at set times, a
   dissolve, a freeze, two depths, a focus pull, an exposure ramp, a flicker, a hue, a click track
