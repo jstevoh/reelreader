@@ -155,7 +155,7 @@ export function hookSection(h) {
   if (!h || h.score == null) return null;
   const rows = Object.entries(h.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.score == null ? '–' : Math.round(v.score * 100)}</td><td>${v.score == null ? '–' : `${Math.round(v.weight * 100)}%`}</td><td>${esc(v.why)}</td><td>${esc(ABOUT[k])}</td></tr>`).join('');
   const left = Object.keys(h.components).length - h.used.length;
-  return { after: 'timeline', id: 'hook', title: 'Hook (first 3 seconds)',
+  return { after: 'best', id: 'hook', title: 'Hook (first 3 seconds)',
     html: `<p><strong>${h.score} of 100, ${esc(h.band)}.</strong> What the opening has that keeps a viewer from swiping on${left ? `, from the ${h.used.length} components read (the others' weights are shared out among them)` : ''}. It says what is there, not how many people stayed: no audience data is behind it.</p><table><thead><tr><th>Part</th><th>Score</th><th>Weight</th><th>Here</th><th>What it counts</th></tr></thead><tbody>${rows}</tbody></table>` };
 }
 
