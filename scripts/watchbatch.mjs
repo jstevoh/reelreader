@@ -58,7 +58,7 @@ const RANKS = {
 // missing until a user's offline batch with --no-faces still ran the face detector (and
 // tried to download its model) on every clip: an option the command line accepts and the
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'frameExact', 'metricsOnly'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'frameExact', 'metricsOnly'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
