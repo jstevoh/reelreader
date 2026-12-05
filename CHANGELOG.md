@@ -11,7 +11,7 @@ The new reads, part two. Every change adds fields or options; nothing was rename
 - Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
   the library a `weights` option over it, so a score can be fitted to your own audience data.
   A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
-- Dead stretches (PLAN R-131): windows of 2 s or more where the picture shows nothing new (no
+- Dead stretches (PLAN R-151): windows of 2 s or more where the picture shows nothing new (no
   frame 0.8% away from those 0.5 to 2 s before it, no cut, dissolve or title) and no new sound
   starts (no onset within 0.6 s), the likely drop-off points. design.json gains `deadStretches`
   { minSec, hasSound, stretches [{ from, to, sec, sound }], count, deadSec, deadShare,

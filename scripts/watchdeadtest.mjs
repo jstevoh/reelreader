@@ -1,5 +1,5 @@
 /**
- * Known answers for the dead-stretch read (scripts/watchdead.mjs, R-131).
+ * Known answers for the dead-stretch read (scripts/watchdead.mjs, R-151).
  *
  *   (a) onsets on sound made here, no video: silence and a steady hum have
  *       none; a hum that starts halfway has one, where it starts; a made

@@ -41,7 +41,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.1.0 | first public release: npm with provenance, plugin + marketplace, skill zip | ~~shipped~~ 2026-11-28 |
 | 0.3.0 | the batch-scale release: R-111..R-118 (a user's first review) and R-119..R-123 (the same user's batch spec: ffmpeg 7.1 select depth, windowed cut refinement and `--metrics-only`, rate-invariant cuts and `motionPerSec`, voice and music from the sound, repetition and loops) | ~~shipped~~ 2026-12-05 |
 | 0.3.1 | TransNet V2 as an optional cut reader (R-89, R-124..R-126), faces on screen and beat sync (R-129, R-140) | ~~shipped~~ 2026-12-05 |
-| 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-131), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
+| 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-151), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -567,7 +567,7 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
-- ~~**R-131**~~ shipped: dead stretches, the likely drop-off points (the owner's 2026-12-05 list,
+- ~~**R-151**~~ shipped: dead stretches, the likely drop-off points (the owner's 2026-12-05 list,
   item 2). `scripts/watchdead.mjs` marks a sample dead when its 32x18 thumbnail comes within 0.8%
   of a thumbnail 0.5 to 2 s before it in the same shot (no new picture; a cut, a dissolve or a
   title card is always new) and no sound onset (a 6 dB rise over the 128 ms before, plain or
@@ -578,12 +578,12 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   under a made voice none (picture held 96%); a still under a hum 0.5 to 12 s, steady; dye
   swaying on a 1 s cycle 0.75 to 12 s; a slow drift none. Real footage: the Apollo 11 launch
   film (210 s, silent) 4 stretches, 13.9 s, all slow crowd and sky shots; the Fillmore 1968 show
-  4 stretches, 11.4 s, a held eye and a slow pool. watchdeadtest, 17 new. Gaps: **R-132** use
+  4 stretches, 11.4 s, a held eye and a slow pool. watchdeadtest, 17 new. Gaps: **R-152** use
   the voice frames of the audio read (R-122) once it exposes them, so a voice reads as voice and
-  not only as onsets; **R-133** a liquid light show evolving slowly reads dead (the Fillmore pool,
-  0:17 to 0:21): `--liquid` may want a lower bar; **R-134** a legato melody with no attacks reads
+  not only as onsets; **R-153** a liquid light show evolving slowly reads dead (the Fillmore pool,
+  0:17 to 0:21): `--liquid` may want a lower bar; **R-154** a legato melody with no attacks reads
   as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
-  picture (on-screen text, item 4 of the same list, would close that); **R-135** not shown in the
+  picture (on-screen text, item 4 of the same list, would close that); **R-155** not shown in the
   report yet, and not yet tried on real speech or real short-form edits.
 - **R-136** platform fit checks burnt-in overlays and detail against the safe zones, not text or
   faces: pass the on-screen text read's boxes as `textBoxes` when it lands, and place the face

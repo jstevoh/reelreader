@@ -744,7 +744,7 @@ async function watch() {
   // Repetition and loops (R-123): read from the same thumbnails, now that
   // the cuts and dissolves are known, before they go (scripts/watchrepeat.mjs).
   const repetition = repetitionRead({ thumbs, rows });
-  // Dead stretches (R-131): no new picture and no new sound for two seconds
+  // Dead stretches (R-151): no new picture and no new sound for two seconds
   // or more, from the same thumbnails and the sound (scripts/watchdead.mjs).
   const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm, from: opt.from });
   thumbs.length = 0;

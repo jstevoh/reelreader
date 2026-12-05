@@ -1,5 +1,5 @@
 /**
- * Dead stretches, for the watch tool (scripts/watch.mjs, PLAN R-131).
+ * Dead stretches, for the watch tool (scripts/watch.mjs, PLAN R-151).
  *
  * What was asked: the owner wanted reelreader to point at the places where a
  * viewer is most likely to leave, without any audience data (retention
@@ -73,7 +73,7 @@
  * or more whatever the sound does, so a talking head held for a minute
  * reads as held picture but not as dead (the voice carries it).
  *
- * What it cannot see (PLAN R-131 gaps): a voice that says nothing new (a
+ * What it cannot see (PLAN R-151 gaps): a voice that says nothing new (a
  * repeated phrase) is new sound to it; a legato melody with no attacks and
  * no level change reads as no new sound; text that changes on a still
  * background reads as new picture only once the change moves the 32×18
