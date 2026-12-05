@@ -16,7 +16,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 
 The top five, in order: R-86 a freeze across a key frame, R-85 a focus pull, 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
-Dec 4), and R-119 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
+Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
 ### Rules for every tier
 
@@ -60,7 +60,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
-| R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-121); without the model the run says so and goes on | ~~shipped~~ (this PR) |
+| R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-126); without the model the run says so and goes on | ~~shipped~~ (this PR) |
 
 ## Tier 1: helps us (the owner's own use and the reads' accuracy)
 
@@ -70,19 +70,19 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Cuts, freezes and focus: misses with a known answer
 
-- **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-119, R-120 and R-121 below.
-- **R-119 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
+- **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-124, R-125 and R-126 below.
+- **R-124 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
   a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
   ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
   second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
   the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
   the module's memory, are the next steps if it is too slow.
-- **R-121 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
+- **R-126 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
   one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
   miss. A transition could also be taken where the every-frame head passes 0.9 and the one-frame
   head 0.3, but only after checking on real footage (R-83's UGC clips) that it adds no false alarm.
-- **R-120 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
+- **R-125 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
   a default run still misses 12 of the made reels' 46 boundaries. Fix the rules (a cut into a
   fast shot, a cut to black, dissolves) or make the model the default once it is fast enough.
   Also: `bykind.mjs` in R-78's shared scripts counts a dissolve that starts 0.1 s after a hard
