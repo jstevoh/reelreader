@@ -12,7 +12,9 @@
  *       clip to the same bytes;
  *   (c) `verify` catches a file changed after the sums were written, and a
  *       clip that is not what the code makes even when its sum was rewritten
- *       to match (an edited copy passed off as the reel).
+ *       to match (an edited copy passed off as the reel);
+ *   (d) a copy downloaded from the Hub, which adds its own .gitattributes,
+ *       still verifies.
  *
  * Why only one clip: hfdataset makes clips with makeKnownReel, which
  * watchknowntest already runs on all 18; what is new here is the folder,
@@ -54,6 +56,11 @@ try {
   check('(b) SHA256SUMS lists every file', files.every(f => /^[0-9a-f]{64}$/.test(sums.get(f) || '')) && sums.size === files.length, `${sums.size} sums, ${files.length} files`);
   let v = await verifyDataset(dir);
   check('(b) verify rebuilds the clip to the published bytes', v.ok && v.clips === 1, v.problems.join('; '));
+
+  // (d) the Hub's own .gitattributes beside the dataset.
+  fs.writeFileSync(path.join(dir, '.gitattributes'), '*.mp4 filter=lfs diff=lfs merge=lfs -text\n');
+  v = await verifyDataset(dir);
+  check('(d) a copy with the Hub\'s .gitattributes still verifies', v.ok, v.problems.join('; '));
 
   // (c) a changed byte, first with the old sums, then with sums rewritten to match.
   const mp4 = path.join(dir, 'cuts.mp4'), buf = fs.readFileSync(mp4);

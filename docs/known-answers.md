@@ -48,6 +48,10 @@ dissolves as spans, the key `reelreader agree cuts --truth` grades another tool'
 
 ## As a Hugging Face dataset (PLAN R-90)
 
+Published 2026-12-05, MIT: [omnibrains/reelreader-known-answers](https://huggingface.co/datasets/omnibrains/reelreader-known-answers).
+It was built and verified on the owner's Mac (ffmpeg 9.0.2), uploaded, downloaded again, and every
+file matched its SHA-256.
+
 `scripts/hfdataset.mjs` (a repository tool, not in the package) puts the reel in a folder ready
 for the Hugging Face Hub: the clips, their cut keys, answers.json, a metadata.csv the Hub's
 viewer reads, a licence, SHA256SUMS and a dataset card whose scorecard is the grader's own output.
@@ -60,6 +64,8 @@ node scripts/hfdataset.mjs verify out/                          # rebuilds every
 
 The same code and the same ffmpeg build make the same bytes (all 18 clips matched on a second
 build); another x264 build may encode differently, so the card names the build it used.
+`verify` on a copy downloaded from the Hub skips `.gitattributes`, which the Hub adds to every
+repository and which is not part of the dataset.
 
 ## The scorecard (2026-11-29)
 

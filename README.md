@@ -261,6 +261,11 @@ skill zip running from its own folder, the Codex and Antigravity plugin files ma
 source (about ten minutes). `scripts/watchinstalltest.mjs` installs and updates the skill for
 each agent in a made-up home folder.
 
+The known-answer reel (18 made clips whose answers were planned before they were drawn, graded
+by `scripts/watchknowntest.mjs`) is also a public dataset, MIT, for grading any video tool:
+[omnibrains/reelreader-known-answers](https://huggingface.co/datasets/omnibrains/reelreader-known-answers)
+on Hugging Face. How it was made: `docs/known-answers.md`.
+
 ## Use it from code
 
 The modules are plain ES modules and can be imported by path, for a program that films its own
