@@ -48,6 +48,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-11 | shot scale from faces: YuNet run in plain JavaScript (no new dependency), the model fetched once and checked by SHA-256; six scales from the largest face's height, counted close/medium/wide; summary, shots.csv, design.json, report | ~~shipped~~ (this PR) |
 | R-9 | camera moves per shot: static, pan, tilt, push in / pull out, roll, handheld, when each starts and stops and how fast (`scripts/watchcamera.mjs`, a similarity fit to the flow between samples a quarter second apart); made camera paths read right at 2, 4 and 10 samples a second | ~~shipped~~ (this PR) |
 | R-17 | the omnibrains.org card shows a 0.2.2 report (same testset clip, `--general`) and the Codex, Antigravity and update install lines, with a Skill zip link to `releases/latest`; deployed 2026-11-28, live index, report and clip match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
+| R-90 | the known-answer reel as a Hugging Face dataset, the repository's half: `scripts/hfdataset.mjs` (a dev tool, never packed) builds the folder (18 clips, cut keys, answers.json, metadata.csv for the Hub's viewer, LICENSE, SHA256SUMS) and its card, whose scores are a table of `watchknowntest --json`; `verify` rebuilds every clip and compares bytes (all 18 matched on a second build, 2026-12-05); `hfdatasettest.mjs` in npm test. Publishing waits on the owner's licence pick and OK, and an OmniBrains account and write token on the Mac (Hugging Face is blocked from cloud sessions) | tool ~~shipped~~ (this PR), publish open |
 | R-74 | omnibrains.org is now a site of several pages (home, a page each for reelreader, sendreel and Chromesthesia, videos, about), and its sample report is three and a half minutes of the Apollo 11 launch (NASA footage, public domain) read with 0.2.4 `--general`; deployed 2026-11-29, all 11 live files match the built ones byte for byte | ~~shipped~~ (site, no repo change) |
 | R-88 | New icon in the OmniBrains logo's family: a film reel drawn as one liquid blob split into the logo's two halves (pink; violet to cyan) with masked ring windows, no tile. `docs/brand/` holds the SVG, every size, favicons and a 1280 x 640 social preview; replaces `.claude-plugin/icon.png`; the README, GitHub's social preview and omnibrains.org use it. The new icon is uploaded in the Anthropic directory's portal, waiting for its review | ~~shipped~~ |
 | R-44 | 0.2.2: a title card at the start of a clip cut to fast footage read as a freeze in 0.2.1 (found by ChromaGlass's footage check on its move to the package); a card is also one set apart from every footage sample by 3 times the one-sample change (watchfaulttest (e)); 0.2.2 also carries shot scale (#17) and native Windows (#14), whose CHANGELOG entry sat under 0.2.1 until the fix that followed | ~~shipped~~ #22 |
@@ -563,6 +564,13 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   public, so it goes only with the owner's OK on the final card. Checks: a script rebuilds every
   clip from the repository and its SHA-256 matches the published file; the card's scores are
   read from watchknowntest's output, not typed.
+  **The tool is in (2026-12-05):** `node scripts/watchknowntest.mjs --json g.json && node
+  scripts/hfdataset.mjs build out/ --grades g.json [--license cc0-1.0|mit]`, then `verify out/`,
+  then `hf upload omnibrains/reelreader-known-answers out/ . --repo-type dataset` on the Mac.
+  Only the 18 made clips go: R-78's reel-a and reel-b are cut from YouTube-UGC windows (CC BY,
+  other people's footage) and stay out. Open: the owner's licence pick (CC0 recommended for
+  footage and data; MIT is offered), the OmniBrains organisation and token, the upload, then a
+  link from `docs/known-answers.md`, the README and omnibrains.org's reelreader page.
 - **R-95 a free reelreader demo Space**. A Hugging Face Space where a visitor drops in a short
   clip and gets the report back, linked from omnibrains.org's reelreader page. It runs on the
   Space's free CPU (a length cap, about a minute of video, and the plain reads only), or on the
