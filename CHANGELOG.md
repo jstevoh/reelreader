@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `--before/--after` compares the sound (PLAN R-114, from a user's review): loudness, dynamic
+  spread, tempo, cuts on the beat and motion-loudness sync join diff.md, which says when only
+  the sound changed. `compareReads` returns `soundOnly`; its changes may have the area `sound`.
 - **Changed (a minor break):** a `reelreader.config.json` found in the folder a command runs in
   no longer loads its `settingsMap`, which is code: name the config with `--config` or
   `$REELREADER_CONFIG` to keep it (the run says so). Watching a clip inside a downloaded folder
