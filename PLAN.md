@@ -388,6 +388,11 @@ misreads on liquid footage. In order within each group, groups in order.
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
+  default). The release ran the whole suite again, in a row, on a commit main's CI had just
+  passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
+  it waits for test.yml's push run on the same commit and publishes only if that run passed;
+  untick it, or push a tag, and the tests run in the release as before.
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
