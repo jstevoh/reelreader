@@ -87,8 +87,20 @@ export function isMainModule(url, argv1 = process.argv[1]) {
  */
 export function runBin(file, args, opts = {}) {
   if (!(WINDOWS && /\.(cmd|bat)$/i.test(file))) return spawnSync(file, args, { windowsHide: true, ...opts });
-  const q = a => (/[\s&()^%!"]/.test(a) ? `"${a}"` : a);
-  return spawnSync([file, ...args].map(q).join(' '), { windowsHide: true, ...opts, shell: true });
+  return spawnSync(cmdLine([file, ...args]), { windowsHide: true, ...opts, shell: true });
+}
+
+/**
+ * The words of a command as one cmd.exe line, each quoted only where it must be. Some
+ * characters no quoting makes safe there: `"` ends the quotes early, `%` expands a variable
+ * even inside them, and a line break ends the command. A word with one is refused rather than
+ * passed on (a user's review: today every word is reelreader's own, but a folder or a file
+ * name may one day come from somewhere else, and then cmd.exe would read it as commands).
+ */
+export function cmdLine(words) {
+  const bad = words.find(a => /["%\r\n]/.test(String(a)));
+  if (bad != null) throw new Error(`refusing to pass ${JSON.stringify(bad)} through cmd.exe: a " % or line break in it cannot be quoted safely there`);
+  return words.map(a => (/[\s&()^!<>|,;=]/.test(a) ? `"${a}"` : a)).join(' ');
 }
 
 /** What to install, said for the system it runs on. */

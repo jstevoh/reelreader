@@ -8,6 +8,7 @@
  *   reelreader --batch ~/takes [--rank score|colour|motion|pace|beat] [--out DIR]
  *   reelreader --batch https://www.youtube.com/playlist?list=…
  *   reelreader --batch links.txt          (one file or link a line; # comments)
+ *   reelreader --batch ~/takes --no-rate-clip   (the table and data only: no rate.mp4 a clip)
  *   reelreader --refit [ratings.json]     (merge it into the library's, fit, report)
  *   reelreader --notes [ratings.json]     (what the notes keep saying)
  *
@@ -53,7 +54,11 @@ const RANKS = {
   pace: { label: 'cuts a minute', get: r => r.cutsPerMin, desc: true },
   beat: { label: 'share of hard cuts on a beat', get: r => (r.onBeat?.of ? r.onBeat.on / r.onBeat.of : null), desc: true },
 };
-const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report'];
+// Every option a single run takes that should reach each clip of the batch. `faces` was
+// missing until a user's offline batch with --no-faces still ran the face detector (and
+// tried to download its model) on every clip: an option the command line accepts and the
+// batch drops is a silent lie, so the batch test (i) checks each of these arrives.
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -213,7 +218,9 @@ export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {
     try {
       const r = await watchVideo(it.input, { ...pass, out: dir, quiet: true });
       const row = batchRow(key, it, r);
-      row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: dir, hasAudio: !!r.pr?.audio });
+      // --no-rate-clip: someone who wants only batch.csv and batch.json for a corpus skips one
+      // re-encode a clip; rate.html then lists no clips to play, and says nothing false.
+      if (opt.rateClip !== false) row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: dir, hasAudio: !!r.pr?.audio });
       rows.push(row);
     } catch (e) {
       rows.push({ key, input: it.input, title: it.name || key, error: e?.message ?? String(e) });
