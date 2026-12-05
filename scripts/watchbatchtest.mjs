@@ -42,10 +42,12 @@
  *       fault; a word on one clip is no theme; the batch table gains the
  *       person's marks and each clip's themes, and batch.md the themes; a
  *       batch written with `--group` puts the group on every clip of its
- *       rating page (the refit's groups, watchfittest.mjs);
+ *       rating page (the refit's groups, watchfittest.mjs).
  *   (i) every single-run option reaches each clip, and --no-rate-clip;
  *   (j) --metrics-only and --no-frame-exact reach each clip, whose folder
- *       then holds no picture, page or video (R-120).
+ *       then holds no picture, page or video (R-120);
+ *   (k) with no --rate every clip is watched at BATCH_RATE (4 a second), so
+ *       motion compares across clip lengths (R-121); a --rate given is kept.
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the fit
  * always used (f), the held-out clips fitted on (f), the moments dropped on
@@ -58,7 +60,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { batchItems, clipKeys, rankRows, runBatch, writeBatch, refitCommand } from './watchbatch.mjs';
+import { batchItems, clipKeys, rankRows, runBatch, writeBatch, refitCommand, BATCH_RATE } from './watchbatch.mjs';
 import { refit, mergeRatings, MIN_RATED } from './watchfit.mjs';
 import { noteThemes } from './watchnotes.mjs';
 import { REAL_SHOW_CARDS, reportCard, loadRatings } from './watchcard.mjs';
@@ -247,6 +249,19 @@ check('(h) the table gains the marks and each clip\'s themes; batch.md the theme
   const files = fs.existsSync(path.join(o3, 'c-calm')) ? fs.readdirSync(path.join(o3, 'c-calm')) : [];
   check('(j) --metrics-only and --no-frame-exact reach the clip\'s run', seen.length === 1 && seen[0].metricsOnly === true && seen[0].frameExact === false, JSON.stringify(seen.map(o => ({ metricsOnly: o.metricsOnly, frameExact: o.frameExact }))));
   check('(j) …and the clip\'s folder holds no picture, page or video, its rate clip included', r3.rows.length === 1 && !r3.rows[0].error && files.includes('design.json') && !files.some(f => /\.(png|html|mp4)$/.test(f)), files.join(' '));
+}
+
+// ─── (k) one sampling rate for every clip (R-121) ───────────────────────────
+// A single watch picks its rate from the clip's length, so a batch of short and long clips
+// compared motion read at different rates. With no --rate every clip is watched at
+// BATCH_RATE; a --rate given is kept. The stub records the options and watches nothing.
+{
+  const seen = [];
+  const stub = (input, o) => { seen.push(o.rate); throw new Error('stub'); };
+  await runBatch(folder, { out: path.join(dir, 'batch-rate'), quiet: true, rateClip: false }, stub, { ff });
+  await runBatch(folder, { out: path.join(dir, 'batch-rate10'), quiet: true, rateClip: false, rate: 10 }, stub, { ff });
+  const n = seen.length / 2;
+  check('(k) no --rate: every clip of a batch is watched at 4 a second; --rate 10 is kept', BATCH_RATE === 4 && n >= 3 && seen.slice(0, n).every(r => r === 4) && seen.slice(n).every(r => r === 10), JSON.stringify(seen));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
