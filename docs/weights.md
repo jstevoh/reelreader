@@ -169,6 +169,26 @@ raised change that is a mix of its two ends.
 | `freeze.read.blipSeconds`, `freeze.read.blipBelow`, `freeze.read.blipShare` | 0.5, 0.3, 0.25 | A change up to `blipSeconds` long, every sample under `blipBelow` %, and at most `blipShare` of the stillness so far, does not end it (an encoder re-sending a held frame). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
+### `hook`: one score for the opening (`watchhook.mjs`)
+
+Four parts, each scored 0 to 1, weighted and summed to a score out of 100.
+A part not read is left out and the others share its weight. Every number
+but `hook.soundFloor` must be 0 or more, and the four weights must not all be 0. A run with
+changed hook weights also says so on the hook's own line and in its report
+section.
+
+| Key | Default | What it does |
+|---|---|---|
+| `hook.seconds` | 3 | The opening's length (s). |
+| `hook.weights.face`, `hook.weights.motion`, `hook.weights.text`, `hook.weights.sound` | 0.3, 0.3, 0.2, 0.2 | Each part's weight. 0 drops a part. |
+| `hook.motionFull` | 3 | Mean % change between samples that scores motion full. |
+| `hook.cutBonus` | 0.25 | Added to motion for each cut inside the opening. |
+| `hook.faceFull` | 0.25 | Face height, as a share of the frame, that scores full (any face scores half). |
+| `hook.soundFloor` | -45 | Sound starts at the first sample louder than this (dB). |
+| `hook.onsetFull` | 0.5 | A sound or voice onset by this many seconds scores full, at `seconds` nothing. |
+| `hook.textFull` | 1.5 | Words on screen by this many seconds score full. |
+| `hook.textLate` | 0.6 | Words after `textFull` but inside the opening. |
+
 ### `pace`: shot rhythm and sections (`watchpace.mjs`)
 
 | Key | Default | What it does |
@@ -196,7 +216,7 @@ raised change that is a mix of its two ends.
 
 ## Sections still to come
 
-The reads in flight each bring their own section (the hook, dead stretches,
+The reads in flight each bring their own section (dead stretches,
 benchmarks, platform fit, endings, on-screen text, faces, beat sync), and the
 remaining modules (physics, design, structure, footage, camera, shot scale,
 overall, story) follow in a second change. PLAN R-150 tracks them.

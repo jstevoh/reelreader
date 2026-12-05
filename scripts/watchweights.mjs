@@ -1,6 +1,6 @@
 /**
  * Every weight and threshold a read scores with, adjustable by whoever runs
- * reelreader (PLAN R-138).
+ * reelreader (PLAN R-150).
  *
  * Why. Each read's numbers (the report card's bands and steps, how far apart
  * two cuts must be, what level counts as voice, the hook's four weights) were
@@ -66,7 +66,7 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcuts.mjs', './watchpace.mjs', './watchrepeat.mjs',
+  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcuts.mjs', './watchhook.mjs', './watchpace.mjs', './watchrepeat.mjs',
 ]);
 
 const SECTIONS = new Map(); // name -> { defaults, about }
@@ -83,13 +83,14 @@ function deepFreeze(x) {
 /**
  * Register a read's weights under `name` and return the function that gives
  * them, merged with the config's, at call time. `about` is one line for
- * `reelreader weights`.
+ * `reelreader weights`; `check(values, where)`, if given, throws on values the
+ * kinds alone allow but the read cannot use.
  */
-export function defineWeights(name, defaults, about = '') {
+export function defineWeights(name, defaults, about = '', check = null) {
   if (!/^[a-z][A-Za-z0-9]*$/.test(name)) throw new Error(`weights section "${name}" is not camelCase`);
   if (SECTIONS.has(name)) throw new Error(`weights section "${name}" is defined twice`);
   if (!isObj(defaults)) throw new Error(`weights section "${name}": defaults must be an object`);
-  SECTIONS.set(name, { defaults: deepFreeze(defaults), about });
+  SECTIONS.set(name, { defaults: deepFreeze(defaults), about, check });
   const get = () => weightsFor(name);
   get.defaults = SECTIONS.get(name).defaults;
   get.section = name;
@@ -138,7 +139,10 @@ export function weightsFor(name) {
   const hit = cache.get(name);
   if (hit && hit.cfg === cfg && hit.direct === direct) return hit.value;
   let value = sec.defaults;
-  for (const [w, file] of list) if (w[name] !== undefined) value = mergeWeights(value, w[name], `weights.${name} (${file})`);
+  let from = null;
+  for (const [w, file] of list) if (w[name] !== undefined) { value = mergeWeights(value, w[name], `weights.${name} (${file})`); from = file; }
+  // A section's own rule beyond kinds (the hook's weights must not all be 0), on overrides only.
+  if (from && sec.check) sec.check(value, `weights.${name} (${from})`);
   value = deepFreeze(value);
   cache.set(name, { cfg, direct, value });
   return value;

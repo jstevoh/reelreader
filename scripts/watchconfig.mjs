@@ -42,7 +42,7 @@
  *   `general`: which read a film gets when no `--liquid` or `--general` is
  *   given (PLAN 47p-3). No config: `auto`.
  * - `weights`: every read's weights and thresholds, one block per read
- *   (scripts/watchweights.mjs, docs/weights.md, R-138). No config: the
+ *   (scripts/watchweights.mjs, docs/weights.md, R-150). No config: the
  *   defaults in the code.
  *
  * Which file. `--config <file>` (watch.mjs), else `$REELREADER_CONFIG`, else
@@ -73,7 +73,56 @@ export const GENERAL = Object.freeze({
   settingsMap: null,
   scratch: 'reelreader',
   mode: 'auto',
+  weights: {},
 });
+
+/**
+ * Kept for callers of 0.3.2: `tuned` and TUNABLE were the hook's first way in
+ * (#56). Since R-150 every read's weights go through scripts/watchweights.mjs
+ * (`defineWeights`, `weightsFor`), with the same config shape; a run no longer
+ * calls these.
+ *
+ * The scores whose weights `weights` can set, with the module each one's
+ * defaults live in. A name not here is an error in a config, so a config
+ * written for a later version fails loudly rather than doing nothing.
+ */
+export const TUNABLE = Object.freeze({ hook: 'scripts/watchhook.mjs (HOOK)' });
+
+/**
+ * `defaults` with the numbers `layers` set for score `name` laid over them,
+ * frozen. Each layer is a whole `weights` object ({ hook: {...}, ... }), later
+ * over earlier; objects merge key by key. Throws on a score name not in
+ * TUNABLE, a key the defaults do not have, a value that is not a finite
+ * number of 0 or more, or weights that add to 0. Returns { values, changed }:
+ * `changed` lists the keys set ("weights.face"), so a report can say its
+ * weights are not the shipped ones.
+ */
+export function tuned(name, defaults, ...layers) {
+  const changed = [];
+  const merge = (base, over, at) => {
+    const out = { ...base };
+    for (const [k, v] of Object.entries(over)) {
+      const key = at ? `${at}.${k}` : k;
+      if (!(k in base)) throw new Error(`weights.${name}: no setting "${key}" (it has ${Object.keys(base).map(x => (at ? `${at}.${x}` : x)).join(', ')})`);
+      if (base[k] && typeof base[k] === 'object') {
+        if (!v || typeof v !== 'object') throw new Error(`weights.${name}.${key}: wants an object like ${JSON.stringify(base[k])}`);
+        out[k] = Object.freeze(merge(base[k], v, key));
+      } else {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new Error(`weights.${name}.${key}: wants a number of 0 or more, not ${JSON.stringify(v)}`);
+        out[k] = v; changed.push(key);
+      }
+    }
+    return out;
+  };
+  let values = defaults;
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const n of Object.keys(layer)) if (!(n in TUNABLE)) throw new Error(`weights: no score "${n}" (the scores that take weights: ${Object.keys(TUNABLE).join(', ')})`);
+    if (layer[name]) values = merge(values, layer[name], '');
+  }
+  if (values.weights && !(Object.values(values.weights).reduce((a, b) => a + b, 0) > 0)) throw new Error(`weights.${name}.weights: add to 0`);
+  return { values: Object.freeze(values), changed: [...new Set(changed)] };
+}
 
 /** `~` to the home folder, `$NAME` to that variable (null when unset). */
 export function expandPath(p, env = process.env) {
@@ -129,7 +178,7 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
     settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
-    // Every read's weights and thresholds (scripts/watchweights.mjs, R-138). Like the settings
+    // Every read's weights and thresholds (scripts/watchweights.mjs, R-150). Like the settings
     // map, only from a config the owner named: a found one must not rescore a clip unasked.
     weights: trusted && raw.weights != null ? raw.weights : null,
     weightsSkipped: !trusted && raw.weights != null,
