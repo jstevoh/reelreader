@@ -58,6 +58,8 @@ const RANKS = {
 // missing until a user's offline batch with --no-faces still ran the face detector (and
 // tried to download its model) on every clip: an option the command line accepts and the
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
+/** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
+export const BATCH_RATE = 4;
 export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'frameExact', 'metricsOnly'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -214,6 +216,11 @@ export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {
   fs.mkdirSync(out, { recursive: true });
   const keys = clipKeys(items), rows = [];
   const pass = Object.fromEntries(PASS.filter(k => opt[k] != null && opt[k] !== '').map(k => [k, opt[k]]));
+  // One rate for every clip unless --rate says otherwise (R-121): a single watch picks its rate
+  // from the clip's length (ten a second for a short clip, two at ten minutes), and motion is
+  // the change between samples, so a batch of short and long clips ranked by motion was partly
+  // ranked by length. Four a second is what `film` and the footage study watch at.
+  if (!(pass.rate > 0)) pass.rate = BATCH_RATE;
   for (let i = 0; i < items.length; i++) {
     const it = items[i], key = keys[i], dir = path.join(out, key);
     if (!opt.quiet) console.log(`[${i + 1}/${items.length}] ${key}`);
