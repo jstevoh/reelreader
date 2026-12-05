@@ -254,6 +254,7 @@ FILE`, or `$REELREADER_CONFIG`):
 | `settingsMap` | a module turning `--vs` gaps into your app's settings ("Settings to try") | no such section |
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
+| `weights` | the weights and thresholds behind a score, by score: `{"hook": {"weights": {"face": 0.5}, "motionFull": 4}}`, so you can fit them to your own audience data; a misspelt key stops the run. The library takes the same object as its `weights` option | each score's own defaults |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).
 

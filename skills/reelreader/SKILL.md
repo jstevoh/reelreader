@@ -223,6 +223,10 @@ median, spread, whether neighbouring shots are alike, and from 64 shots the 1/f 
 sections the cutting falls into by pace, and where cuts, motion and loudness peak together.
 They say what the cutting does, never whether it holds an audience: no measure here has been
 held against real retention, so do not promise a hook "works".
+The hook line (summary, report's Hook section, design.json `hook`) scores the first 3 s out
+of 100 from face, motion and cuts, on-screen text and when the sound starts, and names any
+part it could not read. Quote the parts with the score; it says what the opening has, not
+whether anyone stayed.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a
