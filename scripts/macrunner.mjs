@@ -35,12 +35,39 @@
  * moves on, and which the runs API gives to the workflow's own token), and only
  * when that cannot be read, against now.
  *
- *   MAC_RUNNER_SEEN=<epoch s> node scripts/macrunner.mjs     (against now, by hand)
+ *   MAC_RUNNER_SEEN=<epoch s> GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs   (by hand)
  */
 import { appendFileSync } from 'node:fs';
+import { isMainModule } from './watchtools.mjs';
 
 export const LABEL = 'reelreader-mac';
 export const FRESH = 330; // two beats of 120 s, and a margin for a slow write
+const RUNNERS = Number(process.env.MAC_RUNNERS) || 3;
+
+// Awake is not enough: the Mac is three runners shared by every run, and
+// GitHub is twenty. On 2026-12-05, with eight pull requests pushing, every run
+// sent the Mac its 8 parts (Node 20 and 22): PR #63's hosted parts were green
+// by 19:38 and its last Mac part started at 20:33, two hours after the run
+// began. So a run sends the Mac its parts only when the Mac has room for them
+// now: no Mac job of another run waiting for a runner, and fewer running than
+// it has runners (MAC_RUNNERS, 3). Otherwise the run is GitHub's alone, Node
+// 20 included, as before the Mac; a busy hour then spills over instead of
+// piling up. The count comes from the runs API with the workflow's own token;
+// a count that cannot be made sends nothing to the Mac.
+// The Mac jobs of other runs, by state: what the decision below reads.
+export function macLoad(jobsByRun, self) {
+  let waiting = 0, running = 0;
+  for (const [id, jobs] of jobsByRun) {
+    if (String(id) === String(self)) continue;
+    for (const j of jobs) {
+      if (!j.labels?.includes(LABEL)) continue;
+      if (j.status === 'in_progress') running++;
+      else if (['queued', 'waiting', 'pending', 'requested'].includes(j.status)) waiting++;
+    }
+  }
+  return { waiting, running };
+}
+export const hasRoom = ({ waiting, running }, runners = RUNNERS) => waiting === 0 && running < runners;
 
 const answer = (mac, why, level = 'notice') => {
   console.log(`${process.env.GITHUB_ACTIONS ? `::${level} title=The owner's Mac::` : ''}${why}`);
@@ -49,21 +76,45 @@ const answer = (mac, why, level = 'notice') => {
   process.exit(0);
 };
 
-if (process.env.MAC_RUNNER_OFF === '1') answer(false, 'the repository variable MAC_RUNNER_OFF is 1: the Mac is set aside, every part runs on GitHub');
-const raw = (process.env.MAC_RUNNER_SEEN || '').trim();
-if (!raw) answer(false, 'no MAC_RUNNER_SEEN heartbeat: the Mac has never said it is awake (docs/mac-runner.md); every part runs on GitHub');
-const seen = Number(raw);
-if (!Number.isFinite(seen) || seen <= 0) answer(false, `MAC_RUNNER_SEEN is "${raw}", not a time; every part runs on GitHub`, 'warning');
-let at = Date.now() / 1000, against = 'now';
-if (process.env.GITHUB_RUN_ID && process.env.GH_TOKEN) {
-  try {
-    const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/reelreader';
-    const r = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`, {
+const queue = async () => {
+  const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/reelreader';
+  const get = async u => {
+    const r = await fetch(`https://api.github.com/repos/${repo}/${u}`, {
       headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
-    const t = Date.parse((await r.json()).run_started_at);
-    if (r.ok && Number.isFinite(t)) { at = t / 1000; against = 'the run\'s start'; }
-  } catch { /* against now, as said */ }
+    if (!r.ok) throw new Error(`HTTP ${r.status} on ${u.split('?')[0]}`);
+    return r.json();
+  };
+  const runs = [];
+  for (const status of ['in_progress', 'queued']) runs.push(...(await get(`actions/runs?status=${status}&per_page=100`)).workflow_runs);
+  const jobsByRun = [];
+  for (const run of runs) if (String(run.id) !== String(process.env.GITHUB_RUN_ID)) jobsByRun.push([run.id, (await get(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs]);
+  return macLoad(jobsByRun, process.env.GITHUB_RUN_ID);
+};
+
+async function main() {
+  if (process.env.MAC_RUNNER_OFF === '1') answer(false, 'the repository variable MAC_RUNNER_OFF is 1: the Mac is set aside, every part runs on GitHub');
+  const raw = (process.env.MAC_RUNNER_SEEN || '').trim();
+  if (!raw) answer(false, 'no MAC_RUNNER_SEEN heartbeat: the Mac has never said it is awake (docs/mac-runner.md); every part runs on GitHub');
+  const seen = Number(raw);
+  if (!Number.isFinite(seen) || seen <= 0) answer(false, `MAC_RUNNER_SEEN is "${raw}", not a time; every part runs on GitHub`, 'warning');
+  let at = Date.now() / 1000, against = 'now';
+  if (process.env.GITHUB_RUN_ID && process.env.GH_TOKEN) {
+    try {
+      const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/reelreader';
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`, {
+        headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+      const t = Date.parse((await r.json()).run_started_at);
+      if (r.ok && Number.isFinite(t)) { at = t / 1000; against = 'the run\'s start'; }
+    } catch { /* against now, as said */ }
+  }
+  const age = Math.round(at - seen);
+  if (age > FRESH) answer(false, `the owner's Mac last said it was awake ${Math.round(age / 60)} min before ${against}; every part runs on GitHub`);
+
+  if (!process.env.GH_TOKEN) answer(false, 'no token to count the Mac\'s queue; every part runs on GitHub', 'warning');
+  let q;
+  try { q = await queue(); } catch (e) { answer(false, `the Mac's queue could not be counted (${String(e.message).split('\n')[0]}); every part runs on GitHub`, 'warning'); }
+  if (!hasRoom(q)) answer(false, `the owner's Mac is awake but full (${q.running} running, ${q.waiting} waiting, ${RUNNERS} runners); every part runs on GitHub`);
+  answer(true, `the owner's Mac said it was awake ${Math.max(0, age)} s before ${against} and has room (${q.running} of ${RUNNERS} runners busy, none waiting): its parts run there`);
 }
-const age = Math.round(at - seen);
-if (age > FRESH) answer(false, `the owner's Mac last said it was awake ${Math.round(age / 60)} min before ${against}; every part runs on GitHub`);
-answer(true, `the owner's Mac said it was awake ${Math.max(0, age)} s before ${against}: its parts run there`);
+
+if (isMainModule(import.meta.url)) await main();

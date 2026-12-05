@@ -31,6 +31,12 @@ before a merge and make each faster, rather than gate pull requests on the Mac a
   notice saying why. No key is stored for any of it (ChromaGlass's probe asks the runners
   API, which needs a stored token with Administration rights). The repository variable
   `MAC_RUNNER_OFF=1` sets the Mac aside without touching it.
+- **Awake and with room.** The Mac is three runners shared by every run; GitHub is twenty
+  jobs at once. So the probe also counts, with the workflow's own token, the Mac jobs of other
+  runs: any waiting for a runner, or all three running, and this run is GitHub's alone, Node 20
+  included. On 2026-12-05, before this rule, eight pull requests each sent the Mac 8 parts and
+  one run's last Mac part started two hours after the run began, its GitHub parts long green.
+  `node scripts/macrunnertest.mjs` holds the counting.
 
 ## The fences (the repository is public)
 
