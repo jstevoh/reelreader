@@ -1,5 +1,5 @@
 /**
- * Known answers for the face read beyond size (scripts/watchfaces.mjs, R-124):
+ * Known answers for the face read beyond size (scripts/watchfaces.mjs, R-140):
  *
  *   (a) the expression model runs here as onnxruntime runs it: its 97 nodes
  *       read by operator, and on the test portrait's aligned face the seven

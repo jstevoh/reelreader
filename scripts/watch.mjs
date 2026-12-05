@@ -144,7 +144,7 @@ function parseArgs(argv) {
     else if (a === '--no-report') opt.report = false;
     else if (a === '--no-faces') opt.faces = false;
     // What the largest face is expressing, from a second small model fetched on
-    // first use (scripts/watchfaces.mjs, R-124). Opt-in: a judgement about a
+    // first use (scripts/watchfaces.mjs, R-140). Opt-in: a judgement about a
     // person is one a user asks for.
     else if (a === '--expressions') opt.expressions = true;
     // Cut times to the sample, not the frame: no second decode for them (R-120).

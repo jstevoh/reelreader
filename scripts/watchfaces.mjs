@@ -1,5 +1,5 @@
 /**
- * Faces beyond their size (PLAN R-124): how long a face is on screen, whether
+ * Faces beyond their size (PLAN R-140): how long a face is on screen, whether
  * it is turned to the camera, and, when asked for, what it is expressing.
  * Beside watchscale.mjs, which finds the faces (YuNet) and hands this file
  * every frame it looked at with the faces in it.

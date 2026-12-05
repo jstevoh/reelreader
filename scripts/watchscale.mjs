@@ -437,7 +437,7 @@ export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
       if (score < minScore) continue;
       const r = Math.floor(i / cols), c = i % cols;
       const cx = (c + box[i * 4]) * s, cy = (r + box[i * 4 + 1]) * s, w = Math.exp(box[i * 4 + 2]) * s, h = Math.exp(box[i * 4 + 3]) * s;
-      // The five landmarks (R-124, watchfaces.mjs): the eye on the picture's
+      // The five landmarks (R-140, watchfaces.mjs): the eye on the picture's
       // left, the other eye, the nose tip, then the mouth's left and right
       // corners, each (column + dx, row + dy) * stride as the box's centre.
       const kp = out[`kps_${s}`]?.data, kps = kp ? [0, 1, 2, 3, 4].map(j => [(c + kp[i * 10 + 2 * j]) * s, (r + kp[i * 10 + 2 * j + 1]) * s]) : null;
@@ -542,7 +542,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const of = frames.slice(times.length).filter(Boolean);
   const openFaces = of.map(f => detectFaces(g, f.px, f.W, f.H));
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
-  // Turned to the camera in the opening (R-124), for the hook read: the
+  // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
   if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (q.h > p.h ? q : p)).kps)?.toward).length / of.length;
   // Screen time, head turn and the opt-in expression read (watchfaces.mjs),

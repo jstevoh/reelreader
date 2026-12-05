@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Faces on screen, turned to the camera, and expression (PLAN R-124, the owner's list of what
+- Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
   short-video audiences answer to, item 6). From the faces the shot scale read already finds:
   summary.md's `faces` line and design.json `scale.faces` { frames, framesWithFace, screenTime,
   screenSeconds, mostFaces, toward { share, frames, margin }, expressions, perShot }, and
