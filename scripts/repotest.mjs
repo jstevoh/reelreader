@@ -41,7 +41,11 @@
  *       folder starts;
  *   (g) the release publishes to npm by trusted publishing: release.yml asks
  *       for an OIDC token, updates npm to 11.5.1+, publishes with provenance,
- *       and names no secret (a copy with the old token line put back fails).
+ *       and names no secret (a copy with the old token line put back fails);
+ *   (h) CI runs all of `npm test`: the parts scripts/testparts.mjs deals out
+ *       hold each command of `npm test` exactly once, for any count of parts,
+ *       and test.yml runs every part of its count on Linux and Windows (a
+ *       test.yml that drops a part, and a dealer that drops a command, fail).
  */
 
 import fs from 'node:fs';
@@ -52,12 +56,13 @@ import { fileURLToPath } from 'node:url';
 import { skillZip } from './skillzip.mjs';
 import { agentFiles } from './agentfiles.mjs';
 import { cmdLine, isMainModule } from './watchtools.mjs';
+import { commands, parts } from './testparts.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tools for working on reelreader that a user never runs: kept out of the
 // package without being tests.
-export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs'];
+export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs', 'testparts.mjs', 'macrunner.mjs'];
 const isTest = f => /test\.mjs$/.test(f);
 
 // What no shipped text may hold. Two kinds of line are let through, both in
@@ -199,6 +204,27 @@ if (isMain) {
     check('(g) release.yml publishes to npm by OIDC with provenance and names no secret', oidcOnly(releaseYml));
     check('(g) the old token line put back is caught',
       !oidcOnly(releaseYml.replace('        run: |\n          npm install', '        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n        run: |\n          npm install')));
+
+    // (h) CI in parts runs what npm test runs, no more and no less. The
+    // dealer reads npm test itself; what could still go wrong is a part
+    // that loses or repeats a command, or test.yml running fewer parts than
+    // it deals (a part left out of a matrix is a quarter of the tests never
+    // run, with every job green).
+    const whole = commands(pkg.scripts.test);
+    const exact = (n, deal = parts) => { const got = deal(n, whole).flat(); return got.length === whole.length && whole.every(c => got.filter(g => g === c).length === 1); };
+    check('(h) the parts hold each command of npm test exactly once, for 1 to 8 parts', whole.length >= 15 && [1, 2, 3, 4, 5, 6, 7, 8].every(n => exact(n)), `${whole.length} commands`);
+    check('(h) a dealer that drops a command is caught', !exact(4, (n, l) => parts(n, l).map((p, k) => k ? p : p.slice(1))));
+    const partsRun = y => {
+      const jobs = y.split(/\n  (?=[a-z-]+:\n)/).filter(j => /testparts\.mjs \$\{\{ matrix\.part \}\}\/(\d+)/.test(j));
+      return jobs.length >= 2 && jobs.every(j => {
+        const n = Number(/testparts\.mjs \$\{\{ matrix\.part \}\}\/(\d+)/.exec(j)[1]);
+        const m = /\n\s+part: \[([\d, ]+)\]/.exec(j);
+        return m && m[1].split(',').map(Number).join() === Array.from({ length: n }, (_, k) => k + 1).join();
+      }) && /\n  test:\n[\s\S]*testparts/.test(y) && /\n  test-windows:\n[\s\S]*testparts/.test(y) && !/npm test\n/.test(y.replace(/^#.*$/gm, ''));
+    };
+    const testYml = fs.readFileSync(path.join(out, '.github', 'workflows', 'test.yml'), 'utf8');
+    check('(h) test.yml runs every part of its count on Linux and Windows', partsRun(testYml));
+    check('(h) a test.yml that drops a part is caught', !partsRun(testYml.replace('part: [1, 2, 3, 4]', 'part: [1, 2, 3]')));
 
     // (c) the scan, over every text file in the repository.
     const hits = scan(out);

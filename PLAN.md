@@ -360,11 +360,19 @@ misreads on liquid footage. In order within each group, groups in order.
   wide shot, and the others proposed with them) and ship them with reelreader, even though they
   make the package heavier. Each model gets a known-answer test on the test set (and made clips),
   its size and run time stated in the README, and a way to run without it.
-- **R-7** the structure read costs about a minute and a half of its test here (55 checks in
-  82 s on the cloud); `npm test` is now past ten minutes. If CI time grows, split the test
-  jobs rather than drop checks.
-- **47x-6b** confirm the self-test and words tests on macOS with Homebrew's default ffmpeg and with
-  ffmpeg-full.
+- **R-7** shipped (2026-12-05): CI runs `npm test` in four parts side by side
+  (`scripts/testparts.mjs`, which reads the parts from `npm test` itself; repotest (h) holds
+  that the parts run each command exactly once and that test.yml runs every part), on Linux
+  (Node 20, 22) and Windows as before, and on the owner's Mac as a fourth platform when it is
+  awake (self-hosted, `docs/mac-runner.md`; a fork's pull request never reaches it). Before:
+  21 to 32 minutes of `npm test` per job, 35 to 55 minutes push to green over that day's 15
+  runs; 728 s in a row on the Mac. After: see the PR. Open: **R-7a** a separate macOS user for
+  the runners, so a job cannot read the owner's home (needs the owner's admin password once);
+  **R-7b** a watchdog that moves the Mac parts to nothing when the Mac sleeps after the probe
+  said awake (today such a run waits for the Mac to wake).
+- **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
+  (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
+  there. Still open: ffmpeg-full.
 
 ## Tier 2: helps others (anyone running reelreader on their own footage)
 

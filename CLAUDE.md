@@ -56,7 +56,9 @@ version while we are 0.x, and says so in `CHANGELOG.md`.
 
 `npm test` (about ten minutes: the self-test, every test, then repotest). While fixing one
 failure, rerun only that test file. Needs Node 20+ and ffmpeg (`apt-get install ffmpeg`).
-CI runs `npm test` on Node 20 and 22 for every pull request and push to main.
+CI runs `npm test` in four parts side by side (`scripts/testparts.mjs`) on Linux (Node 20 and 22)
+and Windows for every pull request and push to main, and on the owner's Mac when it is awake
+(`docs/mac-runner.md`; never for a fork's pull request).
 
 ## Ship fast
 
