@@ -472,6 +472,26 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   its times; on the test set, hand-labelled place, people count and main action per shot, the
   agreement printed; the skill's eval fails a critique that states a caption as measured
   (captions are "the model says", checked on the sheet).
+  - ~~on-screen text~~ shipped (the first half of R-64, `scripts/watchtext.mjs`): when words are
+    on the picture, how long each piece stays, its box, place and kind (caption, title, lower
+    third, corner mark), the coverage, burned-in captions and their share of the time, and
+    `opening.textBy3s` for the hook read, in design.json `text` and a summary line. The finder is
+    plain JavaScript (edge-dense cells joined into lines, held for two samples by a stroke
+    signature, a harder second pass on busy grounds); the words come from macOS Vision or
+    Tesseract when one is on the machine, and a piece neither reads three letters from at a mean
+    confidence of 60 is dropped. Made clips (watchtexttest, 29 checks): a title and three
+    captions on a still ground read back with their times to the sample and their words exactly
+    (Tesseract); a caption on moving noise and a title on a zooming fractal are found at their
+    times; noise, a fractal and a moving gradient with no text read none. Tried and dropped: a
+    1-cell crop margin ("tthird linesnow)" for "third line now"; 3 cells reads it), grey crops
+    for Tesseract on outlined captions ("MitlelOver Fractal"; the letters' fill alone reads
+    right), and a learned detector (EAST, DBNet: 25-90 MB in operators not written here).
+    On the owner's Mac (macOS Vision, Homebrew ffmpeg 8 without drawtext, so the test lays
+    pictures of words with overlay) all 29 ok, and Vision read the fractal title exactly.
+    Gaps: not yet tried on real captioned footage; scene text (a
+    sign) is mostly missed; word-by-word captions that change faster than a sample (0.25 s) are
+    lost; vertical and curved text are not found; not shown in report.html yet; the `look` and
+    `agent` describers above are still open.
 - **R-65 shot embeddings**: a SigLIP/CLIP-class image embedding per shot (Apache-2.0 or MIT
   weights only) for scenes and loops (R-13), shots alike across clips and the refit's leads.
   Check: a made A B A B clip groups into two scenes; a clip that ends on its first shot is a loop.
@@ -717,8 +737,9 @@ spec of five bottlenecks, each checked against the code before it was taken:
   Made 6 s clips at 4/s, faces off: drifting colour with a cut at 1.5 s and a tone from 0.2 s
   80 (strong: a tone is no voice, so sound scores half); a grey still with no sound 0 (weak,
   motion alone); the first frame held 3 s and a tone from 2.5 s 4 (weak). watchhooktest, 22 new (with (c)). Gaps: the weights and
-  full marks are a rule of thumb, not fitted to anything an audience did; wire `text` to the
-  on-screen text reader (PR #59) when it lands; the voice read (R-122) is wired in; the face part
+  full marks are a rule of thumb, not fitted to anything an audience did; `text` is wired to the
+  on-screen text read (R-64) since the 0.3.2 integration (the still with the read on: text 0, no
+  words, used with motion; watchhooktest (b), 23 checks); the voice read (R-122) is wired in; the face part
   reads three frames (0.5, 1.5, 2.5 s) and misses a face that is gone between them; not tried
   on real short-form footage; the face read's `opening.towardCamera` (R-140) is not used yet.
   Its weights and full marks are whoever runs it's to set (the owner, 2026-12-05: companies

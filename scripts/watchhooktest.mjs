@@ -89,7 +89,7 @@ function clip(name, frame, toneFrom = null) {
 }
 async function read(name, file, extra = {}) {
   const out = path.join(dir, `${name}-out`);
-  const r = await watchVideo(file, { out, rate: 4, frames: 12, quiet: true, liquid: false, faces: false, ...extra });
+  const r = await watchVideo(file, { out, rate: 4, frames: 12, quiet: true, liquid: false, faces: false, text: false, ...extra });
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
   const html = fs.existsSync(path.join(out, 'report.html')) ? fs.readFileSync(path.join(out, 'report.html'), 'utf8') : '';
   return { h: r.hook, dj: dj.hook, html };
@@ -105,6 +105,13 @@ for (const [n, x] of [['still', still], ['busy', busy], ['late', late]]) console
 
 check('(b) busy: strong (70 and up), motion, cut and sound all read', busy.h?.score >= 70 && busy.h.components.motion.cuts >= 1 && busy.h.components.sound.soundSec <= 0.5, busy.h && `${busy.h.score}, ${parts(busy.h)}`);
 check('(b) still: weak (under 40), from motion alone (no face read, no text reader, no sound track)', still.h?.score < 40 && still.h.used.join() === 'motion', still.h && `${still.h.score}, used ${still.h.used}`);
+// The made clips above leave the on-screen text read off, so their numbers
+// stay those of three parts. With it on, the hook takes the text read itself
+// (R-64): the grey still has no words, so text reads 0 and joins motion.
+const stillText = await read('still-text', clip('still-text', () => grey), { text: true });
+check('(b) with the text read on: the still\'s text part read, 0 (no words on screen), used with motion',
+  stillText.h?.components.text.score === 0 && stillText.h.used.join() === 'motion,text' && /no words on screen/.test(stillText.h.lines[0]),
+  stillText.h && `${stillText.h.components.text.score}, used ${stillText.h.used}`);
 check('(b) late: under busy by 30 or more, its sound from about 2.5 s', late.h?.score <= busy.h?.score - 30 && Math.abs(late.h.components.sound.soundSec - 2.5) <= 0.15 && late.h.score > still.h.score,
   late.h && `${late.h.score} vs ${busy.h?.score}; sound at ${late.h.components.sound.soundSec}`);
 check('(b) design.json carries the read under hook, without the summary lines', busy.dj?.score === busy.h?.score && busy.dj.components?.motion && !('lines' in busy.dj), busy.dj && Object.keys(busy.dj).join(', '));

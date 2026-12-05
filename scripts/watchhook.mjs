@@ -24,10 +24,10 @@
  *           made clips in watchhooktest.mjs, not fitted to anyone's taste.
  *   text    words on screen early. Most short video is watched with the sound
  *           off, so a title or a caption is how the opening speaks then. Full
- *           for text by 1.5 s, 0.6 by 3 s, none after. reelreader reads no
- *           text from pixels yet: the on-screen text reader is its own piece
- *           of work, and `text` here takes its finds ([{ t }], seconds) when
- *           it lands. Until then the component is "not read" and left out.
+ *           for text by 1.5 s, 0.6 by 3 s, none after. `text` takes the
+ *           on-screen text read (watchtext.mjs, R-64: its opening.firstAt) or
+ *           bare finds ([{ t }], seconds). With the text read off (--no-text)
+ *           or failed, the component is "not read" and left out.
  *   sound   the sound starts at once, and a voice soon. Onset scores full by
  *           0.5 s and falls to nothing at 3 s; "sound" is the first sample
  *           louder than soundFloor dB, "voice" the voice read's
@@ -111,7 +111,7 @@ export function hookRead({ rows = [], from = 0, cutTimes = [], opening = null, a
     const first = finds.map(x => x.t).filter(t => t >= 0 && t < o.seconds).sort((a, b) => a - b)[0];
     const s = first == null ? 0 : first <= o.textFull ? 1 : o.textLate;
     c.text = { score: s, firstSec: first ?? null, why: first == null ? 'no words on screen' : `words on screen at ${first.toFixed(1)} s` };
-  } else c.text = { score: null, why: 'not read (no on-screen text reader yet)' };
+  } else c.text = { score: null, why: text?.error ? 'not read (the text read failed)' : 'not read (the text read was off)' };
 
   if (hasAudio && open.some(r => r.loud != null)) {
     // A sample's loudness covers the gap since the sample before it (watch.mjs:

@@ -39,7 +39,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != tag ] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "::error::$TAG is already released: raise the version first"; exit 1; fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: The tests, on the commit being released
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg && npm test
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr && npm test
       - name: Every channel carries this version (npm, the Claude Code, Codex and Antigravity plugins read from this commit)
         run: node scripts/agentfiles.mjs --check
       - name: Skill zip (the skill folder with its scripts inside; npm test unzipped and ran the same build)

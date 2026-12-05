@@ -17,6 +17,16 @@ The new reads, part two. Every change adds fields or options; nothing was rename
   longestSec, firstAt, pictureHoldShare } and summary.md a "dead stretches" line. New module
   `scripts/watchdead.mjs`, exports `deadStretchRead`, `soundOnsets`, `deadLines` and `DEAD`;
   `watchVideo`'s result gains `deadStretches`.
+- On-screen text (PLAN R-64, its first half): design.json gains `text` { share, firstAt,
+  coverage, captions, captionShare, captionCount, opening { textBy3s, firstAt }, counts, marks,
+  pieces [{ from, to, seconds, box, place, centred, kind, words }], reader, rate } and summary.md
+  an "on-screen text" line, with a "words on screen" line when a reader is on the machine
+  (macOS Vision, or Tesseract on PATH; `REELREADER_OCR=tesseract|vision|off`). Finding needs
+  nothing installed. New flag `--no-text`, passed on by `--batch`. New module
+  `scripts/watchtext.mjs` (exports `textRead`, `textOut`, `textLines`, `findLines`,
+  `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `textOptions`,
+  `TEXT`; every threshold is in `TEXT` and `textRead` takes `o`, so a run can set its own);
+  `watchVideo`'s result gains `text`. Checks: `scripts/watchtexttest.mjs`.
 
 ## 0.3.1 (2026-12-05)
 
