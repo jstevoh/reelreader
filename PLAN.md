@@ -63,6 +63,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
 | R-89 | TransNet V2 as an optional cut reader: `--cuts transnet` (`scripts/watchtransnet.mjs`) runs the published network (MIT, code and weights) in plain JavaScript with a WebAssembly SIMD kernel, weights fetched once from the PyTorch port's PyPI wheel and checked by SHA-256; predictions within 0.0000003 of PyTorch's; its cuts and dissolve spans replace the rules' in shots.csv and the report (sources: model); made reels' F1 0.98 against the rules' 0.85 (44 and 34 of 46, the port's same 44); known-answer reel: 19 of its 20 joins (the miss is the model's own, R-126); without the model the run says so and goes on | ~~shipped~~ (this PR) |
+| R-135 | platform fit: shape, length, resolution, loudness (BS.1770 via ffmpeg `ebur128`) and safe zones against YouTube Shorts, TikTok, Instagram Reels and YouTube, from the platforms' own pages as read 2026-12-05 (`PLATFORMS` in `scripts/watchplatform.mjs`, sources in `docs/platforms.md`); burnt-in overlays and where the detail sits checked against each app's buttons and caption; design.json `platform`, a summary section; `watchplatformtest.mjs`, 25 known answers (tones read -9.0 and -22.9 LUFS for -9.0 and -23.0) | ~~shipped~~ (this PR) |
 
 ## Tier 1: helps us (the owner's own use and the reads' accuracy)
 
@@ -582,6 +583,12 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
   picture (on-screen text, item 4 of the same list, would close that); **R-135** not shown in the
   report yet, and not yet tried on real speech or real short-form edits.
+- **R-136** platform fit checks burnt-in overlays and detail against the safe zones, not text or
+  faces: pass the on-screen text read's boxes as `textBoxes` when it lands, and place the face
+  read's boxes (watchscale.mjs) the same way.
+- **R-137** platform safe zones are the ad templates (no platform publishes one for organic
+  posts; TikTok prints no pixels at all) and the -14 LUFS target is measured, not published.
+  Recheck `PLATFORMS` every few months against the pages in `docs/platforms.md`.
 
 ### From a user's review (2026-12)
 

@@ -27,6 +27,14 @@ The new reads, part two. Every change adds fields or options; nothing was rename
   `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `textOptions`,
   `TEXT`; every threshold is in `TEXT` and `textRead` takes `o`, so a run can set its own);
   `watchVideo`'s result gains `text`. Checks: `scripts/watchtexttest.mjs`.
+- Platform fit (PLAN R-135): design.json gains `platform` { aspect, shape, size, duration,
+  loudness { integrated, truePeak }, platforms { shorts, tiktok, reels, youtube: { fits, checks,
+  checked, sources } } }, and summary.md a "Platform fit" section: shape, length, resolution,
+  loudness (BS.1770, ffmpeg `ebur128`) and safe zones (burnt-in overlays and where the detail
+  sits, against each app's buttons and caption), each against the platform's published numbers
+  with the page and date (`docs/platforms.md`). New module `scripts/watchplatform.mjs`, exports
+  `PLATFORMS`, `platformRead`, `platformLines`, `measureLoudness`, `detailAcc`, `detailFrame`,
+  `GX`, `GY`; `watchVideo`'s result gains `platform`.
 
 ## 0.3.1 (2026-12-05)
 
