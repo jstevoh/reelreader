@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-05)
+
+A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a
+`reelreader.config.json` found in the working folder no longer loads its `settingsMap` (pass
+`--config`; ChromaGlass's `npm run watch` must become `reelreader --config reelreader.config.json`
+when it bumps to this version), and `--batch` reads every clip at 4 samples a second unless `--rate`
+is given. Every other change adds fields; nothing in stats.tsv, shots.csv, design.json or
+summary.md was renamed or dropped.
 
 - Cut finding that does not change with the sampling rate (PLAN R-121, from a user's review):
   the hard-cut finder's windows are in seconds, so long videos (read at two samples a second)
