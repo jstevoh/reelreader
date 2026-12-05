@@ -371,6 +371,8 @@ misreads on liquid footage. In order within each group, groups in order.
   the runners, so a job cannot read the owner's home (needs the owner's admin password once);
   **R-7b** a watchdog that moves the Mac parts to nothing when the Mac sleeps after the probe
   said awake (today such a run waits for the Mac to wake).
+  Fixed the same day: `vars` are read when a run is made, so the probe measures the heartbeat's
+  age against the run's start, not the job's (a queued probe skipped an awake Mac on #52).
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
