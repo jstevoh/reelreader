@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-05)
+
+TransNet V2 as an optional cut reader, and the first of the new reads (faces on screen, beat
+sync). Every change adds fields or options; nothing was renamed or dropped.
 
 - Beat sync (PLAN R-129): `shots.onBeat` gains `lag` (signed mean offset of the cuts that land
   on a beat, positive when late), `spread` (mean distance of every hard cut from a beat) and `p`
