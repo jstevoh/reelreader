@@ -20,6 +20,7 @@ Where a paper's figure is quoted for comparison it says so.
 | hard cuts | a key exact to the frame (33 cuts in two made reels) | reelreader recall 28/33, no false alarms; PySceneDetect 33/33, TransNet V2 33/33 | **behind**: misses a cut into a fast shot and a cut to black (R-82) |
 | dissolves | the same key (13 dissolves of 0.5 to 1.5 s) | reelreader 6/13, PySceneDetect 3 to 5/13, TransNet V2 12/13 | ahead of PySceneDetect, well behind TransNet V2 |
 | all boundaries | the same key (46) | F1: reelreader 0.85, PySceneDetect 0.88 to 0.89, TransNet V2 0.99 | |
+| all boundaries, `--cuts transnet` | the same key, reels rebuilt from it (2026-12-05) | F1 0.98 (44 of 46, no false alarm) against the rules' 0.85 (34 of 46); the same 44 as the PyTorch port | **caught up** when asked for (R-89) |
 | compression (blockiness) | YouTube-UGC opinion scores (36 clips) | rho -0.55 (95% -0.74 to -0.27) | the one quality measure that follows people; DOVER, a learned model, reaches 0.64 on the same clips |
 | blur, noise | the same scores | rho -0.23 and +0.18, neither past chance | not yet a quality signal on real footage |
 | noise | DOVER's technical score | rho +0.50 (p 0.003) | the "noise" read follows fine detail, which DOVER scores as good: it is not reading noise on real footage |
@@ -63,6 +64,26 @@ content detector, which thresholds the HSV change against a fixed level, finds a
 fix is R-82: judge a cut into a fast shot against the old shot only, and a cut into or out of
 black by its brightness. On the test set's `general-film.mp4` (seven cuts, from the README's
 key) all four agree with the key exactly.
+
+### TransNet V2 as reelreader's own cut reader (R-89, 2026-12-05)
+
+`--cuts transnet` runs TransNet V2 inside reelreader (`scripts/watchtransnet.mjs`: plain
+JavaScript and a small WebAssembly kernel, no PyTorch), so its cuts become the run's shots,
+shot list and report. Both reels were rebuilt from their keys (each key records its windows and
+joins; reel A read back at 1,888 frames, as before) and read three ways:
+
+| read | boundaries found | false alarms | P | R | F1 | missed |
+|---|---|---|---|---|---|---|
+| reelreader `--general` (the rules) | 34 / 46 | 0 | 1.00 | 0.74 | 0.85 | 5 hard cuts (A 7.7, 22.8, 29.1, 30.8 s; B 33.9 s), 7 dissolves |
+| reelreader `--general --cuts transnet` | 44 / 46 | 0 | 1.00 | 0.96 | 0.98 | A's 1.5 s dissolve at 30.9 s, B's at 43.1 s |
+| the PyTorch port (`transnetv2_pytorch`) | 44 / 46 | 0 | 1.00 | 0.96 | 0.98 | the same two |
+
+Every hard cut is on its frame (median offset 0.000 s). The port scored 45 in R-78's first run;
+on the rebuilt reels it finds 44, and reelreader's copy finds the same 44 at the same frames:
+its predictions match the port's to within 0.0000003 (`watchtransnettest.mjs` (b)). A's missed
+dissolve starts 0.1 s after a hard cut, so the two count as one boundary. The run took 72 s for
+reel A's 1,888 frames on four cloud cores (about 26 frames a second, decoding included); the
+port, on the same cores, about three times as fast.
 
 ### Real footage, no key
 

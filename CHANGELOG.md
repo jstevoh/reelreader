@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- TransNet V2 as an optional cut reader (`--cuts transnet`, `scripts/watchtransnet.mjs`, PLAN
+  R-89). The network (MIT, code and weights) runs in plain JavaScript with a small WebAssembly
+  SIMD kernel, no PyTorch and no package to install; its weights are fetched once from the
+  PyTorch port's wheel on PyPI, checked by SHA-256 and cached (`REELREADER_TRANSNET_MODEL` for
+  an offline copy). Its cuts and dissolves replace the rules' in the shots, shot list and report,
+  whose shots section names it as a model source. On the two made reels (46 boundaries) cuts F1
+  0.98 against the rules' 0.85, the same boundaries as the PyTorch port. Off by default; without
+  the model the run goes on and says so. New exports in `watchtransnet.mjs`; `shotList` takes an
+  optional `cutAt` (additive).
 - The known-answer reel (`scripts/watchknown.mjs`, PLAN R-82; notes in `docs/known-answers.md`).
   18 clips made here with a planned answer each (camera moves at set rates, cuts at set times, a
   dissolve, a freeze, two depths, a focus pull, an exposure ramp, a flicker, a hue, a click track

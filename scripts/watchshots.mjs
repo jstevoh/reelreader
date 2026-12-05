@@ -235,17 +235,21 @@ export function cutsOnBeat(cutTimes, beat, tol = BEAT_TOL) {
  * as watch.mjs keeps them; `pcm` the sound it decoded (null without one);
  * `ff`, `seek`, `pre`, `from` to decode the picture again for the frame-exact
  * cuts; `end` the watched window's end. Writes shots.csv into `out`.
+ * `cutAt` (sample index to seconds) gives a hard cut's time when a reader
+ * that saw every frame already placed it (TransNet V2, R-89): it is kept, not
+ * found again.
  */
-export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null }) {
+export async function shotList({ rows, cuts, dissolves = [], cutAt = new Map(), rate, pcm = null, ff, seek, pre = '', from = 0, end, out = null }) {
   const n = rows.length;
   const stop = end ?? (n ? rows[n - 1].t + 1 / rate : 0);
   const dissolveAt = new Map(dissolves.map(v => [v.mid, v]));
-  const hard = cuts.filter(k => !dissolveAt.has(k));
+  const hard = cuts.filter(k => !dissolveAt.has(k) && !cutAt.has(k));
   let frames = [];
   if (hard.length && ff && seek) { try { frames = await tinyFrames({ ff, seek, pre, from }); } catch { frames = []; } }
   const bounds = cuts.map(k => {
     const v = dissolveAt.get(k);
     if (v) return { k, t: rows[k].t, kind: 'dissolve', from: rows[v.from].t, to: rows[v.to].t };
+    if (cutAt.has(k)) return { k, t: cutAt.get(k), kind: 'cut' };
     return { k, t: frames.length ? refineCut(frames, rows[k - 1]?.t ?? rows[k].t - 1 / rate, rows[k].t) : rows[k].t, kind: 'cut' };
   });
   const env = pcm && pcm.length > SR ? onsetEnvelope(pcm) : null;
@@ -264,7 +268,7 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
   const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
   const res = { count: shots.length, avg, shortest: Math.min(...lens), longest: Math.max(...lens), shots,
     beat: beat?.bpm ? { bpm: beat.bpm, beats: beat.beats.length } : null, onBeat: onBeat && { on: onBeat.on, of: onBeat.of, chance: onBeat.chance, tol: onBeat.tol },
-    frameExact: frames.length > 0 };
+    frameExact: frames.length > 0 || (cutAt.size > 0 && cutAt.size === bounds.filter(b => b.kind === 'cut').length) };
   res.lines = shotLines(res, { hasSound: !!pcm });
   if (out) res.csv = writeShotsCsv(res, out);
   return res;
