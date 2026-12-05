@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (2026-12-05)
+## Unreleased
 
 - Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
   short-video audiences answer to, item 6). From the faces the shot scale read already finds:
@@ -15,6 +15,8 @@
   `EXPRESSIONS`, `TEMPLATE`); `detectFaces` gains each face's `kps`; `modelBytes` takes
   `model`, `envKey`, `what` and `off`; `scaleRead` takes `expressions` and `exprModel`; the
   in-repo .onnx runner runs PRelu, Flatten and Gemm.
+
+## 0.3.0 (2026-12-05)
 
 A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a
 `reelreader.config.json` found in the working folder no longer loads its `settingsMap` (pass
