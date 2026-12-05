@@ -67,7 +67,7 @@ export function sectionSources(id, doc = {}, ctx = {}) {
       return [S('agent', `the critique; the check ${n ? `found ${n} problem${n === 1 ? '' : 's'}` : `passed, ${c.cites?.length ?? 0} cited times inside the clip`}`), S('measured', 'the shots its times are matched to')];
     }
     case 'timeline': return [S('measured', 'the frames and the motion, loudness and cuts under them')];
-    case 'shots': return [S('measured', 'cut times, lengths, palettes and beat offsets'),
+    case 'shots': return [S('measured', 'cut times, lengths, palettes, beat offsets and motion hits on the beat'),
       ...(ctx.scaled ? [S('model', `shot scale, from the YuNet face detector (a find counts at score ${MIN_SCORE} or over, and a shot needs faces in half its frames)`)] : [])];
     case 'pace': return [S('measured', 'shot lengths and their statistics'), S('published', 'the feature-film figures they are set beside (Cutting and others)'), S('rule', 'where one section ends and the next begins')];
     case 'camera': return [S('measured', 'a similarity fit to the flow a quarter second apart'), S('rule', 'the speeds that name a move a pan, a push or a hold')];

@@ -46,6 +46,13 @@
  *       samples'); a long seekable clip with few cuts takes the windows, a
  *       stream with no duration or a short clip reads whole, and
  *       --no-frame-exact keeps the samples' times;
+ *   (j) beat sync (R-129): on-beat cuts' lag and every cut's spread, the
+ *       chance the count is luck (the binomial tail, checked by hand), and big
+ *       changes of motion inside shots: a still test card jumping 8 px on every
+ *       beat of a 120 bpm click track puts every jump on a beat, the same card
+ *       jumping on the off-beat puts none there and is called off-beat, and
+ *       hand rows show a cut, the sample after it, a fade and grain make no
+ *       accent;
  *   (i) --metrics-only writes stats.tsv, shots.csv, design.json and
  *       summary.md and no picture, page or video, with cut times to the
  *       sample.
@@ -63,7 +70,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { onsetEnvelope, trackBeats, cutsOnBeat, shotList, BEAT_TOL, cutWindows } from './watchshots.mjs';
+import { onsetEnvelope, trackBeats, cutsOnBeat, shotList, BEAT_TOL, cutWindows, binomTail, motionAccents } from './watchshots.mjs';
 import { blobTake } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 
@@ -107,6 +114,16 @@ function clicks(bpm, seconds, { drone = 0.05, noise = 0 } = {}) {
   check('(b) 50 ms and 30 ms from a beat are on, 100 ms is off', c.on === 2 && c.of === 3, `${c.on} of ${c.of}, offsets ${c.offsets.map(x => x.toFixed(2)).join(', ')}`);
   check('(b) chance is twice the tolerance over the period', near(c.chance, (2 * BEAT_TOL) / 0.5, 1e-9), `${c.chance}`);
   check('(b) no beat, no count', cutsOnBeat([1], { beats: [], period: null }) === null);
+  // How late, how tight, and whether it could be luck (R-129). Cuts 40 ms after
+  // three beats and one a quarter beat off: the lag is the on-beat three's
+  // +40 ms (the quarter-beat one has no side), the spread all four's mean.
+  const late = cutsOnBeat([0.54, 1.04, 1.54, 0.25], beat);
+  check('(b) on-beat cuts 40 ms after the beat read 40 ms late; the spread is all four', near(late.lag, 0.04, 1e-9) && near(late.spread, (3 * 0.04 + 0.25) / 4, 1e-9), `lag ${late.lag}, spread ${late.spread}`);
+  const early = cutsOnBeat([0.47, 0.97], beat);
+  check('(b) …and 30 ms before reads early (negative)', near(early.lag, -0.03, 1e-9));
+  // The binomial tail by hand: 2 of 2 at 0.28 is 0.0784; 0 of n is 1; 5 of 7 at 0.28 is 2.1%.
+  check('(b) the chance of the count by luck', near(binomTail(2, 2, 0.28), 0.0784, 1e-9) && near(binomTail(0, 5, 0.3), 1, 1e-9) && near(binomTail(5, 7, 0.28), 0.0213, 1e-4),
+    `${binomTail(2, 2, 0.28)}, ${binomTail(5, 7, 0.28).toFixed(5)}`);
 }
 
 // ─── (c)–(e) end to end ──────────────────────────────────────────────────────
@@ -165,7 +182,17 @@ const csv = fs.existsSync(path.join(out, 'shots.csv')) ? fs.readFileSync(path.jo
 check('(c) shots.csv: a header and a row a shot', csv.length === 9 && /^shot,start_s,end_s,length_s,starts_with,on_beat/.test(csv[0]), `${csv.length} lines`);
 const summary = fs.readFileSync(path.join(out, 'summary.md'), 'utf8');
 check('(c) the summary says it, chance beside it', /- shots: 8 shots, average 3\.0 s .*5 of 7 hard cuts on a beat .* at about 120 bpm, against 2 by chance \(28%\)/.test(summary), (summary.match(/- shots:.*/) ?? [''])[0]);
+// R-129: the five on-beat cuts were made on the beat's frame, so they land
+// within 15 ms of it on average (the tracker's own placement, two frames at
+// most); across all seven, the spread is about (250 + 100) / 7 = 50 ms; and 5 of
+// 7 at 28% is about 2.1% by luck. At four samples a second the motion hits
+// cannot be placed within a beat, and the line says so.
+const sync = (summary.match(/- beat sync:.*/) ?? [''])[0];
+check('(c) on-beat cuts land on the beat: the lag within 15 ms, the spread about 50 ms', Math.abs(s.onBeat?.lag ?? 1) <= 0.015 && near(s.onBeat?.spread ?? 0, 0.05, 0.015), `lag ${((s.onBeat?.lag ?? NaN) * 1000).toFixed(1)} ms, spread ${((s.onBeat?.spread ?? NaN) * 1000).toFixed(1)} ms`);
+check('(c) the count is not luck, p about 0.021', near(s.onBeat?.p ?? 1, 0.0213, 0.002), `${s.onBeat?.p}`);
+check('(c) the summary has the beat-sync line, and says the motion hits are not timed at 4 samples a second', /cuts sit \d+ ms from the nearest beat on average \(chance 125 ms\); the on-beat cuts land .*not luck/.test(sync) && /motion hits not timed/.test(sync) && s.motionOnBeat?.coarse === true, sync);
 const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
+check('(c) design.json carries the lag, spread and p', Number.isFinite(dj.shots?.onBeat?.lag) && Number.isFinite(dj.shots?.onBeat?.spread) && Number.isFinite(dj.shots?.onBeat?.p), JSON.stringify(dj.shots?.onBeat));
 check('(c) design.json carries the list', dj.shots?.count === 8 && dj.shots?.onBeat?.on === 5 && !('lines' in dj.shots), `${dj.shots?.count}`);
 const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
 const ids = [...page.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
@@ -265,6 +292,39 @@ check('(e) with a steady tone: "no steady beat", no count', /no steady beat/.tes
     auto.refined === 'windows' && noDur.refined === 'whole' && short.refined === 'whole' && busy.refined === 'whole', [auto, noDur, short, busy].map(x => x.refined).join(', '));
   const coarse = await shotList({ ...base, cuts: three, frameExact: false });
   check('(h) --no-frame-exact keeps the samples\' times and says so', coarse.frameExact === false && coarse.refined === null && coarse.shots[1].start === rows[three[0]].t && /to the sample only/.test(coarse.lines[0]));
+}
+
+// ─── (j) big changes of motion on the beat (R-129) ──────────────────────────
+// A still test card that jumps 8 px sideways on every beat of a 120 bpm click
+// track, and the same card jumping on every off-beat (a quarter second later),
+// each 10 s at 30 frames a second, watched at 10 samples a second: no cuts in
+// either; the first puts all its jumps on a beat, far more than the 28% chance
+// gives, the second none, a quarter second (half a beat) from one, and says so.
+// Hand rows check the accent finder's guards: a cut, the sample after it and a
+// fade make no accent, and a still shot's grain never does.
+{
+  const SECJ = 10;
+  const CLICKJ = CLICK.replace(`d=${SEC}`, `d=${SECJ}`);
+  const jolt = (name, phase) => new Promise((res, rej) => {
+    const f = path.join(dir, name);
+    const p = spawn(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x180:r=30:d=1', '-f', 'lavfi', '-i', CLICKJ, '-filter_complex',
+      `[0:v]trim=end_frame=1,loop=loop=${30 * SECJ}:size=1,setpts=N/30/TB,crop=320:180:x='8*floor(2*t+${phase})':y=0[v]`,
+      '-map', '[v]', '-map', '1:a', '-c:v', 'libvpx', '-b:v', '3M', ...audio, '-t', String(SECJ), f]);
+    p.on('close', c => (c === 0 ? res(f) : rej(new Error(`ffmpeg ${c}`))));
+  });
+  const onClip = await jolt('jolt-on.webm', 0.001), offClip = await jolt('jolt-off.webm', 0.5);
+  const J = await watchVideo(onClip, { out: path.join(dir, 'j-on'), rate: 10, frames: 8, quiet: true, report: false, liquid: false, faces: false });
+  const K = await watchVideo(offClip, { out: path.join(dir, 'j-off'), rate: 10, frames: 8, quiet: true, report: false, liquid: false, faces: false });
+  const mj = J.shots.motionOnBeat, mk = K.shots.motionOnBeat;
+  check('(j) no cuts in either jolting clip, a beat at 120 bpm in both', J.shots.count === 1 && K.shots.count === 1 && near(J.shots.beat?.bpm ?? 0, 120, 2) && near(K.shots.beat?.bpm ?? 0, 120, 2), `${J.shots.count}, ${K.shots.count} shots`);
+  check('(j) jumps on the beat: at least 17 found (19 made after the first sample), every one on a beat, not luck', mj?.of >= 17 && mj.on === mj.of && mj.p < 0.001, `${mj?.on} of ${mj?.of}, p ${mj?.p}`);
+  check('(j) jumps on the off-beat: at least 17 found, none on a beat, about 250 ms from one, said to be off-beat', mk?.of >= 17 && mk.on === 0 && near(mk.spread, 0.25, 0.03) && /between the beats \(off-beat\)/.test(K.shots.lines.join('\n')), `${mk?.on} of ${mk?.of}, spread ${((mk?.spread ?? NaN) * 1000).toFixed(0)} ms; ${K.shots.lines.find(l => /beat sync/.test(l))}`);
+  const rate = 10, rows = Array.from({ length: 60 }, (_, k) => ({ t: k / rate, motion: 0.04 }));
+  rows[10].motion = 5;                                   // an accent
+  rows[20].motion = 20; rows[20].cut = true; rows[21].motion = 6;   // a cut and the sample after it
+  for (let j = 38; j <= 42; j++) rows[j].fade = true; rows[40].motion = 6;   // inside a fade
+  const acc = motionAccents(rows, rate);
+  check('(j) the accent finder: one accent; a cut, the sample after it, a fade and grain make none', acc.length === 1 && acc[0].k === 10 && near(acc[0].t, 0.95, 1e-9), JSON.stringify(acc));
 }
 
 // ─── (i) --metrics-only ─────────────────────────────────────────────────────

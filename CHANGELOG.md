@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Beat sync (PLAN R-129): `shots.onBeat` gains `lag` (signed mean offset of the cuts that land
+  on a beat, positive when late), `spread` (mean distance of every hard cut from a beat) and `p`
+  (the chance the count is luck); `shots.motionOnBeat` counts big changes of motion inside shots
+  that land on a beat (or says the samples are too far apart to tell). summary.md gains a
+  "beat sync" line. New exports in `scripts/watchshots.mjs`: `offsetRead`, `binomTail`,
+  `motionAccents`, `motionOnBeat`, `syncLines` and the `ACCENT_*` constants.
+
 - Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
   short-video audiences answer to, item 6). From the faces the shot scale read already finds:
   summary.md's `faces` line and design.json `scale.faces` { frames, framesWithFace, screenTime,
