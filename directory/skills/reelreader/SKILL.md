@@ -153,7 +153,7 @@ the pace sections, the intensity peak and the calmest stretch, the best moment, 
 transcript when there is a subtitle file) and `story.json`. Whenever the clip tells a story, has
 characters or is a piece of film or art the person wants judged (and always for the Anyone
 lens on narrative footage), read the story sheets, take the brief's **Look closer** stills
-(`--at`: the longest shots, the intensity peak, the best frame), and write `critique.md` from
+(`--at`: a jump after a still stretch, the longest shots, the intensity peak, the best frame), and write `critique.md` from
 them and the brief, then
 run `reelreader --critique critique.md --out <the run's folder>`. It checks the critique
 against the clip and puts it in report.html as **Story and critique**; it exits 1 and lists
@@ -178,7 +178,18 @@ Seven `##` sections, in this order:
 5. **Theme** and 6. **Tone and genre** (interpret): argued from cited moments, marked `Reading:`.
 7. **Judgment** (judge): what works and what does not, each by a named criterion (clarity of
    story, economy, performance, craft, originality, fit to its aim), each citing its moment.
-   Judge an excerpt as an excerpt.
+   Judge an excerpt as an excerpt. Every change you suggest says why, not only what: what it
+   would do for the viewer the piece is aimed at, what it costs (a trim that tightens the middle
+   also loses its breath), and what kind of claim it is: **measured** (a read's number),
+   **seen** (on the sheets or a still) or **a hypothesis to test** (an editor's hunch: say how
+   to try it).
+
+**Generated footage.** When the clip may be made by an image-to-video model, read each row of
+the story sheets across, first frame to middle to last, for what a camera cannot do: a
+background fixture that bends, slides or changes count (a window, a railing, a lamp); a figure
+that splits, merges or gains a limb; a face, a hand or lettering that changes shape inside one
+shot. Name each with its shot and times in Form and style, take a `--at` still to be sure, and
+say only what the frames show: a soft or blurred frame is not a morph.
 
 Cite every moment as `[m:ss.s]`, `[m:ss.s–m:ss.s]` or `[0:15.1, 0:19.7]`, inside the span
 watched. The check holds what can be counted (sections, times inside the clip, order, reach,
@@ -238,7 +249,9 @@ For video QA of any rendered output the same fault list applies.
   ranked in just-noticeable steps, biggest first; name the two or three that matter and the
   frames that show them.
 - **Before and after**: `--before A --after B` writes `diff.md` (changes ranked, what held,
-  words near an edge, how each felt), `diff-timeline.png` and `pairs.png`. Two takes of one
+  words near an edge, how each felt), `diff-timeline.png` and `pairs.png`. The sound is
+  compared too (loudness, its spread, tempo, cuts on the beat, picture and sound together), and
+  the diff says when only the sound changed: two mixes over one picture. Two takes of one
   look also differ: a change counts when it is bigger than the take-to-take spread (rule 3).
 
 ## The helper and the words guide
