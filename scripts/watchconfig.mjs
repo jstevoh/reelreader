@@ -109,11 +109,21 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
   if (f) {
     try { raw = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error(`watch config ${f}: ${e.code === 'ENOENT' ? 'no such file' : e.message}`); }
   }
+  // A settings map is code, and importing it runs it. A config named on purpose (--config,
+  // $REELREADER_CONFIG) or the one beside these scripts is the owner's own; one merely found
+  // in the folder the command runs in may be anyone's: a user pointed out that watching a
+  // clip inside a downloaded folder would run whatever module its reelreader.config.json
+  // names. So a found config keeps its places (data, harmless) but not its map, and the run
+  // says how to trust it. ChromaGlass, whose map this is, names its config in `npm run watch`.
+  const named = !!(file ?? chosen) || !!env.REELREADER_CONFIG;
+  const trusted = named || (!!f && path.dirname(f) === path.resolve(here));
+  const map = typeof raw.settingsMap === 'string' && raw.settingsMap ? path.resolve(path.dirname(f), raw.settingsMap) : null;
   const cfg = {
     file: f,
     references: Array.isArray(raw.references) ? raw.references : GENERAL.references,
     fetch: { ...GENERAL.fetch, ...(raw.fetch && typeof raw.fetch === 'object' ? raw.fetch : {}) },
-    settingsMap: typeof raw.settingsMap === 'string' && raw.settingsMap ? path.resolve(path.dirname(f), raw.settingsMap) : null,
+    settingsMap: trusted ? map : null,
+    settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
   };
@@ -135,7 +145,8 @@ export function referenceTries(env = process.env, cfg = loadConfig({ env })) {
  * that is configured but will not load is an error: the owner asked for the
  * section, and leaving it out silently would read as "no gap".
  */
-export async function settingsMapFor(cfg = loadConfig()) {
+export async function settingsMapFor(cfg = loadConfig(), warn = m => console.error(m)) {
+  if (cfg.settingsMapSkipped) warn(`watch config ${cfg.file}: its settingsMap (${cfg.settingsMapSkipped}) was not loaded, because the config was found in this folder rather than named. Run with --config ${cfg.file} (or set REELREADER_CONFIG) to trust it.`);
   if (!cfg.settingsMap) return null;
   let mod;
   try { mod = await import(pathToFileURL(cfg.settingsMap).href); } catch (e) { throw new Error(`watch config ${cfg.file}: settingsMap ${cfg.settingsMap} did not load (${e.message})`); }
@@ -160,13 +171,16 @@ export function macFetch(url, cfg = loadConfig()) {
   const name = url.replace(/^https?:\/\/(www\.)?/, '').replace(/[^\w.-]+/g, '_').slice(0, 48);
   const q = s => `'${s.replace(/'/g, `'\\''`)}'`;
   const { dir, bin } = cfg.fetch;
-  // `~/x` stays for the other machine's shell to expand; only a leading `~` is left bare.
+  // Every configured path is quoted, so a folder with a space, a `;` or a `$(…)` in it is a
+  // name and not a command (a user's review: the line is pasted into a shell on another
+  // machine, so it must mean only what it says). `~/x` keeps its `~` outside the quotes,
+  // where that machine's shell expands it; the rest after it goes in quotes.
   const where = String(dir || '~/reelreader').replace(/\/+$/, '');
-  const d = where.startsWith('~/') ? `~/${where.slice(2)}/${name}` : `${where}/${name}`;
-  const ytdlp = bin ? `${bin}/yt-dlp` : 'yt-dlp';
-  const ffmpeg = bin ? `${bin}/ffmpeg` : '"$(command -v ffmpeg)"';
+  const d = where === '~' ? `~/${q(name)}` : where.startsWith('~/') ? `~/${q(`${where.slice(2)}/${name}`)}` : q(`${where}/${name}`);
+  const ytdlp = bin ? q(`${bin}/yt-dlp`) : 'yt-dlp';
+  const ffmpeg = bin ? q(`${bin}/ffmpeg`) : '"$(command -v ffmpeg)"';
   return [
-    `${bin ? `export PATH=${bin}:$PATH; ` : ''}d=${d}; mkdir -p "$d" && cd "$d" &&`,
+    `${bin ? `export PATH=${q(bin)}:"$PATH"; ` : ''}d=${d}; mkdir -p "$d" && cd "$d" &&`,
     `${ytdlp} --no-playlist --write-info-json --no-progress -f 'bv*+ba/b' -S res:1080 --merge-output-format mkv`,
     `--ffmpeg-location ${ffmpeg} --js-runtimes node -o 'source.%(ext)s' ${q(url)} && ls -la "$d"`,
   ].join(' ');

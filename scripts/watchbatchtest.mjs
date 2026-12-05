@@ -215,6 +215,23 @@ check('(h) the table gains the marks and each clip\'s themes; batch.md the theme
   check('(h) a batch written with a group puts it on every clip of its rating page (47p-5j)', rd.clips.length === 3 && rd.clips.every(c => c.group === 'take'), JSON.stringify(rd.clips.map(c => c.group)));
 }
 
+// ─── (i) every single-run option reaches each clip; --no-rate-clip ──────────
+// A user's offline batch with --no-faces still ran the face detector on every clip: the
+// batch passed on a fixed list of options and `faces` was not on it. The spy records what
+// each clip was watched with, then watches it for real.
+{
+  const one = path.join(dir, 'one');
+  fs.mkdirSync(one);
+  fs.copyFileSync(path.join(folder, 'c-calm.webm'), path.join(one, 'c-calm.webm'));
+  const seen = [];
+  const spy = (input, o) => { seen.push(o); return watchVideo(input, o); };
+  const o2 = path.join(dir, 'batch-one');
+  const r2 = await runBatch(one, { out: o2, quiet: true, rate: 4, frames: 8, faces: false, rateClip: false, report: false }, spy, { ff });
+  check('(i) --no-faces and --no-report reach the clip\'s run', seen.length === 1 && seen[0].faces === false && seen[0].report === false, JSON.stringify(seen.map(o => ({ faces: o.faces, report: o.report }))));
+  check('(i) --no-rate-clip: no rate.mp4, the table and data still written', r2.rows.length === 1 && !r2.rows[0].error && !fs.existsSync(path.join(o2, 'c-calm', 'rate.mp4')) && ['batch.csv', 'batch.json', 'rate.html'].every(f => fs.existsSync(path.join(o2, f))),
+    `${r2.rows[0]?.error ?? ''} rate.mp4 ${fs.existsSync(path.join(o2, 'c-calm', 'rate.mp4'))}`);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
 process.exit(failed ? 1 : 0);

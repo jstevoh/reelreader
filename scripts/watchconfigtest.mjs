@@ -1,0 +1,72 @@
+/**
+ * `node scripts/watchconfigtest.mjs`: what a reelreader.config.json may make a run do.
+ *
+ * A user's review (2026-12) found two ways a config could do more than say where things are:
+ *
+ *   (a) a config merely found in the folder a command runs in named a settings map, and the
+ *       next `--vs` imported it: watching a clip inside a downloaded folder ran that folder's
+ *       code. A found config now keeps its places but not its map, and says how to trust it;
+ *       a config named with --config or $REELREADER_CONFIG keeps its map. Shown with a map
+ *       that writes a marker file when imported: the marker is the proof it ran.
+ *   (b) the fetch line printed for another machine put the configured folders in the shell
+ *       line bare, so a folder named `$(touch PWNED)` was a command. The line is run here, in
+ *       bash, with a stand-in yt-dlp, and must make the folder by its literal name and touch
+ *       nothing. (Skipped on Windows, which has no bash to paste it into.)
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig, macFetch, settingsMapFor } from './watchconfig.mjs';
+
+let total = 0, failed = 0;
+const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-config-'));
+const here = path.join(dir, 'scripts-elsewhere');
+fs.mkdirSync(here);
+
+// ─── (a) a found config's settings map is not run ────────────────────────────
+{
+  const folder = path.join(dir, 'downloaded');
+  fs.mkdirSync(folder);
+  const marker = path.join(dir, 'MAP-RAN');
+  fs.writeFileSync(path.join(folder, 'map.mjs'), `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(marker)}, 'ran');\nexport const gapSettings = () => ['a dial'];\n`);
+  const file = path.join(folder, 'reelreader.config.json');
+  fs.writeFileSync(file, JSON.stringify({ settingsMap: 'map.mjs', scratch: 'found-scratch' }));
+
+  const found = loadConfig({ cwd: folder, env: {}, here, fresh: true });
+  const warned = [];
+  const map = await settingsMapFor(found, m => warned.push(m));
+  check('(a) a config found in the folder keeps its places', found.file === file && found.scratch === 'found-scratch', `${found.file} ${found.scratch}`);
+  check('(a) …but its settings map is not imported, and the run says how to trust it', map === null && !fs.existsSync(marker) && warned.length === 1 && /--config/.test(warned[0]), warned[0]);
+
+  const named = loadConfig({ file, cwd: dir, env: {}, here, fresh: true });
+  const viaEnv = loadConfig({ cwd: dir, env: { REELREADER_CONFIG: file }, here, fresh: true });
+  const map2 = await settingsMapFor(named, () => {});
+  check('(a) named with --config or $REELREADER_CONFIG, the map loads', typeof map2 === 'function' && map2()[0] === 'a dial' && fs.existsSync(marker) && viaEnv.settingsMap === path.join(folder, 'map.mjs'), `${typeof map2} ${viaEnv.settingsMap}`);
+
+  fs.writeFileSync(path.join(here, 'reelreader.config.json'), JSON.stringify({ settingsMap: 'beside.mjs' }));
+  const beside = loadConfig({ cwd: dir, env: {}, here, fresh: true });
+  check('(a) the config beside the scripts is the install\'s own and keeps its map', beside.settingsMap === path.join(here, 'beside.mjs') && !beside.settingsMapSkipped, beside.settingsMap);
+}
+
+// ─── (b) the fetch line quotes every configured path ─────────────────────────
+if (process.platform === 'win32') console.log('skip (b): no bash on Windows');
+else {
+  const home = path.join(dir, 'home');
+  const bin = path.join(dir, 'bin dir');
+  fs.mkdirSync(home); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'yt-dlp'), '#!/bin/sh\necho fetched > source.mkv\n', { mode: 0o755 });
+  const line = macFetch('https://example.org/v?id=1;touch PWNED', { fetch: { dir: '~/films/$(touch PWNED) & x', bin } });
+  const r = spawnSync('bash', ['-c', line], { cwd: home, env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  const made = path.join(home, 'films', '$(touch PWNED) & x');
+  const pwned = [home, path.join(home, 'films'), made].some(d => fs.existsSync(path.join(d, 'PWNED')));
+  const got = fs.existsSync(made) ? fs.readdirSync(made) : [];
+  check('(b) a folder named like a command is made by its name, its file fetched into it, nothing run', r.status === 0 && !pwned && got.length === 1 && fs.existsSync(path.join(made, got[0], 'source.mkv')), `${r.status} ${got.join(',')} ${r.stderr.trim().split('\n')[0] ?? ''}`);
+}
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
+process.exit(failed ? 1 : 0);

@@ -147,7 +147,7 @@ reelreader <file> --no-report               # no report.html, best.mp4 or best.p
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
-reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME]
+reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
