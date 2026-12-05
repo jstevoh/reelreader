@@ -544,6 +544,24 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
+- ~~**R-131**~~ shipped: dead stretches, the likely drop-off points (the owner's 2026-12-05 list,
+  item 2). `scripts/watchdead.mjs` marks a sample dead when its 32x18 thumbnail comes within 0.8%
+  of a thumbnail 0.5 to 2 s before it in the same shot (no new picture; a cut, a dissolve or a
+  title card is always new) and no sound onset (a 6 dB rise over the 128 ms before, plain or
+  pre-emphasised, re-armed by a 3 dB dip) falls within 0.6 s; two seconds or more of those is a
+  stretch. design.json `deadStretches` (stretches with from, to, sec and sound silent or steady;
+  count, deadSec, deadShare, longestSec, firstAt, pictureHoldShare) and a summary.md line. Made
+  12 s clips: a 5 s held frame between drifts reads 4.5 to 9.0 s at 4/s and at 10/s; a still
+  under a made voice none (picture held 96%); a still under a hum 0.5 to 12 s, steady; dye
+  swaying on a 1 s cycle 0.75 to 12 s; a slow drift none. Real footage: the Apollo 11 launch
+  film (210 s, silent) 4 stretches, 13.9 s, all slow crowd and sky shots; the Fillmore 1968 show
+  4 stretches, 11.4 s, a held eye and a slow pool. watchdeadtest, 17 new. Gaps: **R-132** use
+  the voice frames of the audio read (R-122) once it exposes them, so a voice reads as voice and
+  not only as onsets; **R-133** a liquid light show evolving slowly reads dead (the Fillmore pool,
+  0:17 to 0:21): `--liquid` may want a lower bar; **R-134** a legato melody with no attacks reads
+  as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
+  picture (on-screen text, item 4 of the same list, would close that); **R-135** not shown in the
+  report yet, and not yet tried on real speech or real short-form edits.
 
 ### From a user's review (2026-12)
 
