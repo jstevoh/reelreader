@@ -33,6 +33,7 @@ import { watchVideo, findFfmpeg } from './watch.mjs';
 import { endingRead, endingLine, ENDING } from './watchending.mjs';
 import { TW, TH } from './watchcuts.mjs';
 import { blobTake } from './watchreadtest.mjs';
+import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -72,6 +73,11 @@ const show = e => (e ? `${e.ending.kind}; seam ${e.seam.ratio}x (jump ${e.seam.j
 
 // ─── (b) end to end ─────────────────────────────────────────────────────────
 const ff = findFfmpeg();
+// libvorbis where the build has it, else libopus: the owner's Mac's ffmpeg
+// has no libvorbis, and the first version, asking for it by name, died there
+// with ffmpeg gone and node writing frames into a closed pipe (EPIPE).
+const audio = clipAudio(ff);
+if (!audio) { console.log(`FAIL no libvorbis or libopus in ${ffmpegVersion(ff)}`); process.exit(1); }
 const W = 320, H = 180, FPS = 30, SEC = 6, N = FPS * SEC;
 const COLS = [[230, 90, 20], [200, 20, 120], [240, 200, 40], [20, 160, 200], [40, 200, 90], [90, 60, 220]];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchending-'));
@@ -81,8 +87,9 @@ async function clip(name, frame, sound, rate = 4) {
   if (!fs.existsSync(file)) {
     const aIn = sound ? ['-f', 'lavfi', '-i', sound] : [];
     const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0', ...aIn,
-      '-c:v', 'libvpx', '-b:v', '3M', ...(sound ? ['-c:a', 'libvorbis', '-t', String(SEC)] : ['-an']), file], { stdio: ['pipe', 'ignore', 'pipe'] });
+      '-c:v', 'libvpx', '-b:v', '3M', ...(sound ? [...audio, '-t', String(SEC)] : ['-an']), file], { stdio: ['pipe', 'ignore', 'pipe'] });
     let err = '';
+    p.stdin.on('error', () => {});   // ffmpeg's own exit, below, says why
     p.stderr.on('data', d => { err += d; });
     const done = new Promise((res, rej) => p.on('close', c => (c === 0 ? res() : rej(new Error(`ffmpeg ${c}: ${err.trim()}`)))));
     for (let f = 0; f < N; f++) if (!p.stdin.write(frame(f))) await new Promise(r => p.stdin.once('drain', r));
@@ -104,9 +111,9 @@ const dim = (img, g) => { const o = Buffer.alloc(img.length); for (let i = 0; i 
 const held = blobTake(32, COLS.slice(0, 3), 0, W, H)(0);
 // Slowing: full speed for four seconds, then the position eases to a stop.
 const slowPos = f => (f < 4 * FPS ? f : 4 * FPS + (2 * FPS / 2) * (1 - (1 - (f - 4 * FPS) / (2 * FPS)) ** 2) * 1);
-const tone = `sine=frequency=330:sample_rate=44100:duration=${SEC}`;
-const swell = `aevalsrc='0.9*(0.02+0.98*t/${SEC})*sin(2*PI*330*t)':s=44100:d=${SEC}`;
-const fadeTone = `aevalsrc='0.5*min(1\\,(${SEC}-t)/2)*sin(2*PI*330*t)':s=44100:d=${SEC}`;
+const tone = `sine=frequency=330:sample_rate=48000:duration=${SEC}`;
+const swell = `aevalsrc='0.9*(0.02+0.98*t/${SEC})*sin(2*PI*330*t)':s=48000:d=${SEC}`;
+const fadeTone = `aevalsrc='0.5*min(1\\,(${SEC}-t)/2)*sin(2*PI*330*t)':s=48000:d=${SEC}`;
 
 const L = await clip('loop', outBack, tone);
 const T = await clip('trimmed', f => drift(f), swell);
