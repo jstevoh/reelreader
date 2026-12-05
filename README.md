@@ -146,6 +146,7 @@ reelreader <file> --liquid | --general      # the liquid or the general read, wh
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
+reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
@@ -198,6 +199,15 @@ wheel on PyPI, checked against PyPI's SHA-256 and kept in the same cache folder;
 `REELREADER_TRANSNET_MODEL` at a copy of the wheel or its `.pth`. It reads about 26 frames a
 second on four cores (a third of PyTorch's speed), so it is off unless asked for; without the model the run goes
 on with the rules' cuts and says so.
+
+**Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
+`faces` line and design.json's `scale.faces` give how much of the running time a face is on
+screen, and how often the largest face is turned to the camera, from its eyes, nose and mouth
+(the head, not the gaze: an eye is a few pixels at this size). `--expressions` adds what that
+face expresses (angry, disgust, fearful, happy, neutral, sad or surprised, each with the
+model's probability) from a second small model, opencv_zoo's facial expression model (Apache
+2.0, 4.8 MB), fetched and checked the same way (`REELREADER_EXPRESSION_MODEL` offline). It is
+off unless asked: it names what a face shows, never what a person feels.
 
 **Graded against reference tools.** `reelreader agree` sets reelreader's reads beside the
 tools a video person already trusts, with the numbers their own papers use: cuts against
