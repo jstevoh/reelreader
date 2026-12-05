@@ -1,31 +1,61 @@
+# npm test, in four parts side by side on each platform (scripts/testparts.mjs
+# deals the files of `npm test` to the parts and says why), and on the owner's
+# Mac when it is awake (docs/mac-runner.md).
+#
+# By 2026-12-05 `npm test` ran one file after another in 21 to 32 minutes on
+# each of GitHub's runners, and a run took 35 to 55 minutes from push to green.
+# The owner chose (2026-12-05) to keep every platform before a merge and run it
+# in parts, with the Mac as a fourth platform, over gating on the Mac alone.
+# Every part runs on Linux (Node 20 and 22) and Windows whether or not the Mac
+# takes its share: the Mac adds macOS, it replaces nothing.
+#
+# The Mac is a self-hosted runner, and this repository is public, so three
+# fences keep anyone else's code off it: a fork's pull request never reaches
+# the `mac` job below (its `if:`), every outside contributor's run waits for
+# the owner's approval (the repository's Actions setting), and the runner
+# itself refuses any job but this workflow on main or on a pull request from a
+# branch of this repository (scripts/macrunner-hook.sh, installed on the Mac
+# where no branch can edit it).
 name: test
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+# A newer push to a pull request's branch makes its older run moot; main's runs
+# are each kept.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
+    name: test (${{ matrix.node }}, part ${{ matrix.part }}/4)
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node: [20, 22]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npm test
-  # Native Windows (PLAN 47p-6d): the same npm test, every check as it is on
+      - run: node scripts/testparts.mjs ${{ matrix.part }}/4
+  # Native Windows (PLAN 47p-6d): the same parts, every check as it is on
   # Linux. ffmpeg from Chocolatey (gyan.dev's build, with libvpx, libvorbis,
   # libopus and libx264, what the self-tests make their clips with); its
   # shims land in a folder already on PATH. .gitattributes keeps the checkout's
   # line ends LF, as the tests read the repository's own text.
   test-windows:
+    name: test-windows (22, part ${{ matrix.part }}/4)
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
         node: [22]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,4 +63,40 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: choco install ffmpeg -y --no-progress
       - run: ffmpeg -hide_banner -version
-      - run: npm test
+      - run: node scripts/testparts.mjs ${{ matrix.part }}/4
+  # Is the owner's Mac awake? Only for main and this repository's own branches:
+  # a fork's pull request skips this job, and with it every Mac part.
+  mac:
+    name: Is the owner's Mac awake
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.probe.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The runner's guard takes only this workflow, for this repository's own branches
+        run: bash scripts/macrunner-hook.sh --selftest
+      - id: probe
+        env:
+          MAC_RUNNER_SEEN: ${{ vars.MAC_RUNNER_SEEN }}
+          MAC_RUNNER_OFF: ${{ vars.MAC_RUNNER_OFF }}
+        run: node scripts/macrunner.mjs
+  test-mac:
+    name: test-mac (22, part ${{ matrix.part }}/4)
+    needs: mac
+    if: needs.mac.outputs.mac == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, reelreader-mac]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: ffmpeg -hide_banner -version | head -1
+      - run: node scripts/testparts.mjs ${{ matrix.part }}/4
