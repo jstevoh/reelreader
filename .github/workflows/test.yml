@@ -79,7 +79,7 @@ jobs:
         run: bash scripts/macrunner-hook.sh --selftest
       - id: probe
         env:
-          GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
+          MAC_RUNNER_SEEN: ${{ vars.MAC_RUNNER_SEEN }}
           MAC_RUNNER_OFF: ${{ vars.MAC_RUNNER_OFF }}
         run: node scripts/macrunner.mjs
   test-mac:

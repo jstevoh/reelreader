@@ -20,19 +20,22 @@ before a merge and make each faster, rather than gate pull requests on the Mac a
   runs the four parts there (label `reelreader-mac`, Node 22, Homebrew's ffmpeg). When it is
   not, the run is what it was before the Mac.
 - **The probe.** A job that asks for a self-hosted label waits up to a day for one, and the
-  queue counts toward no timeout. So the `mac` job first asks GitHub's runners API whether a
-  `reelreader-mac` runner is online (`scripts/macrunner.mjs`), and only then are the Mac
-  parts queued. It needs the secret `MAC_RUNNER_PROBE`: a fine-grained token for this
-  repository only, Administration read-only. No token, an expired one, or no answer: the Mac
-  parts are skipped, with a notice saying why. The repository variable `MAC_RUNNER_OFF=1` sets
-  the Mac aside without touching it.
+  queue counts toward no timeout. So the `mac` job first asks whether the Mac is awake
+  (`scripts/macrunner.mjs`), and only then are the Mac parts queued. The Mac says so itself:
+  a LaunchAgent there (`scripts/macrunner-heartbeat.sh`, every two minutes, only while a
+  reelreader runner is running) writes the time into the repository variable
+  `MAC_RUNNER_SEEN`, with the `gh` sign-in the Mac already has. A heartbeat under five and a
+  half minutes old is awake; older, missing or unreadable, the Mac parts are skipped with a
+  notice saying why. No key is stored for any of it (ChromaGlass's probe asks the runners
+  API, which needs a stored token with Administration rights). The repository variable
+  `MAC_RUNNER_OFF=1` sets the Mac aside without touching it.
 
 ## The fences (the repository is public)
 
 A self-hosted runner runs whatever the workflow on the tested branch says, so:
 
 1. A fork's pull request never reaches the `mac` job or the Mac parts (their `if:` names
-   this repository as the head), and never sees the probe's secret.
+   this repository as the head).
 2. Every outside contributor's run waits for the owner's approval (Settings, Actions,
    General: "Require approval for all external contributors", set 2026-12-05).
 3. The runner itself refuses every job but test.yml on main (push or by hand) or on a pull
@@ -40,6 +43,8 @@ A self-hosted runner runs whatever the workflow on the tested branch says, so:
    job-started hook). It runs from `~/.reelreader-runner/`, outside the runner's folder, so
    no branch and no runner update can edit it. `bash scripts/macrunner-hook.sh --selftest`
    runs it against every way a job can arrive; the `mac` job runs that self-test too.
+
+A fork's pull request also sees no secret here: there is none.
 
 A job on the Mac runs as the owner's user (as ChromaGlass's Mac runner does), so it could
 read what that user can. What runs there is only this repository's own branches, which only
@@ -55,13 +60,10 @@ from an up-to-date checkout, with `gh` signed in. It sets the approval policy, i
 guard, downloads GitHub's runner (checked against the release's checksum) into
 `~/actions-runner-reelreader`, `-2`, `-3`, registers each with the label `reelreader-mac`,
 gives each its own `REELREADER_CACHE` and `TMPDIR` (so parts side by side share nothing, and
-nothing touches the owner's own cache), and starts each as a LaunchAgent. Each step is
+nothing touches the owner's own cache), starts each as a LaunchAgent, and starts the
+heartbeat. Each step is
 skipped when done; run it again after any change to the guard. ChromaGlass's runners
 (`~/actions-runner`, `-2`) are registered to that repository and are not touched.
-
-Then make the probe's token on github.com (Settings, Developer settings, Fine-grained
-tokens: only this repository, Administration read-only) and store it as the repository
-secret `MAC_RUNNER_PROBE`.
 
 Keep the Mac awake on power. A Mac that sleeps after the probe said awake holds that run's
 Mac parts until it wakes (PLAN R-7b): cancel the run and re-run all jobs, and the probe asks
@@ -73,6 +75,6 @@ again.
 for d in ~/actions-runner-reelreader*; do (cd "$d" && ./svc.sh stop); done   # start to resume
 ```
 
-A stopped runner is offline to the probe, so runs skip the Mac. To remove one for good: in its
+With no runner running, the heartbeat stops, and within about five minutes runs skip the Mac. To remove one for good: in its
 folder `./svc.sh uninstall`, then `./config.sh remove --token <token>` with a removal token
 from `gh api -X POST repos/jstevoh/reelreader/actions/runners/remove-token --jq .token`.

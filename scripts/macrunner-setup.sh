@@ -22,7 +22,11 @@
 #   - Gives each runner a cache and a temporary folder of its own (its .env),
 #     so parts running side by side never share reelreader's cache or the
 #     owner's own, and no update check reaches the network from a test.
-# The probe's token (MAC_RUNNER_PROBE) is made on github.com, not here.
+#   - Installs the heartbeat (scripts/macrunner-heartbeat.sh) as a LaunchAgent
+#     that, every two minutes while a runner runs, writes the time into the
+#     repository variable MAC_RUNNER_SEEN, which test.yml reads to decide
+#     whether to send parts here. It uses gh's sign-in on this Mac; no key is
+#     stored anywhere.
 set -euo pipefail
 REPO=jstevoh/reelreader
 LABEL=reelreader-mac
@@ -80,6 +84,26 @@ for i in $(seq 1 "$COUNT"); do
     ./svc.sh start
   )
 done
+
+echo "== the heartbeat"
+install -m 0555 "$HERE/scripts/macrunner-heartbeat.sh" "$HOME/.reelreader-runner/heartbeat.sh"
+PLIST="$HOME/Library/LaunchAgents/org.omnibrains.reelreader-heartbeat.plist"
+cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>org.omnibrains.reelreader-heartbeat</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$HOME/.reelreader-runner/heartbeat.sh</string></array>
+  <key>StartInterval</key><integer>120</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>$HOME/.reelreader-runner/heartbeat.log</string>
+  <key>StandardErrorPath</key><string>$HOME/.reelreader-runner/heartbeat.log</string>
+</dict></plist>
+PL
+launchctl bootout "gui/$(id -u)" "$PLIST" 2> /dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+sleep 5
+gh variable get MAC_RUNNER_SEEN --repo "$REPO" | xargs -I{} sh -c 'echo "MAC_RUNNER_SEEN {} ($(( $(date +%s) - {} )) s ago)"'
 
 echo "== what GitHub sees"
 gh api "repos/$REPO/actions/runners" --jq '.runners[] | "\(.name): \(.status)\(if .busy then ", busy" else "" end) [\([.labels[].name] | join(","))]"'

@@ -364,7 +364,7 @@ misreads on liquid footage. In order within each group, groups in order.
   (`scripts/testparts.mjs`, which reads the parts from `npm test` itself; repotest (h) holds
   that the parts run each command exactly once and that test.yml runs every part), on Linux
   (Node 20, 22) and Windows as before, and on the owner's Mac as a fourth platform when it is
-  awake (self-hosted, `docs/mac-runner.md`; a fork's pull request never reaches it). Before:
+  awake (self-hosted, `docs/mac-runner.md`; a fork's pull request never reaches it; the Mac says it is awake with a heartbeat, so no key is stored). Before:
   21 to 32 minutes of `npm test` per job, 35 to 55 minutes push to green over that day's 15
   runs; 728 s in a row on the Mac. After: see the PR. Open: **R-7a** a separate macOS user for
   the runners, so a job cannot read the owner's home (needs the owner's admin password once);

@@ -11,52 +11,39 @@
  * Why ask first, and not just `runs-on: [self-hosted, reelreader-mac]`: a job
  * that asks for a self-hosted label waits in the queue until a runner with it
  * comes online, for up to a day, and `timeout-minutes` does not count the
- * queue. A Mac asleep, off or busy with a show would hold every pull request
- * at "pending" with nothing wrong in the code. So the question goes first to
- * the repository's runners API, and only a runner that is online gets the parts
- * (busy is fine: the Mac's parts are short, and a busy runner frees within
- * minutes; offline is not).
+ * queue. A Mac asleep, off or set aside for a show would hold every pull
+ * request at "pending" with nothing wrong in the code.
  *
- * The API needs a token GITHUB_TOKEN cannot be (listing runners is an
- * Administration permission): MAC_RUNNER_PROBE, a fine-grained token for this
- * repository only, with Administration: read. A fork's pull request never sees
- * the secret and never reaches this job (test.yml's `if:`). No token, a refused
- * one, an API that does not answer: each is `false` with a notice saying which,
- * never a red run.
+ * How it knows: the Mac says so. A LaunchAgent on the Mac
+ * (scripts/macrunner-heartbeat.sh, every two minutes) writes the time into the
+ * repository variable MAC_RUNNER_SEEN, but only while a reelreader runner is
+ * running there; a sleeping Mac writes nothing. A heartbeat younger than
+ * FRESH seconds is "awake". ChromaGlass asks GitHub's runners API instead,
+ * which needs a stored token with Administration rights (GITHUB_TOKEN cannot
+ * list runners); the heartbeat needs no stored key at all, since the Mac
+ * writes with the sign-in it already has and the workflow reads a variable,
+ * which every run can. A missing or unreadable heartbeat is `false`, with a
+ * notice saying which, never a red run.
  *
- *   GH_TOKEN=<token> node scripts/macrunner.mjs     (in CI)
- *   GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs --dry   (by hand)
+ *   MAC_RUNNER_SEEN=<epoch s> node scripts/macrunner.mjs
  */
 import { appendFileSync } from 'node:fs';
 
 export const LABEL = 'reelreader-mac';
-const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/reelreader';
-const dry = process.argv.includes('--dry');
+export const FRESH = 330; // two beats of 120 s, and a margin for a slow write
 
 const answer = (mac, why, level = 'notice') => {
   console.log(`${process.env.GITHUB_ACTIONS ? `::${level} title=The owner's Mac::` : ''}${why}`);
   console.log(`mac=${mac}`);
-  if (process.env.GITHUB_OUTPUT && !dry) appendFileSync(process.env.GITHUB_OUTPUT, `mac=${mac}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `mac=${mac}\n`);
   process.exit(0);
 };
 
 if (process.env.MAC_RUNNER_OFF === '1') answer(false, 'the repository variable MAC_RUNNER_OFF is 1: the Mac is set aside, every part runs on GitHub');
-if (!process.env.GH_TOKEN) answer(false, 'no MAC_RUNNER_PROBE secret, so nothing goes to the Mac (docs/mac-runner.md says how to make one)', 'warning');
-
-let runners;
-try {
-  const r = await fetch(`https://api.github.com/repos/${repo}/actions/runners?per_page=100`, {
-    headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  ({ runners } = await r.json());
-} catch (e) {
-  answer(false, `the runners API did not answer (${String(e.message).split('\n')[0]}); an expired or refused MAC_RUNNER_PROBE reads this way. Every part runs on GitHub`, 'warning');
-}
-const ours = (runners || []).filter(r => r.labels?.some(l => l.name === LABEL));
-for (const r of ours) console.log(`runner ${r.name}: ${r.status}${r.busy ? ', busy' : ''}`);
-if (!ours.length) answer(false, `no runner labelled ${LABEL} is registered; every part runs on GitHub`);
-const online = ours.filter(r => r.status === 'online');
-if (!online.length) answer(false, "the owner's Mac is offline or asleep; every part runs on GitHub");
-answer(true, `the owner's Mac is online (${online.map(r => r.name).join(', ')}): its parts run there`);
+const raw = (process.env.MAC_RUNNER_SEEN || '').trim();
+if (!raw) answer(false, 'no MAC_RUNNER_SEEN heartbeat: the Mac has never said it is awake (docs/mac-runner.md); every part runs on GitHub');
+const seen = Number(raw);
+if (!Number.isFinite(seen) || seen <= 0) answer(false, `MAC_RUNNER_SEEN is "${raw}", not a time; every part runs on GitHub`, 'warning');
+const age = Math.round(Date.now() / 1000 - seen);
+if (age > FRESH) answer(false, `the owner's Mac last said it was awake ${Math.round(age / 60)} min ago; every part runs on GitHub`);
+answer(true, `the owner's Mac said it was awake ${Math.max(0, age)} s ago: its parts run there`);
