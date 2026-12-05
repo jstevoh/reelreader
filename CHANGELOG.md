@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Dead stretches (PLAN R-131): windows of 2 s or more where the picture shows nothing new (no
+  frame 0.8% away from those 0.5 to 2 s before it, no cut, dissolve or title) and no new sound
+  starts (no onset within 0.6 s), the likely drop-off points. design.json gains `deadStretches`
+  { minSec, hasSound, stretches [{ from, to, sec, sound }], count, deadSec, deadShare,
+  longestSec, firstAt, pictureHoldShare } and summary.md a "dead stretches" line. New module
+  `scripts/watchdead.mjs`, exports `deadStretchRead`, `soundOnsets`, `deadLines` and `DEAD`;
+  `watchVideo`'s result gains `deadStretches`.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
