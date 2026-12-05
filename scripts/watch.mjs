@@ -80,6 +80,7 @@ import { designFrame, designSummary, designLines, designGaps, compareDesign, pal
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves } from './watchcuts.mjs';
+import { repetitionRead } from './watchrepeat.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
 import { describe } from './watchwords.mjs';
@@ -722,6 +723,9 @@ async function watch() {
     cuts.push(v.mid);
   }
   cuts.sort((x, y) => x - y);
+  // Repetition and loops (R-123): read from the same thumbnails, now that
+  // the cuts and dissolves are known, before they go (scripts/watchrepeat.mjs).
+  const repetition = repetitionRead({ thumbs, rows });
   thumbs.length = 0;
 
   // With --cuts transnet, TransNet V2 reads the cuts and dissolves instead of
@@ -1055,9 +1059,9 @@ async function watch() {
     critique = checkCritique(fs.readFileSync(opt.critique, 'utf8'), story);
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
-  const result = { file: opt.file, cutReader, story, critique, shots, scale: shotScale, pace, camera, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, story, critique, shots, scale: shotScale, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}) }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), repetition , ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {})}, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
