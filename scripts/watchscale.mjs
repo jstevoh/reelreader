@@ -93,6 +93,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { anyOf } from './watchffmpeg.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -453,11 +454,17 @@ export function shotScaleFrom(frameFaces, H) {
  * start) at INPUT_H high, RGB, in one pass: ffmpeg's select keeps a frame when
  * a wanted time falls between the frame before and it, so each time gets the
  * first frame at or after it, and nothing else crosses the pipe.
+ *
+ * The terms are summed in brackets (anyOf, watchffmpeg.mjs), not in one flat
+ * chain: since ffmpeg 7.1 a chain of more than about 98 frames (33 shots) is
+ * refused as "Cannot allocate memory", and a user's batch lost the whole
+ * watch to it on every long video (R-119). Still one decode, whatever the
+ * count. Exported for watchscaletest (h).
  */
-function framesAt({ ff, seek, pre = '', from = 0, times }) {
+export function framesAt({ ff, seek, pre = '', from = 0, times }) {
   const rel = times.map(t => Math.max(0, t - from));
   const uniq = [...new Set(rel.map(t => t.toFixed(3)))];
-  const sel = uniq.map(t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`).join('+');
+  const sel = anyOf(uniq.map(t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`));
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
       `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${INPUT_H}:flags=area,showinfo`,
@@ -491,7 +498,10 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     try { g = await loadDetector({ env }); } catch (e) { return { error: e.message, lines: [`- shot scale: not read, ${e.message}`] }; }
   }
   const list = shots.shots, picks = list.map(shotPicks), times = picks.flat();
-  const frames = await framesAt({ ff, seek, pre, from, times });
+  // The opening's frames ride in the same decode (openingTimes).
+  const end = list.length ? Math.max(...list.map(s => s.start + s.length)) : from;
+  const open = openingTimes(from, end);
+  const frames = await framesAt({ ff, seek, pre, from, times: [...times, ...open] });
   let k = 0;
   for (let s = 0; s < list.length; s++) {
     const ff_ = picks[s].map(() => frames[k++]).filter(Boolean);
@@ -499,11 +509,35 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     const r = shotScaleFrom(ff_.map(f => detectFaces(g, f.px, f.W, f.H)), ff_[0].H);
     Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces });
   }
-  return { ...scaleSummary(list), seconds: (Date.now() - t0) / 1000 };
+  const of = frames.slice(times.length).filter(Boolean);
+  const opening = openingFrom(of.map(f => detectFaces(g, f.px, f.W, f.H)), of[0]?.H ?? INPUT_H);
+  return { ...scaleSummary(list, opening), seconds: (Date.now() - t0) / 1000 };
+}
+
+/**
+ * Is there a face in the first three seconds, and how big (R-119, from the
+ * same user's batch: short vertical clips are judged on whether a person is
+ * on screen at once, the "hook"). Read at 0.5, 1.5 and 2.5 s into the
+ * window, whichever shots those fall in, and only the ones before the end:
+ * the per-shot picks cannot answer it, since a first shot of eight seconds
+ * has its first pick at two.
+ */
+export function openingTimes(from, end) {
+  return [0.5, 1.5, 2.5].map(d => from + d).filter(t => t < end);
+}
+
+/** The opening's faces: { seconds, frames, hasFace, faceCount (most in one frame), maxFaceHeight (share of the height) }. */
+export function openingFrom(frameFaces, H) {
+  const heights = frameFaces.flat().map(f => f.h / H);
+  return {
+    seconds: 3, frames: frameFaces.length, hasFace: heights.length > 0,
+    faceCount: Math.max(0, ...frameFaces.map(fs => fs.length)),
+    maxFaceHeight: heights.length ? Math.max(...heights) : null,
+  };
 }
 
 /** The counts, the closest and the summary lines, from shots already graded. */
-export function scaleSummary(list) {
+export function scaleSummary(list, opening = null) {
   const graded = list.filter(s => s.scale);
   const counts = { close: 0, medium: 0, wide: 0 }, byName = {};
   for (const s of graded) { counts[s.coarse]++; byName[s.scale] = (byName[s.scale] ?? 0) + 1; }
@@ -513,6 +547,7 @@ export function scaleSummary(list) {
   const timeShare = c => graded.filter(s => s.coarse === c).reduce((a, s) => a + s.length, 0) / total;
   const res = { counts, byName, closest: closest && { n: closest.n, start: closest.start, face: closest.face, scale: closest.scale },
     timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, noFace: byName['no face'] ?? 0, graded: graded.length };
+  if (opening) res.opening = opening;
   res.lines = scaleLines(res);
   return res;
 }

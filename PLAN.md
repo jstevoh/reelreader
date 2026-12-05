@@ -572,6 +572,35 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   preset (pacing, loudness, timeline and sheets only) would. Measure first.
 - **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
   single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
+  each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
+  splits or merges, a face or lettering that changes shape), and ask every suggested change in
+  Judgment for its why, its cost and whether it is measured, seen or a hypothesis to test. The
+  skill also says the before/after diff compares sound (R-114) and that Look closer asks for a
+  jump after a still stretch (R-115). watchstorytest (i), 2 new. The user's other idea, a second
+  stage with a native audio/video model for speech, music and sync, is advanced mode's
+  (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
+  eval (testset/general-film-critique.md) should carry one.
+
+### Batch scale (the same user's second note, 2026-12)
+
+After a few hundred more short vertical clips and 5-20 minute videos on 0.2.4 the user sent a
+spec of five bottlenecks, each checked against the code before it was taken:
+
+- ~~**R-119**~~ shipped: the shot scale read failed on every video past about 33 shots ("Cannot
+  allocate memory", the whole watch lost) and the story sheets silently vanished on long
+  videos. Both summed a select term per frame in one flat chain, and since ffmpeg 7.1
+  libavutil/eval.c refuses a tree deeper than 100 levels (MAX_DEPTH); CI's Ubuntu 6.1 has no
+  limit, so no test saw it. The sums are now bracketed (`anyOf`, watchffmpeg.mjs): one decode
+  still, 34 levels for 120 shots where the flat chain was 362 (the user's spec suggested one
+  ffmpeg run per 20 frames, which decodes the video again for every 20). A failure inside the
+  read now costs only its line. The read also says whether a face is on screen in the first
+  three seconds (`scale.opening`). watchscaletest (g) 1 new, (h) 7 new. Not tried: ffmpeg 7.1+
+  itself (none in the cloud); the depth is counted as eval.c counts it.
+- **R-120** fewer full decodes for long videos: the frame-exact cut refinement decodes every
+  native frame; windows around each cut would do. `--no-frame-exact`, `--metrics-only`.
+- **R-121** cut finding and motion that do not change with the sampling rate.
+- **R-122** speech against music from the sound already decoded (`audio` in design.json).
 - ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
   thumbnails made for the dissolve read were dropped unread for anything else; now
   `scripts/watchrepeat.mjs` reads three measures from them into design.json `repetition`:
@@ -585,15 +614,6 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
   ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
   score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
-- ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
-  each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
-  splits or merges, a face or lettering that changes shape), and ask every suggested change in
-  Judgment for its why, its cost and whether it is measured, seen or a hypothesis to test. The
-  skill also says the before/after diff compares sound (R-114) and that Look closer asks for a
-  jump after a still stretch (R-115). watchstorytest (i), 2 new. The user's other idea, a second
-  stage with a native audio/video model for speech, music and sync, is advanced mode's
-  (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
-  eval (testset/general-film-critique.md) should carry one.
 
 ### Platforms
 

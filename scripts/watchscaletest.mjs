@@ -29,7 +29,16 @@
  *       close-up, medium, no one, medium close-up), watched end to end: each
  *       shot graded what it was made as, the counts and the closest shot in
  *       the summary, the scale in shots.csv and design.json, and `--no-faces`
- *       leaves it out.
+ *       leaves it out; and the opening (R-119): a face in the first three
+ *       seconds, the largest the close-up's at 2.5 s, in design.json's
+ *       scale.opening;
+ *   (h) many shots in one decode (R-119): ffmpeg 7.1 and later refuse a select
+ *       expression more than 100 levels deep ("Cannot allocate memory"), and
+ *       the flat sum the read built for 120 shots was 362 deep; the bracketed
+ *       one stays under the limit up to 5000 frames, and on a 60 s film cut
+ *       into 120 half-second shots it returns, in one ffmpeg run, the first
+ *       frame at or after every one of the 360 times, in the order asked;
+ *       a film with no face opens with none.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -38,7 +47,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary } from './watchscale.mjs';
+import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
+import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -191,7 +201,36 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const nFrames = sh.reduce((a, x) => a + shotPicks(x).length, 0);
   check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
     `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
+  const op = dj.scale?.opening;
+  check('(g) the opening: a face in its first three seconds, the largest the close-up at 2.5 s', op?.hasFace === true && op.frames === 3 && op.faceCount === 1 && near(op.maxFaceHeight / 0.45, 1, 0.1), JSON.stringify(op));
   check('(g) --no-faces leaves it out', r2.scale === null && r2.shots.shots[0].scale === undefined && !/shot scale/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
+}
+
+// ─── (h) many shots, one decode ─────────────────────────────────────────────
+{
+  const term = t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`;
+  const times120 = Array.from({ length: 120 }, (_, i) => ({ start: i * 0.5, length: 0.5 })).flatMap(shotPicks);
+  const flat = times120.map(t => term(t.toFixed(3))).join('+');
+  const nested = anyOf(times120.map(t => term(t.toFixed(3))));
+  check('(h) the flat sum for 120 shots is past ffmpeg\'s depth limit, the bracketed one under it', exprDepth(flat) > EXPR_DEPTH && exprDepth(nested) <= EXPR_DEPTH, `flat ${exprDepth(flat)}, bracketed ${exprDepth(nested)}, limit ${EXPR_DEPTH}`);
+  const depths = [1, 2, 16, 17, 98, 99, 300, 1000, 5000].map(n => exprDepth(anyOf(Array.from({ length: n }, (_, i) => term(i)))));
+  check('(h) bracketed sums stay under the limit up to 5000 frames', depths.every(d => d <= EXPR_DEPTH), depths.join(', '));
+  check('(h) the flat chain fails where the user saw it: 98 frames parse, 99 do not', exprDepth(Array.from({ length: 98 }, (_, i) => term(i)).join('+')) <= EXPR_DEPTH && exprDepth(Array.from({ length: 99 }, (_, i) => term(i)).join('+')) > EXPR_DEPTH);
+  check('(h) a small sum is left flat', anyOf(['a', 'b', 'c']) === 'a+b+c' && anyOf(Array.from({ length: 17 }, (_, i) => `x${i}`)).startsWith('(x0+'));
+  const film = path.join(tmp, 'long.mp4');
+  const mk = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=60', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', film]);
+  if (mk.status !== 0) throw new Error(String(mk.stderr));
+  // Asked out of order and with repeats, as the opening's times are appended after the shots'.
+  const asked = [...times120, 0.5, 1.5, 2.5, 59.9];
+  const fr = await framesAt({ ff, seek: ['-i', film], from: 0, times: asked });
+  const want = asked.map(t => Math.ceil(t * 30 - 1e-3) / 30);
+  const bad = fr.map((f, i) => (f && Math.abs(f.t - want[i]) < 1e-3 ? -1 : i)).filter(i => i >= 0);
+  check('(h) 120 shots: every time gets the first frame at or after it, in the order asked', fr.length === asked.length && !bad.length && fr[0].H === INPUT_H,
+    bad.length ? `${bad.length} off, first at ${asked[bad[0]]}: got ${fr[bad[0]]?.t}` : `${fr.length} frames at ${fr[0].W}x${fr[0].H}`);
+  check('(h) the opening reads 0.5, 1.5 and 2.5 s in, before the end only', openingTimes(10, 60).join() === '10.5,11.5,12.5' && openingTimes(0, 2).join() === '0.5,1.5');
+  const shots = { shots: Array.from({ length: 120 }, (_, i) => ({ n: i + 1, start: i * 0.5, length: 0.5 })) };
+  const r = await scaleRead({ shots, ff, seek: ['-i', film], from: 0, detector: g });
+  check('(h) the whole read runs on 120 shots, and a film with no face opens with none', !r.error && r.graded === 120 && r.opening?.hasFace === false && r.opening.frames === 3 && r.opening.maxFaceHeight === null, JSON.stringify(r.opening));
 }
 
 if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true });
