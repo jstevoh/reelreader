@@ -98,10 +98,11 @@ import { qualityRead, qualityLines } from './watchquality.mjs';
 import { audioRead, audioLines } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
+import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, weights: null };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -551,6 +552,11 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 async function watch() {
   if (opt.metricsOnly) { opt.report = false; opt.frameExact = false; }
+  // Every read's weights (scripts/watchweights.mjs, R-150): checked here, before any work, so a
+  // typo in a config fails at once; a run with changed weights says so in design.json and the summary.
+  if (loadConfig().weightsSkipped) console.error(`watch config ${loadConfig().file}: its weights were not used, because the config was found in this folder rather than named. Run with --config ${loadConfig().file} (or set REELREADER_CONFIG) to use them.`);
+  const weightsChanged = await checkWeights().catch(e => fail(e.message, 2));
+  const weightsOut = weightsChanged.length ? { file: loadConfig().weights ? loadConfig().file : null, program: opt.weights ? true : undefined, changed: weightsChanged } : undefined;
   const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
@@ -868,7 +874,7 @@ async function watch() {
   // in the numbers and the Overall, and left out of the flow the way a title
   // is (PLAN 47p-5c). A frozen second has no flow; counted, the frozen
   // take's own flow read 2.1% of the width a second for the liquid's 2.8.
-  const frozen = freezes({ rows, rate }, FREEZE_READ);
+  const frozen = freezes({ rows, rate }, freezeWeights().read);
   const stillAt = rows.map(r => frozen.some(z => r.t > z.from + 1e-9 && r.t < z.to - 1e-9));
   const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt });
   // The camera's track (R-9), from the same half-size samples before they go:
@@ -1012,7 +1018,7 @@ async function watch() {
   const mps = motionPerSec(rows, rate);
   const result = { file: opt.file, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, pace, camera, repetition, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1023,6 +1029,7 @@ async function watch() {
     `- colour: ${pct(mean(r => r.colour))} of pixels are coloured; of those ${hues.map(([nme, v]) => `${nme} ${pct(v)}`).join(', ') || 'none'}`,
     `- motion (mean % change between samples): median ${q(motions, 0.5)?.toFixed(2) ?? 0}, 90th ${q(motions, 0.9)?.toFixed(2) ?? 0}, max ${q(motions, 1)?.toFixed(2) ?? 0}`,
     `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t) + (rows[k].dissolve ? ' (dissolve)' : '')).join(', ') : 'none'}${dissolves.length ? `; ${dissolves.length} of them dissolves, ${dissolves.map(v => `${((v.to - v.from) / rate).toFixed(1)} s`).join(', ')}` : ''}`,
+    ...(weightsOut ? [`- weights: ${weightsChanged.length} changed from reelreader's defaults by whoever ran it (${weightsChanged.map(c => c.path).join(', ')}), so the scores here are theirs, not the published ones`] : []),
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
     ...shots.lines,
@@ -1155,8 +1162,15 @@ const FREEZE_FLOOR = 0.005;   // % change a sample: under it, the frame did not 
 // the freeze made at 5 s and released at 10. The good and turned takes
 // never fall under 0.025 (their least motion 0.088%), the general film for
 // one sample at most.
+// Both adjustable through the config's `weights.freeze` (scripts/watchweights.mjs,
+// docs/weights.md): `read` is FREEZE_READ with freezes()'s own defaults written out,
+// `still` is STILL. The exported names stay the defaults.
+const freezeWeights = defineWeights('freeze', {
+  read: { below: 0.025, minSeconds: 2, blipSeconds: 0.5, blipBelow: 0.3, blipShare: 0.25 },
+  still: 0.1,
+}, 'when the picture stands still, and when a take is a still (watch.mjs)');
 const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3 });
-const STILL = 0.1;            // % change a sample at the median: under it, the take is a still (see shape())
+const STILL = freezeWeights.defaults.still; // % change a sample at the median: under it, the take is a still (see shape())
 
 export function shape({ rows, rate, span, cuts = [] }) {
   const n = rows.length;
@@ -1180,7 +1194,7 @@ export function shape({ rows, rate, span, cuts = [] }) {
   // below), and a frozen plate with its grain 0.03–0.08% (`npm run moving`
   // on Metal), while the stillest real show measured, a bar in 2016, has a
   // median of 1.1 and the app's soap film 0.7.
-  const still = !(med(m) >= STILL);
+  const still = !(med(m) >= freezeWeights().still);
   const smMed = med(sm), near = sec(2), apart = sec(4);
   const peaks = [];
   for (let i = 0; i < n; i++) {
@@ -1653,6 +1667,7 @@ export async function watchVideo(input, options = {}) {
   // A call names its own config or gets the usual search (watchconfig.mjs),
   // never the one an earlier call named.
   useConfig(options.config || null);
+  useWeights(options.weights || null);
   return watch();
 }
 
@@ -1744,6 +1759,8 @@ if (main) {
       }
       // How closely reelreader's reads agree with reference tools (scripts/watchagree.mjs, R-78).
       if (verb === 'agree' && !fs.existsSync(verb)) process.exit(await (await import('./watchagree.mjs')).command(process.argv.slice(3)));
+      // Every read's weights and thresholds, as a config to edit (scripts/watchweights.mjs, R-150).
+      if (verb === 'weights' && !fs.existsSync(verb)) process.exit(await (await import('./watchweights.mjs')).command(process.argv.slice(3)));
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));

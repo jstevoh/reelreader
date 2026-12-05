@@ -667,6 +667,32 @@ spec of five bottlenecks, each checked against the code before it was taken:
   ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
   score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
 
+### Weights anyone can change (the owner, 2026-12-05)
+
+"Let's make the weights adaptable by whomever runs reelreader code. That way companies with
+internal secret data can adjust things as needed", "throughout the entire code base". One
+mechanism, `scripts/watchweights.mjs`: a `weights` section in a named config (`--config`,
+`$REELREADER_CONFIG`, `watchVideo(input, { config })`) or `watchVideo(input, { weights })` /
+`useWeights()`, one camelCase block per read; deep merge, kinds held, an unknown key fails with
+its path; a found config's weights are skipped; a changed run says so in design.json and the
+summary. `reelreader weights` prints every default as a config. Every key in `docs/weights.md`.
+
+- ~~**R-150a**~~ shipped: the mechanism, and the sections `audio`, `card` (steps, real-show
+  bands, scores), `cuts` (hard and dissolve), `freeze`, `pace`, `repetition`. Defaults byte for
+  byte: four runs (a made clip with a dissolve and sound, a silent made clip read as liquid, the
+  README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
+  `node scripts/watchweightstest.mjs` (24 checks).
+- **R-150b** open: the remaining modules' numbers: physics, design, structure, footage, camera,
+  shot scale (MIN_SCORE, NMS_IOU, SCALES), shots (beat sync BEAT_TOL, ACCENT_*, the 0.375-period
+  off-beat bar and p < 0.05; lurch LURCH_*), overall, mode, quality, story, words' compare steps,
+  and watch.mjs's shape() bars.
+- **R-150c** open: the reads in flight, each with its object of defaults already taking an
+  override: `hook` (HOOK, #56, whose `tuned()` in watchconfig.mjs this replaces with the same
+  config shape), `deadStretches` (DEAD, #55), `compare` (minRef, low, high, #57), `platform`
+  (#61), `ending` (ENDING, #62), `text` (TEXT, textOptions, #59), `faces` (YAW, PITCH_FRONT,
+  PITCH, EXPR_MIN_PX, EXPR_MAX, #58). Each becomes `defineWeights('<name>', <object>)`, listed
+  in WEIGHTED, documented in docs/weights.md (watchweightstest (e) fails until it is).
+
 ### Platforms
 
 - **47p-6d** native Windows: shipped for the command, the library, the skill zip and the tests

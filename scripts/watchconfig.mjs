@@ -41,6 +41,9 @@
  * - `mode`: `auto` (the footage decides, scripts/watchmode.mjs), `liquid` or
  *   `general`: which read a film gets when no `--liquid` or `--general` is
  *   given (PLAN 47p-3). No config: `auto`.
+ * - `weights`: every read's weights and thresholds, one block per read
+ *   (scripts/watchweights.mjs, docs/weights.md, R-138). No config: the
+ *   defaults in the code.
  *
  * Which file. `--config <file>` (watch.mjs), else `$REELREADER_CONFIG`, else
  * `reelreader.config.json` in the folder the command runs in, else
@@ -126,7 +129,12 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
     settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
+    // Every read's weights and thresholds (scripts/watchweights.mjs, R-138). Like the settings
+    // map, only from a config the owner named: a found one must not rescore a clip unasked.
+    weights: trusted && raw.weights != null ? raw.weights : null,
+    weightsSkipped: !trusted && raw.weights != null,
   };
+  if (cfg.weights != null && (typeof cfg.weights !== 'object' || Array.isArray(cfg.weights))) throw new Error(`watch config ${f}: weights should be an object of sections`);
   if (!['auto', 'liquid', 'general'].includes(cfg.mode)) throw new Error(`watch config ${f}: mode is "${cfg.mode}", not auto, liquid or general`);
   if (!fresh) cached = cfg;
   return cfg;

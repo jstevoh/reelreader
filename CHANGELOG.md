@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Every read's weights and thresholds can be changed by whoever runs reelreader (PLAN R-150a):
+  a `weights` section in a config named with `--config` or `$REELREADER_CONFIG`, or
+  `watchVideo(input, { weights })` and `useWeights()` in a program. `reelreader weights` prints
+  every default as a config to edit; `docs/weights.md` lists every key. First sections: `audio`,
+  `card`, `cuts`, `freeze`, `pace`, `repetition`. With nothing changed every output is byte for
+  byte as before; a run with changed weights adds `weights` to design.json and a line to the
+  summary. New exports: watchweights.mjs (`defineWeights`, `weightsFor`, `useWeights`,
+  `checkWeights`, `defaultWeights`, `mergeWeights`, `WEIGHTED`), `cutWeights`, `cardWeights`,
+  `paceWeights`, `repeatWeights`, `audioWeights`; `REPEAT` gains `loopScoreMin`; `paceBreaks`
+  takes `sigmaFloor`; `audioRead` takes `w` and `audioLines` a second argument.
+
 ## 0.3.0 (2026-12-05)
 
 A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a
