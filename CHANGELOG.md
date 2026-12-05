@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A still stretch broken by a jump inside one shot (PLAN R-115, from a user's review): each shot
+  gains `lurch` (still from, to, the jump's time and size, the pace before), named in the
+  summary, the story brief's camera column and its Look closer times. New exports `shotLurch`,
+  `lurchWords` and the `LURCH_*` bars.
 - `--before/--after` compares the sound (PLAN R-114, from a user's review): loudness, dynamic
   spread, tempo, cuts on the beat and motion-loudness sync join diff.md, which says when only
   the sound changed. `compareReads` returns `soundOnly`; its changes may have the area `sound`.
