@@ -634,6 +634,22 @@ spec of five bottlenecks, each checked against the code before it was taken:
   watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
   ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
   score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
+- ~~**R-129**~~ shipped: beat sync (the owner's brainstorm, 2026-12-05, item 5: do the edits
+  land with the music). The share of hard cuts on a beat and the tempo were already there
+  (47p-5); now `shots.onBeat` adds `lag` (signed mean offset of the on-beat cuts, + late),
+  `spread` (mean distance of every cut from a beat; chance is a quarter period) and `p` (the
+  binomial chance the count is luck), and `shots.motionOnBeat` reads big changes of motion
+  inside shots (a local peak 3x the shot's median over 2 s, at least 1%) against the same beats,
+  with the window widened to half a sample interval and no count when that makes chance over
+  40% (at 4 samples a second it says so and asks for --rate 10). summary.md gains a
+  "beat sync" line, the report's shot list a sentence. Measured on made clips
+  (watchshotstest (b), (c), (j), 11 new): the 24 s film's five on-beat cuts land 0 ms off,
+  spread 48 ms (made: 50), p 0.021; a test card jumping 8 px on every beat at 10/s puts 19 of 19
+  jumps on a beat (p < 0.001), on the off-beat 0 of 20 at 250 ms, called off-beat. Gaps: the
+  motion hits are timed to the sample, so no lag for them (frame-exact refinement as for cuts
+  would give one); a change of colour or brightness on the beat (a flash) is not counted unless
+  it moves the motion column; not yet tried on real music videos or ChromaGlass takes against a
+  track; watchwords and the batch rank still use only the cut share.
 
 ### Platforms
 

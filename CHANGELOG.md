@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Beat sync (PLAN R-129): `shots.onBeat` gains `lag` (signed mean offset of the cuts that land
+  on a beat, positive when late), `spread` (mean distance of every hard cut from a beat) and `p`
+  (the chance the count is luck); `shots.motionOnBeat` counts big changes of motion inside shots
+  that land on a beat (or says the samples are too far apart to tell). summary.md gains a
+  "beat sync" line. New exports in `scripts/watchshots.mjs`: `offsetRead`, `binomTail`,
+  `motionAccents`, `motionOnBeat`, `syncLines` and the `ACCENT_*` constants.
 - Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they

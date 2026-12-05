@@ -334,7 +334,112 @@ export function cutsOnBeat(cutTimes, beat, tol = BEAT_TOL) {
     return t - near;
   });
   const on = offs.filter(d => Math.abs(d) <= tol).length;
-  return { on, of: cutTimes.length, offsets: offs, chance: Math.min(1, (2 * tol) / beat.period), bpm: beat.bpm, tol };
+  const chance = Math.min(1, (2 * tol) / beat.period);
+  return { on, of: cutTimes.length, offsets: offs, chance, bpm: beat.bpm, tol, ...offsetRead(offs, tol), p: binomTail(on, cutTimes.length, chance) };
+}
+
+/**
+ * How far the events sit from their beats, beyond the yes or no of on or off
+ * (PLAN R-129). Two numbers, because they answer two questions an editor asks:
+ *
+ *   lag      the signed mean offset of the events that are on a beat, in
+ *            seconds: positive when they land after it. An editor who cuts by
+ *            ear tends to cut a little late (the hand follows the hit); one
+ *            who cuts on the waveform lands on it. Only the on-beat events,
+ *            since an event a quarter beat off has no "early" or "late": it
+ *            is equally far from two beats, and its sign is a coin.
+ *   spread   the mean absolute offset over every event, on or off: how tight
+ *            the whole edit is to the music. Chance alone (events anywhere)
+ *            gives a quarter of the beat period, 125 ms at 120 bpm, printed
+ *            beside it as `spreadChance`'s companion in the words.
+ *
+ * Null for an empty list.
+ */
+export function offsetRead(offs, tol = BEAT_TOL) {
+  if (!offs.length) return { lag: null, spread: null };
+  const onOffs = offs.filter(d => Math.abs(d) <= tol);
+  return { lag: onOffs.length ? onOffs.reduce((a, b) => a + b, 0) / onOffs.length : null,
+    spread: offs.reduce((a, b) => a + Math.abs(b), 0) / offs.length };
+}
+
+/**
+ * The chance that `n` events dropped anywhere would put `k` or more on a beat,
+ * each landing with probability `q`: the binomial upper tail. The share on a
+ * beat says how much; this says whether it could be luck. Five of seven at 28%
+ * is 2.1%, so not luck; two of three is 19%, too few cuts to tell.
+ */
+export function binomTail(k, n, q) {
+  if (!n || k <= 0 || q >= 1) return 1;
+  if (q <= 0) return k > 0 ? 0 : 1;
+  let p = 0, c = 1;   // c = n choose i, built up as i runs
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) p += c * q ** i * (1 - q) ** (n - i);
+    c = (c * (n - i)) / (i + 1);
+  }
+  return Math.min(1, p);
+}
+
+/**
+ * Big changes of motion inside shots, and whether they land on the beat
+ * (PLAN R-129). An edit can hit the music without cutting: a whip pan, a
+ * dancer's stamp, a flash of the plate, a jolt of the camera. Those read as a
+ * spike in the motion column inside one shot, and they are what a music
+ * video or a light show is timed on.
+ *
+ * An accent is a sample that is a local peak of motion (no lower than either
+ * neighbour), at least ACCENT_RATIO times the shot's median motion over the
+ * ACCENT_WIN_S around it and at least ACCENT_MIN (so a still shot's grain,
+ * a few hundredths, never makes accents of noise), and not a cut, not inside
+ * a fade, and not the first sample after a cut (whose motion is measured
+ * across it). A sample's motion is the change from the sample before, so the
+ * jolt happened somewhere between the two: its time is put at their middle,
+ * and the window for "on a beat" widens to half the sample interval when that
+ * is wider than BEAT_TOL (at 10 samples a second it is 50 ms, under BEAT_TOL;
+ * at 4 a second, 125 ms). When that window makes chance more than
+ * ACCENT_MAX_CHANCE the read is not made: at 4 samples a second and 120 bpm,
+ * half of all moments are "on a beat", and a count would mean nothing; the
+ * result says why instead.
+ *
+ * Calibrated on made clips (scripts/watchshotstest.mjs (j)): a test pattern
+ * that sits still and jolts for two frames on every beat of a 120 bpm click
+ * track, watched at 10 samples a second, puts every accent on a beat; the same
+ * pattern jolting on the off-beat puts none there.
+ */
+export const ACCENT_RATIO = 3;
+export const ACCENT_MIN = 1;
+export const ACCENT_WIN_S = 2;
+export const ACCENT_MAX_CHANCE = 0.4;
+export function motionAccents(rows, rate) {
+  const ok = k => k > 0 && !rows[k].cut && !rows[k].fade && !rows[k - 1].cut;
+  const half = Math.max(1, Math.round((ACCENT_WIN_S * rate) / 2));
+  const out = [];
+  for (let k = 1; k < rows.length; k++) {
+    if (!ok(k)) continue;
+    const m = rows[k].motion;
+    if (!(m >= ACCENT_MIN)) continue;
+    if ((ok(k - 1) && rows[k - 1].motion > m) || (k + 1 < rows.length && ok(k + 1) && rows[k + 1].motion > m)) continue;
+    const around = [];
+    for (let j = Math.max(1, k - half); j <= Math.min(rows.length - 1, k + half); j++) if (j !== k && ok(j)) around.push(rows[j].motion);
+    if (around.length < 2) continue;
+    around.sort((a, b) => a - b);
+    const med = around[around.length >> 1];
+    if (m < ACCENT_RATIO * Math.max(med, 0.05)) continue;
+    out.push({ k, t: (rows[k].t + rows[k - 1].t) / 2, motion: m });
+  }
+  return out;
+}
+
+/** The accents' beat read: cutsOnBeat on their times with the wider window, or why not. */
+export function motionOnBeat(rows, rate, beat) {
+  if (!beat?.beats?.length || !beat.period) return null;
+  const tol = Math.max(BEAT_TOL, 0.5 / rate);
+  const chance = Math.min(1, (2 * tol) / beat.period);
+  if (chance > ACCENT_MAX_CHANCE) return { of: 0, tol, chance, coarse: true };
+  const acc = motionAccents(rows, rate);
+  const r = cutsOnBeat(acc.map(a => a.t), beat, tol);
+  // No lag: an accent's time is only known to half a sample interval, so an
+  // early or late of a few tens of milliseconds would be the sampling's, not the edit's.
+  return { on: r.on, of: r.of, chance: r.chance, tol, spread: r.spread, p: r.p, times: acc.map(a => a.t) };
 }
 
 /**
@@ -385,7 +490,9 @@ export async function shotList({ rows, cuts, dissolves = [], rate, pcm = null, f
   const lens = shots.map(s => s.length);
   const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
   const res = { count: shots.length, avg, shortest: Math.min(...lens), longest: Math.max(...lens), shots,
-    beat: beat?.bpm ? { bpm: beat.bpm, beats: beat.beats.length } : null, onBeat: onBeat && { on: onBeat.on, of: onBeat.of, chance: onBeat.chance, tol: onBeat.tol },
+    beat: beat?.bpm ? { bpm: beat.bpm, beats: beat.beats.length } : null,
+    onBeat: onBeat && { on: onBeat.on, of: onBeat.of, chance: onBeat.chance, tol: onBeat.tol, lag: onBeat.lag, spread: onBeat.spread, p: onBeat.p },
+    motionOnBeat: beat?.bpm ? motionOnBeat(rows, rate, beat) : null,
     frameExact: frames.length > 0, refined: how };
   res.lines = shotLines(res, { hasSound: !!pcm });
   if (out) res.csv = writeShotsCsv(res, out);
@@ -404,7 +511,35 @@ export function shotLines(s, { hasSound = true } = {}) {
   else beatLine = `${s.onBeat.on} of ${s.onBeat.of} hard cuts on a beat (within ${Math.round(s.onBeat.tol * 1000)} ms) at about ${s.beat.bpm.toFixed(0)} bpm, against ${Math.round(s.onBeat.of * s.onBeat.chance * 10) / 10} by chance (${(s.onBeat.chance * 100).toFixed(0)}%)`;
   const lurches = s.shots.filter(x => x.lurch);
   return [`- shots: ${pace}; ${beatLine}${s.count > 1 && !s.frameExact ? '; cut times to the sample only' : ''}`,
+    ...(s.beat && hasSound ? syncLines(s) : []),
     ...lurches.map(x => `- a still stretch broken by a jump in shot ${x.n}: ${lurchWords(x.lurch)}`)];
+}
+
+/**
+ * The line on how tight the edit sits to the beat (R-129): how late or early the
+ * on-beat cuts land, how far the cuts sit from a beat on average against what
+ * chance gives (a quarter of the period), whether the count could be luck, and the
+ * same for the big changes of motion inside shots.
+ */
+const ms = x => `${Math.round(Math.abs(x) * 1000)} ms`;
+const lagWords = x => (Math.abs(x) < 0.0055 ? 'right on it' : `${ms(x)} ${x > 0 ? 'late' : 'early'} on average`);
+// Fewer on the beat than chance, and sitting near the half-beat on average:
+// placed between the beats on purpose (an off-beat edit), not merely loose.
+const between = (x, period) => x.on < x.of * x.chance && x.spread >= 0.375 * period;
+const luck = p => (p < 0.05 ? `not luck (p ${p < 0.001 ? '< 0.001' : p.toFixed(3)})` : `could be luck (p ${p.toFixed(2)})`);
+export function syncLines(s) {
+  const period = 60 / s.beat.bpm, parts = [];
+  const o = s.onBeat;
+  if (o?.of) {
+    parts.push(`cuts sit ${ms(o.spread)} from the nearest beat on average (chance ${ms(period / 4)})`);
+    if (o.on) parts.push(`the on-beat cuts land ${lagWords(o.lag)}`);
+    if (o.of >= 3) parts.push(between(o, period) ? 'they fall between the beats (off-beat)' : `the count is ${luck(o.p)}`);
+  }
+  const m = s.motionOnBeat;
+  if (m?.coarse) parts.push(`motion hits not timed: samples too far apart to place them within a beat (${ms(m.tol)} window, ${(m.chance * 100).toFixed(0)}% by chance); watch with --rate 10`);
+  else if (m && !m.of) parts.push('no big changes of motion inside shots to land on the beat');
+  else if (m) parts.push(`${m.on} of ${m.of} big changes of motion inside shots on a beat (within ${ms(m.tol)}), against ${Math.round(m.of * m.chance * 10) / 10} by chance, ${ms(m.spread)} from a beat on average${m.of < 3 ? '' : between(m, period) ? ', between the beats (off-beat)' : `, ${luck(m.p)}`}`);
+  return parts.length ? [`- beat sync: ${parts.join('; ')}`] : [];
 }
 
 /** shots.csv in `out`; with the scale read's columns once it has graded the shots (scripts/watchscale.mjs). */
@@ -435,5 +570,5 @@ export function shotSection(s) {
   const sc = x => (scaled ? `<td>${esc(x.scale ?? '')}${x.face ? ` (${Math.round(x.face * 100)}%)` : ''}</td>` : '');
   const rows = s.shots.map(x => `<tr><td>${x.n}</td><td>${esc(stamp(x.start))}</td><td>${x.length.toFixed(1)} s</td><td>${esc(x.startsWith)}</td><td>${x.onBeat == null ? '' : x.onBeat ? `on (${(x.beatOffset * 1000).toFixed(0)} ms)` : `off (${(x.beatOffset * 1000).toFixed(0)} ms)`}</td><td>${sw(x.palette)}</td>${sc(x)}</tr>`).join('');
   return { after: 'timeline', id: 'shots', title: 'Shot list',
-    html: `<p>${esc(s.lines[0].replace(/^- shots: /, ''))}.${s.scaleLine ? ` ${esc(s.scaleLine.replace(/^- shot scale \(from faces\): /, 'Shot scale, from faces: '))}.` : ''} Every shot is in shots.csv beside this page.</p><div class="scroll"><table><thead><tr><th>#</th><th>starts</th><th>length</th><th>after</th><th>beat</th><th>palette</th>${scaled ? '<th title="from the largest face: its height as a share of the frame\'s">scale</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` };
+    html: `<p>${esc(s.lines[0].replace(/^- shots: /, ''))}.${s.scaleLine ? ` ${esc(s.scaleLine.replace(/^- shot scale \(from faces\): /, 'Shot scale, from faces: '))}.` : ''} Every shot is in shots.csv beside this page.</p>${(s.lines.find(l => l.startsWith('- beat sync: ')) ?? '') && `<p>${esc(s.lines.find(l => l.startsWith('- beat sync: ')).replace(/^- beat sync: /, 'Beat sync: '))}.</p>`}<div class="scroll"><table><thead><tr><th>#</th><th>starts</th><th>length</th><th>after</th><th>beat</th><th>palette</th>${scaled ? '<th title="from the largest face: its height as a share of the frame\'s">scale</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` };
 }
