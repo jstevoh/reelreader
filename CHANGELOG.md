@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
+  `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
+  staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
+  are dropped. A slideshow, a looped clip and footage that never returns separate on all three
+  (`scripts/watchrepeattest.mjs`). New module `scripts/watchrepeat.mjs`, export `repetitionRead`
+  and `REPEAT`; `watchVideo`'s result gains `repetition`.
 - The skill and the story brief ask for a morph check on generated clips (each shot's first,
   middle and last frame) and for the why, the cost and the kind of claim behind each change a
   critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.

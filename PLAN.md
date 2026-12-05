@@ -572,6 +572,19 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   preset (pacing, loudness, timeline and sheets only) would. Measure first.
 - **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
   single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
+  thumbnails made for the dissolve read were dropped unread for anything else; now
+  `scripts/watchrepeat.mjs` reads three measures from them into design.json `repetition`:
+  uniqueFrameShare (frames no earlier frame comes within half the local step of), loopScore (the
+  best 1-second return 2 s or more on, against the picture 2 s on; with loopPeriod) and
+  staticHoldShare (neighbouring pairs inside a shot under 0.1%). Made 12 s clips at 4/s: unique
+  0.98 new, loop 0, holds 0; a 6 s take played twice 0.50 new, loop 0.996 at 6.0 s, holds 0;
+  three stills 0.06 new, loop 0, holds 1.0; the loop at 10/s and a drift a third as fast at
+  10/s read the same. The first versions scored against the clip's median step and median 2 s
+  difference: the unique clip, slowing as its dye left the frame, read 0.73 new and loop 0.74.
+  watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
+  ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
+  score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
 - ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
   each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
   splits or merges, a face or lettering that changes shape), and ask every suggested change in
