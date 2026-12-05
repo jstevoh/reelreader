@@ -572,7 +572,7 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   preset (pacing, loudness, timeline and sheets only) would. Measure first.
 - **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
   single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
-- ~~**R-124**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
+- ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
   thumbnails made for the dissolve read were dropped unread for anything else; now
   `scripts/watchrepeat.mjs` reads three measures from them into design.json `repetition`:
   uniqueFrameShare (frames no earlier frame comes within half the local step of), loopScore (the

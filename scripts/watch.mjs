@@ -714,7 +714,7 @@ async function watch() {
     cuts.push(v.mid);
   }
   cuts.sort((x, y) => x - y);
-  // Repetition and loops (R-124): read from the same thumbnails, now that
+  // Repetition and loops (R-123): read from the same thumbnails, now that
   // the cuts and dissolves are known, before they go (scripts/watchrepeat.mjs).
   const repetition = repetitionRead({ thumbs, rows });
   thumbs.length = 0;

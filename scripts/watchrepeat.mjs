@@ -1,5 +1,5 @@
 /**
- * Repetition and loops, for the watch tool (scripts/watch.mjs, PLAN R-124).
+ * Repetition and loops, for the watch tool (scripts/watch.mjs, PLAN R-123).
  *
  * What was asked: a user running a few hundred short vertical clips wanted
  * to tell, from the numbers alone, a slideshow (a few stills held), a clip

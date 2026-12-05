@@ -1,5 +1,5 @@
 /**
- * Known answers for the repetition read (scripts/watchrepeat.mjs, R-124).
+ * Known answers for the repetition read (scripts/watchrepeat.mjs, R-123).
  *
  *   (a) on thumbnails made here, no video: too few samples give null; a
  *       title card's samples are left out of everything; a cut is never a

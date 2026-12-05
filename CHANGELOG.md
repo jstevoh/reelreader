@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Repetition and loops (PLAN R-124, from a user's v0.3.0 spec, item 5): design.json gains
+- Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
   `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
   staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
   are dropped. A slideshow, a looped clip and footage that never returns separate on all three
