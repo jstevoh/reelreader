@@ -581,6 +581,24 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   stage with a native audio/video model for speech, music and sync, is advanced mode's
   (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
   eval (testset/general-film-critique.md) should carry one.
+
+### Batch scale (the same user's second note, 2026-12)
+
+After a few hundred more short vertical clips and 5-20 minute videos on 0.2.4 the user sent a
+spec of five bottlenecks, each checked against the code before it was taken:
+
+- ~~**R-119**~~ shipped: the shot scale read failed on every video past about 33 shots ("Cannot
+  allocate memory", the whole watch lost) and the story sheets silently vanished on long
+  videos. Both summed a select term per frame in one flat chain, and since ffmpeg 7.1
+  libavutil/eval.c refuses a tree deeper than 100 levels (MAX_DEPTH); CI's Ubuntu 6.1 has no
+  limit, so no test saw it. The sums are now bracketed (`anyOf`, watchffmpeg.mjs): one decode
+  still, 34 levels for 120 shots where the flat chain was 362 (the user's spec suggested one
+  ffmpeg run per 20 frames, which decodes the video again for every 20). A failure inside the
+  read now costs only its line. The read also says whether a face is on screen in the first
+  three seconds (`scale.opening`). watchscaletest (g) 1 new, (h) 7 new. Not tried: ffmpeg 7.1+
+  itself (none in the cloud); the depth is counted as eval.c counts it.
+- **R-120** fewer full decodes for long videos: the frame-exact cut refinement decodes every
+  native frame; windows around each cut would do. `--no-frame-exact`, `--metrics-only`.
 - ~~**R-121**~~ shipped: cut finding and motion that do not change with the sampling rate (a
   user's batch of 15 s clips at ten samples a second and ten-minute videos at two lost cuts on
   the long ones). The hard-cut finder moved to watchcuts.mjs (`hardCuts`) with its windows in
@@ -597,6 +615,8 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   edits and would move every calibration at ten a second. Gap: an edit whose shots are all
   under two samples long cannot be read by any outlier test; the floor rate of two a second
   stays for that reason.
+- **R-122** speech against music from the sound already decoded (`audio` in design.json).
+- **R-123** repetition and loops from the thumbnails before they are dropped (`repetition`).
 
 ### Platforms
 

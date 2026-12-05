@@ -78,7 +78,7 @@ import { fileURLToPath } from 'node:url';
 import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
-import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
+import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
@@ -718,7 +718,9 @@ async function watch() {
   }
   const tw = best.tw - (best.tw % 2), th = Math.round(tw / aspect / 2) * 2;
   const tiles = [];
-  const sel = picks.map(k => `eq(n,${k})`).join('+');
+  // Bracketed (anyOf): at most 60 picks parse flat, but the story sheets'
+  // decode below lost every long video to the same flat chain (R-119).
+  const sel = anyOf(picks.map(k => `eq(n,${k})`));
   await decode(`${pre}${sampleAt(rate)},select='${sel}',scale=${tw}:${th}:flags=lanczos`, (px, i, W, H) => tiles.push({ k: picks[i], px: Buffer.from(px), W, H }));
   const sheets = [];
   for (let s = 0; s * per < tiles.length; s++) {
@@ -946,7 +948,15 @@ async function watch() {
   // How it opens, the rhythm of its shot lengths, its sections and its peak (R-8).
   // Close, medium or wide, from the largest face in each shot (R-11). The
   // model is fetched once and cached; without it the line says why.
-  const shotScale = opt.faces ? await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from }) : null;
+  // A failure inside the read (an ffmpeg that refuses the decode, a frame the
+  // detector chokes on) costs the scale line, never the rest of the watch:
+  // the user's batch lost whole finished runs to it (R-119). It reads as the
+  // missing model does, { error, lines }.
+  let shotScale = null;
+  if (opt.faces) {
+    try { shotScale = await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from }); }
+    catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
+  }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
@@ -966,7 +976,7 @@ async function watch() {
     const ks = [...new Set(sPicks.map(p => p.k))].sort((a, b) => a - b);
     const sTiles = [];
     try {
-      await decode(`${pre}${sampleAt(rate)},select='${ks.map(k => `eq(n,${k})`).join('+')}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
+      await decode(`${pre}${sampleAt(rate)},select='${anyOf(ks.map(k => `eq(n,${k})`))}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
       storySheets = writeStorySheets({ picks: sPicks, tiles: sTiles, out, label, writePng });
     } catch { storySheets = []; }
   }
