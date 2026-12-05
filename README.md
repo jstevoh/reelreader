@@ -147,11 +147,14 @@ reelreader <file> --no-report               # no report.html, best.mp4 or best.p
 reelreader <file> --no-faces                # no shot scale read (and no model fetched)
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader <file> --expressions             # also what the largest face expresses (a second small model)
+reelreader <file> --no-text                 # no on-screen text read
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
+reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
+reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -161,6 +164,13 @@ reelreader agree run <file> [--ref original]  # run the reference tools you have
 reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]] [--force]
 reelreader update | --version                # every installed copy to this version; which version this is
 ```
+
+**Against clips of its own kind.** `reelreader benchmark` reads a folder of clips you chose
+(the best cooking shorts you can find, your own past edits) into `benchmark.json`, numbers
+only, and `reelreader compare` places a clip among them: for pace, shot length, cuts on the
+beat, motion, colour, loops and the rest, its percentile, the set's median and middle 80%, and
+which side it falls on when outside it ("faster cutting"). It never says which side is better;
+that depends on the kind of video.
 
 **Batch runs and your own eval set.** `--batch` watches every clip in a folder, a playlist or a
 list of paths and links, and writes one ranked table (`batch.md`, `.csv`, `.json`), an
@@ -209,6 +219,15 @@ model's probability) from a second small model, opencv_zoo's facial expression m
 2.0, 4.8 MB), fetched and checked the same way (`REELREADER_EXPRESSION_MODEL` offline). It is
 off unless asked: it names what a face shows, never what a person feels.
 
+**On-screen text.** reelreader finds the words put on the picture (captions, titles, lower
+thirds, a corner logo) in plain JavaScript, with nothing to install: when each piece appears,
+how long it stays, where it sits and how much of the frame it covers, and whether a run of
+them is burned-in captions. It reads the words themselves only with a reader already on your
+machine: Apple's Vision on a Mac (part of macOS), else Tesseract if it is on your PATH
+(`brew install tesseract`, `apt install tesseract-ocr`). `REELREADER_OCR=off` keeps it to
+finding; `--no-text` skips the read. It finds straight, high-contrast text laid on by an
+editor; text in the scene (a sign, a T-shirt) it mostly misses.
+
 **Graded against reference tools.** `reelreader agree` sets reelreader's reads beside the
 tools a video person already trusts, with the numbers their own papers use: cuts against
 PySceneDetect and TransNet V2 (or a key) as precision, recall and F1; a quality measure against
@@ -254,6 +273,7 @@ FILE`, or `$REELREADER_CONFIG`):
 | `settingsMap` | a module turning `--vs` gaps into your app's settings ("Settings to try") | no such section |
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
+| `weights` | the weights and thresholds behind a score, by score: `{"hook": {"weights": {"face": 0.5}, "motionFull": 4}}`, so you can fit them to your own audience data; a misspelt key stops the run. The library takes the same object as its `weights` option | each score's own defaults |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).
 

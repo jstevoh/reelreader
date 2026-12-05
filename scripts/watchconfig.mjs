@@ -41,6 +41,16 @@
  * - `mode`: `auto` (the footage decides, scripts/watchmode.mjs), `liquid` or
  *   `general`: which read a film gets when no `--liquid` or `--general` is
  *   given (PLAN 47p-3). No config: `auto`.
+ * - `weights`: the weights and thresholds behind a score, by the score's
+ *   name, over the defaults in its module: `{ "hook": { "weights": { "face":
+ *   0.5, "motion": 0.2 }, "motionFull": 4 } }`. The owner asked (2026-12-05)
+ *   that whoever runs reelreader can set these, so a company that has its own
+ *   audience data, which it will not publish, can fit the weights to it and
+ *   run the same reads. Only names the defaults already have, and only
+ *   numbers: a misspelt key would otherwise leave the default in force and
+ *   say nothing (see `tuned`). A library call's `weights` option goes over
+ *   the config's. No config: every score's own defaults. Which scores read
+ *   it: `TUNABLE` below.
  *
  * Which file. `--config <file>` (watch.mjs), else `$REELREADER_CONFIG`, else
  * `reelreader.config.json` in the folder the command runs in, else
@@ -70,7 +80,51 @@ export const GENERAL = Object.freeze({
   settingsMap: null,
   scratch: 'reelreader',
   mode: 'auto',
+  weights: {},
 });
+
+/**
+ * The scores whose weights `weights` can set, with the module each one's
+ * defaults live in. A name not here is an error in a config, so a config
+ * written for a later version fails loudly rather than doing nothing.
+ */
+export const TUNABLE = Object.freeze({ hook: 'scripts/watchhook.mjs (HOOK)' });
+
+/**
+ * `defaults` with the numbers `layers` set for score `name` laid over them,
+ * frozen. Each layer is a whole `weights` object ({ hook: {...}, ... }), later
+ * over earlier; objects merge key by key. Throws on a score name not in
+ * TUNABLE, a key the defaults do not have, a value that is not a finite
+ * number of 0 or more, or weights that add to 0. Returns { values, changed }:
+ * `changed` lists the keys set ("weights.face"), so a report can say its
+ * weights are not the shipped ones.
+ */
+export function tuned(name, defaults, ...layers) {
+  const changed = [];
+  const merge = (base, over, at) => {
+    const out = { ...base };
+    for (const [k, v] of Object.entries(over)) {
+      const key = at ? `${at}.${k}` : k;
+      if (!(k in base)) throw new Error(`weights.${name}: no setting "${key}" (it has ${Object.keys(base).map(x => (at ? `${at}.${x}` : x)).join(', ')})`);
+      if (base[k] && typeof base[k] === 'object') {
+        if (!v || typeof v !== 'object') throw new Error(`weights.${name}.${key}: wants an object like ${JSON.stringify(base[k])}`);
+        out[k] = Object.freeze(merge(base[k], v, key));
+      } else {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new Error(`weights.${name}.${key}: wants a number of 0 or more, not ${JSON.stringify(v)}`);
+        out[k] = v; changed.push(key);
+      }
+    }
+    return out;
+  };
+  let values = defaults;
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const n of Object.keys(layer)) if (!(n in TUNABLE)) throw new Error(`weights: no score "${n}" (the scores that take weights: ${Object.keys(TUNABLE).join(', ')})`);
+    if (layer[name]) values = merge(values, layer[name], '');
+  }
+  if (values.weights && !(Object.values(values.weights).reduce((a, b) => a + b, 0) > 0)) throw new Error(`weights.${name}.weights: add to 0`);
+  return { values: Object.freeze(values), changed: [...new Set(changed)] };
+}
 
 /** `~` to the home folder, `$NAME` to that variable (null when unset). */
 export function expandPath(p, env = process.env) {
@@ -126,7 +180,9 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
     settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
+    weights: raw.weights && typeof raw.weights === 'object' ? raw.weights : GENERAL.weights,
   };
+  for (const n of Object.keys(cfg.weights)) if (!(n in TUNABLE)) throw new Error(`watch config ${f}: weights has no score "${n}" (the scores that take weights: ${Object.keys(TUNABLE).join(', ')})`);
   if (!['auto', 'liquid', 'general'].includes(cfg.mode)) throw new Error(`watch config ${f}: mode is "${cfg.mode}", not auto, liquid or general`);
   if (!fresh) cached = cfg;
   return cfg;

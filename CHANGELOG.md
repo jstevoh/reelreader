@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.2 (2026-12-05)
+
+The new reads, part two. Every change adds fields or options; nothing was renamed or dropped.
+
+- The hook (PLAN R-141): one score out of 100 for the first 3 s from face, motion and cuts,
+  on-screen text and sound onset, in summary.md, the report's Hook section (a row per part) and
+  design.json `hook`. A part not read is left out and named. Its text part comes from the
+  on-screen text read below (`hookRead` takes the read itself, or bare finds).
+- Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
+  the library a `weights` option over it, so a score can be fitted to your own audience data.
+  A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
+- Dead stretches (PLAN R-151): windows of 2 s or more where the picture shows nothing new (no
+  frame 0.8% away from those 0.5 to 2 s before it, no cut, dissolve or title) and no new sound
+  starts (no onset within 0.6 s), the likely drop-off points. design.json gains `deadStretches`
+  { minSec, hasSound, stretches [{ from, to, sec, sound }], count, deadSec, deadShare,
+  longestSec, firstAt, pictureHoldShare } and summary.md a "dead stretches" line. New module
+  `scripts/watchdead.mjs`, exports `deadStretchRead`, `soundOnsets`, `deadLines` and `DEAD`;
+  `watchVideo`'s result gains `deadStretches`.
+- On-screen text (PLAN R-64, its first half): design.json gains `text` { share, firstAt,
+  coverage, captions, captionShare, captionCount, opening { textBy3s, firstAt }, counts, marks,
+  pieces [{ from, to, seconds, box, place, centred, kind, words }], reader, rate } and summary.md
+  an "on-screen text" line, with a "words on screen" line when a reader is on the machine
+  (macOS Vision, or Tesseract on PATH; `REELREADER_OCR=tesseract|vision|off`). Finding needs
+  nothing installed. New flag `--no-text`, passed on by `--batch`. New module
+  `scripts/watchtext.mjs` (exports `textRead`, `textOut`, `textLines`, `findLines`,
+  `trackPieces`, `classify`, `textSummary`, `readWords`, `findReader`, `sameWords`, `textOptions`,
+  `TEXT`; every threshold is in `TEXT` and `textRead` takes `o`, so a run can set its own);
+  `watchVideo`'s result gains `text`. Checks: `scripts/watchtexttest.mjs`.
+- Platform fit (PLAN R-135): design.json gains `platform` { aspect, shape, size, duration,
+  loudness { integrated, truePeak }, platforms { shorts, tiktok, reels, youtube: { fits, checks,
+  checked, sources } } }, and summary.md a "Platform fit" section: shape, length, resolution,
+  loudness (BS.1770, ffmpeg `ebur128`) and safe zones (burnt-in overlays and where the detail
+  sits, against each app's buttons and caption), each against the platform's published numbers
+  with the page and date (`docs/platforms.md`). New module `scripts/watchplatform.mjs`, exports
+  `PLATFORMS`, `platformRead`, `platformLines`, `measureLoudness`, `detailAcc`, `detailFrame`,
+  `GX`, `GY`; `watchVideo`'s result gains `platform`.
+- Niche benchmarks (PLAN R-130): `reelreader benchmark <folder | batch.json> [--name NAME]`
+  reads a folder of clips of one kind into `benchmark.json` (numbers only), and
+  `reelreader compare <file | batch folder> --against <benchmark.json | folder>` places a clip
+  among them: per measure its percentile, the set's median and middle 80%, and which side it
+  falls on when outside it. New module `scripts/watchcompare.mjs`.
+
 ## 0.3.1 (2026-12-05)
 
 TransNet V2 as an optional cut reader, and the first of the new reads (faces on screen, beat
