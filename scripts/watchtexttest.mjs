@@ -1,7 +1,8 @@
 /**
  * Known answers for the on-screen text read (scripts/watchtext.mjs, R-64).
  *
- * Clips are made here with ffmpeg's drawtext, so every piece of text has a
+ * Clips are made here by laying pictures of words (scripts/testdata/text) on
+ * made grounds with ffmpeg's overlay, so every piece of text has a
  * known start, end, place and spelling, over grounds chosen to be hard in
  * different ways: a still colour (the easy case), moving noise (every cell
  * edgy, so the finder's second, harder pass must find the caption), a
@@ -27,6 +28,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { textRead, textRate, sameWords, classify, otsuGrey, findReader, TEXT } from './watchtext.mjs';
 
@@ -54,31 +56,33 @@ const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.word
 // ─── the clips ──────────────────────────────────────────────────────────────
 const ff = findFfmpeg();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchtext-'));
-const FONT = [
-  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-  '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
-  'C:/Windows/Fonts/arialbd.ttf',
-].find(f => fs.existsSync(f));
-const font = FONT ? `fontfile='${FONT.replace(/:/g, '\\:')}':` : '';
-const draw = (text, size, y, from, to, x = '(w-tw)/2', border = 3) =>
-  `drawtext=${font}text='${text}':fontsize=${size}:fontcolor=white:borderw=${border}:bordercolor=black:x=${x}:y=${y}:enable='gte(t,${from})*lt(t,${to})'`;
-function clip(name, src, filters, seconds) {
+// The words are pictures made once with drawtext (DejaVu Sans Bold, white with
+// a black outline, on a transparent strip 640 wide; scripts/testdata/text) and
+// laid on with overlay, which every ffmpeg has: Homebrew's ffmpeg 8 has no
+// drawtext (no freetype), and the first run of this test on the owner's Mac
+// stopped at "No such filter: 'drawtext'".
+const TD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'testdata', 'text');
+const lay = (png, y, from, to) => ({ png: path.join(TD, `${png}.png`), y, from, to });
+function clip(name, src, layers, seconds, ground = '') {
   const file = path.join(dir, `${name}.mp4`);
-  const vf = filters.length ? ['-vf', filters.join(',')] : [];
-  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, '-t', String(seconds), ...vf, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file], { encoding: 'utf8' });
+  const ins = layers.flatMap(l => ['-i', l.png]);
+  let graph = `[0:v]${ground || 'null'}[v0]`;
+  layers.forEach((l, i) => { graph += `;[v${i}][${i + 1}:v]overlay=0:${l.y}:enable='gte(t,${l.from})*lt(t,${l.to})'[v${i + 1}]`; });
+  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, ...ins, '-filter_complex', graph, '-map', `[v${layers.length}]`,
+    '-t', String(seconds), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`${name}: ${r.stderr}`);
   return file;
 }
 const read = (file, span, env = {}) => textRead({ ff, seek: ['-i', file], span, env: { ...process.env, ...env } });
 const off = { REELREADER_OCR: 'off' };
 const S = 's=640x360:r=25';
-const still = clip('still', `color=c=0x3050a0:${S}`, [draw('HELLO WORLD', 40, '(h-th)/2', 1, 4), draw('first caption here', 22, 'h-50', 4, 5.5), draw('and the second one', 22, 'h-50', 5.5, 7), draw('third line now', 22, 'h-50', 7, 8.5)], 9);
-const noisy = clip('noisy', `color=c=gray:${S}`, ['noise=alls=60:allf=t', draw('Noisy words show', 30, 'h-60', 2, 5)], 6);
-const fractal = clip('fractal', `mandelbrot=${S}`, [draw('Title Over Fractal', 34, '40', 1, 4)], 6);
-const noise0 = clip('noise0', `color=c=gray:${S}`, ['noise=alls=60:allf=t'], 6);
+const still = clip('still', `color=c=0x3050a0:${S}`, [lay('hello', 148, 1, 4), lay('cap1', 300, 4, 5.5), lay('cap2', 300, 5.5, 7), lay('cap3', 300, 7, 8.5)], 9);
+const noisy = clip('noisy', `color=c=gray:${S}`, [lay('noisy', 287, 2, 5)], 6, 'noise=alls=60:allf=t');
+const fractal = clip('fractal', `mandelbrot=${S}`, [lay('fractal', 25, 1, 4)], 6);
+const noise0 = clip('noise0', `color=c=gray:${S}`, [], 6, 'noise=alls=60:allf=t');
 const fractal0 = clip('fractal0', `mandelbrot=${S}`, [], 6);
 const grad0 = clip('grad0', `gradients=${S}:speed=0.05`, [], 6);
-const marked = clip('marked', `color=c=0x204030:${S}`, [draw('CHANNEL', 14, '12', 0, 99, 'w-tw-12', 2), draw('Jo Bloggs, painter', 20, 'h-70', 2, 5, '30')], 6);
+const marked = clip('marked', `color=c=0x204030:${S}`, [lay('channel', 6, 0, 99), lay('lower', 281, 2, 5)], 6);
 
 // ─── (b) a still ground ─────────────────────────────────────────────────────
 const rS = await read(still, 9, off);
