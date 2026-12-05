@@ -6,7 +6,8 @@ The new reads, part two. Every change adds fields or options; nothing was rename
 
 - The hook (PLAN R-141): one score out of 100 for the first 3 s from face, motion and cuts,
   on-screen text and sound onset, in summary.md, the report's Hook section (a row per part) and
-  design.json `hook`. A part not read is left out and named.
+  design.json `hook`. A part not read is left out and named. Its text part comes from the
+  on-screen text read below (`hookRead` takes the read itself, or bare finds).
 - Weights you can set: `reelreader.config.json` takes `weights` (by score; the hook first) and
   the library a `weights` option over it, so a score can be fitted to your own audience data.
   A misspelt key or score stops the run. New export `tuned` in scripts/watchconfig.mjs.
@@ -35,6 +36,11 @@ The new reads, part two. Every change adds fields or options; nothing was rename
   with the page and date (`docs/platforms.md`). New module `scripts/watchplatform.mjs`, exports
   `PLATFORMS`, `platformRead`, `platformLines`, `measureLoudness`, `detailAcc`, `detailFrame`,
   `GX`, `GY`; `watchVideo`'s result gains `platform`.
+- Niche benchmarks (PLAN R-130): `reelreader benchmark <folder | batch.json> [--name NAME]`
+  reads a folder of clips of one kind into `benchmark.json` (numbers only), and
+  `reelreader compare <file | batch folder> --against <benchmark.json | folder>` places a clip
+  among them: per measure its percentile, the set's median and middle 80%, and which side it
+  falls on when outside it. New module `scripts/watchcompare.mjs`.
 
 ## 0.3.1 (2026-12-05)
 

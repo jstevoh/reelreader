@@ -41,6 +41,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.1.0 | first public release: npm with provenance, plugin + marketplace, skill zip | ~~shipped~~ 2026-11-28 |
 | 0.3.0 | the batch-scale release: R-111..R-118 (a user's first review) and R-119..R-123 (the same user's batch spec: ffmpeg 7.1 select depth, windowed cut refinement and `--metrics-only`, rate-invariant cuts and `motionPerSec`, voice and music from the sound, repetition and loops) | ~~shipped~~ 2026-12-05 |
 | 0.3.1 | TransNet V2 as an optional cut reader (R-89, R-124..R-126), faces on screen and beat sync (R-129, R-140) | ~~shipped~~ 2026-12-05 |
+| 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-131), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
