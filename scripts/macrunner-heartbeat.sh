@@ -13,5 +13,8 @@
 set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 REPO=jstevoh/reelreader
-pgrep -f "actions-runner-reelreader[^ ]*/bin/Runner.Listener" > /dev/null || { echo "no reelreader runner is running: no heartbeat"; exit 0; }
-gh variable set MAC_RUNNER_SEEN --repo "$REPO" --body "$(date +%s)"
+pgrep -f "actions-runner-reelreader[^ ]*/bin/Runner.Listener" > /dev/null || { echo "$(date -u +%FT%TZ) no reelreader runner is running: no heartbeat"; exit 0; }
+# gh says nothing on success when not at a terminal, so the log line is ours:
+# heartbeat.log then shows when the Mac last said it was awake, and why not.
+now="$(date +%s)"
+if gh variable set MAC_RUNNER_SEEN --repo "$REPO" --body "$now"; then echo "$(date -u +%FT%TZ) MAC_RUNNER_SEEN=$now"; else echo "$(date -u +%FT%TZ) gh variable set failed"; fi
