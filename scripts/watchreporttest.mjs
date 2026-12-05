@@ -223,7 +223,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,timeline,shots,pace,camera,read,words,numbers,sheets,detail,sources', ids.join(','));
+check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,hook,timeline,shots,pace,camera,read,words,numbers,sheets,detail,sources', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.

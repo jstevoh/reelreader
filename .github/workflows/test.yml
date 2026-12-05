@@ -64,7 +64,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Tesseract so watchtexttest (h) reads the words back on Linux; the
+      # read itself needs no reader (scripts/watchtext.mjs).
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
       - run: node scripts/testparts.mjs ${{ matrix.part }}/4
   # Native Windows (PLAN 47p-6d): the same parts, every check as it is on
   # Linux. ffmpeg from Chocolatey (gyan.dev's build, with libvpx, libvorbis,
