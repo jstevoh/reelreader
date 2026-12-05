@@ -597,8 +597,6 @@ spec of five bottlenecks, each checked against the code before it was taken:
   read now costs only its line. The read also says whether a face is on screen in the first
   three seconds (`scale.opening`). watchscaletest (g) 1 new, (h) 7 new. Not tried: ffmpeg 7.1+
   itself (none in the cloud); the depth is counted as eval.c counts it.
-- **R-120** fewer full decodes for long videos: the frame-exact cut refinement decodes every
-  native frame; windows around each cut would do. `--no-frame-exact`, `--metrics-only`.
 - ~~**R-121**~~ shipped: cut finding and motion that do not change with the sampling rate (a
   user's batch of 15 s clips at ten samples a second and ten-minute videos at two lost cuts on
   the long ones). The hard-cut finder moved to watchcuts.mjs (`hardCuts`) with its windows in
@@ -644,7 +642,19 @@ spec of five bottlenecks, each checked against the code before it was taken:
   (2) a whisper is missed and fast-phrased singing or rap may read as voice; (3) pace.hook could
   report `speechAt` beside `soundAt` once (1) is done; (4) advanced mode's YAMNet describer
   (PR #30) should be compared against it on the same clips.
-- **R-123** repetition and loops from the thumbnails before they are dropped (`repetition`).
+- ~~**R-123**~~ shipped: repetition and loops (the user's v0.3.0 spec, item 5). The 32x18
+  thumbnails made for the dissolve read were dropped unread for anything else; now
+  `scripts/watchrepeat.mjs` reads three measures from them into design.json `repetition`:
+  uniqueFrameShare (frames no earlier frame comes within half the local step of), loopScore (the
+  best 1-second return 2 s or more on, against the picture 2 s on; with loopPeriod) and
+  staticHoldShare (neighbouring pairs inside a shot under 0.1%). Made 12 s clips at 4/s: unique
+  0.98 new, loop 0, holds 0; a 6 s take played twice 0.50 new, loop 0.996 at 6.0 s, holds 0;
+  three stills 0.06 new, loop 0, holds 1.0; the loop at 10/s and a drift a third as fast at
+  10/s read the same. The first versions scored against the clip's median step and median 2 s
+  difference: the unique clip, slowing as its dye left the frame, read 0.73 new and loop 0.74.
+  watchrepeattest, 14 new. Gaps: not yet shown in summary.md or the report; not tried on real
+  ChromaGlass loops or real slideshows (a crossfaded slideshow moves inside its fades and may
+  score as partly unique); a loop shorter than 2 s is found at a multiple of its period (loopPeriod reads that multiple).
 
 ### Platforms
 

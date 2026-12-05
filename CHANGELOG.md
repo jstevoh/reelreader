@@ -14,6 +14,12 @@
   firstSpeechSec, loudnessRangeDb, silenceShare, clippingShare; null with no sound) and
   summary.md a "voice and music" line. New module `scripts/watchaudio.mjs` exports `audioRead`,
   `audioLines` and `fft`. stats.tsv is unchanged.
+- Repetition and loops (PLAN R-123, from a user's v0.3.0 spec, item 5): design.json gains
+  `repetition` { frames, uniqueFrameShare, loopScore, loopSimilarity, loopPeriod, loopAt,
+  staticHoldShare }, read from the 32x18 thumbnails the dissolve read already made, before they
+  are dropped. A slideshow, a looped clip and footage that never returns separate on all three
+  (`scripts/watchrepeattest.mjs`). New module `scripts/watchrepeat.mjs`, export `repetitionRead`
+  and `REPEAT`; `watchVideo`'s result gains `repetition`.
 - Long videos refine their cut times from a window around each cut, not a decode of every
   frame (PLAN R-120, from a user's batch): a 5-minute 720p clip with 40 cuts went from 8.2 s to
   1.6 s for the same times. `shots.refined` says `windows` or `whole`. New flags:
