@@ -1,0 +1,227 @@
+/**
+ * Speech, music and silence from the sound alone (PLAN R-122, item 4 of a
+ * user's v0.3.0 brief, 2026-12-05).
+ *
+ * What was reported: run over a few hundred short vertical clips and 5 to 20
+ * minute videos, reelreader could not tell a person talking from music under
+ * the picture or from nothing at all, unless the clip came with subtitles. The
+ * opening read's "sound from 0.0 s" (watchpace.mjs hookRead) fires on the
+ * first loud sample, so a clip that opens on ten seconds of music before
+ * anyone speaks read as one that talks from its first frame. The loudness
+ * column was the only thing the sound gave.
+ *
+ * What this is: a few classic measures on the mono 8 kHz samples watch.mjs
+ * already decodes for the loudness column (no second decode, no model, no
+ * dependency), in 256-sample frames (32 ms) a hop of 128 apart, each
+ * Hann-windowed into a 256-point FFT (31.25 Hz a bin, 0 to 4 kHz):
+ *
+ *   speechBandRatio  the share of a frame's energy between 300 and 3400 Hz,
+ *                    the telephone band, which carries almost all of what
+ *                    makes speech intelligible. The DC bin is left out of
+ *                    the total, so a recording with an offset is not read
+ *                    as all bass.
+ *   spectralFlatness the geometric over the arithmetic mean of the
+ *                    magnitudes: near 0 for a voice or an instrument (energy
+ *                    in harmonics, quiet between them), about 0.85 for white
+ *                    noise (the ratio for Rayleigh-distributed magnitudes).
+ *   zcr              zero crossings per sample pair: low for voiced sound,
+ *                    about 0.5 for white noise.
+ *
+ * each the median over the frames louder than -45 dBFS. And four shares and
+ * times:
+ *
+ *   speechActiveShare, firstSpeechSec  the frames read as a voice, and when
+ *                    the first quarter second of voice starts (seconds from
+ *                    the watched start). A frame is voice when it is loud
+ *                    enough, mostly in the speech band, harmonic (not noise),
+ *                    not hissing, AND the second around it rise and fall
+ *                    the way talk does: the speech band's level, in dB,
+ *                    swings by more than 6 dB, with most of its swing at 3
+ *                    to 8 a second, the rate syllables come at in every
+ *                    language measured (Ding et al. 2017, "Temporal
+ *                    modulations in speech and music"). That last test is
+ *                    what tells talk from music: a sung line or a pad held
+ *                    under a video is as harmonic and as much in the band as
+ *                    a voice, but it does not open and close four or five
+ *                    times a second; the same paper finds music's
+ *                    modulation peaking near 2 a second. Music can still
+ *                    move at a syllable's rate (a strum, a tremolo, eighths
+ *                    on a hi-hat), but it repeats where talk does not: an
+ *                    envelope that matches itself shifted by 0.2 to 1 s over
+ *                    the three seconds around is read as music (this test
+ *                    is from a sibling draft of this read, 2026-12-05). Gaps under 0.2 s
+ *                    between voice frames (a stop consonant, a breath) are
+ *                    closed, as voice detectors do.
+ *   loudnessRangeDb  the 90th less the 10th percentile of the per-sample
+ *                    loudness (stats.tsv's loud_db) over the samples louder
+ *                    than -45 dB: a compressed music bed reads a few dB, a
+ *                    talk with pauses and emphasis reads more.
+ *   silenceShare     the share of frames quieter than -45 dBFS.
+ *   clippingShare    the share of samples at or past 32700 of 32767: sound
+ *                    recorded too hot, flattened at the top.
+ *
+ * Every threshold here is a rule of thumb, chosen from the literature and
+ * checked on signals made in scripts/watchaudiotest.mjs (silence, a steady
+ * tone, a chord held as a music bed, syllable-paced harmonic "speech", noise,
+ * a clipped tone, and music that gives way to speech at 5 s). Not yet held
+ * to real speech with known times: PLAN R-122 names that as the next check.
+ * A singer phrasing in quick syllables can read as voice; rap will.
+ */
+
+const SR = 8000, N = 256, HOP = 128;
+const SILENT_DB = -45, CLIP = 32700;
+const BIN = SR / N;                                  // 31.25 Hz
+const BAND_LO = Math.ceil(300 / BIN), BAND_HI = Math.floor(3400 / BIN); // bins 10..108
+// The voice gates (see the comment above for each one's reason).
+const MIN_BAND = 0.5, MAX_FLAT = 0.5, MAX_ZCR = 0.45;
+const MOD_N = 64;                                    // 1.024 s of frames at 62.5 a second
+const MOD_MIN_DEPTH = 6, MOD_MIN_RATIO = 0.5;
+const MOD_STEP = 8;
+const PER_N = 192, PER_LAG = [12, 64], PER_MAX = 0.6;  // 3 s around; lags 0.2 to 1 s                                  // the modulation window moves 0.128 s at a time
+const FILL_GAP = 0.2, MIN_SPEECH = 0.25;
+
+const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+const WIN = hann(N), MOD_WIN = hann(MOD_N);
+
+/** In-place radix-2 FFT of a real or complex signal; n a power of two. */
+export function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+
+const quant = (xs, p) => { if (!xs.length) return null; const s = Float64Array.from(xs).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))]; };
+const r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
+
+/**
+ * The audio read. `pcm`: mono 8 kHz Int16Array starting at the watched start
+ * (as watch.mjs's decodeAudio gives it); `loud`: the per-sample loudness in
+ * dB (stats.tsv's loud_db), for the loudness range, else the frames' own
+ * levels are used. Null with no samples.
+ */
+export function audioRead(pcm, { loud = null } = {}) {
+  if (!pcm || pcm.length < N) return null;
+  let clipped = 0;
+  for (let i = 0; i < pcm.length; i++) if (pcm[i] >= CLIP || pcm[i] <= -CLIP) clipped++;
+  const F = Math.floor((pcm.length - N) / HOP) + 1;
+  const db = new Float64Array(F), band = new Float64Array(F), flat = new Float64Array(F), zcr = new Float64Array(F), bandDb = new Float64Array(F);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let f = 0; f < F; f++) {
+    const o = f * HOP;
+    let e = 0, zc = 0;
+    for (let i = 0; i < N; i++) {
+      const s = pcm[o + i];
+      e += s * s;
+      if (i && (s >= 0) !== (pcm[o + i - 1] >= 0)) zc++;
+      re[i] = (s / 32768) * WIN[i]; im[i] = 0;
+    }
+    db[f] = 20 * Math.log10(Math.sqrt(e / N) / 32768 + 1e-9);
+    zcr[f] = zc / (N - 1);
+    fft(re, im);
+    let tot = 0, inBand = 0, logSum = 0, magSum = 0;
+    for (let k = 1; k <= N / 2; k++) {
+      const p = re[k] * re[k] + im[k] * im[k], m = Math.sqrt(p);
+      tot += p; if (k >= BAND_LO && k <= BAND_HI) inBand += p;
+      logSum += Math.log(m + 1e-12); magSum += m;
+    }
+    band[f] = tot > 0 ? inBand / tot : 0;
+    const M = N / 2;
+    flat[f] = magSum > 0 ? Math.exp(logSum / M) / (magSum / M) : 1;
+    // The speech band's level, floored 60 dB down so a pause reads as a deep
+    // dip and not as minus infinity.
+    bandDb[f] = Math.max(-60, 10 * Math.log10(inBand / (N * N / 4) + 1e-12));
+  }
+
+  // Syllable-rate modulation of the speech band's level, over 1 s windows (a 2 s window let one 0.3 s breath dominate the envelope's spectrum: on the made speech, 52% voice against 69%)
+  // moved 0.128 s at a time; each frame takes the window centred nearest it.
+  const fps = SR / HOP, modOk = new Uint8Array(F);
+  const lo = Math.round(3 * MOD_N / fps), hi = Math.round(8 * MOD_N / fps), all = Math.round(15 * MOD_N / fps);
+  const mr = new Float64Array(MOD_N), mi = new Float64Array(MOD_N);
+  for (let c = 0; c < F; c += MOD_STEP) {
+    const s0 = Math.max(0, Math.min(F - MOD_N, c - MOD_N / 2)), len = Math.min(MOD_N, F);
+    let mean = 0; for (let i = 0; i < len; i++) mean += bandDb[s0 + i]; mean /= len;
+    let v = 0;
+    for (let i = 0; i < MOD_N; i++) { const d = i < len ? bandDb[s0 + i] - mean : 0; v += d * d; mr[i] = d * MOD_WIN[i]; mi[i] = 0; }
+    const depth = Math.sqrt(v / len) * 2;            // about the swing, peak to trough, of a sine-like envelope
+    fft(mr, mi);
+    let syl = 0, tot = 0;
+    for (let k = 1; k <= all; k++) { const p = mr[k] * mr[k] + mi[k] * mi[k]; tot += p; if (k >= lo && k <= hi) syl += p; }
+    let ok = depth > MOD_MIN_DEPTH && tot > 0 && syl / tot > MOD_MIN_RATIO;
+    // Syllables come at an uneven pace; a beat, a strum or a tremolo repeats.
+    // An envelope that matches itself shifted by 0.2 to 1 s over the three
+    // seconds around (normalised autocorrelation over PER_MAX) is music,
+    // however syllable-like its rate.
+    if (ok) {
+      const p0 = Math.max(0, c + MOD_STEP / 2 - PER_N / 2), p1 = Math.min(F, p0 + PER_N), L = p1 - p0;
+      let m = 0; for (let i = p0; i < p1; i++) m += bandDb[i]; m /= L;
+      let e = 0; for (let i = p0; i < p1; i++) e += (bandDb[i] - m) ** 2;
+      let per = 0;
+      for (let lag = PER_LAG[0]; lag <= PER_LAG[1] && lag < L / 2; lag++) {
+        let cc = 0; for (let i = p0; i + lag < p1; i++) cc += (bandDb[i] - m) * (bandDb[i + lag] - m);
+        per = Math.max(per, (cc / e) * (L / (L - lag)));
+      }
+      if (e > 0 && per > PER_MAX) ok = false;
+    }
+    for (let f = c; f < Math.min(F, c + MOD_STEP); f++) modOk[f] = ok ? 1 : 0;
+  }
+
+  const voiced = new Uint8Array(F);
+  for (let f = 0; f < F; f++) voiced[f] = db[f] > SILENT_DB && band[f] > MIN_BAND && flat[f] < MAX_FLAT && zcr[f] < MAX_ZCR && modOk[f] ? 1 : 0;
+  // Close short gaps between voice frames.
+  const gap = Math.round(FILL_GAP * fps);
+  for (let f = 0, last = -1; f < F; f++) {
+    if (!voiced[f]) continue;
+    if (last >= 0 && f - last > 1 && f - last - 1 <= gap) for (let g = last + 1; g < f; g++) voiced[g] = 1;
+    last = f;
+  }
+  let active = 0, firstSpeechSec = null;
+  const need = Math.ceil((MIN_SPEECH * SR - N) / HOP) + 1;
+  for (let f = 0, run = 0; f < F; f++) {
+    if (voiced[f]) { active++; run++; if (run >= need && firstSpeechSec == null) firstSpeechSec = ((f - run + 1) * HOP) / SR; } else run = 0;
+  }
+
+  const loudIdx = [...db.keys()].filter(f => db[f] > SILENT_DB);
+  const pick = arr => loudIdx.map(f => arr[f]);
+  const levels = (loud ?? [...db]).filter(x => x > SILENT_DB);
+  const p10 = quant(levels, 0.1), p90 = quant(levels, 0.9);
+  return {
+    frames: F,
+    speechBandRatio: r3(quant(pick(band), 0.5)),
+    spectralFlatness: r3(quant(pick(flat), 0.5)),
+    zcr: r3(quant(pick(zcr), 0.5)),
+    speechActiveShare: r3(active / F),
+    firstSpeechSec: firstSpeechSec == null ? null : Math.round(firstSpeechSec * 100) / 100,
+    loudnessRangeDb: p10 == null ? null : Math.round((p90 - p10) * 10) / 10,
+    silenceShare: r3((F - loudIdx.length) / F),
+    clippingShare: Math.round((clipped / pcm.length) * 1e5) / 1e5,
+  };
+}
+
+/** One line for summary.md, or none without a read. */
+export function audioLines(a) {
+  if (!a) return [];
+  const pct = x => `${Math.round(x * 100)}%`;
+  const voice = a.speechActiveShare >= 0.02
+    ? `a voice in about ${pct(a.speechActiveShare)} of it, first at ${a.firstSpeechSec != null ? `${a.firstSpeechSec.toFixed(1)} s` : 'no steady stretch'}`
+    : 'no voice heard';
+  const parts = [voice, `silent ${pct(a.silenceShare)}`];
+  if (a.loudnessRangeDb != null) parts.push(`loudness range ${a.loudnessRangeDb.toFixed(0)} dB`);
+  if (a.clippingShare >= 0.001) parts.push(`clipped on ${(a.clippingShare * 100).toFixed(1)}% of samples`);
+  return [`- voice and music (from the sound alone, a rule of thumb): ${parts.join('; ')}; speech band ${pct(a.speechBandRatio ?? 0)} of the energy, flatness ${a.spectralFlatness?.toFixed(2) ?? '?'}`];
+}
