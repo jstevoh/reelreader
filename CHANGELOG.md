@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The skill and the story brief ask for a morph check on generated clips (each shot's first,
+  middle and last frame) and for the why, the cost and the kind of claim behind each change a
+  critique suggests (PLAN R-118, from a user's review). `CRITIQUE_SECTIONS` asks changed.
 - A still stretch broken by a jump inside one shot (PLAN R-115, from a user's review): each shot
   gains `lurch` (still from, to, the jump's time and size, the pace before), named in the
   summary, the story brief's camera column and its Look closer times. New exports `shotLurch`,

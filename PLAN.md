@@ -572,11 +572,15 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   preset (pacing, loudness, timeline and sheets only) would. Measure first.
 - **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
   single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
-- **R-118** the skill: compare the first, middle and last frame of each shot on the story sheets
-  for image-to-video morphing (a background fixture that warps, a figure that splits); and ask a
-  critique to say why each change would help, for whose goal, at what cost, and whether the
-  claim is measured, perceived or a hypothesis to test. The user's other idea, a second stage
-  with a native audio/video model for speech, music and sync, is advanced mode's (R-62..R-68).
+- ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
+  each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
+  splits or merges, a face or lettering that changes shape), and ask every suggested change in
+  Judgment for its why, its cost and whether it is measured, seen or a hypothesis to test. The
+  skill also says the before/after diff compares sound (R-114) and that Look closer asks for a
+  jump after a still stretch (R-115). watchstorytest (i), 2 new. The user's other idea, a second
+  stage with a native audio/video model for speech, music and sync, is advanced mode's
+  (R-62..R-68). Gap: nothing measures whether critiques now give reasons; the next critique
+  eval (testset/general-film-critique.md) should carry one.
 
 ### Platforms
 
