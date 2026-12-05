@@ -371,6 +371,8 @@ misreads on liquid footage. In order within each group, groups in order.
   the runners, so a job cannot read the owner's home (needs the owner's admin password once);
   **R-7b** a watchdog that moves the Mac parts to nothing when the Mac sleeps after the probe
   said awake (today such a run waits for the Mac to wake).
+  Fixed the same day: `vars` are read when a run is made, so the probe measures the heartbeat's
+  age against the run's start, not the job's (a queued probe skipped an awake Mac on #52).
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
@@ -680,6 +682,24 @@ spec of five bottlenecks, each checked against the code before it was taken:
   would give one); a change of colour or brightness on the beat (a flash) is not counted unless
   it moves the motion column; not yet tried on real music videos or ChromaGlass takes against a
   track; watchwords and the batch rank still use only the cut share.
+
+- ~~**R-140**~~ shipped: faces on screen, turned to the camera, and expression (the owner's
+  2026-12-05 list, item 6). `scripts/watchfaces.mjs` reads the frames the shot scale read already
+  decoded: screen time (each shot's share of frames with a face, weighted by its length),
+  turned to the camera from YuNet's five landmarks (nose within 0.2 eye distances of the eyes'
+  middle and within 0.17 of the frontal 0.49 down to the mouth line; about 18 degrees), and,
+  opt-in with `--expressions`, opencv_zoo's MobileFaceNet expression model (Apache 2.0, 4.8 MB,
+  seven expressions, softmax kept) on the largest face aligned to 112x112 by the landmarks.
+  The in-repo runner matches onnxruntime's seven outputs within 0.01 on the test portrait; the
+  portrait reads happy 1.00 (and mirrored); a made film of close-up, nobody, medium close-up
+  reads 67% on screen, 100% of 6 frames turned to the camera, happy in 6 of 6; opening
+  towardCamera 2/3 for the hook. About 0.3 s a face for expressions, nothing extra for the rest.
+  watchfacestest, 32 new. Gaps: **R-140b** a real head turn graded by hand (only made
+  landmarks test the turned-away side; no turned-head photo with a clean licence in testdata
+  yet); **R-140c** eye gaze itself needs a larger face crop than 320 high gives (decode the face
+  box again at full size); **R-140d** expression on real footage against a hand-labelled set
+  (RAF-DB and AffectNet are research-only: eval, never shipped); YuNet's landmarks follow an
+  in-frame tilt only in part (0.06 rad for 0.35), so roll is not reported.
 
 ### Platforms
 

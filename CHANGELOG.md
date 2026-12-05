@@ -9,6 +9,20 @@
   "beat sync" line. New exports in `scripts/watchshots.mjs`: `offsetRead`, `binomTail`,
   `motionAccents`, `motionOnBeat`, `syncLines` and the `ACCENT_*` constants.
 
+- Faces on screen, turned to the camera, and expression (PLAN R-140, the owner's list of what
+  short-video audiences answer to, item 6). From the faces the shot scale read already finds:
+  summary.md's `faces` line and design.json `scale.faces` { frames, framesWithFace, screenTime,
+  screenSeconds, mostFaces, toward { share, frames, margin }, expressions, perShot }, and
+  `scale.opening.towardCamera` for the hook. Turned to the camera is read from YuNet's five
+  landmarks (the head, not the eyes). `--expressions` (opt-in, passed on by `--batch`) adds the
+  largest face's expression from opencv_zoo's facial expression model (Apache 2.0, 4.8 MB,
+  fetched on first use, SHA-256 checked; `REELREADER_EXPRESSION_MODEL` offline), with the
+  model's probabilities. New module `scripts/watchfaces.mjs` (exports `faceRead`, `faceLines`,
+  `headTurn`, `similarity`, `alignedInput`, `expressionOf`, `loadExpressions`, `EXPR_MODEL`,
+  `EXPRESSIONS`, `TEMPLATE`); `detectFaces` gains each face's `kps`; `modelBytes` takes
+  `model`, `envKey`, `what` and `off`; `scaleRead` takes `expressions` and `exprModel`; the
+  in-repo .onnx runner runs PRelu, Flatten and Gemm.
+
 ## 0.3.0 (2026-12-05)
 
 A user's two batch reviews of 0.2.4 (R-111..R-123). Two changes can break a caller: a
