@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+The script's arc from subtitles (PLAN R-210). Additive.
+
+- design.json `subtitles` (`source`, `arc`) and a summary line "script" when `--subs` is given or
+  an .srt/.vtt sits beside the clip: `totalWpm`, `q1Ttr`..`q4Ttr`, `midVsEarlyTtrRatio`,
+  `lateVsEarlyTtrRatio`, `q2NewVocabRate`, `lateNewVocabRate`, `q1Q4CallbackRate`,
+  `signpostRatePer1k`, `fillerRatePer1k`, `introFluffHits` (and `introFluff`, `words`, `cues`,
+  `firstWordSec`, `wordsPerQuarter`, `quarterStartSec`, `droppedRepeats`, `durationSec`). Read
+  over the whole subtitle file, not only the watched span. Plain JavaScript, no dependency.
+  Without subtitles nothing is added. Its bars are the config's `weights.script`.
+- New module `scripts/watchscript.mjs` (`scriptArc`, `subtitlesRead`, `scriptLines`,
+  `scriptWeights`, `spokenText`, `wordsOf`, `contentKey`, `dropRepeats`, `STOP`), and its known
+  answers in `scripts/watchscripttest.mjs`. The library's result carries `subtitles`.
+
 ## 0.3.10 (2026-12-06)
 
 Three more of the varied-clip misses. Additive; new weights keys, no default read removed.

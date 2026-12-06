@@ -87,6 +87,7 @@ import { deadStretchRead, deadLines } from './watchdead.mjs';
 import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
 import { endingRead } from './watchending.mjs';
 import { cadenceRead, cadenceLines } from './watchcadence.mjs';
+import { subtitlesRead, scriptLines } from './watchscript.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
 import { overall } from './watchoverall.mjs';
 import { describe } from './watchwords.mjs';
@@ -1144,6 +1145,9 @@ async function watch() {
     if (!fs.existsSync(subsFile)) fail(`--subs: no file ${subsFile}`, 2);
     subs = { source: path.basename(subsFile), cues: parseSubtitles(fs.readFileSync(subsFile, 'utf8')) };
   }
+  // The script's arc from the same cues, over the whole file, not only the
+  // watched span: words cost nothing to read (R-210, scripts/watchscript.mjs).
+  const subtitles = subtitlesRead(subs, { duration: pr.duration });
   // Story sheets: every shot's first, middle and last frame (R-72).
   const sPicks = storyPicks(rows, shots);
   let storySheets = [];
@@ -1165,9 +1169,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, text, hook, pace, camera, repetition, ending, cadence, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, camera, repetition, ending, cadence, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), deadStretches, platform, weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1194,6 +1198,7 @@ async function watch() {
     ...audioLines(audio),
     ...deadLines(deadStretches, stamp),
     ...cadenceLines(cadence, stamp),
+    ...scriptLines(subtitles),
     ...(moment ? [`- best moment: ${stamp(moment.from)} to ${stamp(moment.to)} (${moment.why}); its frame at ${stamp(moment.at)}`] : []),
   ];
   const lines = [

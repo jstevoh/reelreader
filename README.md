@@ -151,7 +151,7 @@ reelreader <file> --no-text                 # no on-screen text read
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
-reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
+reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them

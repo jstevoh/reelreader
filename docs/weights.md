@@ -435,6 +435,18 @@ targets) are not weights: they are facts with a source and a date, in
 | `scale.every`, `scale.maxFrames` | 1, 300 | Faces are looked for one frame every `every` seconds (at least three a shot), spread wider so a film never costs more than `maxFrames` detections (R-172). |
 | `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
 
+### `script`: the script's arc from subtitles (`watchscript.mjs`)
+
+Read only when there is a subtitle file (`--subs`, or an .srt or .vtt beside the clip). The word
+lists (function words, signposts, fillers, housekeeping phrases) are part of what each measure
+means and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `script.minWords` | 40 | Under this many words the quarters (type-token ratios, new words, callbacks) are null. |
+| `script.introShare` | 0.15 | Housekeeping phrases are counted in this first share of the words. |
+| `script.repeatRun` | 3 | A run of this many identical lines in a row (a transcript's loop) keeps its first. |
+
 ### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
 
 | Key | Default | What it does |
