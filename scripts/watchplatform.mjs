@@ -214,7 +214,7 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
   let [sw, sh] = (stored ?? `${w}x${h}`).split('x').map(Number);
   if ((sw > sh) !== (w > h) && sw !== sh) [sw, sh] = [sh, sw];
   const short = Math.min(sw, sh);
-  const out = { aspect: r2(a), shape: Math.abs(a - 9 / 16) < 0.02 ? '9:16' : Math.abs(a - 16 / 9) < 0.04 ? '16:9' : Math.abs(a - 1) < 0.02 ? '1:1' : Math.abs(a - 4 / 5) < 0.02 ? '4:5' : a < 1 ? 'vertical' : 'wide',
+  const out = { aspect: r2(a), shape: Math.abs(a - 9 / 16) < 0.02 ? '9:16' : Math.abs(a - 16 / 9) < 0.04 ? '16:9' : Math.abs(a - 1) < 0.02 ? '1:1' : Math.abs(a - 4 / 5) < 0.02 ? '4:5' : Math.abs(a - 4 / 3) < 0.02 ? '4:3' : a < 1 ? 'vertical' : a < 16 / 9 ? 'landscape, narrower than 16:9' : 'wide',
     size: `${sw}x${sh}`, duration: duration != null ? r1(duration) : null, loudness: loudness ?? null, platforms: {} };
   const boxes = [...overlays.map(b => ({ ...b, kind: 'still overlay' })), ...textBoxes.map(b => ({ ...b, kind: 'text' }))];
   const W = platformWeights(), L = W.loudness;

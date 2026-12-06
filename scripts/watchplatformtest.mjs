@@ -44,6 +44,9 @@ const say = x => (x ? `${x.ok ? 'ok' : 'not ok'}: ${x.got}${x.note ? `; ${x.note
   check('(a) ... and the wrong shape for YouTube, filling under a third of its screen', !C(v, 'youtube', 'aspect').ok && /fills 32%/.test(C(v, 'youtube', 'aspect').note), say(C(v, 'youtube', 'aspect')));
 
   const wide = platformRead({ ...base, w: 1920, h: 1080, stored: '1920x1080' });
+  // R-183: a 4:3 frame (1280x960) was called "wide"; it is narrower than 16:9.
+  const fourThree = platformRead({ ...base, w: 1280, h: 960, stored: '1280x960' }), threeTwo = platformRead({ ...base, w: 1440, h: 960, stored: '1440x960' });
+  check('(a) 4:3 is named 4:3 and 3:2 "landscape, narrower than 16:9", not "wide"', C(fourThree, 'youtube', 'aspect').got === '4:3' && /narrower than 16:9/.test(C(threeTwo, 'youtube', 'aspect').got), say(C(fourThree, 'youtube', 'aspect')));
   check('(a) 16:9: not a Short', !C(wide, 'shorts', 'aspect').ok && /not a Short/.test(C(wide, 'shorts', 'aspect').note), say(C(wide, 'shorts', 'aspect')));
   check('(a) 16:9: fills 32% of a TikTok screen, bars above and below; fits YouTube', /fills 32%.*above and below/.test(C(wide, 'tiktok', 'aspect').note) && wide.platforms.youtube.fits, say(C(wide, 'tiktok', 'aspect')));
 

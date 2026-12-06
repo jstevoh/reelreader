@@ -395,7 +395,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - **R-182** a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
   shrinking into a box over slides) reads as no cut and a camera "pan left and tilt up and pull
   out and roll". R-10's transitions do not list a squeeze.
-- **R-183** small wording faults. TransNet's "in 237 frames (14 s)" reads as the clip's length;
+- **R-183** small wording faults (the TransNet line and the 4:3 name shipped with R-184; the rest open). TransNet's "in 237 frames (14 s)" reads as the clip's length;
   it is the time the model took (the clip is 7.9 s). A 4:3 frame (1280x960) is called "wide" in
   platform fit. A clip with no motion prints "motion in the opening 170.6× the rest's",
   "NaN swells a minute, calm NaN%". A title-card opening gives the hook "motion not read (fewer
@@ -403,7 +403,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   moment comes about halfway, at 0:18" of 50 s. A jump cut inside one framing (the made beat reel
   at 19.0 s) is not counted. Expression "mostly disgust, 0.61" on a man talking calmly
   (TelevisionClip_720P-1b61), a case for R-140d.
-- **R-184** Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
+- ~~**R-184**~~ shipped (Tesseract spawned with `OMP_THREAD_LIMIT=1`; under load 53.4 s -> 0.84 s for eight crops, idle 1.03 s -> 0.85 s). Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
   spin against each other when other work shares the cores. Eight crops took 53 s with two other
   reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it
   when spawning Tesseract.

@@ -382,9 +382,25 @@ export function findReader(env = process.env, platform = process.platform) {
   return null;
 }
 
+/**
+ * The environment Tesseract runs in: the caller's, with OMP_THREAD_LIMIT=1.
+ * Tesseract is built with OpenMP, and each call starts a thread per core
+ * that spins while it waits for the others. With the rest of a watch (or a
+ * second watch beside it) on the same cores those threads fight, and a crop
+ * that takes a tenth of a second alone takes several. Measured on 4 cloud
+ * cores with two other watches running (PLAN R-184): eight caption crops
+ * took 53 s with the default and 0.8 s with one thread, and a 20 s clip's
+ * text read took about four minutes. Our crops are small single blocks, so
+ * one thread loses nothing on an idle machine either. A caller that sets
+ * OMP_THREAD_LIMIT itself keeps its own value.
+ */
+export function tesseractEnv(env = process.env) {
+  return { ...env, OMP_THREAD_LIMIT: env.OMP_THREAD_LIMIT ?? '1' };
+}
+
 /** Tesseract on one PNG as a single block: { text, conf } from its TSV, words at minConf and over. */
 function tesseract(bin, file, minConf) {
-  const r = spawnSync(bin, [file, 'stdout', '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true });
+  const r = spawnSync(bin, [file, 'stdout', '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true, env: tesseractEnv() });
   if (r.status !== 0) return { text: '', conf: 0 };
   const words = [], confs = [];
   for (const line of r.stdout.split(/\r?\n/).slice(1)) {
