@@ -478,6 +478,18 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   (d) No report.html section yet; the hitch list is in design.json only.
 
+- **R-195** a missed frame on a variable-rate take is counted twice: when a renderer misses a
+  refresh and its clock catches up, the timestamps have a gap and the next frame carries two
+  frames of motion, so `cadenceFromFrames` reports a gap and then a skip on the frame that closes
+  it (the step is judged per frame, not per second of its interval). A made 60 fps travelling
+  wave with one frame left out of the clock and the motion kept to time reads a gap at 3.000 s
+  and a skip at 3.033 s; a Chromium MediaRecorder take with 3 planted undrawn refreshes reads 5
+  gaps and 3 skips. Normalise the step by its interval, or fold a skip that closes a gap into the
+  gap. Found by ChromaGlass adopting 0.3.7 (its jitter run, 2026-12-06), which folds them itself
+  until a release does.
+- **R-196** MediaRecorder's first interval reads as a gap at 0.000 s in every Chromium take tried,
+  clean or not (the encoder starting). Leave out a recording's first interval, or mark it as the
+  recorder's start rather than a gap.
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
