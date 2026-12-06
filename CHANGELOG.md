@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `compare` and `benchmark` read how a liquid moves (PLAN R-197). A batch row carries the flow
+  read (`physics`: own speed, carried, turnover, whole-picture share; new export `physicsRow`
+  in watchbatch.mjs), and the comparison adds ten measures: those four, form lifetime, the
+  detail spectrum, forms a frame, form size, the coloured share and the near-black share.
+  Additive: old benchmarks lack the new measures and simply skip them.
+
 ## 0.3.10 (2026-12-06)
 
 Three more of the varied-clip misses. Additive; new weights keys, no default read removed.

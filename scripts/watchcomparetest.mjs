@@ -25,12 +25,22 @@
  *   (e) the command line: `reelreader compare … --against benchmark.json`
  *       exits 0 and writes compare.md and compare.json; a finished batch
  *       folder as the clip compares every clip of it; no --against exits 2
- *       with the usage line.
+ *       with the usage line;
+ *   (f) how a liquid moves (R-197): a batch row's flow read (own speed,
+ *       carried, turnover, whole-picture share) and the card's lifetime and
+ *       spectrum reach the benchmark; a row with no flow read is skipped, not
+ *       read as zero; end to end, five takes of blobs drifting 0.3 px a frame
+ *       against one at 3 px a frame put the fast one's own flow past the 90th
+ *       percentile ("faster flow") while its pace (no cuts anywhere) is not
+ *       called out.
  *
  * Mutants (each tried by hand, 2026-12-05, each turned this red): percentile
  * counting equal values as below (a: 100th, not 50th); the self-skip removed
  * (c, d: left out 0); the side thresholds moved to the median (c: the median
  * clip called faster; (d) alone missed it, its slow takes being equal); the folder kept in the file name (b, d).
+ * And for (f), 2026-12-06: batchRow without its physics (f: the drifting takes have no
+ * flow read); the liquid measures' words swapped (f: "slower flow"); a null flow read
+ * kept as 0 (f: the skipped row).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -127,6 +137,34 @@ check('(e) compare exits 0 and writes compare.md and compare.json', r1.status ==
 check('(e) a batch folder as the clip compares each clip, each left out of itself', cj?.clips?.length === 5 && cj.clips.every(c => c.left === 1), `${cj?.clips?.length} clips`);
 const r2 = run(['compare', fast]);
 check('(e) no --against exits 2 with the usage line', r2.status === 2 && /--against/.test(r2.stderr), r2.stderr.trim());
+
+// ─── (f) how a liquid moves (R-197) ──────────────────────────────────────────
+// A row's flow read is carried into the benchmark, and a liquid take is placed among liquid
+// takes on it. Known answer: five takes of drifting blobs at 0.3 px a frame, one shot each,
+// and a take of the same blobs at 3 px a frame, ten times faster: its own flow speed is above
+// every reference, so past the 90th percentile and called "faster flow", and its pace (no
+// cuts in any of them) is not called out at all.
+const lrow = (key, own) => ({ key, input: `${key}.mp4`, span: 10, read: { lifetime: 2, spectrum: -2.5 }, physics: { own, carried: 0.3, turnover: 2, wholeShare: 0.1 } });
+const lb = makeBenchmark([1, 2, 3, 4, 5].map(k => lrow(`l${k}`, k)), { name: 'liquid rows' });
+check('(f) the flow read reaches a benchmark row: own, carried, turnover, whole share, lifetime, spectrum',
+  ['own', 'carried', 'turnover', 'wholeShare', 'lifetime', 'spectrum'].every(id => typeof lb.clips[0].values[id] === 'number'), Object.keys(lb.clips[0].values).join(' '));
+const lf = Object.fromEntries(compareClip({ own: 9 }, lb).lines.map(l => [l.id, l]));
+check('(f) a row with no flow read is skipped, not taken for zero', !('own' in makeBenchmark([{ key: 'z', input: 'z.mp4', read: {}, physics: null }]).clips[0].values));
+check('(f) faster than all five rows: faster flow', lf.own?.side === 'hi' && lf.own.words === 'faster flow', JSON.stringify(lf.own));
+const ldir = path.join(dir, 'drift');
+fs.mkdirSync(ldir);
+for (let k = 0; k < 5; k++) { const t = blobTake(40 + k, [...PAL[k % 4], [200, 200, 40]], 0.3, W, H); await make(path.join(ldir, `drift-${k}.webm`), f => t(f)); }
+const quickT = blobTake(49, [...PAL[2], [200, 200, 40]], 3, W, H);
+const quick = path.join(dir, 'quick.webm');
+await make(quick, f => quickT(f));
+const LO = { ...WO, liquid: true };
+const { bench: lbench, file: lfile } = await command('benchmark', { name: 'drifting blobs' }, { ...LO, input: ldir, out: path.join(dir, 'lbench') }, watchVideo);
+const own = lbench.clips.map(c => c.values.own);
+check('(f) the drifting takes have a flow read', own.every(v => typeof v === 'number' && v > 0), own.map(v => v?.toFixed(2)).join(', '));
+const lq = await command('compare', { against: lfile }, { ...LO, input: quick, out: path.join(dir, 'cmp-quick') }, watchVideo);
+const lq2 = Object.fromEntries(lq.results[0].lines.map(l => [l.id, l]));
+check('(f) ten times faster blobs: own flow above the 90th percentile, "faster flow"', lq2.own?.pct > 90 && lq2.own.words === 'faster flow', `${lq2.own?.value?.toFixed(2)} %/s against ${own.map(v => v?.toFixed(2)).join(', ')}, ${lq2.own?.pct}`);
+check('(f) and its pace is not called out (no cuts in any of them)', !lq2.cutsPerMin?.side, JSON.stringify(lq2.cutsPerMin ?? null));
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} passed`);
