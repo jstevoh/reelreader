@@ -39,7 +39,9 @@
  *       the band, does the work;
  *   (j) end to end: a 12 s film made with ffmpeg, a tone for 4 s then the
  *       speech, watched; design.json has audio with first speech near 4 s
- *       and summary.md the voice line; a film with no sound has audio null.
+ *       and summary.md the voice line; a film with no sound has audio null;
+ *   (k) the voice under the chord at about its own level, not ducked, is
+ *       still a voice, and the chord alone is none (R-178).
  *
  * Mutants (each tried by hand, 2026-12-05, each turned this red): the
  * modulation gate removed (c, d, h, i, j), the flatness gate removed (f, the
@@ -151,6 +153,15 @@ let speechA;
 {
   const a = audioRead(toPcm(gen(12, t => chord(t) * 0.2 + (t >= 5 ? voice(t - 5) : 0))));
   check('h: 5 s of music, then speech: first speech within 0.3 s of 5.0 s', near(a.firstSpeechSec, 5, 0.3), show(a));
+}
+// (k) a voice under a score, not ducked (PLAN R-178)
+{
+  // The same voice under the held, swelling chord at one and a half times
+  // the level of (h)'s ducked bed, about the voice's own: the chord fills
+  // the band between syllables. Before the floor-relative level it read 0%
+  // voice; the chord alone stays no voice.
+  const a = audioRead(toPcm(gen(12, t => chord(t) * 1.5 + voice(t)))), m = audioRead(toPcm(gen(12, t => chord(t) * 1.5)));
+  check('k: a voice under a chord at its own level is a voice over 60% of the clip; the chord alone is none', a.speechActiveShare > 0.6 && m.speechActiveShare === 0, `${a.speechActiveShare} vs ${m.speechActiveShare}`);
 }
 // (i) the voice at a 25 Hz flutter
 {

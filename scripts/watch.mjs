@@ -1015,7 +1015,18 @@ async function watch() {
   const cfgMode = loadConfig().mode;
   const [forced, how] = opt.liquid === true || opt.liquid === false ? [opt.liquid, opt.liquid ? '--liquid' : '--general']
     : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
+  // On-screen text: when words are up, how long, where, how much of the
+  // frame, burned-in captions, and the words when a reader is on the machine
+  // (R-64, scripts/watchtext.mjs). Like the scale read, a failure costs this
+  // line and never the watch. Read before the mode, as words up most of
+  // the time vote against a liquid read (R-185).
+  let text = null;
+  if (opt.text) {
+    try { text = await textRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from, span }); }
+    catch (e) { const msg = String(e.message ?? e).split('\n')[0]; text = { error: msg, lines: [`- on-screen text: not read, ${msg}`] }; }
+  }
   const cueM = cueNumbers({ rows: useRows, cuts: activeCuts, span: activeSpan, shape: sh, design: ds, physics: ps });
+  if (text && !text.error) cueM.text = text.share;
   // Faces vote against liquid (R-171): looked for in eight frames, only
   // when the footage's cues (or the page and all but one of them) would
   // read it as liquid, since a general read needs no veto. A failure costs
@@ -1104,15 +1115,6 @@ async function watch() {
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
-  // On-screen text: when words are up, how long, where, how much of the
-  // frame, burned-in captions, and the words when a reader is on the machine
-  // (R-64, scripts/watchtext.mjs). Like the scale read, a failure costs this
-  // line and never the watch.
-  let text = null;
-  if (opt.text) {
-    try { text = await textRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from, span }); }
-    catch (e) { const msg = String(e.message ?? e).split('\n')[0]; text = { error: msg, lines: [`- on-screen text: not read, ${msg}`] }; }
-  }
   // Frame cadence: repeated, skipped and missing frames at the file's own
   // frame rate, which the samples above are too far apart to see (R-166,
   // scripts/watchcadence.mjs). Its own decode of every frame, small; like the

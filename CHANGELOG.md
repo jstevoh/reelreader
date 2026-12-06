@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.10 (2026-12-06)
+
+Three more of the varied-clip misses. Additive; new weights keys, no default read removed.
+
+- Words on screen half the time or more read the clip as general footage, as faces do
+  (`mode.maxTextShare`, PLAN R-185): a card, a page or a lyric video is not a light show. The
+  on-screen text read now runs before the liquid-or-general read; the mode line says
+  "words on screen N% of the time" and design.json's mode carries `text`.
+- A squeeze, a picture shrinking into a box or growing out of one, is named and left out of the
+  camera's moves (`camera.squeezeMin`, `squeezeOff`, `squeezeShare`, PLAN R-182). A lecture's
+  camera picture squeezed into a box at the bottom right read "pan left and tilt up and pull out
+  and roll"; it now reads "squeeze into a box at the bottom right", with a "squeezes" summary
+  line and design.json `camera.squeezes`. Six other clips, handheld and game footage among them,
+  read none. New export `fixedPoint`.
+- A voice under a held score is heard (`audio.holdSec`, part of PLAN R-178): the speech band's
+  level above each bin's own floor over 1.5 s is tested for the syllable swing as well as the
+  band's own level. A made voice under a chord at its own level read 0% voice, now 79%; three
+  films without dialogue read about as before (3.5 to 3.7%, 2.6 to 3.0%, 0%).
+
 ## 0.3.9 (2026-12-06)
 
 On-screen text holds a big growing title on every platform (part of PLAN R-173). No default

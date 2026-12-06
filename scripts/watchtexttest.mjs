@@ -22,6 +22,7 @@
  *   (h) the words, exactly, when a reader is on this machine (Tesseract or
  *       macOS Vision); CI on Linux installs Tesseract so this runs there
  *   (j) a title that grows and two stacked caption lines (R-173, R-177)
+ *   (k) words up most of the time vote against the liquid read (R-185)
  *   (i) end to end: watchVideo puts the read in design.json and summary.md,
  *       and --no-text leaves it out
  */
@@ -31,12 +32,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
+import { readMode } from './watchmode.mjs';
 import { textRead, textRate, sameWords, classify, otsuGrey, findReader, textOptions, tesseractEnv, TEXT } from './watchtext.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
 const near = (a, b, tol = 0.26) => a != null && Math.abs(a - b) <= tol;
 const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.words]));
+
+// ─── (k) words up most of the time vote against the liquid read (R-185) ────
+// A show's stand-by card (a drawn "PLEASE STAND BY", text up all of it) read
+// general only from its cuts; a still card passes the liquid cues. Words up
+// 90% of the time read general over three passed cues and say so; a title
+// over the first fifth, no text read, or --liquid leave the liquid read.
+{
+  const pass = { cutsPerMin: 0, wholeShare: 0.3, own: 2.7, black: 0.41, colourfulness: 40 };
+  const card = readMode({ m: { ...pass, text: 0.9 } }), title = readMode({ m: { ...pass, text: 0.2 } });
+  const none = readMode({ m: pass }), asked = readMode({ forced: true, how: '--liquid', m: { ...pass, text: 1 } });
+  check('(k) words up 90% of the time read general over three passed cues; a title up 20%, none read, or --liquid stay liquid',
+    card.liquid === false && /words on screen 90% of the time/.test(card.line) && card.text === 0.9
+      && title.liquid === true && none.liquid === true && asked.liquid === true,
+    `card: ${card.line}`);
+}
 
 // ─── (a) the parts ──────────────────────────────────────────────────────────
 {

@@ -109,6 +109,7 @@ enough.
 | `audio.periodicMax` | 0.6 | Most self-similarity of the level over 3 s at lags of 0.2 to 1 s: above it the pulse is a beat, music, not speech. |
 | `audio.fillGapSec` | 0.2 | Gaps between voiced frames up to this long are filled. |
 | `audio.minSpeechSec` | 0.25 | The first voiced run at least this long is where speech starts (`firstSpeechSec`). |
+| `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
 
@@ -145,6 +146,7 @@ the track is taken and stay in the code.
 | `camera.shakeWinSec` | 1 | The running median the wander is taken about, in seconds. |
 | `camera.residMax` | 0.6 | A tracked point whose block match left more than this residual is not used. |
 | `camera.readMin` | 0.5 | A shot is "not read" when under this share of its pairs gave a fit. |
+| `camera.squeezeMin`, `camera.squeezeOff`, `camera.squeezeShare` | 0.2, 0.6, 0.6 | A squeeze (a picture shrunk into a box or grown out of one, an editor's move, not the camera's): pairs growing or shrinking `squeezeMin` a second or more about a point `squeezeOff` of the way from the centre to the edge, fitted on `squeezeShare` of their blocks, barely turning; two in a row about the same place, or one at twice the growth and four fifths fitted. |
 
 ### `card`: the report card (`watchcard.mjs`)
 
@@ -323,6 +325,7 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
 | `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
+| `mode.maxTextShare` | 0.5 | Words on screen (marks not counted) this share of the time or more read the clip as general, whatever the cues and the page say: a card, a page or a lyric video, not a light show. |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
 
 ### `overall`: the arc and character in sentences (`watchoverall.mjs`)
