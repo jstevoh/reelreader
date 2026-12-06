@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.7 (2026-12-06)
+
+A frame-cadence read for jitter, and two weights bugs ChromaGlass hit bumping to 0.3.5.
+
+### Frame cadence
 
 A frame-cadence read (PLAN R-166). Additive.
 
@@ -11,6 +15,19 @@ A frame-cadence read (PLAN R-166). Additive.
   `cadence: false`) skips it; its bars are the config's `weights.cadence`.
 - New module `scripts/watchcadence.mjs` (`cadenceRead`, `cadenceFromFrames`, `cadenceLines`,
   `cadenceWeights`, `CADENCE`), and its known answers in `scripts/watchcadencetest.mjs`.
+
+### Weights fixes
+
+Two weights bugs ChromaGlass hit bumping to 0.3.5 (PLAN R-168, R-169). No default changes.
+
+- A failed config no longer sticks. `useConfig(file)` that throws (missing, not JSON, a mode that
+  is not auto, liquid or general) keeps the config before it, and a `watchVideo` that throws
+  resets the config and the program's weights to the usual search. Before, a later
+  `compareReads` or `reportCard` with no config read the bad file again and threw.
+- A module loaded twice (a `?q` cache-buster beside the plain import) no longer throws
+  `weights section "…" is defined twice`: the same defaults under the same name are one section.
+  Different defaults under one name still throw.
+- watchweightstest (k) and (l) check both.
 
 ## 0.3.6 (2026-12-06)
 
