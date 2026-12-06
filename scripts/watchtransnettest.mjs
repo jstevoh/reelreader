@@ -31,6 +31,7 @@
  *       MODEL_MISSES) is held as a miss.
  *   (f) a model that cannot be had is a line, not a failure: the run goes on
  *       with the rules' cuts and says TransNet V2 did not run.
+ *   (h) dark, low-contrast frames are stretched to full range first (R-181);
  *   (g) torn tape is not a shot (R-164, mergeDropouts): on the made frames,
  *       with eight frames of noise laid between shot 1 and shot 2 and the
  *       network's two firings around them, one cut is left, at the first;
@@ -44,7 +45,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readZip, readStateDict, readPth, modelBytes, prepare, predict, transitions, windows, mergeDropouts, MODEL, W, H } from './watchtransnet.mjs';
+import { readZip, readStateDict, readPth, modelBytes, prepare, predict, transitions, windows, mergeDropouts, stretchLevels, MODEL, W, H } from './watchtransnet.mjs';
 
 /**
  * The made frames for (b) and (c): Uint8Array [160][27][48][3]. Each shot is
@@ -151,6 +152,24 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   check('(c) the two hard cuts, on their frames', cutsAt.join(',') === made.cuts.join(','), `cuts at frames ${cutsAt.join(', ') || 'none'}`);
   check('(c) the dissolve as one gradual transition inside its span', grad.length === 1 && Math.abs(grad[0].from - made.dissolve.from) <= 2 && Math.abs(grad[0].to - made.dissolve.to) <= 2,
     grad.map(v => `${v.from}–${v.to}`).join(', ') || 'none');
+
+  // (h) dark footage stretched to full range before the model (R-181): the
+  // made frames as they are fill the range and are left untouched; darkened
+  // to the Spring film's range (values a third as bright, a dim blue cast)
+  // they are stretched, and read the two cuts and the dissolve as the full
+  // range frames do.
+  {
+    const full = made.frames.slice();
+    const untouched = stretchLevels(full) === null && full.every((v, i) => v === made.frames[i]);
+    const dark = made.frames.map((v, i) => Math.round(4 + v * (i % 3 === 2 ? 0.48 : 0.36)));
+    const raw = transitions(...Object.values(await predict(pth, dark.slice(), made.n)));
+    const lv = stretchLevels(dark);
+    const st = transitions(...Object.values(await predict(pth, dark, made.n)));
+    const ok = v => v.filter(x => x.kind === 'cut').map(x => x.at).join(',') === '40,80' && v.filter(x => x.kind === 'gradual').length === 1;
+    const say = v => v.map(x => `${x.kind} ${x.at}`).join(', ') || 'none';
+    check('(h) full-range frames are left as they are; dark ones are stretched and read both cuts and the dissolve', untouched && lv && lv.gain > 2 && ok(st),
+      `levels ${JSON.stringify(lv)}; dark as it was: ${say(raw)}; stretched: ${say(st)}`);
+  }
 
   // (d) the weights are checked.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'transnet-'));

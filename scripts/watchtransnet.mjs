@@ -543,6 +543,38 @@ export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0 }) {
 }
 
 /**
+ * Dark, low-contrast footage stretched to full range before the model sees
+ * it, in place: the clip's 1st and 99th percentile of every channel value
+ * mapped to 0 and 255, when they span under LEVELS_SPAN (192) of the 256
+ * levels, the gain held to LEVELS_GAIN (3). Returns { lo, hi, gain } or
+ * null when the clip already fills the range (left as it is).
+ * Why (PLAN R-181). TransNet V2 found 2 of 5 made 1 s dissolves between
+ * shots of Spring (the Blender open movie, dark blue night forest, its
+ * values 4 to 127 at the 1st and 99th percentile), read one more false cut,
+ * and missed the girl plainly fading into the trees at 8.5 s; the made reels
+ * of R-84, full range, read 0.98. The model was trained on broadcast and
+ * web video at full range; at half range a dissolve is half the change it
+ * learned. Stretched, the same clip reads all 5 dissolves (4.58, 8.58,
+ * 12.54, 16.58 and 20.58 s, each within 0.1 s of its centre), keeps its 2
+ * real hard cuts (3.1 and 15.5 s, inside the source shots) and loses the
+ * false one at 24.2 s. One stretch for the whole clip, not frame by frame:
+ * a per-frame stretch would flatten a fade to black into no change at all.
+ */
+const LEVELS_SPAN = 192, LEVELS_GAIN = 3;
+export function stretchLevels(frames) {
+  const hist = new Float64Array(256);
+  for (let i = 0; i < frames.length; i++) hist[frames[i]]++;
+  const at = q => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= q * frames.length) return v; } return 255; };
+  const lo = at(0.01), hi = at(0.99);
+  if (hi - lo >= LEVELS_SPAN || hi <= lo) return null;
+  const gain = Math.min(LEVELS_GAIN, 255 / (hi - lo));
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.max(0, Math.min(255, Math.round((v - lo) * gain)));
+  for (let i = 0; i < frames.length; i++) frames[i] = lut[frames[i]];
+  return { lo, hi, gain: Math.round(gain * 100) / 100 };
+}
+
+/**
  * The whole read for one clip (or the window from..to of it): transitions
  * with times in the clip's seconds. Throws when the weights cannot be had;
  * watch.mjs turns that into a line and keeps its own cuts.
@@ -552,9 +584,10 @@ export async function transnetRead({ file, ff = 'ffmpeg', from = 0, to = 0, env 
   const t0 = Date.now();
   const { frames, n, fps } = await decodeSmall({ ff, file, from, to });
   if (!n) throw new Error('no frames decoded');
+  const levels = stretchLevels(frames);
   const { single, many } = await predict(pth, frames, n, { threads });
   const raw = transitions(single, many), md = mergeDropouts(raw, frames, n, fps);
   const sec = v => ({ ...v, t: from + v.at / fps, tFrom: from + v.from / fps, tTo: from + v.to / fps });
   const tr = md.transitions.map(sec);
-  return { model: MODEL.name, frames: n, fps, single, many, transitions: tr, torn: md.dropped.map(d => ({ t: from + d.at / fps, mergedInto: d.merged == null ? null : from + d.merged / fps })), raw: raw.length, seconds: (Date.now() - t0) / 1000 };
+  return { model: MODEL.name, frames: n, fps, levels, single, many, transitions: tr, torn: md.dropped.map(d => ({ t: from + d.at / fps, mergedInto: d.merged == null ? null : from + d.merged / fps })), raw: raw.length, seconds: (Date.now() - t0) / 1000 };
 }

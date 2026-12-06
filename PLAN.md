@@ -386,7 +386,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
   (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
   23 s" runs across real cuts at 0:17 and 0:31.
-- **R-181** dissolves on dark animation: TransNet finds 2 of 5 made 1 s dissolves between Spring
+- **R-181** (part shipped: dark, low-contrast footage is stretched to full range before TransNet V2 (`stretchLevels`, only when the 1st to 99th percentile spans under 192 levels, gain at most 3): the five made 1 s dissolves between Spring shots, before 2 of 5 found and a false cut at 24.2 s, after 5 of 5 within 0.1 s of their centres, the 2 real cuts kept, no false one; the known-answer reel unchanged. Open: the Sintel montage read with the rules, the fade to black and back read as two dissolves) dissolves on dark animation: TransNet finds 2 of 5 made 1 s dissolves between Spring
   shots (4.5 and 20.5 s found; 8.5, 12.5 and 16.5 missed, the 8.5 one plainly visible as the girl
   fading into the trees). The made reels (R-84) had TransNet at 0.98; dark, low-contrast footage
   is where it fails. The Sintel trailer's 0:20–0:38 dissolve montage reads as one 18 s handheld
