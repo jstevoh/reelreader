@@ -43,6 +43,13 @@
  *       section opens with its sources (measured, published, fitted, model,
  *       rule of thumb, agent), the known ones right, and the page ends with a
  *       key holding exactly the kinds it uses.
+ *   (j) no table wider than its card (R-165): the Hook table, five columns
+ *       of which two are sentences, ran to 1317 px in a 1066 px card at a
+ *       1280 px window on the omnibrains.org countdown sample, because it was
+ *       the one table not in a scrolling box and every cell kept its line.
+ *       Every table a section writes sits in `.scroll`, and the hook's two
+ *       sentence columns wrap (td.prose). Measured in Chromium at 1280 px
+ *       after: 1034 px in the 1066 px card; at 390 px it scrolls in its box.
  *
  * Each choice rule (a cut's cost, a title's exclusion, shared ranks for ties,
  * the still's choice and its exclusions) and each seek was broken by hand once
@@ -59,6 +66,7 @@ import { bestMoment, mdToHtml, renderPage, reportSections, writeReport, BEST_MIN
 import { blobTake } from './watchreadtest.mjs';
 import { KINDS, sectionSources } from './watchsource.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
+import { hookSection, HOOK } from './watchhook.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -298,6 +306,23 @@ check('(g) --no-report writes none and clears the last run\'s', !r2.best && !lef
   const got = [...fs.readFileSync(path.join(d, 'report.html'), 'utf8').matchAll(/<section id="([^"]+)"/g)].map(m => m[1]).join(',');
   check('(h) extra sections land after the one they name, in order (the key to their sources, R-79, after all)', got === 'read,shots,beats,words,numbers,end,sources', got);
   check('(h) renderPage escapes its title', renderPage({ title: '<x>' }).includes('<title>&lt;x&gt;</title>'));
+}
+
+// ─── (j) no table wider than its card ───────────────────────────────────────
+{
+  // Every module that writes a section's table: each <table> must open inside
+  // a scrolling box, or a wide one pushes the whole page sideways.
+  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const bare = [];
+  for (const f of fs.readdirSync(here).filter(f => /^watch.*\.mjs$/.test(f) && !/test\.mjs$/.test(f))) {
+    const src = fs.readFileSync(path.join(here, f), 'utf8');
+    for (const m of src.matchAll(/<table\b/g)) if (!src.slice(Math.max(0, m.index - 20), m.index).endsWith('<div class="scroll">')) bare.push(f);
+  }
+  check('(j) every section\'s table sits in a scrolling box', !bare.length, bare.join(', ') || 'all');
+  const comp = (why) => ({ score: 0.5, weight: 0.25, why });
+  const hs = hookSection({ score: 42, band: 'middling', seconds: 3, used: ['face', 'motion', 'text', 'sound'], settings: HOOK,
+    components: { face: comp('no face'), motion: comp('little change'), text: comp('little text'), sound: comp('a voice by 2.1 s') } });
+  check('(j) the hook\'s table is in a scrolling box and its sentence columns wrap', /<div class="scroll"><table>/.test(hs.html) && (hs.html.match(/<td class="prose">/g) ?? []).length === 8 && /td\.prose\{white-space:normal/.test(renderPage({ title: 't' })), `${(hs.html.match(/<td class="prose">/g) ?? []).length} prose cells`);
 }
 
 if (!process.env.KEEP) fs.rmSync(dir, { recursive: true, force: true }); else console.log(dir);
