@@ -95,6 +95,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { anyOf } from './watchffmpeg.mjs';
 import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -105,22 +106,37 @@ export const MODEL = Object.freeze({
 /** The input height every frame is decoded at (a multiple of 32, as YuNet's three strides need). */
 export const INPUT_H = 320;
 /** A find counts as a face at this score and over. OpenCV's own example uses 0.9; 0.75 keeps small faces in wide shots, and a false find is held off by needing half a shot's frames. */
-export const MIN_SCORE = 0.75;
-export const NMS_IOU = 0.3;
-/** The face box's share of the frame's height where each shot begins (see the header). */
-export const SCALES = Object.freeze([
-  { name: 'extreme close-up', from: 0.6, coarse: 'close' },
-  { name: 'close-up', from: 0.35, coarse: 'close' },
-  { name: 'medium close-up', from: 0.22, coarse: 'medium' },
-  { name: 'medium', from: 0.12, coarse: 'medium' },
-  { name: 'full', from: 0.05, coarse: 'wide' },
+/**
+ * The read's bars, adjustable through the config's `weights.scale`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): the detector's
+ * score and overlap bars, the share of a shot's frames that must hold a face,
+ * and the face height (a share of the frame's) where each shot size begins.
+ * MIN_SCORE, NMS_IOU and SCALES are the defaults, the package's API.
+ */
+export const scaleWeights = defineWeights('scale', {
+  minScore: 0.75, nmsIou: 0.3, faceShare: 0.5,
+  from: { extremeCloseUp: 0.6, closeUp: 0.35, mediumCloseUp: 0.22, medium: 0.12, full: 0.05 },
+}, 'shot size from faces: the detector\'s bars and where each size begins (watchscale.mjs)');
+export const MIN_SCORE = scaleWeights.defaults.minScore;
+export const NMS_IOU = scaleWeights.defaults.nmsIou;
+const scalesOf = from => Object.freeze([
+  { name: 'extreme close-up', from: from.extremeCloseUp, coarse: 'close' },
+  { name: 'close-up', from: from.closeUp, coarse: 'close' },
+  { name: 'medium close-up', from: from.mediumCloseUp, coarse: 'medium' },
+  { name: 'medium', from: from.medium, coarse: 'medium' },
+  { name: 'full', from: from.full, coarse: 'wide' },
   { name: 'long', from: 0, coarse: 'wide' },
 ]);
+/** The face box's share of the frame's height where each shot begins (see the header). */
+export const SCALES = scalesOf(scaleWeights.defaults.from);
+let scalesFor = scaleWeights.defaults.from, scalesNow = SCALES;
 
 /** A face box's share of the frame's height as its shot's name, coarse name and all. Null or 0 for no face. */
 export function scaleOf(share) {
   if (!share) return { name: 'no face', coarse: 'wide' };
-  return SCALES.find(s => share >= s.from);
+  const from = scaleWeights().from;
+  if (from !== scalesFor) { scalesFor = from; scalesNow = scalesOf(from); }
+  return scalesNow.find(s => share >= s.from);
 }
 
 // ---------------------------------------------------------------- the model file
@@ -422,7 +438,7 @@ const iou = (p, q) => {
  * geometric mean of the class and object scores. Overlapping boxes are thinned
  * by non-maximum suppression at NMS_IOU.
  */
-export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
+export function detectFaces(g, px, W, H, { minScore = scaleWeights().minScore, nmsIou = scaleWeights().nmsIou } = {}) {
   const PW = Math.ceil(W / 32) * 32, PH = Math.ceil(H / 32) * 32, plane = PW * PH;
   const x = T([1, 3, PH, PW]);
   for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
@@ -446,7 +462,7 @@ export function detectFaces(g, px, W, H, { minScore = MIN_SCORE } = {}) {
   }
   found.sort((p, q) => q.score - p.score);
   const kept = [];
-  for (const f of found) if (kept.every(k => iou(k, f) <= NMS_IOU)) kept.push(f);
+  for (const f of found) if (kept.every(k => iou(k, f) <= nmsIou)) kept.push(f);
   // Clip to the picture (padding is not picture).
   return kept.map(f => {
     const x0 = Math.max(0, f.x), y0 = Math.max(0, f.y), x1 = Math.min(W, f.x + f.w), y1 = Math.min(H, f.y + f.h);
@@ -471,7 +487,7 @@ export function shotScaleFrom(frameFaces, H) {
   const shares = frameFaces.map(fs => (fs.length ? Math.max(...fs.map(f => f.h)) / H : 0));
   const with_ = shares.filter(v => v > 0).sort((a, b) => a - b);
   const faces = Math.max(0, ...frameFaces.map(fs => fs.length));
-  if (!with_.length || with_.length * 2 < shares.length) return { face: null, faces: 0, ...scaleOf(null) };
+  if (!with_.length || with_.length < shares.length * scaleWeights().faceShare) return { face: null, faces: 0, ...scaleOf(null) };
   const m = with_.length % 2 ? with_[(with_.length - 1) / 2] : (with_[with_.length / 2 - 1] + with_[with_.length / 2]) / 2;
   return { face: m, faces, ...scaleOf(m) };
 }

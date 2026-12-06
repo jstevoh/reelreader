@@ -30,7 +30,24 @@
  * Plain functions over the rows; nothing here runs in the app.
  */
 
-const STILL = 0.1;   // the same still floor as `shape()` in watch.mjs: under it at the median, there is no arc
+import { defineWeights } from './watchweights.mjs';
+
+/**
+ * The bars the overall read words its sentences by, adjustable through the
+ * config's `weights.overall` (scripts/watchweights.mjs, docs/weights.md, PLAN
+ * R-150). `still` is the same floor as `freeze.still` (shape() in watch.mjs):
+ * under it at the median there is no arc; set both together.
+ */
+export const overallWeights = defineWeights('overall', {
+  still: 0.1,
+  arc: { holdSpread: 0.3, buildRatio: 1.4, buildMid: 0.9, settleMid: 1.1, swellRatio: 1.25 },
+  surges: 0.6, steady: 0.25,
+  peakOver: 1.8, peakWhole: 0.75,
+  restDiv: 3, restSec: 2,
+  lumDrift: 0.08, colourDrift: 0.15,
+  syncWith: 0.4, syncApart: 0.2,
+  peakMoved: 0.25, syncMoved: 0.2,
+}, 'the overall arc and character in sentences (watchoverall.mjs)');
 
 const median = a => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
 const mean = a => { const s = a.filter(Number.isFinite); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : NaN; };
@@ -79,7 +96,7 @@ export function overall(read) {
   const words = read?.words?.words ?? [];
   const arc = { shape: null, thirds: null, peakAt: null, peakShare: null, peakOver: null, rest: null, restAt: null,
     surge: null, lumTrend: null, colourTrend: null, reorg: null, sync: null, effort: null };
-  const sentences = [];
+  const sentences = [], O = overallWeights(), A = O.arc;
 
   // The character: Laban's effort when all three factors were clear, else what of Time and Weight was.
   const w = area => words.find(x => x.area === area);
@@ -101,7 +118,7 @@ export function overall(read) {
   const med = median(m);
   if (n < 8 || !Number.isFinite(med)) {
     arc.shape = null;
-  } else if (med < STILL) {
+  } else if (med < O.still) {
     arc.shape = 'still';
     sentences.push(`Across the film it ${ARC.still}.`);
   } else {
@@ -113,11 +130,11 @@ export function overall(read) {
     const mu = mean(m);
     arc.thirds = [a, b, c].map(x => x / mu);
     const lo = Math.min(a, b, c), hi = Math.max(a, b, c);
-    if ((hi - lo) / mu < 0.3) arc.shape = 'holds';
-    else if (c >= 1.4 * a && b >= 0.9 * a) arc.shape = 'builds';
-    else if (a >= 1.4 * c && b <= 1.1 * a) arc.shape = 'settles';
-    else if (b >= 1.25 * Math.max(a, c)) arc.shape = 'swells';
-    else if (b * 1.25 <= Math.min(a, c)) arc.shape = 'dips';
+    if ((hi - lo) / mu < A.holdSpread) arc.shape = 'holds';
+    else if (c >= A.buildRatio * a && b >= A.buildMid * a) arc.shape = 'builds';
+    else if (a >= A.buildRatio * c && b <= A.settleMid * a) arc.shape = 'settles';
+    else if (b >= A.swellRatio * Math.max(a, c)) arc.shape = 'swells';
+    else if (b * A.swellRatio <= Math.min(a, c)) arc.shape = 'dips';
     else arc.shape = 'wanders';
 
     // How it moves within the arc: even, or in surges (the spread of the smoothed motion over its mean).
@@ -127,8 +144,8 @@ export function overall(read) {
     // "Evenly" is said only of a film that builds or settles: beside "holds one steady pace" it says
     // the same thing twice, and beside "rises and falls" it contradicts it (the first real-pair run
     // printed "moves unevenly, with no clear direction, evenly").
-    const manner = arc.surge > 0.6 ? ', in surges'
-      : arc.surge < 0.25 && (arc.shape === 'builds' || arc.shape === 'settles') ? ', steadily' : '';
+    const manner = arc.surge > O.surges ? ', in surges'
+      : arc.surge < O.steady && (arc.shape === 'builds' || arc.shape === 'settles') ? ', steadily' : '';
     // Beside a freeze, "from start to end" would deny it: the arc is of the
     // moving film, and says so.
     sentences.push(frz.length ? `Apart from the freeze, it ${ARC[arc.shape].replace(' from start to end', '')}${manner}.` : `Across the film it ${ARC[arc.shape]}${manner}.`);
@@ -141,20 +158,20 @@ export function overall(read) {
     // So too beside a freeze: the frozen take's strongest moment read "at
     // 0:05, about twice the usual" from the splice into the held frame
     // (3.2% at 5.0 s) with the frozen samples left out of its window.
-    const whole = i => m.slice(i - hw, i + hw + 1).filter(Number.isFinite).length >= 0.75 * (2 * hw + 1);
+    const whole = i => m.slice(i - hw, i + hw + 1).filter(Number.isFinite).length >= O.peakWhole * (2 * hw + 1);
     sm.forEach((x, i) => { if (i >= hw && i < n - hw && Number.isFinite(x) && whole(i) && (pk < 0 || x > sm[pk])) pk = i; });
     const smMed = median(sm);
     if (pk >= 0) {
       arc.peakAt = rows[pk].t; arc.peakShare = pk / Math.max(1, n - 1); arc.peakOver = sm[pk] / smMed;
-      if (arc.peakOver >= 1.8) sentences.push(`Its strongest moment comes ${where(arc.peakShare)}, at ${stamp(arc.peakAt)}, ${times(arc.peakOver)} the usual motion.`);
+      if (arc.peakOver >= O.peakOver) sentences.push(`Its strongest moment comes ${where(arc.peakShare)}, at ${stamp(arc.peakAt)}, ${times(arc.peakOver)} the usual motion.`);
       else sentences.push('No one moment stands far above the rest.');
     }
 
     // The longest rest: a run under a third of the 90th percentile, the bar `shape()` calls calm.
     const p90 = [...m].filter(Number.isFinite).sort((x, y) => x - y)[Math.floor(0.9 * m.filter(Number.isFinite).length)];
     let run = 0, best = 0, bestEnd = -1;
-    sm.forEach((x, i) => { if (x < p90 / 3) { run++; if (run > best) { best = run; bestEnd = i; } } else run = 0; });
-    if (best / rate >= 2) {
+    sm.forEach((x, i) => { if (x < p90 / O.restDiv) { run++; if (run > best) { best = run; bestEnd = i; } } else run = 0; });
+    if (best / rate >= O.restSec) {
       arc.rest = best / rate; arc.restAt = rows[bestEnd - best + 1].t;
       sentences.push(`It rests longest at ${stamp(arc.restAt)}, for ${Math.round(arc.rest)} s.`);
     }
@@ -180,8 +197,8 @@ export function overall(read) {
     const dc = part(r => r.colour, 2) - part(r => r.colour, 0);
     arc.lumTrend = dl; arc.colourTrend = dc;
     const drift = [];
-    if (Math.abs(dl) >= 0.08) drift.push(dl > 0 ? 'brightens' : 'darkens');
-    if (Math.abs(dc) >= 0.15) drift.push(dc > 0 ? 'fills with more colour' : 'loses colour');
+    if (Math.abs(dl) >= O.lumDrift) drift.push(dl > 0 ? 'brightens' : 'darkens');
+    if (Math.abs(dc) >= O.colourDrift) drift.push(dc > 0 ? 'fills with more colour' : 'loses colour');
     if (drift.length) sentences.push(`From start to end it ${joinAnd(drift)}.`);
   }
   const reorg = read?.shape?.reorgAt;
@@ -196,8 +213,8 @@ export function overall(read) {
   const s = read?.sync;
   if (s && Number.isFinite(s.best)) {
     arc.sync = s.best;
-    sentences.push(s.best >= 0.4 ? `The motion goes with the music (r ${s.best.toFixed(2)}).`
-      : s.best < 0.2 ? `The motion keeps its own time, apart from the music (r ${s.best.toFixed(2)}).`
+    sentences.push(s.best >= O.syncWith ? `The motion goes with the music (r ${s.best.toFixed(2)}).`
+      : s.best < O.syncApart ? `The motion keeps its own time, apart from the music (r ${s.best.toFixed(2)}).`
         : `The motion follows the music loosely (r ${s.best.toFixed(2)}).`);
   }
 
@@ -216,7 +233,7 @@ export function overall(read) {
  */
 export function compareOverall(before, after, { effortNearEdge = false } = {}) {
   const b = before?.arc ?? before, a = after?.arc ?? after;
-  const out = [];
+  const out = [], O = overallWeights();
   if (!b || !a) return out;
   if (b.shape && a.shape && b.shape !== a.shape) out.push(`The arc changed: before, the film ${ARC[b.shape]}; after, it ${ARC[a.shape]}.`);
   else if (b.shape && a.shape) out.push(`The arc held: before and after, the film ${ARC[a.shape]}.`);
@@ -227,11 +244,11 @@ export function compareOverall(before, after, { effortNearEdge = false } = {}) {
   else if (b.effort && a.effort && b.effort !== a.effort) out.push(`The feel went from a ${b.effort} to a ${a.effort}.`);
   else if (!b.effort && a.effort) out.push(`After, the motion reads as a clear ${a.effort}.`);
   else if (b.effort && !a.effort) out.push(`After, the motion no longer reads as a clear ${b.effort}.`);
-  const strong = x => x.peakOver != null && x.peakOver >= 1.8;
-  if (strong(b) && strong(a) && Math.abs(a.peakShare - b.peakShare) >= 0.25) out.push(`The strongest moment moved from ${where(b.peakShare)} to ${where(a.peakShare)}.`);
+  const strong = x => x.peakOver != null && x.peakOver >= O.peakOver;
+  if (strong(b) && strong(a) && Math.abs(a.peakShare - b.peakShare) >= O.peakMoved) out.push(`The strongest moment moved from ${where(b.peakShare)} to ${where(a.peakShare)}.`);
   else if (strong(b) && !strong(a)) out.push('After, no one moment stands far above the rest.');
   else if (!strong(b) && strong(a)) out.push(`After, one moment stands out, ${where(a.peakShare)}.`);
-  if (b.surge != null && a.surge != null && (b.surge > 0.6) !== (a.surge > 0.6)) out.push(a.surge > 0.6 ? 'After, it moves in surges.' : 'After, it moves more evenly.');
-  if (b.sync != null && a.sync != null && Math.abs(a.sync - b.sync) >= 0.2) out.push(a.sync > b.sync ? 'After, the motion goes more with the music.' : 'After, the motion goes less with the music.');
+  if (b.surge != null && a.surge != null && (b.surge > O.surges) !== (a.surge > O.surges)) out.push(a.surge > O.surges ? 'After, it moves in surges.' : 'After, it moves more evenly.');
+  if (b.sync != null && a.sync != null && Math.abs(a.sync - b.sync) >= O.syncMoved) out.push(a.sync > b.sync ? 'After, the motion goes more with the music.' : 'After, the motion goes less with the music.');
   return out;
 }

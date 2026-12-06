@@ -71,6 +71,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sectionSources, sourceLine, sourceKey } from './watchsource.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 /** The critique's sections, in Feldman's order of stages. */
 export const CRITIQUE_SECTIONS = Object.freeze([
@@ -83,10 +84,18 @@ export const CRITIQUE_SECTIONS = Object.freeze([
   { id: 'judgment', title: 'Judgment', stage: 'judge', ask: 'What works and what does not, each by a named criterion (clarity of story, economy, performance, craft, originality, fit to its aim), each citing the moment that shows it. Every change you suggest says why: what it does for the viewer the piece is aimed at, what it costs, and whether the claim is measured (a number), seen (on the sheets) or a hypothesis to test.' },
 ]);
 
-/** How far past either end of the watched span a cited time may sit (the sheets' stamps round to a tenth). */
-export const CITE_SLACK = 0.25;
-/** The Synopsis must reach this close (a share of the span) to each end, when the clip has only one shot. */
-export const REACH = 0.2;
+/**
+ * The critique check's and the brief's bars, adjustable through the config's
+ * `weights.story` (scripts/watchweights.mjs, docs/weights.md, PLAN R-150):
+ * - citeSlack: how far past either end of the watched span a cited time may sit (the sheets' stamps round to a tenth);
+ * - reach: the Synopsis must reach this close (a share of the span) to each end, when the clip has only one shot;
+ * - closer: the brief's look-closer stills: the `longShots` longest shots of at least `minShot` seconds, kept `apart` seconds apart.
+ * CITE_SLACK and REACH are the defaults, the package's API.
+ */
+export const storyWeights = defineWeights('story', { citeSlack: 0.25, reach: 0.2, closer: { longShots: 3, minShot: 2, apart: 1 } },
+  'the story brief and the critique check (watchstory.mjs)');
+export const CITE_SLACK = storyWeights.defaults.citeSlack;
+export const REACH = storyWeights.defaults.reach;
 /**
  * Words of judgment or meaning that do not belong in a describing section
  * unless the line says it is a reading. Short on purpose: each is one a
@@ -194,7 +203,7 @@ export function checkCritique(text, evidence) {
   if (parsed.sections.length !== new Set(parsed.sections.map(s => s.id)).size) problems.push('a section appears twice');
   const cites = [];
   for (const s of parsed.sections) for (const it of s.items) for (const c of it.cites) {
-    if (c.from < from - CITE_SLACK || c.to > end + CITE_SLACK) problems.push(`${s.title}: ${c.text} is outside the clip (${stamp(from)} to ${stamp(end)}) in "${short(it.text)}"`);
+    if (c.from < from - storyWeights().citeSlack || c.to > end + storyWeights().citeSlack) problems.push(`${s.title}: ${c.text} is outside the clip (${stamp(from)} to ${stamp(end)}) in "${short(it.text)}"`);
     else if (c.range && c.to < c.from) problems.push(`${s.title}: ${c.text} runs backwards`);
     const sh = shotAt(shots, c.from);
     cites.push({ section: s.id, from: c.from, to: c.to, shot: sh?.n ?? null });
@@ -212,8 +221,8 @@ export function checkCritique(text, evidence) {
     if (ts.length) {
       const span = Math.max(1e-6, end - from);
       const first = shots[0], lastShot = shots[shots.length - 1];
-      const reachStart = shots.length > 1 ? Math.min(...ts) < first.end - 1e-6 : Math.min(...ts) <= from + REACH * span;
-      const reachEnd = shots.length > 1 ? Math.max(...ts) >= lastShot.start - 1e-6 : Math.max(...ts) >= end - REACH * span;
+      const reachStart = shots.length > 1 ? Math.min(...ts) < first.end - 1e-6 : Math.min(...ts) <= from + storyWeights().reach * span;
+      const reachEnd = shots.length > 1 ? Math.max(...ts) >= lastShot.start - 1e-6 : Math.max(...ts) >= end - storyWeights().reach * span;
       if (!reachStart) problems.push(`Synopsis: starts late, at ${stamp(Math.min(...ts))}; the first shot runs ${stamp(from)} to ${stamp(first?.end ?? from)}`);
       if (Number.isFinite(end) && !reachEnd) problems.push(`Synopsis: stops early, at ${stamp(Math.max(...ts))}; the last shot starts at ${stamp(lastShot?.start ?? end)}`);
     }
@@ -457,9 +466,9 @@ export function writeStorySheets({ picks, tiles, out, label, writePng, gap = 4 }
  * order, a second apart at least.
  */
 export function lookCloser(ev) {
-  const want = [];
+  const want = [], C = storyWeights().closer;
   for (const s of ev.shots ?? []) if (s.lurchAt != null) want.push({ t: s.lurchAt, why: `the jump after a still stretch in shot ${s.n} (a stall that catches up, or a sudden move)` });
-  for (const s of [...(ev.shots ?? [])].sort((a, b) => b.length - a.length).slice(0, 3)) if (s.length >= 2) want.push({ t: (s.start + s.end) / 2, why: `the middle of shot ${s.n}, ${s.length.toFixed(1)} s long` });
+  for (const s of [...(ev.shots ?? [])].sort((a, b) => b.length - a.length).slice(0, C.longShots)) if (s.length >= C.minShot) want.push({ t: (s.start + s.end) / 2, why: `the middle of shot ${s.n}, ${s.length.toFixed(1)} s long` });
   if (ev.peak != null) want.push({ t: ev.peak, why: 'the intensity peak' });
   if (ev.best) want.push({ t: ev.best.at, why: 'the best frame' });
   // Times under a second apart are one still. Which one stays goes by what was asked for
@@ -467,7 +476,7 @@ export function lookCloser(ev) {
   // frame), not by which comes first in time: a lurch 0.5 s from a shot's middle was dropped
   // for the middle, and the jump is the frame worth a look (R-115).
   const out = [];
-  for (const w of want) if (out.every(o => Math.abs(w.t - o.t) >= 1)) out.push({ ...w, t: Math.round(w.t * 10) / 10 });
+  for (const w of want) if (out.every(o => Math.abs(w.t - o.t) >= C.apart)) out.push({ ...w, t: Math.round(w.t * 10) / 10 });
   return out.sort((a, b) => a.t - b.t);
 }
 

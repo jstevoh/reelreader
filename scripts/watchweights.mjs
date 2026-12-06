@@ -66,8 +66,9 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs', './watchending.mjs',
-  './watchfaces.mjs', './watchhook.mjs', './watchpace.mjs', './watchplatform.mjs', './watchrepeat.mjs', './watchshots.mjs', './watchtext.mjs',
+  './watch.mjs', './watchaudio.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
+  './watchending.mjs', './watchfaces.mjs', './watchhook.mjs', './watchmode.mjs', './watchoverall.mjs', './watchpace.mjs', './watchplatform.mjs',
+  './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchshots.mjs', './watchstory.mjs', './watchtext.mjs', './watchwords.mjs',
 ]);
 
 const SECTIONS = new Map(); // name -> { defaults, about }
@@ -148,6 +149,9 @@ export function weightsFor(name) {
   cache.set(name, { cfg, direct, value });
   return value;
 }
+
+/** Whether a section is registered (its module loaded): for a read that borrows another's rule. */
+export const hasWeights = name => SECTIONS.has(name);
 
 /** A program's own weights, `{ section: { key: value } }`, over the config's; null clears them. */
 export function useWeights(w) {

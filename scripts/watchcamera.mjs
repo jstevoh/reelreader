@@ -75,15 +75,28 @@
 
 import { flowField } from './watchphysics.mjs';
 import { esc } from './watchreport.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const PAN_MIN = 2;          // % of the width a second
-export const ZOOM_MIN = 0.02;      // picture growth a second (2% larger)
-export const ROLL_MIN = 2;         // degrees a second
-export const SHAKE_MIN = 0.25;     // RMS wander, % of the width
-export const SMOOTH_S = 1;
+/**
+ * The read's bars, adjustable through the config's `weights.camera`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150). The exported names
+ * are the defaults, the package's API; the read uses the weights in force.
+ * LAG_S (how far apart a pair's two frames are) and MAX_PAIRS (a speed cap)
+ * are how the track is taken, not bars, so they stay constants.
+ */
+export const cameraWeights = defineWeights('camera', {
+  panMin: 2, zoomMin: 0.02, rollMin: 2, shakeMin: 0.25,
+  smoothSec: 1, minRunSec: 0.75, shakeWinSec: 1, residMax: 0.6, readMin: 0.5,
+}, 'camera moves: pan, tilt, push, roll, handheld (watchcamera.mjs)');
+const CW = cameraWeights.defaults;
+export const PAN_MIN = CW.panMin;          // % of the width a second
+export const ZOOM_MIN = CW.zoomMin;      // picture growth a second (2% larger)
+export const ROLL_MIN = CW.rollMin;         // degrees a second
+export const SHAKE_MIN = CW.shakeMin;     // RMS wander, % of the width
+export const SMOOTH_S = CW.smoothSec;
 export const LAG_S = 0.25;
-export const MIN_RUN_S = 0.75;
-export const SHAKE_WIN_S = 1;
+export const MIN_RUN_S = CW.minRunSec;
+export const SHAKE_WIN_S = CW.shakeWinSec;
 export const MAX_PAIRS = 6000;     // past this, two-second runs spread evenly
 
 const DEG = Math.PI / 180;
@@ -168,6 +181,7 @@ export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null 
   }
   const pairs = [];
   let run = 0, prev = -Infinity;
+  const residMax = cameraWeights().residMax;
   for (const k of starts) {
     if (k !== prev + L) run++;
     prev = k;
@@ -176,7 +190,7 @@ export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null 
     const vs = [];
     const sc = 100 / hw, cx = hw / 2, cy = A.h / 2;
     for (const g of fl.v) {
-      if (!g || g.edge || g.resid > 0.6) continue;
+      if (!g || g.edge || g.resid > residMax) continue;
       vs.push({ x: (g.x - cx) * sc, y: (g.y - cy) * sc, u: (g.dx * sc) / dt, w: (g.dy * sc) / dt });
     }
     const fit = similarityFit(vs);
@@ -186,12 +200,12 @@ export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null 
 }
 
 /** The words for one pair's (smoothed) motion: [] is still. */
-function movesOf(m) {
+function movesOf(m, C = cameraWeights()) {
   const out = [];
-  if (Math.abs(m.tx) >= PAN_MIN) out.push(m.tx < 0 ? 'pan right' : 'pan left');
-  if (Math.abs(m.ty) >= PAN_MIN) out.push(m.ty > 0 ? 'tilt up' : 'tilt down');
-  if (Math.abs(m.s) >= ZOOM_MIN) out.push(m.s > 0 ? 'push in' : 'pull out');
-  if (Math.abs(m.r) >= ROLL_MIN * DEG) out.push(m.r > 0 ? 'roll anticlockwise' : 'roll clockwise');
+  if (Math.abs(m.tx) >= C.panMin) out.push(m.tx < 0 ? 'pan right' : 'pan left');
+  if (Math.abs(m.ty) >= C.panMin) out.push(m.ty > 0 ? 'tilt up' : 'tilt down');
+  if (Math.abs(m.s) >= C.zoomMin) out.push(m.s > 0 ? 'push in' : 'pull out');
+  if (Math.abs(m.r) >= C.rollMin * DEG) out.push(m.r > 0 ? 'roll anticlockwise' : 'roll clockwise');
   return out;
 }
 
@@ -222,10 +236,10 @@ function runMedian(a, h) {
 export function shotMove(pairs, { start, end, rate }) {
   const mine = pairs.filter(p => p.t >= start - 1e-6 && p.t < end - 1e-6);
   const good = mine.filter(p => p.tx != null);
-  const read = mine.length ? good.length / mine.length : 0;
-  if (good.length < 2 || read < 0.5) return { start, end, move: 'not read', parts: [], handheld: false, shake: null, read, pairs: mine.length };
+  const read = mine.length ? good.length / mine.length : 0, C = cameraWeights();
+  if (good.length < 2 || read < C.readMin) return { start, end, move: 'not read', parts: [], handheld: false, shake: null, read, pairs: mine.length };
   const pr = rate / Math.max(1, Math.round(rate * LAG_S));   // pairs a second
-  const h = Math.max(1, Math.round((SMOOTH_S * pr) / 2));
+  const h = Math.max(1, Math.round((C.smoothSec * pr) / 2));
   // Per run of neighbouring pairs: smooth, label, and the path's wander.
   const labelled = [], wander = [];
   const runs = [...new Set(good.map(p => p.run))];
@@ -233,11 +247,11 @@ export function shotMove(pairs, { start, end, rate }) {
     const ps = good.filter(p => p.run === id);
     const sm = ['tx', 'ty', 's', 'r'].map(key => smooth(ps.map(p => p[key]), h));
     ps.forEach((p, i) => labelled.push({ t: p.t, dt: p.dt, m: { tx: sm[0][i], ty: sm[1][i], s: sm[2][i], r: sm[3][i] } }));
-    if (ps.length >= Math.max(3, pr * SHAKE_WIN_S)) {
+    if (ps.length >= Math.max(3, pr * C.shakeWinSec)) {
       // Path in % of the width: each pair's slide over its own seconds.
       let x = 0, y = 0; const px = [0], py = [0];
       for (const p of ps) { x += p.tx * p.dt; y += p.ty * p.dt; px.push(x); py.push(y); }
-      const hw = Math.max(1, Math.round((SHAKE_WIN_S * pr) / 2));
+      const hw = Math.max(1, Math.round((C.shakeWinSec * pr) / 2));
       const sx = runMedian(px, hw), sy = runMedian(py, hw);
       px.forEach((_, i) => wander.push(Math.hypot(px[i] - sx[i], py[i] - sy[i])));
     }
@@ -246,7 +260,7 @@ export function shotMove(pairs, { start, end, rate }) {
   // Runs of the same words, then runs too short given to the longer neighbour.
   let parts = [];
   for (const l of labelled) {
-    const move = movesOf(l.m).join(' and ') || 'still';
+    const move = movesOf(l.m, C).join(' and ') || 'still';
     const last = parts[parts.length - 1];
     if (last && last.move === move) { last.to = l.t + l.dt; last.ms.push(l.m); }
     else parts.push({ from: l.t, to: l.t + l.dt, move, ms: [l.m] });
@@ -255,7 +269,7 @@ export function shotMove(pairs, { start, end, rate }) {
     again = false;
     const len = p => p.to - p.from;
     let i = -1, shortest = Infinity;
-    parts.forEach((p, j) => { if (len(p) < MIN_RUN_S && len(p) < shortest) { shortest = len(p); i = j; } });
+    parts.forEach((p, j) => { if (len(p) < C.minRunSec && len(p) < shortest) { shortest = len(p); i = j; } });
     if (i < 0) break;
     const L = parts[i - 1], R = parts[i + 1];
     const into = !L ? R : !R ? L : len(L) >= len(R) ? L : R;
@@ -268,7 +282,7 @@ export function shotMove(pairs, { start, end, rate }) {
   parts[0].from = start; parts[parts.length - 1].to = end;
   for (let i = 1; i < parts.length; i++) parts[i].from = parts[i - 1].to;
   const shake = rms(wander);
-  const handheld = shake != null && shake >= SHAKE_MIN;
+  const handheld = shake != null && shake >= C.shakeMin;
   const med = a => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
   const moving = parts.filter(p => p.move !== 'still').flatMap(p => p.ms);
   const speeds = {
@@ -308,11 +322,11 @@ const pc = x => `${Math.round(x * 100)}%`;
 
 /** How fast a shot's move goes, in words for the table and the summary. */
 function speedOf(s) {
-  const bits = [];
-  if (s.pan != null && Math.abs(s.pan) >= PAN_MIN) bits.push(`pan ${Math.abs(s.pan).toFixed(1)}% of the width/s`);
-  if (s.tilt != null && Math.abs(s.tilt) >= PAN_MIN) bits.push(`tilt ${Math.abs(s.tilt).toFixed(1)}%/s`);
-  if (s.zoom != null && Math.abs(s.zoom) >= ZOOM_MIN) bits.push(`${s.zoom > 0 ? 'growing' : 'shrinking'} ${Math.abs(s.zoom * 100).toFixed(1)}%/s`);
-  if (s.roll != null && Math.abs(s.roll) >= ROLL_MIN) bits.push(`turning ${Math.abs(s.roll).toFixed(1)}°/s`);
+  const bits = [], C = cameraWeights();
+  if (s.pan != null && Math.abs(s.pan) >= C.panMin) bits.push(`pan ${Math.abs(s.pan).toFixed(1)}% of the width/s`);
+  if (s.tilt != null && Math.abs(s.tilt) >= C.panMin) bits.push(`tilt ${Math.abs(s.tilt).toFixed(1)}%/s`);
+  if (s.zoom != null && Math.abs(s.zoom) >= C.zoomMin) bits.push(`${s.zoom > 0 ? 'growing' : 'shrinking'} ${Math.abs(s.zoom * 100).toFixed(1)}%/s`);
+  if (s.roll != null && Math.abs(s.roll) >= C.rollMin) bits.push(`turning ${Math.abs(s.roll).toFixed(1)}°/s`);
   if (s.handheld) bits.push(`shake ${s.shake.toFixed(2)}% of the width`);
   return bits.join(', ');
 }

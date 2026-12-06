@@ -112,6 +112,23 @@ enough.
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
 
+### `camera`: camera moves (`watchcamera.mjs`)
+
+How far apart a pair's two frames are (0.25 s) and the cap on pairs are how
+the track is taken and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `camera.panMin` | 2 | A pan or tilt moves at least this % of the width a second. |
+| `camera.zoomMin` | 0.02 | A push or pull grows or shrinks the picture by at least this share a second. |
+| `camera.rollMin` | 2 | A roll turns at least this many degrees a second. |
+| `camera.shakeMin` | 0.25 | Handheld from this RMS wander of the path (% of the width) about its running median. |
+| `camera.smoothSec` | 1 | The pairs' motion is smoothed over this many seconds before it is named. |
+| `camera.minRunSec` | 0.75 | A run of one move shorter than this joins its longer neighbour. |
+| `camera.shakeWinSec` | 1 | The running median the wander is taken about, in seconds. |
+| `camera.residMax` | 0.6 | A tracked point whose block match left more than this residual is not used. |
+| `camera.readMin` | 0.5 | A shot is "not read" when under this share of its pairs gave a fit. |
+
 ### `card`: the report card (`watchcard.mjs`)
 
 Each canon scores its measures by how many just-noticeable steps each lies
@@ -243,6 +260,34 @@ section.
 | `hook.textFull` | 1.5 | Words on screen by this many seconds score full. |
 | `hook.textLate` | 0.6 | Words after `textFull` but inside the opening. |
 
+### `mode`: liquid or general (`watchmode.mjs`)
+
+A film reads liquid when all three cues pass, or all but `pageCovers` when its
+page names a liquid technique. `--liquid` and `--general` override.
+
+| Key | Default | What it does |
+|---|---|---|
+| `mode.maxCutsPerMin` | 2 | One take: at most this many hard cuts a minute. |
+| `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
+| `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
+| `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
+
+### `overall`: the arc and character in sentences (`watchoverall.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `overall.still` | 0.1 | Under this median motion there is no arc. The same floor as `freeze.still`: set both together. |
+| `overall.arc.holdSpread` | 0.3 | Thirds spread under this share of the mean: it holds. |
+| `overall.arc.buildRatio`, `overall.arc.buildMid` | 1.4, 0.9 | Builds: the last third `buildRatio ×` the first, the middle at least `buildMid ×` it (settles is the mirror). |
+| `overall.arc.settleMid` | 1.1 | Settles: the middle at most this × the first. |
+| `overall.arc.swellRatio` | 1.25 | Swells: the middle this × the higher end; dips: this × under the lower. |
+| `overall.surges`, `overall.steady` | 0.6, 0.25 | Smoothed motion's spread over its mean: over `surges` "in surges", under `steady` "steadily". |
+| `overall.peakOver`, `overall.peakWhole` | 1.8, 0.75 | The strongest moment is named past this × the median, where at least `peakWhole` of its window is read. |
+| `overall.restDiv`, `overall.restSec` | 3, 2 | The longest rest: under p90 / `restDiv`, at least `restSec` seconds. |
+| `overall.lumDrift`, `overall.colourDrift` | 0.08, 0.15 | First third to last: brightens or darkens past `lumDrift`, gains or loses colour past `colourDrift`. |
+| `overall.syncWith`, `overall.syncApart` | 0.4, 0.2 | Motion and music: "goes with" from `syncWith`, "its own time" under `syncApart`. |
+| `overall.peakMoved`, `overall.syncMoved` | 0.25, 0.2 | Between two reads: the peak moved this share of the film, the sync this much. |
+
 ### `pace`: shot rhythm and sections (`watchpace.mjs`)
 
 | Key | Default | What it does |
@@ -274,6 +319,13 @@ targets) are not weights: they are facts with a source and a date, in
 | `platform.boxUnder` | 0.25 | A box (an overlay, a text) this share or more under the app's buttons or caption is named. |
 | `platform.clearShare` | 0.4 | Crowded when the clear middle holds under this share of its fair share of the picture's detail. |
 
+### `quality`: picture quality (`watchquality.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
+| `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
+
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
 | Key | Default | What it does |
@@ -284,6 +336,25 @@ targets) are not weights: they are facts with a source and a date, in
 | `repetition.loopGap` | 2.0 | A return must be at least this many seconds on. |
 | `repetition.loopWindow` | 1.0 | The window (s) compared for a return. |
 | `repetition.loopScoreMin` | 0.5 | From this loop score a loop's period and times are named. |
+
+### `scale`: shot size from faces (`watchscale.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `scale.minScore` | 0.75 | A detection counts as a face from this score. |
+| `scale.nmsIou` | 0.3 | Two detections overlapping more than this are one face. |
+| `scale.faceShare` | 0.5 | A shot has a face when at least this share of its frames do. |
+| `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
+
+### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `shape.swellOver` | 1.8 | A swell: smoothed motion over this × its median... |
+| `shape.swellNearSec`, `shape.swellApartSec` | 2, 4 | ...the top within this many seconds either side, and at least `swellApartSec` after the last. |
+| `shape.calmDiv` | 3 | Calm: motion under its 90th percentile divided by this. |
+| `shape.hueColour`, `shape.hueShare` | 0.05, 0.08 | A frame's hues: on a frame at least `hueColour` coloured, each hue holding `hueShare` of the colour. |
+| `shape.reorgDiff`, `shape.reorgLagSec`, `shape.reorgGapSec` | 0.5, 3, 5 | A reorganisation: the hue layout changes by over `reorgDiff` across `reorgLagSec` seconds, `reorgGapSec` after the last. |
 
 ### `shots`: the beat, motion hits, lurches (`watchshots.mjs`)
 
@@ -301,6 +372,14 @@ targets) are not weights: they are facts with a source and a date, in
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `story`: the brief and the critique check (`watchstory.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `story.citeSlack` | 0.25 | A cited time may sit this many seconds past either end of the clip. |
+| `story.reach` | 0.2 | A one-shot clip's Synopsis must reach this share of the span from each end. |
+| `story.closer.longShots`, `story.closer.minShot`, `story.closer.apart` | 3, 2, 1 | Look-closer stills: the middles of the `longShots` longest shots of at least `minShot` seconds, kept `apart` seconds apart. |
+
 ### `text`: on-screen text (`watchtext.mjs`)
 
 The decode heights and the cell size are how the read is computed and stay
@@ -317,7 +396,17 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
+### `words`: the steps of the compare between two reads (`watchwords.mjs`)
+
+The words' own bands are the vocabulary of `skills/reelreader/watch-words.md`.
+
+| Key | Default | What it does |
+|---|---|---|
+| `words.steps.*` | loudMed 2, loudSpread 3, onBeatShare 0.25, sync1 0.3, curl 0.05, driftSpeed 2.0, carried 0.15, swellsPerMin 1.0, calm 0.15, colourfulness 15, coloured 0.15, hueSpread 0.2, warm 0.2, hueGap 45, huesCount 1.0, lumSpread 0.15, domHue 0.15, lumMean 0.08, rms 0.05, blackMean 0.15, p95 0.1, coherence 0.12, elongation 0.15, spectrum 0.4, mirror 0.2, spread 0.06, centroidOffset 0.12, wholeShare 0.2, div 0.1 | Each measure's just-noticeable step: a change under one step "held". |
+| `words.ratioStep` | 1.5 | The step of measures compared as ratios (motion timing and weight, half-life, edge width, form scale and count, flow speed, turnover, lifetime). |
+| `words.tempoStep` | 1.08 | The tempo's step (8%). |
+
 ## Sections still to come
 
-The remaining modules (physics, design, structure, footage, camera, shot
-scale, overall, story) follow in a later change. PLAN R-150 tracks them.
+The physics, design, structure and footage reads and the words' own bands
+follow in a later change. PLAN R-150 tracks them.

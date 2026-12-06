@@ -1270,6 +1270,12 @@ const freezeWeights = defineWeights('freeze', {
 }, 'when the picture stands still, and when a take is a still (watch.mjs)');
 const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3 });
 const STILL = freezeWeights.defaults.still; // % change a sample at the median: under it, the take is a still (see shape())
+// shape()'s bars (R-150b), in `weights.shape`: a swell is over `swellOver` × the median, the top
+// within ±`swellNearSec`, `swellApartSec` after the last; calm is under p90 / `calmDiv`; a hue
+// counts on a frame `hueColour` coloured holding `hueShare` of it; a reorganisation is a hue-layout
+// change over `reorgDiff` across `reorgLagSec`, `reorgGapSec` after the last.
+const shapeWeights = defineWeights('shape', { swellOver: 1.8, swellNearSec: 2, swellApartSec: 4, calmDiv: 3, hueColour: 0.05, hueShare: 0.08, reorgDiff: 0.5, reorgLagSec: 3, reorgGapSec: 5 },
+  'swells, calm, hues a frame and reorganisations (watch.mjs shape())');
 
 export function shape({ rows, rate, span, cuts = [] }) {
   const n = rows.length;
@@ -1293,11 +1299,11 @@ export function shape({ rows, rate, span, cuts = [] }) {
   // below), and a frozen plate with its grain 0.03–0.08% (`npm run moving`
   // on Metal), while the stillest real show measured, a bar in 2016, has a
   // median of 1.1 and the app's soap film 0.7.
-  const still = !(med(m) >= freezeWeights().still);
-  const smMed = med(sm), near = sec(2), apart = sec(4);
+  const still = !(med(m) >= freezeWeights().still), S = shapeWeights();
+  const smMed = med(sm), near = sec(S.swellNearSec), apart = sec(S.swellApartSec);
   const peaks = [];
   for (let i = 0; i < n; i++) {
-    if (!(sm[i] > 1.8 * smMed)) continue;
+    if (!(sm[i] > S.swellOver * smMed)) continue;
     let top = true;
     for (let k = Math.max(0, i - near); k <= Math.min(n - 1, i + near) && top; k++) if (sm[k] > sm[i] || (sm[k] === sm[i] && k < i)) top = false;
     if (top && (!peaks.length || i - peaks.at(-1) >= apart)) peaks.push(i);
@@ -1319,7 +1325,7 @@ export function shape({ rows, rate, span, cuts = [] }) {
   };
 
   const p90 = q(m, 0.9), valid = m.filter(Number.isFinite);
-  const calm = !still && valid.length ? valid.filter(x => x < p90 / 3).length / valid.length : NaN;
+  const calm = !still && valid.length ? valid.filter(x => x < p90 / S.calmDiv).length / valid.length : NaN;
 
   let halfLife = null;
   if (!still && valid.length > 8) {
@@ -1334,13 +1340,13 @@ export function shape({ rows, rate, span, cuts = [] }) {
   const dark = rows.map(r => r.dark);
   const black = { mean: dark.reduce((a, b) => a + b, 0) / n, p5: q(dark, 0.05), p95: q(dark, 0.95) };
 
-  const hues = med(rows.map(r => (r.colour < 0.05 ? 0 : [...r.hue12].filter(c => c / r.coloured >= 0.08).length)));
+  const hues = med(rows.map(r => (r.colour < S.hueColour ? 0 : [...r.hue12].filter(c => c / r.coloured >= S.hueShare).length)));
 
-  const lag3 = sec(3), gap5 = sec(5);
+  const lag3 = sec(S.reorgLagSec), gap5 = sec(S.reorgGapSec);
   const reorgAt = [];
   for (let k = lag3; k < n; k++) {
     let d = 0; for (let i = 0; i < rows[k].hv.length; i++) d += Math.abs(rows[k].hv[i] - rows[k - lag3].hv[i]);
-    if (d > 0.5 && (!reorgAt.length || k - reorgAt.at(-1) >= gap5)) reorgAt.push(k);
+    if (d > S.reorgDiff && (!reorgAt.length || k - reorgAt.at(-1) >= gap5)) reorgAt.push(k);
   }
 
   let sections = null;

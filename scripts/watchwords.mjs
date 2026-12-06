@@ -9,6 +9,8 @@
  * `steady: false` and end with "(may vary from take to take)".
  */
 
+import { defineWeights, hasWeights, weightsFor } from './watchweights.mjs';
+
 const UNSTEADY_NOTE = '(may vary from take to take)';
 
 /** Format a number to at least two significant figures (or exact integer), never scientific notation. */
@@ -68,7 +70,9 @@ function extract(read) {
   let huesMean = null;
   const hueRows = rows.filter(r => r && r.hue12 && Number.isFinite(r.colour) && Number.isFinite(r.coloured));
   if (hueRows.length) {
-    huesMean = hueRows.reduce((s, r) => s + (r.colour < 0.05 ? 0 : [...r.hue12].filter(c => c / r.coloured >= 0.08).length), 0) / hueRows.length;
+    // shape()'s rule with its weights (`weights.shape`, watch.mjs), when watch.mjs is loaded.
+    const { hueColour, hueShare } = hasWeights('shape') ? weightsFor('shape') : { hueColour: 0.05, hueShare: 0.08 };
+    huesMean = hueRows.reduce((s, r) => s + (r.colour < hueColour ? 0 : [...r.hue12].filter(c => c / r.coloured >= hueShare).length), 0) / hueRows.length;
   }
 
   const p5 = finite(ds.p5?.med);
@@ -626,55 +630,68 @@ const COMPARE_SPECS = [
   // a tracker that halves or doubles reads a whole octave, which the line shows by its
   // numbers); a quarter of the cuts on the beat; 0.3 of correlation between motion and
   // loudness over one-second windows.
-  { area: 'sound', measure: 'loudness median (dB)', label: 'loudness', read: m => m.loudMed, kind: 2, steady: true, up: 'the sound got louder', down: 'the sound got quieter' },
-  { area: 'sound', measure: 'loudness spread p90-p10 (dB)', label: 'dynamic range', read: m => m.loudSpread, kind: 3, steady: true, up: 'the sound swung wider between loud and quiet', down: 'the sound got more compressed, holding nearer one level' },
-  { area: 'sound', measure: 'tempo (bpm)', label: 'tempo', read: m => m.bpm, kind: 'tempo', steady: true, up: 'the beat got faster', down: 'the beat got slower' },
-  { area: 'sound', measure: 'share of hard cuts on a beat', label: 'cuts on the beat', read: m => m.onBeatShare, kind: 0.25, steady: true, up: 'more of the cuts landed on the beat', down: 'fewer of the cuts landed on the beat' },
-  { area: 'sound', measure: 'motion-loudness correlation over 1 s', label: 'picture and sound together', read: m => m.sync1, kind: 0.3, steady: false, up: 'the picture moved more with the sound', down: 'the picture moved less with the sound' },
+  { area: 'sound', measure: 'loudness median (dB)', label: 'loudness', id: 'loudMed', read: m => m.loudMed, kind: 2, steady: true, up: 'the sound got louder', down: 'the sound got quieter' },
+  { area: 'sound', measure: 'loudness spread p90-p10 (dB)', label: 'dynamic range', id: 'loudSpread', read: m => m.loudSpread, kind: 3, steady: true, up: 'the sound swung wider between loud and quiet', down: 'the sound got more compressed, holding nearer one level' },
+  { area: 'sound', measure: 'tempo (bpm)', label: 'tempo', id: 'bpm', read: m => m.bpm, kind: 'tempo', steady: true, up: 'the beat got faster', down: 'the beat got slower' },
+  { area: 'sound', measure: 'share of hard cuts on a beat', label: 'cuts on the beat', id: 'onBeatShare', read: m => m.onBeatShare, kind: 0.25, steady: true, up: 'more of the cuts landed on the beat', down: 'fewer of the cuts landed on the beat' },
+  { area: 'sound', measure: 'motion-loudness correlation over 1 s', label: 'picture and sound together', id: 'sync1', read: m => m.sync1, kind: 0.3, steady: false, up: 'the picture moved more with the sound', down: 'the picture moved less with the sound' },
   // Time and Weight (log ratio against 1.5x)
-  { area: 'time', measure: 'motion p90/p50', label: 'motion timing', read: m => m.motionRatio, kind: 'ratio', steady: true, up: 'the motion came more in jumps', down: 'the motion ran more evenly' },
-  { area: 'weight', measure: 'motion p90', label: 'motion weight', read: m => m.motionP90, kind: 'ratio', steady: true, up: 'the moves got stronger', down: 'the moves got lighter' },
+  { area: 'time', measure: 'motion p90/p50', label: 'motion timing', id: 'motionRatio', read: m => m.motionRatio, kind: 'ratio', steady: true, up: 'the motion came more in jumps', down: 'the motion ran more evenly' },
+  { area: 'weight', measure: 'motion p90', label: 'motion weight', id: 'motionP90', read: m => m.motionP90, kind: 'ratio', steady: true, up: 'the moves got stronger', down: 'the moves got lighter' },
   // Space and Flow
-  { area: 'space', measure: 'curl', label: 'flow turning', read: m => m.curl, kind: 0.05, steady: true, up: 'the flow turned more clockwise', down: 'the flow turned more anticlockwise' },
-  { area: 'space', measure: 'drift speed', label: 'drift speed', read: m => m.driftSpeed, kind: 2.0, steady: true, up: 'the drift got faster', down: 'the drift got slower' },
-  { area: 'flow', measure: 'carried share', label: 'carried flow', read: m => m.carried, kind: 0.15, steady: true, up: 'more of the change was carried by the flow', down: 'more of the change happened in place' },
+  { area: 'space', measure: 'curl', label: 'flow turning', id: 'curl', read: m => m.curl, kind: 0.05, steady: true, up: 'the flow turned more clockwise', down: 'the flow turned more anticlockwise' },
+  { area: 'space', measure: 'drift speed', label: 'drift speed', id: 'driftSpeed', read: m => m.driftSpeed, kind: 2.0, steady: true, up: 'the drift got faster', down: 'the drift got slower' },
+  { area: 'flow', measure: 'carried share', label: 'carried flow', id: 'carried', read: m => m.carried, kind: 0.15, steady: true, up: 'more of the change was carried by the flow', down: 'more of the change happened in place' },
   // Build (unsteady across takes)
-  { area: 'build', measure: 'swells a minute', label: 'swells', read: m => m.swellsPerMin, kind: 1.0, steady: false, up: 'the swells came more often', down: 'the swells came less often' },
-  { area: 'build', measure: 'calm share', label: 'calm share', read: m => m.calm, kind: 0.15, steady: false, up: 'more of the film was calm', down: 'less of the film was calm' },
-  { area: 'build', measure: 'motion half-life', label: 'motion half-life', read: m => m.halfLife, kind: 'ratio', steady: false, up: 'the motion held longer', down: 'the motion faded quicker' },
+  { area: 'build', measure: 'swells a minute', label: 'swells', id: 'swellsPerMin', read: m => m.swellsPerMin, kind: 1.0, steady: false, up: 'the swells came more often', down: 'the swells came less often' },
+  { area: 'build', measure: 'calm share', label: 'calm share', id: 'calm', read: m => m.calm, kind: 0.15, steady: false, up: 'more of the film was calm', down: 'less of the film was calm' },
+  { area: 'build', measure: 'motion half-life', label: 'motion half-life', id: 'halfLife', read: m => m.halfLife, kind: 'ratio', steady: false, up: 'the motion held longer', down: 'the motion faded quicker' },
   // Colour (compareDesign step sizes)
-  { area: 'colour', measure: 'colourfulness', label: 'colourfulness', read: m => m.colourfulness, kind: 15, steady: true, up: 'the colour got more vivid', down: 'the colour got more muted' },
-  { area: 'colour', measure: 'coloured share', label: 'coloured area', read: m => m.coloured, kind: 0.15, steady: true, up: 'more of the frame was coloured', down: 'less of the frame was coloured' },
-  { area: 'colour', measure: 'hue spread', label: 'hue spread', read: m => m.hueSpread, kind: 0.2, steady: true, up: 'more hues showed at once', down: 'fewer hues showed at once' },
-  { area: 'colour', measure: 'warm share', label: 'warmth', read: m => m.warm, kind: 0.2, steady: true, up: 'the colour got warmer', down: 'the colour got cooler' },
-  { area: 'colour', measure: 'hue gap', label: 'hue gap', read: m => m.hueGap, kind: 45, steady: true, up: 'the main hues moved further apart', down: 'the main hues moved closer together' },
-  { area: 'colour', measure: 'hues a frame', label: 'hues a frame', read: m => m.huesCount, kind: 1.0, steady: true, up: 'more hues held a share of each frame', down: 'fewer hues held a share of each frame' },
-  { area: 'colour', measure: 'luminance spread', label: 'light-dark spread', read: m => m.lumSpread, kind: 0.15, steady: true, up: 'the light-dark spread got wider', down: 'the light-dark spread got narrower' },
-  { area: 'colour', measure: 'dominant hue share', label: 'dominant hue share', read: m => m.domHue, kind: 0.15, steady: true, up: 'one hue took more of the colour', down: "the hues' shares evened out" },
+  { area: 'colour', measure: 'colourfulness', label: 'colourfulness', id: 'colourfulness', read: m => m.colourfulness, kind: 15, steady: true, up: 'the colour got more vivid', down: 'the colour got more muted' },
+  { area: 'colour', measure: 'coloured share', label: 'coloured area', id: 'coloured', read: m => m.coloured, kind: 0.15, steady: true, up: 'more of the frame was coloured', down: 'less of the frame was coloured' },
+  { area: 'colour', measure: 'hue spread', label: 'hue spread', id: 'hueSpread', read: m => m.hueSpread, kind: 0.2, steady: true, up: 'more hues showed at once', down: 'fewer hues showed at once' },
+  { area: 'colour', measure: 'warm share', label: 'warmth', id: 'warm', read: m => m.warm, kind: 0.2, steady: true, up: 'the colour got warmer', down: 'the colour got cooler' },
+  { area: 'colour', measure: 'hue gap', label: 'hue gap', id: 'hueGap', read: m => m.hueGap, kind: 45, steady: true, up: 'the main hues moved further apart', down: 'the main hues moved closer together' },
+  { area: 'colour', measure: 'hues a frame', label: 'hues a frame', id: 'huesCount', read: m => m.huesCount, kind: 1.0, steady: true, up: 'more hues held a share of each frame', down: 'fewer hues held a share of each frame' },
+  { area: 'colour', measure: 'luminance spread', label: 'light-dark spread', id: 'lumSpread', read: m => m.lumSpread, kind: 0.15, steady: true, up: 'the light-dark spread got wider', down: 'the light-dark spread got narrower' },
+  { area: 'colour', measure: 'dominant hue share', label: 'dominant hue share', id: 'domHue', read: m => m.domHue, kind: 0.15, steady: true, up: 'one hue took more of the colour', down: "the hues' shares evened out" },
   // Light (compareDesign step sizes)
-  { area: 'light', measure: 'mean luminance', label: 'mean luminance', read: m => m.lumMean, kind: 0.08, steady: true, up: 'the picture got brighter', down: 'the picture got darker' },
-  { area: 'light', measure: 'RMS contrast', label: 'contrast', read: m => m.rms, kind: 0.05, steady: true, up: 'the contrast got stronger', down: 'the contrast got flatter' },
-  { area: 'light', measure: 'near-black share', label: 'dark ground', read: m => m.blackMean, kind: 0.15, steady: true, up: 'more of the frame was near black', down: 'less of the frame was near black' },
-  { area: 'light', measure: '95th luminance', label: 'peak brightness', read: m => m.p95, kind: 0.1, steady: true, up: 'the highlights got brighter', down: 'the highlights got dimmer' },
+  { area: 'light', measure: 'mean luminance', label: 'mean luminance', id: 'lumMean', read: m => m.lumMean, kind: 0.08, steady: true, up: 'the picture got brighter', down: 'the picture got darker' },
+  { area: 'light', measure: 'RMS contrast', label: 'contrast', id: 'rms', read: m => m.rms, kind: 0.05, steady: true, up: 'the contrast got stronger', down: 'the contrast got flatter' },
+  { area: 'light', measure: 'near-black share', label: 'dark ground', id: 'blackMean', read: m => m.blackMean, kind: 0.15, steady: true, up: 'more of the frame was near black', down: 'less of the frame was near black' },
+  { area: 'light', measure: '95th luminance', label: 'peak brightness', id: 'p95', read: m => m.p95, kind: 0.1, steady: true, up: 'the highlights got brighter', down: 'the highlights got dimmer' },
   // Edges (compareDesign ratio 1.5x)
-  { area: 'edges', measure: 'edge width (% of width)', label: 'the edges', read: m => m.edgeWidth, kind: 'ratio', steady: true, up: 'the edges got softer', down: 'the edges got crisper' },
+  { area: 'edges', measure: 'edge width (% of width)', label: 'the edges', id: 'edgeWidth', read: m => m.edgeWidth, kind: 'ratio', steady: true, up: 'the edges got softer', down: 'the edges got crisper' },
   // Form (compareDesign + comparePhysics step sizes)
-  { area: 'form', measure: 'form scale across (% of width)', label: 'form scale', read: m => m.scaleX, kind: 'ratio', steady: true, up: 'the forms got larger', down: 'the forms got finer' },
-  { area: 'form', measure: 'flow-line coherence', label: 'flow lines', read: m => m.coherence, kind: 0.12, steady: true, up: 'the forms drew out into more filaments and streaks', down: 'the forms got blobbier, with fewer flow lines' },
-  { area: 'form', measure: 'forms a frame', label: 'form count', read: m => m.forms, kind: 'ratio', steady: true, up: 'there were more separate forms', down: 'there were fewer separate forms' },
-  { area: 'form', measure: 'elongation', label: 'form shape', read: m => m.elongation, kind: 0.15, steady: true, up: 'the forms got rounder', down: 'the forms got more stretched' },
-  { area: 'form', measure: 'spectrum slope', label: 'form detail', read: m => m.spectrum, kind: 0.4, steady: true, up: 'the detail got sharper and finer', down: 'the detail got smoother' },
+  { area: 'form', measure: 'form scale across (% of width)', label: 'form scale', id: 'scaleX', read: m => m.scaleX, kind: 'ratio', steady: true, up: 'the forms got larger', down: 'the forms got finer' },
+  { area: 'form', measure: 'flow-line coherence', label: 'flow lines', id: 'coherence', read: m => m.coherence, kind: 0.12, steady: true, up: 'the forms drew out into more filaments and streaks', down: 'the forms got blobbier, with fewer flow lines' },
+  { area: 'form', measure: 'forms a frame', label: 'form count', id: 'forms', read: m => m.forms, kind: 'ratio', steady: true, up: 'there were more separate forms', down: 'there were fewer separate forms' },
+  { area: 'form', measure: 'elongation', label: 'form shape', id: 'elongation', read: m => m.elongation, kind: 0.15, steady: true, up: 'the forms got rounder', down: 'the forms got more stretched' },
+  { area: 'form', measure: 'spectrum slope', label: 'form detail', id: 'spectrum', read: m => m.spectrum, kind: 0.4, steady: true, up: 'the detail got sharper and finer', down: 'the detail got smoother' },
   // Composition (compareDesign step sizes)
-  { area: 'composition', measure: 'mirror symmetry', label: 'mirror symmetry', read: m => m.mirror, kind: 0.2, steady: true, up: 'the picture got more symmetric', down: 'the picture got less symmetric' },
-  { area: 'composition', measure: 'spread of the light', label: 'composition spread', read: m => m.spread, kind: 0.06, steady: true, up: 'the light spread wider across the frame', down: 'the light drew together' },
-  { area: 'composition', measure: 'centroid offset', label: 'balance', read: m => m.centroidOffset, kind: 0.12, steady: true, up: 'the weight moved off centre', down: 'the weight moved toward the centre' },
+  { area: 'composition', measure: 'mirror symmetry', label: 'mirror symmetry', id: 'mirror', read: m => m.mirror, kind: 0.2, steady: true, up: 'the picture got more symmetric', down: 'the picture got less symmetric' },
+  { area: 'composition', measure: 'spread of the light', label: 'composition spread', id: 'spread', read: m => m.spread, kind: 0.06, steady: true, up: 'the light spread wider across the frame', down: 'the light drew together' },
+  { area: 'composition', measure: 'centroid offset', label: 'balance', id: 'centroidOffset', read: m => m.centroidOffset, kind: 0.12, steady: true, up: 'the weight moved off centre', down: 'the weight moved toward the centre' },
   // Show / physics (comparePhysics step sizes)
-  { area: 'show', measure: 'own flow speed (% width/s)', label: 'fluid flow speed', read: m => m.ownSpeed, kind: 'ratio', steady: true, up: "the fluid's own flow got faster", down: "the fluid's own flow got slower" },
-  { area: 'show', measure: 'turnover (s)', label: 'turnover', read: m => m.turnover, kind: 'ratio', steady: true, up: 'the picture renewed itself more slowly', down: 'the picture renewed itself more quickly' },
-  { area: 'show', measure: 'lifetime (s)', label: 'form lifetime', read: m => m.lifetime, kind: 'ratio', steady: true, up: 'the forms lived longer', down: 'the forms lived shorter' },
-  { area: 'show', measure: 'whole-field share', label: 'whole-field motion', read: m => m.wholeShare, kind: 0.2, steady: true, up: 'more of the motion moved the whole picture', down: "more of the motion was the fluid's own" },
-  { area: 'show', measure: 'divergence', label: 'spreading', read: m => m.div, kind: 0.1, steady: true, up: 'the picture spread outwards more', down: 'the picture drew inwards more' },
+  { area: 'show', measure: 'own flow speed (% width/s)', label: 'fluid flow speed', id: 'ownSpeed', read: m => m.ownSpeed, kind: 'ratio', steady: true, up: "the fluid's own flow got faster", down: "the fluid's own flow got slower" },
+  { area: 'show', measure: 'turnover (s)', label: 'turnover', id: 'turnover', read: m => m.turnover, kind: 'ratio', steady: true, up: 'the picture renewed itself more slowly', down: 'the picture renewed itself more quickly' },
+  { area: 'show', measure: 'lifetime (s)', label: 'form lifetime', id: 'lifetime', read: m => m.lifetime, kind: 'ratio', steady: true, up: 'the forms lived longer', down: 'the forms lived shorter' },
+  { area: 'show', measure: 'whole-field share', label: 'whole-field motion', id: 'wholeShare', read: m => m.wholeShare, kind: 0.2, steady: true, up: 'more of the motion moved the whole picture', down: "more of the motion was the fluid's own" },
+  { area: 'show', measure: 'divergence', label: 'spreading', id: 'div', read: m => m.div, kind: 0.1, steady: true, up: 'the picture spread outwards more', down: 'the picture drew inwards more' },
 ];
+
+/**
+ * The compare's steps, adjustable through the config's `weights.words`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): `steps.<id>` is the
+ * just-noticeable step of each measure COMPARE_SPECS compares by difference,
+ * `ratioStep` the step of those compared as ratios (1.5x), `tempoStep` the
+ * tempo's (8%). The words' own bands (BANDS) are the vocabulary of
+ * skills/reelreader/watch-words.md and move with it (PLAN R-150d).
+ */
+export const wordsWeights = defineWeights('words', {
+  steps: { loudMed: 2, loudSpread: 3, onBeatShare: 0.25, sync1: 0.3, curl: 0.05, driftSpeed: 2.0, carried: 0.15, swellsPerMin: 1.0, calm: 0.15, colourfulness: 15, coloured: 0.15, hueSpread: 0.2, warm: 0.2, hueGap: 45, huesCount: 1.0, lumSpread: 0.15, domHue: 0.15, lumMean: 0.08, rms: 0.05, blackMean: 0.15, p95: 0.1, coherence: 0.12, elongation: 0.15, spectrum: 0.4, mirror: 0.2, spread: 0.06, centroidOffset: 0.12, wholeShare: 0.2, div: 0.1 },
+  ratioStep: 1.5, tempoStep: 1.08,
+}, 'the compare between two reads: each measure\'s just-noticeable step (watchwords.mjs)');
 
 /**
  * Compare two `watchVideo` reads in just-noticeable steps.
@@ -694,6 +711,7 @@ export function compareReads(before, after) {
   const changed = [];
   const held = [];
   const edge = [];
+  const W = wordsWeights();
 
   for (const s of COMPARE_SPECS) {
     if (!liquid && s.area === 'show') continue;
@@ -706,9 +724,9 @@ export function compareReads(before, after) {
     let steps = 0;
     if (s.kind === 'ratio' || s.kind === 'tempo') {
       if (from <= 0 || to <= 0) continue;
-      steps = Math.abs(Math.log(to / from)) / Math.log(s.kind === 'tempo' ? 1.08 : 1.5);
+      steps = Math.abs(Math.log(to / from)) / Math.log(s.kind === 'tempo' ? W.tempoStep : W.ratioStep);
     } else {
-      steps = Math.abs(to - from) / s.kind;
+      steps = Math.abs(to - from) / W.steps[s.id];
     }
 
     const steady = bw ? bw.steady : (aw ? aw.steady : s.steady);

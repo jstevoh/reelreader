@@ -39,6 +39,13 @@ import { cutsOnBeat, BEAT_TOL, LURCH_MIN, ACCENT_RATIO } from './watchshots.mjs'
 import { platformRead } from './watchplatform.mjs';
 import { TEXT, textNow, textOptions, textWeights } from './watchtext.mjs';
 import { TW, TH } from './watchcuts.mjs';
+import { shotMove, PAN_MIN } from './watchcamera.mjs';
+import { liquidCues, MAX_CUTS_PER_MIN } from './watchmode.mjs';
+import { qualityLines } from './watchquality.mjs';
+import { scaleOf, SCALES, MIN_SCORE } from './watchscale.mjs';
+import { lookCloser, CITE_SLACK } from './watchstory.mjs';
+import { compareReads } from './watchwords.mjs';
+import { overall } from './watchoverall.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let total = 0, failed = 0;
@@ -217,6 +224,60 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
   useWeights(null);
   check('(g) text.edge reaches textNow and textOptions, the decode sizes stay', t1.edge === 70 && t1.height === 360 && t2.edge === 70 && t2.minSeen === 3 && textNow() === TEXT, JSON.stringify({ edge: t1.edge, h: t1.height }));
   check('(g) text\'s sizes are not weights', !('height' in textWeights.defaults) && !('cell' in textWeights.defaults));
+}
+
+
+// ─── (h) the modules wired in stage 2 (R-150b, first part) ───────────────────
+{
+  useWeights(null);
+  check('(h) the old exported names are still the defaults', PAN_MIN === 2 && MAX_CUTS_PER_MIN === 2 && MIN_SCORE === 0.75 && SCALES[1].from === 0.35 && CITE_SLACK === 0.25);
+  // Camera: a steady 1.5% a second slide is still at panMin 2 and a pan at 1.
+  const pairs = Array.from({ length: 20 }, (_, i) => ({ t: i * 0.25, dt: 0.25, run: 1, tx: -1.5, ty: 0, s: 0, r: 0 }));
+  const m0 = shotMove(pairs, { start: 0, end: 5, rate: 4 }).move;
+  useWeights({ camera: { panMin: 1 } });
+  const m1 = shotMove(pairs, { start: 0, end: 5, rate: 4 }).move;
+  useWeights(null);
+  check('(h) camera.panMin: a 1.5%/s slide is still at 2 and a pan at 1', m0 === 'static' && m1 === 'pan right', `${m0} then ${m1}`);
+  // Mode: 3 cuts a minute is not one take at 2, is at 4.
+  const k0 = liquidCues({ cutsPerMin: 3 })[0].ok;
+  useWeights({ mode: { maxCutsPerMin: 4 } });
+  const k1 = liquidCues({ cutsPerMin: 3 })[0].ok;
+  useWeights(null);
+  check('(h) mode.maxCutsPerMin: 3 a minute fails at 2 and passes at 4', k0 === false && k1 === true);
+  // Quality: a re-blur ratio of 0.45 is a little soft at 0.4, sharp at 0.5.
+  const q = { stills: 3, blur: { med: 0.45, p10: 0.4, p90: 0.5 } };
+  const q0 = qualityLines(q)[2];
+  useWeights({ quality: { blurSharp: 0.5 } });
+  const q1 = qualityLines(q)[2];
+  useWeights(null);
+  check('(h) quality.blurSharp: 0.45 is a little soft at 0.4 and sharp at 0.5', /a little soft/.test(q0) && /\(sharp\)/.test(q1), `${q0.slice(0, 40)} / ${q1.slice(0, 40)}`);
+  // Scale: a face 0.3 of the frame high is a medium close-up at 0.35, a close-up at 0.25.
+  const s0 = scaleOf(0.3).name;
+  useWeights({ scale: { from: { closeUp: 0.25 } } });
+  const s1 = scaleOf(0.3).name;
+  useWeights(null);
+  check('(h) scale.from.closeUp: a 0.3 face is a medium close-up at 0.35 and a close-up at 0.25', s0 === 'medium close-up' && s1 === 'close-up' && scaleOf(0.3).name === s0, `${s0} then ${s1}`);
+  // Story: four long shots give three look-closer stills at 3, four at 4.
+  const ev = { shots: [0, 1, 2, 3].map(i => ({ n: i + 1, start: i * 10, end: i * 10 + 9, length: 9 })) };
+  const l0 = lookCloser(ev).length;
+  useWeights({ story: { closer: { longShots: 4 } } });
+  const l1 = lookCloser(ev).length;
+  useWeights(null);
+  check('(h) story.closer.longShots: three stills at 3, four at 4', l0 === 3 && l1 === 4, `${l0} then ${l1}`);
+  // Words: colourfulness 50 to 60 held at a step of 15, changed at 5.
+  const rd = c => ({ design: { colourfulness: { med: c } } });
+  const w0 = compareReads(rd(50), rd(60)), wHeld = w0.held.some(h => h.label === 'colourfulness');
+  useWeights({ words: { steps: { colourfulness: 5 } } });
+  const w1 = compareReads(rd(50), rd(60)), wChanged = w1.changed.some(c => c.measure === 'colourfulness');
+  useWeights(null);
+  check('(h) words.steps.colourfulness: 50 to 60 held at 15, a change at 5', wHeld && wChanged, JSON.stringify({ held: w0.held.length, changed: w1.changed.map(c => c.measure) }));
+  // Overall: a film whose last third moves 1.35 times its first does not build at 1.4, builds at 1.2.
+  const orows = Array.from({ length: 30 }, (_, k) => ({ t: k / 4, motion: k < 10 ? 2 : k < 20 ? 1.8 : 2.7, lum: 0.5, colour: 0.5 }));
+  const o0 = overall({ rows: orows, rate: 4 }).arc.shape;
+  useWeights({ overall: { arc: { buildRatio: 1.2 } } });
+  const o1 = overall({ rows: orows, rate: 4 }).arc.shape;
+  useWeights(null);
+  check('(h) overall.arc.buildRatio: a 1.35x rise does not build at 1.4, builds at 1.2', o0 !== 'builds' && o1 === 'builds', `${o0} then ${o1}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

@@ -784,9 +784,7 @@ summary. `reelreader weights` prints every default as a config. Every key in `do
   byte: four runs (a made clip with a dissolve and sound, a silent made clip read as liquid, the
   README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
   `node scripts/watchweightstest.mjs` (24 checks).
-- **R-150b** open: the remaining modules' numbers: physics, design, structure, footage, camera,
-  shot scale (MIN_SCORE, NMS_IOU, SCALES), overall, mode, quality, story, words' compare steps,
-  and watch.mjs's shape() bars.
+- **R-150b** in two parts. ~~Part one~~ shipped: `camera` (pan, zoom, roll, shake bars, smoothing, the residual and read bars), `scale` (MIN_SCORE, NMS_IOU, the half-a-shot face share, each size's start), `mode` (the three cues, and the one cue a page covers), `quality` (clip levels, blur words), `overall` (the arc's thirds, surges, peak, rest, drift, sync), `story` (cite slack, reach, the look-closer stills), `words` (COMPARE_SPECS steps, the 1.5x and 8% steps) and `shape` (watch.mjs: swells, calm, hues a frame, reorganisations; the words' hue rule follows it). Four runs, 58 files, 0 differ; watchweightstest (h). Part two open: physics, design, structure, footage, and the words' own BANDS (R-150d), the vocabulary of watch-words.md.
 - ~~**R-150c**~~ shipped: the newer reads, each a section: `compare` (minRef, the 10th/90th
   call-outs), `deadStretches` (DEAD), `ending` (ENDING, plus the 0.5 s and 0.25 s sound tails,
   the seam's 2 steps and the fade's from-levels, which were literals), `faces` (YAW, PITCH_FRONT,
