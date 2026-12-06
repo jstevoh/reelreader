@@ -1159,6 +1159,16 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
+- ~~**R-197**~~ shipped: `compare` places a liquid take among real shows on how it moves.
+  Comparing liquid takes with a benchmark of real liquid light shows, `compare` held only an
+  edit's measures (pace, shots, beat, motion, colour, loops, the card): two takes that flowed
+  nothing alike read the same. The batch row now
+  carries the flow read (`physics`: own speed, carried, turnover, whole-picture share, the
+  REAL_SHOWS columns) and `MEASURES` adds those, the card's lifetime, detail spectrum, forms,
+  form size, coloured share and near-black share. Known answer: blobs drifting ten times
+  faster than five references read past the 90th percentile, "faster flow"
+  (watchcomparetest (f)). Next: the structure read (cells, borders, speculars, the
+  illustrated index) as measures too, once its rows are in the batch.
 - **R-194** a growing title is tracked as several pieces: it reads up the whole time (R-173) but as four to eight titles a quarter to a second each, because the half-size look's edge signature changes as it grows. One piece would want a signature that survives scaling (the ink's extent, not the box's cells).
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a

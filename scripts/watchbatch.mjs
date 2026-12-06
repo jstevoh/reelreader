@@ -138,7 +138,20 @@ export function batchRow(key, item, r) {
     // The repetition read (R-123), so a benchmark can place a loop among loops (R-130).
     uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
     read: cardMetrics(r),
+    // The flow read (watchphysics.mjs), so a benchmark can place a liquid take among real
+    // shows on how it moves and not only on how it is cut (R-197): cardMetrics carries
+    // lifetime and the detail spectrum, and these are the rest of what the physics section
+    // and the REAL_SHOWS rows hold. A general clip has them too; a clip whose flow could not
+    // be read (too short, too thin a crop) has nulls, and compare skips a null.
+    physics: physicsRow(r.design?.physics),
   };
+}
+
+const fin = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** The flow read's own numbers for a batch row (the REAL_SHOWS columns but lifetime and spectrum, which the card carries). */
+export function physicsRow(p) {
+  if (!p || typeof p !== 'object') return null;
+  return { own: fin(p.own?.med), carried: fin(p.carried?.med), turnover: fin(p.turnover), wholeShare: fin(p.wholeShare) };
 }
 
 /** Sort rows by a rank key (failed rows and rows without the measure last); returns [rows, key, label]. */
