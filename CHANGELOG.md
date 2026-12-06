@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+A frame-cadence read (PLAN R-166). Additive.
+
+- design.json `cadence` and a summary line "frame cadence": every frame decoded small, once, so a
+  single repeated, skipped or missing frame is found with its time and size in ms (repeats,
+  skips, stutters, timestamp gaps, interval jitter, and the motion curve's roughness). The
+  sampled reads at 4 to 10 a second could not see a 16 ms hitch. `--no-cadence` (or
+  `cadence: false`) skips it; its bars are the config's `weights.cadence`.
+- New module `scripts/watchcadence.mjs` (`cadenceRead`, `cadenceFromFrames`, `cadenceLines`,
+  `cadenceWeights`, `CADENCE`), and its known answers in `scripts/watchcadencetest.mjs`.
+
 ## 0.3.5 (2026-12-06)
 
 Weights everywhere, finished (PLAN R-150d). Additive; no default changes.

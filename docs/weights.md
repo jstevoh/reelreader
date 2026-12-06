@@ -112,6 +112,23 @@ enough.
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
 
+### `cadence`: repeated, skipped and missing frames at the full frame rate (`watchcadence.mjs`)
+
+Every frame is decoded at 64×36 grey; a hitch is one frame that breaks the film's own rhythm.
+
+| Key | Default | What it does |
+|---|---|---|
+| `cadence.gapRatio` | 1.5 | An interval between timestamps of this many periods or more is a gap (frames missing from the timeline). |
+| `cadence.uneven`, `cadence.unevenCV` | 0.25, 0.05 | An interval more than `uneven` of a period off is uneven; the clip's intervals are even while their CV is under `unevenCV`. |
+| `cadence.repeatPct`, `cadence.repeatFrac` | 0.02, 0.2 | A frame repeats when its step is under the larger of `repeatPct` % and `repeatFrac ×` the local step. |
+| `cadence.movePct` | 0.05 | Frames are judged only where the local step is at least this % of full brightness. |
+| `cadence.coherence` | 0.4 | ...and where each change lines up with its neighbours' at least this much (1 for steady motion, 0 for grain). |
+| `cadence.skipRatio` | 1.6 | A skip is a change this many times the local one, along the same path. |
+| `cadence.calm` | 0.4 | Around a skip, and around a run of repeats, the steps must be within this share of the local step (a burst that decays is an event, not a skip). |
+| `cadence.cutRatio`, `cadence.cutPct` | 6, 8 | A step over `cutRatio ×` the local one and over `cutPct` % is a cut, not a skip. |
+| `cadence.window` | 7 | The local step is the median over this many frames either side. |
+| `cadence.patternShare` | 0.2 | When repeats are this share of the judged frames, held pictures are the film's rhythm (30 fps in a 60 fps file), and only longer runs count. |
+
 ### `camera`: camera moves (`watchcamera.mjs`)
 
 How far apart a pair's two frames are (0.25 s) and the cap on pairs are how

@@ -286,6 +286,23 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
+- **R-166** ~~shipped~~ frame cadence (the owner's ChromaGlass report on 0.3.5, 2026-12-05: no
+  jitter is ChromaGlass's first need before launch). `scripts/watchcadence.mjs` decodes every frame
+  at 64×36 and finds repeated frames, skipped frames (a change two frames' worth along the same
+  path, told from a splat or flash by its direction and by calm steps either side), stutters,
+  timestamp gaps, interval jitter, and the step curve's second difference. Known answers in
+  `watchcadencetest.mjs` (23, x264 and VP9). Before: 0.3.5's reads found nothing on any of these
+  (no freeze, lurch null). After, on ChromaGlass's own footage: the testset's good take (a Record
+  button take) holds the picture about 100 ms roughly every half second (32 hitches in 16 s); the
+  60 fps press clips skip a frame 84 and 213 times a minute; the landing films 0 to 1.
+- **R-167** cadence gaps found on the way. (a) A take converted to constant rate (the testset's
+  takes are re-encoded at 30 fps) makes its own repeats and skips, so the read cannot say whether
+  the app or the conversion dropped a frame: read the Record button's own WebM. (b) Motion
+  slower than about 0.1% a frame through x264 is coded in uneven pieces and is not judged at all
+  (the made clip at 0.15 speed); a slow plate's hitches there are invisible to the read. (c) The
+  hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
+  (d) No report.html section yet; the hitch list is in design.json only.
+
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
