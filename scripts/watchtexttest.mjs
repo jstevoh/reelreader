@@ -160,6 +160,19 @@ else {
   if (g.status !== 0) throw new Error(`grow: ${g.stderr}`);
   const rg = await read(grow, 6, off);
   check('(j) a title growing to 130% over 1 to 5 s is text up for those four seconds', near(rg.share, 4 / 6, 0.09) && near(rg.firstAt, 1, 0.3), `share ${rg.share}, first ${rg.firstAt}; ${show(rg)}`);
+  // The same title scaled with the nearest pixel, not the default filter:
+  // the read must not hang on how the letters' edges were smoothed. Big bold
+  // letters failed the cell test in patches, and this one read "up 37%"
+  // before the half-size look (withCoarse) and the run of pieces in a place;
+  // the default scaler gave 58% here and 50% on the Mac's ffmpeg (main's Mac
+  // CI, 2026-12-06).
+  const growN = path.join(dir, 'grown.mp4');
+  const gn = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x3050a0:${S}`, '-loop', '1', '-i', path.join(TD, 'hello.png'),
+    '-filter_complex', `[1:v]scale=w='trunc(640*(1+0.3*min(max(t-1\\,0)\\,4)/4)/2)*2':h=-2:eval=frame:flags=neighbor[s];[0:v][s]overlay=x='(W-w)/2':y='(H-h)/2':enable='between(t,1,5)':shortest=1`,
+    '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', growN], { encoding: 'utf8' });
+  if (gn.status !== 0) throw new Error(`grown: ${gn.stderr}`);
+  const rn = await read(growN, 6, off);
+  check('(j) the same title scaled with the nearest pixel is up the same four seconds', near(rn.share, 4 / 6, 0.09) && near(rn.firstAt, 1, 0.3), `share ${rn.share}, first ${rn.firstAt}; ${show(rn)}`);
   const two = clip('two', `color=c=0x3050a0:${S}`, [lay('cap1', 262, 1, 4), lay('cap2', 297, 1, 4)], 5);
   const r2 = await read(two, 5, off);
   const n = Object.values(r2.counts).reduce((a, b) => a + b, 0);

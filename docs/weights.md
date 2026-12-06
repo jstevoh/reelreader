@@ -494,9 +494,10 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.gap`, `text.run` | 2, 4 | Gaps up to `gap` cells are closed along a row; a run needs `run` cells. |
 | `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
 | `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
+| `text.coarse` | true | Look for lines again at half the size, for big letters: a line found there is kept where none was found, or where it holds the full-size lines it touches and is wider. |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
 | `text.sameCell`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column this alike: the same words grown or faded a little (R-173). |
-| `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples, and may be missed for `miss` and go on. |
+| `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples (or the run of pieces in its place, each following the last, does), and may be missed for `miss` and go on. |
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
