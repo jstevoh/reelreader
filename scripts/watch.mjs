@@ -633,6 +633,7 @@ async function watch() {
     const px = sampled[k], W = w, H = h;
     detailFrame(placeDetail, px, W, H);
     let lum = 0, sat = 0, dark = 0, bright = 0, diff = 0, coloured = 0, mCount = 0;
+    let changedPx = 0;
     const hue = new Float64Array(8), hist = new Float32Array(64), hue12 = new Float32Array(12), hv = new Float32Array(39);
     const N = W * H;
     const cur = new Float32Array(N);
@@ -646,7 +647,11 @@ async function watch() {
       lum += Y; sat += S;
       if (Y < 0.1) dark++;
       if (Y > 0.92) bright++;
-      if (prev) diff += Math.abs(Y - prev[p]);
+      if (prev) {
+        const d = Math.abs(Y - prev[p]);
+        diff += d;
+        if (d > CHANGED_LEVEL) changedPx++;
+      }
       softBin(hist, px[i], px[i + 1], px[i + 2]);
       let H0 = -1;
       if (S > 0.25) {
@@ -663,8 +668,25 @@ async function watch() {
     }
     const den = Math.max(1, mCount);
     const sameShot = prev && !isTitle[k] && !isTitle[k - 1];
+    // `changed`: the share of the frame's pixels whose brightness changed
+    // by more than CHANGED_LEVEL (8 levels of 255) since the last sample.
+    // The mean change over the frame is what a freeze was read from, and a
+    // still, dark shot with a small figure climbing into it (the Sintel
+    // trailer, 1:27.2 to 1:30.6: the largest change of one pixel 25 to 80
+    // levels in every sample, never a held frame) has a mean under the
+    // freeze bar, because the figure is a few percent of the frame and the
+    // rest is a locked, black cave. A freeze is the whole picture held, so
+    // no part of it may change, whatever the average (PLAN R-170). Why a
+    // count of pixels and not the largest change of one cell of a grid
+    // (tried first, 24 cells across): the figure's cell changed 0.15 to
+    // 0.91% and the frozen take's held frame 0 to 0.11%, with its encoder
+    // blip at 0.36, too close to draw a line between; counted, the figure
+    // moved 10 to 45 pixels of 57,600 a sample and the held frame none, its
+    // blip included (a repeated frame decodes to the same pixels, and the
+    // blip's re-sent picture differs by a level or two, not eight).
+    // freezes() reads it.
     rows.push({ t: opt.from + k / rate, lum: lum / den, sat: sat / den, dark: dark / den, bright: bright / den,
-      motion: sameShot ? (diff / den) * 100 : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
+      motion: sameShot ? (diff / den) * 100 : 0, changed: sameShot ? changedPx / den : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
       title: isTitle[k] });
     prev = cur;
     if (mask) {
@@ -951,8 +973,15 @@ async function watch() {
   // in the numbers and the Overall, and left out of the flow the way a title
   // is (PLAN 47p-5c). A frozen second has no flow; counted, the frozen
   // take's own flow read 2.1% of the width a second for the liquid's 2.8.
-  const frozen = freezes({ rows, rate }, freezeWeights().read);
-  const stillAt = rows.map(r => frozen.some(z => r.t > z.from + 1e-9 && r.t < z.to - 1e-9));
+  const allFrozen = freezes({ rows, rate }, freezeWeights().read);
+  const stillAt = rows.map(r => allFrozen.some(z => r.t > z.from + 1e-9 && r.t < z.to - 1e-9));
+  // A picture held from the first sample to the last is a still, not a
+  // freeze: nothing ever moved, so nothing stopped. A terminal screenshot
+  // and a lyric sheet, both meant to be still, read "a frozen picture, the
+  // fault an audience sees first" while the Footage section said "clean"
+  // (PLAN R-175). Such a clip's stillness is `held`, said as a still in the
+  // numbers; `frozen` keeps the stops, which are faults.
+  const { held, frozen } = splitHeld(allFrozen, { rows, rate });
   const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt });
   // The camera's track (R-9), from the same half-size samples before they go:
   // one fit of pan, tilt, push and roll for each pair inside a shot. Titles
@@ -1121,9 +1150,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, text, hook, pace, camera, repetition, ending, cadence, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, audio, shots, scale: shotScale, text, hook, pace, camera, repetition, ending, cadence, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), deadStretches, platform, weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), camera: cameraOut(camera), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), deadStretches, platform, weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1135,6 +1164,7 @@ async function watch() {
     `- motion (mean % change between samples): median ${q(motions, 0.5)?.toFixed(2) ?? 0}, 90th ${q(motions, 0.9)?.toFixed(2) ?? 0}, max ${q(motions, 1)?.toFixed(2) ?? 0}`,
     `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t) + (rows[k].dissolve ? ' (dissolve)' : '')).join(', ') : 'none'}${dissolves.length ? `; ${dissolves.length} of them dissolves, ${dissolves.map(v => `${((v.to - v.from) / rate).toFixed(1)} s`).join(', ')}` : ''}`,
     ...(weightsOut ? [`- weights: ${weightsChanged.length} changed from reelreader's defaults by whoever ran it (${weightsChanged.map(c => c.path).join(', ')}), so the scores here are theirs, not the published ones`] : []),
+    ...(held ? [`- still: the picture holds one image from start to end (${held.seconds.toFixed(1)} s), a still picture, not a freeze`] : []),
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
     ...(cutReader ? [cutReader.line] : []),
@@ -1263,6 +1293,7 @@ async function watch() {
  *                windows. The real shows score about zero at 1 s; the one
  *                unedited live show rose to 0.4 at 20 s.
  */
+const CHANGED_LEVEL = 8 / 255; // a pixel's brightness change over this counts it in a row's `changed`
 const FREEZE_FLOOR = 0.005;   // % change a sample: under it, the frame did not change (see freezes())
 // How the summary reads a freeze (PLAN 47p-5c): still under 0.025% a sample,
 // carrying a blip of up to half a second under 0.3% (freezes() says why).
@@ -1277,10 +1308,10 @@ const FREEZE_FLOOR = 0.005;   // % change a sample: under it, the frame did not 
 // docs/weights.md): `read` is FREEZE_READ with freezes()'s own defaults written out,
 // `still` is STILL. The exported names stay the defaults.
 const freezeWeights = defineWeights('freeze', {
-  read: { below: 0.025, minSeconds: 2, blipSeconds: 0.5, blipBelow: 0.3, blipShare: 0.25 },
+  read: { below: 0.025, minSeconds: 2, blipSeconds: 0.5, blipBelow: 0.3, blipShare: 0.25, changedBelow: 0.0001, blackBelow: 0.02 },
   still: 0.1,
 }, 'when the picture stands still, and when a take is a still (watch.mjs)');
-const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3 });
+const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3, changedBelow: 0.0001, blackBelow: 0.02 });
 const STILL = freezeWeights.defaults.still; // % change a sample at the median: under it, the take is a still (see shape())
 // shape()'s bars (R-150b), in `weights.shape`: a swell is over `swellOver` × the median, the top
 // within ±`swellNearSec`, `swellApartSec` after the last; calm is under p90 / `calmDiv`; a hue
@@ -1666,6 +1697,30 @@ async function selftest() {
       && b4.length === 0,
     `blip: ${show(b1a)}; jump at 4.0 s: ${show(b3)}; bursts: ${show(b4)}`);
 
+  // PLAN R-170, R-176, R-175. Rows as the read makes them now, with each
+  // sample's share of pixels changed by over 8 levels (`changed`) and its
+  // brightness. D1: still from 1.0 to 7.0 s by the mean (0.005%), but a
+  // small figure moves in it, 0.03% of the pixels changing every sample
+  // but two (the Sintel trailer's cave at 1:27 read 0.02 to 0.08%): no
+  // freeze. D2: the same with no pixel changing: the freeze, 0.9 to 7.0.
+  // D3: the same seconds black (brightness 0), a fade held under the
+  // sound: no freeze. D4: held from the first sample to the last: a still
+  // (`held`), not a stop; C's stops stay stops.
+  const madeD = (fn) => ({ rate: 10, rows: Array.from({ length: 90 }, (_, k) => ({ t: k / 10, lum: 0.3, changed: 0, ...fn(k / 10, k) })) });
+  const inside = t => t > 1 - 1e-9 && t < 7 - 1e-9;
+  const D1 = madeD((t, k) => (inside(t) ? { motion: 0.005, changed: k === 30 || k === 50 ? 0 : 0.0003 } : { motion: 0.9, changed: 0.05 }));
+  const D2 = madeD(t => (inside(t) ? { motion: 0.005 } : { motion: 0.9, changed: 0.05 }));
+  const D3 = madeD(t => (inside(t) ? { motion: 0, lum: 0 } : { motion: 0.9, changed: 0.05 }));
+  const D4 = madeD(() => ({ motion: 0.001 }));
+  const READ = freezeWeights.defaults.read;
+  const d1 = freezes(D1, READ), d2 = freezes(D2, READ), d3 = freezes(D3, READ), d4 = splitHeld(freezes(D4, READ), D4), dc = splitHeld(fz2, C);
+  check('a small figure moving in a still frame is no freeze; the same frame held is; black is not (R-170, R-176)',
+    d1.length === 0 && d2.length === 1 && near(d2[0].from, 0.9) && near(d2[0].to, 7) && d3.length === 0,
+    `figure: ${show(d1)}; held: ${show(d2)}; black: ${show(d3)}`);
+  check('a picture held from first to last sample is a still, not a freeze; a stop is still a stop (R-175)',
+    d4.held && near(d4.held.from, 0) && near(d4.held.to, 9) && d4.frozen.length === 0 && !dc.held && dc.frozen.length === 1,
+    `held: ${d4.held ? show([d4.held]) : 'none'}, stops ${show(d4.frozen)}; C held ${dc.held ? 'yes' : 'no'}, stops ${show(dc.frozen)}`);
+
   // D's answers come from how it was made. Where a number depends on the
   // motion's exact size (rise, decay, peak, calm, half-life), the answer is
   // the same measure worked out on D's raw frames before the codec, by a
@@ -1823,24 +1878,50 @@ export async function watchVideo(input, options = {}) {
  * samples in the seventeen or more before it, a train of bursts is most of
  * its samples.
  */
-export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds = 0, blipBelow = Infinity, blipShare = 0.25 } = {}) {
+/**
+ * freezes() split into the one stillness that runs from the first sample to
+ * the last (`held`, or null: the clip is a still picture) and the rest
+ * (`frozen`, the stops). See where watch() calls it (PLAN R-175).
+ */
+export function splitHeld(zs, { rows, rate }) {
+  const whole = z => rows.length > 0 && z.from <= rows[0].t + 1e-9 && z.to >= rows.at(-1).t + 1 / rate - 1e-9;
+  return { held: zs.find(whole) ?? null, frozen: zs.filter(z => !whole(z)) };
+}
+
+export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds = 0, blipBelow = Infinity, blipShare = 0.25, changedBelow = Infinity, blackBelow = -Infinity } = {}) {
   const out = [];
   let start = -1, carried = 0;
   const rows = r.rows;
+  // A title card's samples are dropped from every read and carry no
+  // motion (0): no stillness of the picture runs through one (the card
+  // spliced into watchfaulttest's clip read as a 3.3 s freeze).
+  // `changedBelow`: the share of pixels that changed by more than
+  // CHANGED_LEVEL must be under it too (a row's `changed`; rows without it,
+  // a harness's made rows, are not held to it). The mean alone called a
+  // locked dark shot with a small figure climbing into it a freeze (PLAN
+  // R-170): its mean 0.001 to 0.008%, under the bar, while 0.02 to 0.08% of
+  // its pixels changed by 8 levels or more in 31 of its 34 samples. A held
+  // frame changes none: the test set's frozen take had no such pixel in any
+  // of its 50 held samples, its encoder blip at 8.4 s included.
+  // `blackBelow`: a sample darker than it on average is black, not a held
+  // picture. A fade to black that holds black under the sound is the
+  // editor's ending (the Sintel trailer's last three seconds, read as a
+  // freeze, R-176); nothing is shown, so nothing has stopped.
+  const quiet = k => k < rows.length && rows[k].motion < below && !rows[k].title
+    && !(rows[k].changed >= changedBelow) && !(rows[k].lum < blackBelow);
   for (let k = 1; k <= rows.length; k++) {
-    // A title card's samples are dropped from every read and carry no
-    // motion (0): no stillness of the picture runs through one (the card
-    // spliced into watchfaulttest's clip read as a 3.3 s freeze).
-    const quiet = k < rows.length && rows[k].motion < below && !rows[k].title;
-    if (quiet && start < 0) start = k;
-    if (!quiet && start >= 0) {
+    const q = quiet(k);
+    if (q && start < 0) start = k;
+    if (!q && start >= 0) {
       // A blip: motion in samples covering no more than blipSeconds (each
       // sample stands for 1/rate), then still again.
       // The stretch carries on through it, from the first quiet sample after.
+      // A black or title sample ends the stretch: it is not a blip of the
+      // picture, it is no picture.
       if (blipSeconds > 0 && k < rows.length) {
         let j = k;
-        while (j < rows.length && rows[j].motion >= below && rows[j].motion < blipBelow && rows[j].t - rows[k].t + 1 / r.rate <= blipSeconds + 1e-9) j++;
-        if (j < rows.length && rows[j].motion < below && carried + (j - k) <= blipShare * (j - start)) { carried += j - k; k = j; continue; }
+        while (j < rows.length && !quiet(j) && !rows[j].title && !(rows[j].lum < blackBelow) && rows[j].motion < blipBelow && rows[j].t - rows[k].t + 1 / r.rate <= blipSeconds + 1e-9) j++;
+        if (j > k && quiet(j) && carried + (j - k) <= blipShare * (j - start)) { carried += j - k; k = j; continue; }
       }
       // From the last sample before the stillness to the first that moved
       // again (or the end of the clip): a picture still from 0.0 until it

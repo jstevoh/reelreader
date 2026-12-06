@@ -99,7 +99,7 @@ async function clip(name, frame, sound, rate = 4) {
   const out = path.join(dir, `${name}-${rate}-out`);
   const r = await watchVideo(file, { out, rate, frames: 12, quiet: true, liquid: false, report: false, faces: false });
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
-  return { r: r.ending, dj: dj.ending };
+  return { r: r.ending, dj: dj.ending, freezes: r.freezes };
 }
 
 const drift = blobTake(31, COLS, 0.8, W, H);
@@ -118,6 +118,11 @@ const fadeTone = `aevalsrc='0.5*min(1\\,(${SEC}-t)/2)*sin(2*PI*330*t)':s=48000:d
 const L = await clip('loop', outBack, tone);
 const T = await clip('trimmed', f => drift(f), swell);
 const F = await clip('fade', f => (f < 4 * FPS ? drift(f) : dim(drift(f), Math.max(0, 1 - (f - 4 * FPS + 1) / (2 * FPS)))), fadeTone);
+// A fade that holds black (PLAN R-176): the drift for 2 s, dimmed to black
+// over 1.5 s, then black to the end at 6 s with the tone going on, as the
+// Sintel trailer ends (fades 1:59.5 to 2:00.6, black to 2:03.5 under the
+// score). Read before: kind "end card", a held frame, and a 2.5 s freeze.
+const FH = await clip('fadehold', f => (f < 2 * FPS ? drift(f) : dim(drift(f), Math.max(0, 1 - (f - 2 * FPS + 1) / (1.5 * FPS)))), tone);
 const C = await clip('card', f => (f < 4 * FPS ? drift(f) : held), null);
 const S = await clip('slowing', f => drift(slowPos(f)), null);
 const L10 = await clip('loop', null, null, 10);
@@ -129,6 +134,9 @@ check('(b) loop: seamless in picture and sound (seam under 1.5 steps), kind loop
 check('(b) trimmed: the seam jumps over 4 steps and the level jumps, kind abrupt, sound cut off', L.r && T.r?.seam.ratio > 4 && T.r.seam.audioSeamless === false && T.r.ending.kind === 'abrupt' && T.r.ending.audio === 'cut off', show(T.r));
 check('(b) trimmed: energy holds', T.r?.ending.energy.verdict === 'holds', T.r?.ending.energy.motionRatio);
 check('(b) fade: kind fade to black, sound fade', F.r?.ending.kind === 'fade' && F.r.ending.fadeTo === 'black' && F.r.ending.audio === 'fade', show(F.r));
+check('(b) fade then black under the sound: kind fade to black, not an end card, and no freeze (R-176)',
+  FH.r?.ending.kind === 'fade' && FH.r.ending.fadeTo === 'black' && FH.r.ending.card === null && FH.freezes.length === 0,
+  `${show(FH.r)}; freezes ${JSON.stringify(FH.freezes)}`);
 check('(b) fade: the drift before the fade holds (the dimming is not motion that builds)', F.r?.ending.energy.verdict === 'holds', F.r?.ending.energy.motionRatio);
 check('(b) card: kind end card, and the drift before it does not trail off (energy read before the card)', C.r?.ending.kind === 'end card' && C.r.ending.energy.verdict !== 'trails off' && C.r.ending.energy.motionRatio > 0.7, show(C.r));
 check('(b) slowing: energy trails off', S.r?.ending.energy.verdict === 'trails off', show(S.r));

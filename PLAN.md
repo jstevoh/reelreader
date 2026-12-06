@@ -325,7 +325,7 @@ the report. Right on the same clips: hard cuts (Big Buck Bunny 13 of 13 within 0
 of 15, the cartoon sketch 3 of 3), beat sync (120 bpm, 19 of 19 made cuts on the kick, p < 0.001),
 platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-white, "no sound".
 
-- **R-170** a still, dark shot with a small figure moving in it reads as a frozen picture. Sintel
+- ~~**R-170**~~ shipped (a freeze also needs under 0.01% of the pixels changing by 8 levels a sample; the Sintel trailer's cave at 1:27 no longer reads frozen: before a 3.5 s freeze, after none). a still, dark shot with a small figure moving in it reads as a frozen picture. Sintel
   trailer 1:27.2–1:30.6: a locked cave-mouth shot, Sintel climbing into view at the centre (the
   largest frame-to-frame difference 25 to 80 levels throughout, never a held frame). The summary
   calls it "a frozen picture, the fault an audience sees first", dead stretches repeat it and
@@ -362,12 +362,12 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   the same Tears of Steel footage cropped to 9:16 "10 of 11 shots move" against "3 of 10" uncropped,
   with the background still. Large text, a screen or a game, and an actor filling a narrow frame
   should each lower the trust in a camera call.
-- **R-175** a held picture is a fault on one line and "clean" on the next. A terminal screenshot
+- ~~**R-175**~~ shipped (a picture held from the first sample to the last is `held`, said as a still, not a freeze: the terminal and lyric-sheet clips before "a frozen picture" 0:00 to 0:20, after "a still picture, not a freeze"). a held picture is a fault on one line and "clean" on the next. A terminal screenshot
   and a lyric sheet (HowTo_720P-06eb, LyricVideo_720P-068d, both meant to be still) read "the
   picture stands still 0:00.0 to 0:20.0: a frozen picture, the fault an audience sees first",
   while "## Footage" says "clean". A whole clip held from the first frame is a still, not a
   freeze, and the two sections must agree.
-- **R-176** a fade to black that holds black under the sound reads as a freeze and an end card.
+- ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
 - **R-177** game and app pictures read as edits and captions. Minecraft's inventory screen

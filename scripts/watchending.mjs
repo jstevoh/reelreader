@@ -185,8 +185,16 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ending
   const card = lastSec(o.endCard);
   const cardTitle = card.length >= 2 && card.every(k => rows[k].title);
   const cardHeld = card.length >= 2 && card.slice(1).every(k => steps[k] < o.hold) && !still;
-  const fadeKs = lastSec(o.fade);
-  const lumEnd = rows[n - 1].lum, lumFrom = rows[fadeKs[0]].lum;
+  // A fade that holds black before the clip ends (the Sintel trailer fades
+  // from 1:59.5 to 2:00.6, then stays black to 2:03.5 under the score) has
+  // its last FADE seconds all black, so the dimming was never seen and the
+  // held black read as an end card of one held frame (PLAN R-176). The fade
+  // is looked for in the FADE seconds before the black began.
+  const lumEnd = rows[n - 1].lum;
+  let dk = n - 1;
+  if (lumEnd < o.dark) while (dk > 0 && rows[dk - 1].lum < o.dark && !rows[dk].cut) dk--;
+  const fadeKs = []; for (let k = 0; k < n; k++) if (rows[k].t >= rows[dk].t - o.fade + 1e-9) fadeKs.push(k);
+  const lumFrom = rows[fadeKs[0]].lum;
   const cutIn = fadeKs.slice(1).some(k => rows[k].cut && !rows[k].dissolve);
   const toDark = lumEnd < o.dark && lumFrom >= o.darkFrom * o.dark;
   const toWhite = lumEnd > o.white && lumFrom <= o.white - o.whiteDrop;
@@ -210,7 +218,7 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ending
   // darker, to white) for a fade; a cut to black goes back to its cut.
   let from = n - 1;
   if (kind === 'end card') while (from > 1 && (cardTitle ? rows[from - 1].title : steps[from] < o.hold)) from--;
-  else if (kind === 'fade') while (from > 1 && (toDark ? rows[from - 1].lum > rows[from].lum : rows[from - 1].lum < rows[from].lum)) from--;
+  else if (kind === 'fade') { if (toDark) from = dk; while (from > 1 && (toDark ? rows[from - 1].lum > rows[from].lum : rows[from - 1].lum < rows[from].lum)) from--; }
   else if (kind === 'cut to black') while (from > 1 && !rows[from].cut) from--;
   const stop = kind === 'end card' || kind === 'fade' || kind === 'cut to black' ? rows[from].t : tEnd;
   const tailSec = Math.min(o.tailMax, Math.max(o.tailMin, dur * o.tailShare));

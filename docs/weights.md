@@ -288,6 +288,8 @@ length and rises (a config that breaks either is an error).
 | `freeze.read.below` | 0.025 | Under this % change a sample, the picture stands still. |
 | `freeze.read.minSeconds` | 2 | A stillness this long or longer is a freeze. |
 | `freeze.read.blipSeconds`, `freeze.read.blipBelow`, `freeze.read.blipShare` | 0.5, 0.3, 0.25 | A change up to `blipSeconds` long, every sample under `blipBelow` %, and at most `blipShare` of the stillness so far, does not end it (an encoder re-sending a held frame). |
+| `freeze.read.changedBelow` | 0.0001 | The share of pixels that changed by more than 8 levels in a sample must be under this too: a small figure moving in a locked, dark shot is not a freeze (R-170). |
+| `freeze.read.blackBelow` | 0.02 | A sample darker than this on average is black, not a held picture: a fade held black under the sound is not a freeze (R-176). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
 ### `hook`: one score for the opening (`watchhook.mjs`)
