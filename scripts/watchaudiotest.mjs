@@ -40,6 +40,15 @@
  *   (j) end to end: a 12 s film made with ffmpeg, a tone for 4 s then the
  *       speech, watched; design.json has audio with first speech near 4 s
  *       and summary.md the voice line; a film with no sound has audio null;
+ *   (l) loudness comfort (audioComfort, v0.4.0 item 3): a steady tone has
+ *       no shock and no spread; a tone stepping between -40 and -20 dBFS
+ *       every 2 s over 12 s has three rises of 20 dB (15 a minute; the
+ *       drops are not shocks) and a spread of 10 dB; a 997 Hz sine at
+ *       ffmpeg's default amplitude, 1/8 (-18.06 dBFS peak), reads -21.1 LUFS
+ *       through ffmpeg's EBU R128 meter (a full-scale sine is -3.01 LUFS by
+ *       the standard's definition), a true peak of -18.1 and a loudness
+ *       range under 1 LU, and design.json carries all five beside the
+ *       voice read.
  *   (k) the voice under the chord at about its own level, not ducked, is
  *       still a voice, and the chord alone is none (R-178).
  *
@@ -52,7 +61,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fft, audioRead, audioLines } from './watchaudio.mjs';
+import { fft, audioRead, audioLines, audioComfort } from './watchaudio.mjs';
+import { measureLoudness } from './watchplatform.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -195,6 +205,28 @@ let speechA;
   const m = await watchVideo(mute, { out: path.join(dir, 'o2'), ...quiet });
   const dm = JSON.parse(fs.readFileSync(path.join(m.out, 'design.json'), 'utf8'));
   check('j: a film with no sound has audio null and no voice line', dm.audio === null && !/voice and music/.test(fs.readFileSync(path.join(m.out, 'summary.md'), 'utf8')), show(dm.audio));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// (l) loudness comfort
+{
+  const sq = db => (_, i) => (i % 2 ? 1 : -1) * 10 ** (db / 20);   // a square wave's RMS is its height
+  const flat = audioComfort(toPcm(gen(12, sq(-20))));
+  check('l: a steady level: no shock, no spread', flat.audioShockRatePm === 0 && flat.rmsStdDb === 0 && flat.ebur128Lufs === null, show(flat));
+  const step = audioComfort(toPcm(gen(12, (t, i) => sq(Math.floor(t / 2) % 2 ? -20 : -40)(t, i))));
+  check('l: -40 and -20 dBFS by turns every 2 s: 3 rises in 12 s, 15 a minute, the drops not counted; spread 10 dB', step.audioShockRatePm === 15 && near(step.rmsStdDb, 10, 0.05), show(step));
+  check('l: under two seconds: no shock rate and no spread', audioComfort(toPcm(gen(1.5, sq(-20)))).audioShockRatePm === null);
+  const { findFfmpeg, watchVideo } = await import('./watch.mjs');
+  const ff = findFfmpeg();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-comfort-'));
+  const film = path.join(dir, 'sine.mkv');
+  spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30:duration=8', '-f', 'lavfi', '-i', 'sine=frequency=997:sample_rate=48000:duration=8',
+    '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'pcm_s16le', film], { stdio: 'inherit' });
+  const ebu = measureLoudness(spawnSync, ff, ['-i', film]);
+  check('l: ffmpeg\'s R128 meter on a 997 Hz sine at 1/8: -21.1 LUFS, true peak -18.1, range under 1 LU', near(ebu?.integrated, -21.07, 0.3) && near(ebu?.truePeak, -18.06, 0.3) && ebu.lra < 1, show(ebu));
+  const r = await watchVideo(film, { out: path.join(dir, 'o'), report: false, faces: false, quiet: true, liquid: false });
+  const a = JSON.parse(fs.readFileSync(path.join(r.out, 'design.json'), 'utf8')).audio;
+  check('l: design.json audio carries them, beside the voice read', near(a?.ebur128Lufs, -21.1, 0.3) && near(a.truePeakDbfs, -18.1, 0.3) && a.ebur128LraLu < 1 && a.audioShockRatePm === 0 && a.rmsStdDb < 0.5 && 'speechActiveShare' in a, show(a));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

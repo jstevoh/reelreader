@@ -112,6 +112,7 @@ enough.
 | `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
+| `audio.shockDb` | 10 | A second louder than the one before by this many dB or more is a shock (`audioShockRatePm`, rises only). |
 
 ### `cadence`: repeated, skipped and missing frames at the full frame rate (`watchcadence.mjs`)
 
@@ -298,7 +299,7 @@ length and rises (a config that breaks either is an error).
 
 Four parts, each scored 0 to 1, weighted and summed to a score out of 100.
 A part not read is left out and the others share its weight. Every number
-but `hook.soundFloor` must be 0 or more, and the four weights must not all be 0. A run with
+but `hook.soundFloor` and `hook.sharpOnsetDb` must be 0 or more, and the four weights must not all be 0. A run with
 changed hook weights also says so on the hook's own line and in its report
 section.
 
@@ -313,6 +314,7 @@ section.
 | `hook.onsetFull` | 0.5 | A sound or voice onset by this many seconds scores full, at `seconds` nothing. |
 | `hook.textFull` | 1.5 | Words on screen by this many seconds score full. |
 | `hook.textLate` | 0.6 | Words after `textFull` but inside the opening. |
+| `hook.sharpOnsetDb` | -35 | The telemetry's `audioOnsetSec35`: the first 100 ms louder than this (dBFS). Not in the score. |
 
 ### `mode`: liquid or general (`watchmode.mjs`)
 
@@ -413,6 +415,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
 | `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
+| `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
+| `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
 
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 

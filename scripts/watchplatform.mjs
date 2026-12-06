@@ -184,17 +184,19 @@ function boxCovered(b, place, zones) {
 }
 
 /**
- * Integrated loudness (LUFS) and true peak (dBTP) of the sound ffmpeg's
- * ebur128 filter prints in its summary; null where there is none. `run` is
+ * Integrated loudness (LUFS), true peak (dBTP) and loudness range (LRA, in
+ * LU: the audio read's ebur128LraLu, watchaudio.mjs audioComfort) of the
+ * sound ffmpeg's ebur128 filter prints in its summary; null where there is
+ * none. `run` is
  * spawnSync bound to ffmpeg, `input` the -ss/-i/-t arguments the reads use.
  */
 export function measureLoudness(run, ff, input) {
   const r = run(ff, ['-hide_banner', '-nostats', ...input, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   const s = (r.stderr ?? '').split('Summary:').pop();
-  const I = /I:\s+(-?[\d.]+|-inf)\s+LUFS/.exec(s), P = /Peak:\s+(-?[\d.]+|-inf)\s+dBFS/.exec(s);
+  const I = /I:\s+(-?[\d.]+|-inf)\s+LUFS/.exec(s), P = /Peak:\s+(-?[\d.]+|-inf)\s+dBFS/.exec(s), R = /LRA:\s+(-?[\d.]+|-inf)\s+LU\b/.exec(s);
   if (!I) return null;
   const num = m => (m && m[1] !== '-inf' ? +m[1] : null);
-  return { integrated: num(I), truePeak: num(P) };
+  return { integrated: num(I), truePeak: num(P), lra: num(R) };
 }
 
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;

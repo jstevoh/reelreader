@@ -82,7 +82,7 @@ import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
 import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
-import { hookRead, hookLines, hookOut, hookSection, hookWeights } from './watchhook.mjs';
+import { hookRead, hookLines, hookOut, hookSection, hookWeights, hookTelemetry } from './watchhook.mjs';
 import { deadStretchRead, deadLines } from './watchdead.mjs';
 import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
 import { endingRead } from './watchending.mjs';
@@ -102,8 +102,8 @@ import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
-import { qualityRead, qualityLines, qualityWeights } from './watchquality.mjs';
-import { audioRead, audioLines } from './watchaudio.mjs';
+import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
+import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
@@ -627,6 +627,10 @@ async function watch() {
   const isTitle = footage.isTitle;
 
   let prev = null;
+  // Each sample's spread of luminance, for the comfort read and the hook's
+  // first frame (watchquality.mjs lumaSpread; the tail bound once, not a
+  // weights getter a frame).
+  const spread = [], spreadTail = qualityWeights().contrastTail;
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
   for (let k = 0; k < sampled.length; k++) {
@@ -667,6 +671,7 @@ async function watch() {
       }
     }
     const den = Math.max(1, mCount);
+    spread.push(lumaSpread(cur, spreadTail));
     const sameShot = prev && !isTitle[k] && !isTitle[k - 1];
     // `changed`: the share of the frame's pixels whose brightness changed
     // by more than CHANGED_LEVEL (8 levels of 255) since the last sample.
@@ -722,7 +727,10 @@ async function watch() {
   }
   // Voice, music and silence from the same samples (watchaudio.mjs): no
   // second decode. Null with no sound.
-  const audio = pcm ? audioRead(pcm, { loud }) : null;
+  // EBU R128 loudness, range and true peak: one ebur128 pass, for the
+  // platform read and the audio read's comfort numbers (audioComfort).
+  const ebu = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
+  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu) } : null;
 
   // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
   // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
@@ -734,7 +742,7 @@ async function watch() {
     const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
     let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
     if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
-    const ln = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
+    const ln = ebu && { integrated: ebu.integrated, truePeak: ebu.truePeak };
     return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [] });
   })();
 
@@ -1008,7 +1016,7 @@ async function watch() {
   }
   ds.physics = ps;
   ds.structure = st;
-  ds.quality = qual;
+  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread) };
   // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
@@ -1134,6 +1142,8 @@ async function watch() {
     audio, hasAudio: !!loud, text }, hookWeights());
   const hookSet = weightsChanged.filter(c => c.path.startsWith('hook.')).map(c => c.path.slice(5));
   if (hookSet.length) { hook.tuned = hookSet; hook.lines = hookLines(hook); }
+  // The opening's raw numbers beside the score, not in it (hookTelemetry).
+  Object.assign(hook, hookTelemetry({ pcm, rows, from: opt.from, cutTimes: cuts.map(k => rows[k].t), spread }, hookWeights()));
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
