@@ -245,7 +245,7 @@ check('(h) the table gains the marks and each clip\'s themes; batch.md the theme
   const seen = [];
   const spy = (input, o) => { seen.push(o); return watchVideo(input, o); };
   const o3 = path.join(dir, 'batch-metrics');
-  const r3 = await runBatch(one, { out: o3, quiet: true, rate: 4, frames: 8, faces: false, metricsOnly: true, frameExact: false }, spy, { ff });
+  const r3 = await runBatch(one, { out: o3, quiet: true, rate: 4, frames: 8, faces: false, metricsOnly: true, frameExact: false, cadence: false, structure: false, cadenceMaxSec: 5, ffmpegThreads: 2 }, spy, { ff });
   const files = fs.existsSync(path.join(o3, 'c-calm')) ? fs.readdirSync(path.join(o3, 'c-calm')) : [];
   check('(j) --metrics-only and --no-frame-exact reach the clip\'s run', seen.length === 1 && seen[0].metricsOnly === true && seen[0].frameExact === false, JSON.stringify(seen.map(o => ({ metricsOnly: o.metricsOnly, frameExact: o.frameExact }))));
   check('(j) …and the clip\'s folder holds no picture, page or video, its rate clip included', r3.rows.length === 1 && !r3.rows[0].error && files.includes('design.json') && !files.some(f => /\.(png|html|mp4)$/.test(f)), files.join(' '));
