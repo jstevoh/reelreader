@@ -980,6 +980,32 @@ spec of five bottlenecks, each checked against the code before it was taken:
   negative or a string stops the run). The late clip, 4 on the defaults, scores 0 with the sound
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
+- ~~**R-220**~~ shipped (0.4.0 brief item 1, from the same user's stress test of 0.3.9): the
+  structure read's two speck loops held every speck against every other (suppression of a
+  weaker extremum inside a stronger one, and each dot's two nearest for Clark and Evans), n²
+  each. Confirmed before fixing: on a made frame of 6,000 dots the two loops took 1.4 s of the
+  still's 4 s and grew as the square (1,455 specks 71 ms); 15,000 specks through the old loops
+  2.9 s, through the grids now 0.11 s. Both are grids (cells the largest speck radius wide for
+  the suppression, about two dots a cell with widening rings for the neighbours; the junction
+  test went on a grid too) and give the same answer speck for speck, not an approximation:
+  watchstructuretest holds them equal to the old loops on 15,000 made specks (clusters and
+  ties included) and on sparse lattices, and four made clips read identical design.json
+  structure before and after. Not taken from the brief: the top-2,000 cap, because specks.n is
+  in design.json and a cap would change it on exactly the footage that has the most. Also
+  `--no-structure`, and the read is skipped by default under `--general --metrics-only`
+  (`--structure` reads it); a skipped read says so in design.json (`structure.skipped`) and
+  the summary. The motion layers still run, cheap, for the physics read's motionKind.
+  watchstructuretest 5 new, watchcadencetest (e) 2 of 6.
+- ~~**R-221**~~ shipped (0.4.0 brief item 5): `--cadence-max-sec S` stops the cadence read's
+  full-rate decode after S seconds (a span shorter than S is read whole; a longer one is cut
+  and says so: `cadence.truncated`, `cadence.maxSec`); `--ffmpeg-threads N` puts `-threads N
+  -filter_threads N` before the input of every decode that goes through watch.mjs's seek
+  (samples, stills, shots, text, cadence, sound) and TransNet's. On the 6 s drop clip maxSec 3
+  reads 180 frames and never reaches the skip at 3.33 s, maxSec 10 reads 360 and finds it;
+  two threads read the same skip (watchcadencetest (e)). The batch passes both, and
+  `--no-cadence` and `--no-structure`, which it had not passed (watchbatchtest (j)). Gap
+  (R-222): the report's best-clip encode, the still grabs and the agree tool's decodes do not
+  take the thread bound yet.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 

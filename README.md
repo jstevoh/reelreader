@@ -148,6 +148,9 @@ reelreader <file> --no-faces                # no shot scale read (and no model f
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --no-text                 # no on-screen text read
+reelreader <file> --no-structure            # no cells/edges/specks read (off by default with --general --metrics-only)
+reelreader <file> --cadence-max-sec 60      # the frame cadence read on the first 60 s only
+reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batches side by side)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
