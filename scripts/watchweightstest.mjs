@@ -31,6 +31,14 @@ import { hardCuts, cutWeights, WIN_S, SAME_S, BLEND } from './watchcuts.mjs';
 import { reportCard, REAL_SHOW_CARDS } from './watchcard.mjs';
 import { HOOK_S, MIN_SHOTS, PENALTY, SIGMA_FLOOR, SPLIT_RATIO } from './watchpace.mjs';
 import { REPEAT } from './watchrepeat.mjs';
+import { deadStretchRead, DEAD, deadWeights } from './watchdead.mjs';
+import { endingRead, ENDING, endingWeights } from './watchending.mjs';
+import { headTurn, YAW, faceWeights } from './watchfaces.mjs';
+import { compareClip, MEASURES, MIN_REF } from './watchcompare.mjs';
+import { cutsOnBeat, BEAT_TOL, LURCH_MIN, ACCENT_RATIO } from './watchshots.mjs';
+import { platformRead } from './watchplatform.mjs';
+import { TEXT, textNow, textOptions, textWeights } from './watchtext.mjs';
+import { TW, TH } from './watchcuts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let total = 0, failed = 0;
@@ -150,6 +158,65 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
     check('(f) with weights: design.json names the change, the summary says whose scores these are', db.weights?.changed?.[0]?.path === 'freeze.still' && db.weights.program === true && /^- weights: 1 changed from reelreader's defaults by whoever ran it \(freeze\.still\)/m.test(sb), JSON.stringify(db.weights));
     check('(f) and the change took: the moving test card reads as a still at a bar of 1000%', da.shape?.still === false && db.shape?.still === true, `${da.shape?.still} then ${db.shape?.still}`);
   }
+}
+
+
+// ─── (g) the reads wired in stage 3 (R-150c): each one's weights take ────────
+{
+  useConfig(cfgFile('none3.json', {}));
+  useWeights(null);
+  check('(g) the old exported names are still the defaults', DEAD === deadWeights.defaults && ENDING === endingWeights.defaults && YAW === 0.2 && MIN_REF === 5 && BEAT_TOL === 0.07 && LURCH_MIN === 4 && ACCENT_RATIO === 3 && TEXT.edge === 56 && TEXT.height === 360 && textNow() === TEXT);
+  // Dead stretches: 3 s of one held frame with no sound is dead at 2 s, not at 5 s.
+  const held = Array.from({ length: 30 }, () => new Float32Array(TW * TH).fill(0.5));
+  const hrows = held.map((_, k) => ({ t: k / 10, motion: 0, lum: 0.5 }));
+  const d0 = deadStretchRead({ thumbs: held, rows: hrows, rate: 10 });
+  useWeights({ deadStretches: { minSec: 5 } });
+  const d1 = deadStretchRead({ thumbs: held, rows: hrows, rate: 10 });
+  useWeights(null);
+  check('(g) deadStretches.minSec: a 3 s hold is dead at 2 s and not at 5 s', d0?.count === 1 && d1?.count === 0 && d1.minSec === 5, `${d0?.count} then ${d1?.count}`);
+  // Ending: a steady drift of 1% a sample jumps 9 steps at the seam: not seamless at 2, a loop at 10.
+  const drift = Array.from({ length: 10 }, (_, k) => new Float32Array(TW * TH).fill(0.3 + k * 0.01));
+  const drows = drift.map((_, k) => ({ t: k / 10, motion: 1, lum: 0.3 + k * 0.01 }));
+  const e0 = endingRead({ thumbs: drift, rows: drows });
+  useWeights({ ending: { seamRatio: 10 } });
+  const e1 = endingRead({ thumbs: drift, rows: drows });
+  useWeights(null);
+  check('(g) ending.seamRatio: the drift is no loop at 2 and a loop at 10', e0?.seam.seamless === false && e1?.seam.seamless === true && e1.ending.kind === 'loop', `${e0?.seam.ratio}: ${e0?.ending.kind} then ${e1?.ending.kind}`);
+  // Faces: a nose 0.3 eye distances off the middle is turned away at 0.2, toward at 0.5.
+  const kps = [[0, 0], [10, 0], [8, 5], [2, 10], [8, 10]];
+  const f0 = headTurn(kps);
+  useWeights({ faces: { yaw: 0.5 } });
+  const f1 = headTurn(kps);
+  useWeights(null);
+  check('(g) faces.yaw: a 0.3 turn is away at 0.2 and toward at 0.5', f0?.toward === false && f1?.toward === true, `${f0?.yaw}`);
+  // Compare: four reference clips give a rank only at minRef 5, a percentile at 3.
+  const id = MEASURES[0].id;
+  const bench = { clips: [1, 2, 3, 4].map(v => ({ file: `c${v}.mp4`, values: { [id]: v } })) };
+  const c0 = compareClip({ [id]: 10 }, bench).lines[0];
+  useWeights({ compare: { minRef: 3 } });
+  const c1 = compareClip({ [id]: 10 }, bench).lines[0];
+  useWeights(null);
+  check('(g) compare.minRef: 4 clips get no percentile at 5 and one at 3', c0?.pct === null && c1?.pct > 90 && c1.side === 'hi', `${c0?.pct} then ${c1?.pct}`);
+  // Shots: a cut 0.1 s after a beat is off it at 70 ms and on it at 150 ms.
+  const beat = { beats: [0, 0.5, 1], period: 0.5, bpm: 120 };
+  const b0 = cutsOnBeat([0.6], beat);
+  useWeights({ shots: { beat: { tol: 0.15 } } });
+  const b1 = cutsOnBeat([0.6], beat);
+  useWeights(null);
+  check('(g) shots.beat.tol: a cut 100 ms late is off at 70 ms and on at 150 ms', b0?.on === 0 && b1?.on === 1, `${b0?.on} then ${b1?.on}`);
+  // Platform: a vertical master at -18 LUFS is too quiet for TikTok at 3 dB of room, fine at 5.
+  const pr = () => platformRead({ w: 1080, h: 1920, duration: 30, hasAudio: true, loudness: { integrated: -18, truePeak: -3 }, only: ['tiktok'] }).platforms.tiktok.checks.find(c => c.check === 'loudness');
+  const p0 = pr();
+  useWeights({ platform: { loudness: { quietDb: 5 } } });
+  const p1 = pr();
+  useWeights(null);
+  check('(g) platform.loudness.quietDb: -18 LUFS fails at 3 dB of room and passes at 5', p0?.ok === false && p1?.ok === true, `${p0?.note} then ${p1?.ok}`);
+  // Text: the weights in force reach TEXT's readers, sizes stay.
+  useWeights({ text: { edge: 70 } });
+  const t1 = textNow(), t2 = textOptions({ minSeen: 3 });
+  useWeights(null);
+  check('(g) text.edge reaches textNow and textOptions, the decode sizes stay', t1.edge === 70 && t1.height === 360 && t2.edge === 70 && t2.minSeen === 3 && textNow() === TEXT, JSON.stringify({ edge: t1.edge, h: t1.height }));
+  check('(g) text\'s sizes are not weights', !('height' in textWeights.defaults) && !('cell' in textWeights.defaults));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

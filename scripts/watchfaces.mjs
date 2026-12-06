@@ -65,6 +65,7 @@
  */
 
 import { readOnnx, runOnnx, modelBytes } from './watchscale.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 export const EXPR_MODEL = Object.freeze({
   file: 'facial_expression_recognition_mobilefacenet_2022july.onnx',
@@ -75,15 +76,22 @@ export const EXPR_MODEL = Object.freeze({
 export const EXPRESSIONS = Object.freeze(['angry', 'disgust', 'fearful', 'happy', 'neutral', 'sad', 'surprised']);
 /** The five landmarks of a mean frontal face in a 112x112 crop (opencv_zoo's alignment template). */
 export const TEMPLATE = Object.freeze([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]]);
-/** Nose across from the eyes' middle, in eye distances, within which a face is turned to the camera (about 18 degrees). */
-export const YAW = 0.2;
-/** Nose down from the eye line, as a share of the eye-to-mouth drop, for a frontal face, and the room either side. */
-export const PITCH_FRONT = 0.49;
-export const PITCH = 0.17;
-/** The smallest face (box height in pixels at 320 high) whose expression is read. */
-export const EXPR_MIN_PX = 32;
-/** At most this many faces are given to the expression model, spread over the frames. */
-export const EXPR_MAX = 60;
+/**
+ * The read's numbers, adjustable through the config's `weights.faces`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150):
+ * - yaw: nose across from the eyes' middle, in eye distances, within which a face is turned to the camera (about 18 degrees);
+ * - pitchFront, pitch: nose down from the eye line, as a share of the eye-to-mouth drop, for a frontal face, and the room either side;
+ * - exprMinPx: the smallest face (box height in pixels at 320 high) whose expression is read;
+ * - exprMax: at most this many faces are given to the expression model, spread over the frames.
+ * The exported names below are the defaults, the package's API; the read uses the weights in force.
+ */
+export const faceWeights = defineWeights('faces', { yaw: 0.2, pitchFront: 0.49, pitch: 0.17, exprMinPx: 32, exprMax: 60 },
+  'faces turned to the camera, and which faces have their expression read (watchfaces.mjs)');
+export const YAW = faceWeights.defaults.yaw;
+export const PITCH_FRONT = faceWeights.defaults.pitchFront;
+export const PITCH = faceWeights.defaults.pitch;
+export const EXPR_MIN_PX = faceWeights.defaults.exprMinPx;
+export const EXPR_MAX = faceWeights.defaults.exprMax;
 
 // ---------------------------------------------------------------- head turn
 
@@ -105,7 +113,8 @@ export function headTurn(kps) {
   const n = level(nose), m = [level(ml), level(mr)], mouthY = (m[0][1] + m[1][1]) / 2;
   const yaw = n[0] / d, pitch = mouthY > 1e-6 ? n[1] / mouthY : NaN;
   if (!Number.isFinite(pitch)) return { yaw, pitch: null, roll, toward: false, margin: 1 };
-  const off = Math.max(Math.abs(yaw) / YAW, Math.abs(pitch - PITCH_FRONT) / PITCH);
+  const w = faceWeights();
+  const off = Math.max(Math.abs(yaw) / w.yaw, Math.abs(pitch - w.pitchFront) / w.pitch);
   return { yaw, pitch, roll, toward: off <= 1, margin: Math.min(1, Math.abs(1 - off)) };
 }
 
@@ -200,9 +209,9 @@ export function faceRead(shots, perShot, { expr = null, exprError = null } = {})
   let expressions = exprError ? { error: exprError } : null;
   if (expr) {
     // Every face big enough, then an even spread of at most EXPR_MAX of them.
-    const all = [];
-    for (const row of rows) for (const f of row._hit) { const big = largest(f.faces); if (big.kps && big.h >= EXPR_MIN_PX * f.H / 320) all.push({ row, f, big }); }
-    const pick = all.length <= EXPR_MAX ? all : Array.from({ length: EXPR_MAX }, (_, i) => all[Math.floor((i + 0.5) * all.length / EXPR_MAX)]);
+    const all = [], { exprMinPx, exprMax } = faceWeights();
+    for (const row of rows) for (const f of row._hit) { const big = largest(f.faces); if (big.kps && big.h >= exprMinPx * f.H / 320) all.push({ row, f, big }); }
+    const pick = all.length <= exprMax ? all : Array.from({ length: exprMax }, (_, i) => all[Math.floor((i + 0.5) * all.length / exprMax)]);
     const read = pick.map(p => ({ row: p.row, probs: expressionOf(expr, p.f.px, p.f.W, p.f.H, p.big) }));
     if (read.length) {
       const mean = Object.fromEntries(EXPRESSIONS.map(k => [k, read.reduce((s, r) => s + r.probs[k], 0) / read.length]));

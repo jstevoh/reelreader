@@ -45,8 +45,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './watchconfig.mjs';
 import { refName } from './watchrefs.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const MIN_REF = 5;
+/**
+ * The comparison's numbers, adjustable through the config's `weights.compare`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): `minRef` reference
+ * clips with a measure before a percentile is given, and the percentiles under
+ * `lowPct` and over `highPct` that are called out. The table's own p10 and p90
+ * columns stay the 10th and 90th: they describe the reference set, not a call.
+ * MIN_REF is the default, the package's API.
+ */
+export const compareWeights = defineWeights('compare', { minRef: 5, lowPct: 10, highPct: 90 },
+  'where a clip stands among reference clips: when a percentile is given and called out (watchcompare.mjs)');
+export const MIN_REF = compareWeights.defaults.minRef;
 // Each measure: how to read it from a batch row, its unit, how to print it, and the
 // words for each side (neutral: which side is better depends on the niche).
 export const MEASURES = [
@@ -105,15 +116,15 @@ const ordinal = n => { const k = Math.round(n), t = k % 100; return `${k}${t >= 
  */
 export function compareClip(values, bench, { skip = [] } = {}) {
   const ref = bench.clips.filter(c => !skip.includes(c.file) && !skip.includes(c.key));
-  const lines = [];
+  const lines = [], w = compareWeights();
   for (const m of MEASURES) {
     const x = num(values[m.id]);
     if (x == null) continue;
     const vs = ref.map(c => num(c.values?.[m.id])).filter(v => v != null).sort((a, b) => a - b);
     if (!vs.length) continue;
-    const pct = vs.length >= MIN_REF ? percentile(vs, x) : null;
+    const pct = vs.length >= w.minRef ? percentile(vs, x) : null;
     const rank = 1 + vs.filter(v => v > x).length;
-    const side = pct == null ? null : pct < 10 ? 'lo' : pct > 90 ? 'hi' : null;
+    const side = pct == null ? null : pct < w.lowPct ? 'lo' : pct > w.highPct ? 'hi' : null;
     lines.push({ id: m.id, label: m.label, unit: m.unit, value: x, n: vs.length, pct, rank, median: quantile(vs, 0.5), p10: quantile(vs, 0.1), p90: quantile(vs, 0.9), side, words: side ? m[side] : null });
   }
   return { left: bench.clips.length - ref.length, lines };
@@ -131,8 +142,8 @@ export function compareLines(title, bench, res) {
     const pct = l.pct == null ? `#${l.rank} of ${l.n} (too few for a percentile)` : `${ordinal(l.pct)} of ${l.n}`;
     out.push(`| ${l.label} | ${fmt(l.id, l.value)}${unit} | ${pct} | ${fmt(l.id, l.median)} | ${fmt(l.id, l.p10)} to ${fmt(l.id, l.p90)} | ${l.words ?? (l.pct == null ? '–' : 'typical')} |`);
   }
-  const far = res.lines.filter(l => l.side);
-  out.push('', far.length ? `Outside the middle 80%: ${far.map(l => `${l.label} (${l.words}, ${ordinal(l.pct)})`).join('; ')}. Which side is better for this kind of video is the reader's call.` : 'Every measure is inside the reference set\'s middle 80%.', '');
+  const far = res.lines.filter(l => l.side), w = compareWeights(), mid = `middle ${w.highPct - w.lowPct}%`;
+  out.push('', far.length ? `Outside the ${mid}: ${far.map(l => `${l.label} (${l.words}, ${ordinal(l.pct)})`).join('; ')}. Which side is better for this kind of video is the reader's call.` : `Every measure is inside the reference set's ${mid}.`, '');
   return out;
 }
 

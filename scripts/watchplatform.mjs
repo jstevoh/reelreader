@@ -58,6 +58,24 @@
  * of the caption and the top bar, and is flagged for its shape instead.
  */
 
+import { defineWeights } from './watchweights.mjs';
+
+/**
+ * The checks' own bars, adjustable through the config's `weights.platform`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): how near a shape
+ * must be to fill the screen, the slack on a length limit, how far from the
+ * loudness target a master may sit, the peak bar, how much of a box under the
+ * app counts, and how starved of detail the clear middle may be. The
+ * platforms' own numbers (lengths, sizes, zones, targets) are not weights:
+ * they are facts with a source and a date, in PLATFORMS, and change when the
+ * platforms do (docs/platforms.md, PLAN R-137).
+ */
+export const platformWeights = defineWeights('platform', {
+  screenTol: 0.02, aspectSlack: 0.01, lengthSlack: 0.5,
+  loudness: { turnsDownDb: 1, quietDb: 3, loudDb: 3, peakDbtp: -1 },
+  boxUnder: 0.25, clearShare: 0.4,
+}, 'platform fit: the bars each platform\'s numbers are checked with (watchplatform.mjs)');
+
 /**
  * The platforms. Lengths in seconds; margins as fractions of a 1080x1920
  * screen (rects: x, y, w, h, the area the app covers). `sources` are the
@@ -199,6 +217,7 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
   const out = { aspect: r2(a), shape: Math.abs(a - 9 / 16) < 0.02 ? '9:16' : Math.abs(a - 16 / 9) < 0.04 ? '16:9' : Math.abs(a - 1) < 0.02 ? '1:1' : Math.abs(a - 4 / 5) < 0.02 ? '4:5' : a < 1 ? 'vertical' : 'wide',
     size: `${sw}x${sh}`, duration: duration != null ? r1(duration) : null, loudness: loudness ?? null, platforms: {} };
   const boxes = [...overlays.map(b => ({ ...b, kind: 'still overlay' })), ...textBoxes.map(b => ({ ...b, kind: 'text' }))];
+  const W = platformWeights(), L = W.loudness;
 
   for (const [id, p] of Object.entries(PLATFORMS)) {
     if (only && !only.includes(id)) continue;
@@ -207,8 +226,8 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
 
     // Shape.
     const screen = p.vertical ? 9 / 16 : 16 / 9;
-    if (p.maxAspect != null && a > p.maxAspect + 0.01) add('aspect', false, out.shape, 'square or vertical', `wider than square: YouTube files it as a regular video, not a Short`);
-    else if (Math.abs(a - screen) / screen <= 0.02) add('aspect', true, out.shape, p.vertical ? '9:16' : '16:9');
+    if (p.maxAspect != null && a > p.maxAspect + W.aspectSlack) add('aspect', false, out.shape, 'square or vertical', `wider than square: YouTube files it as a regular video, not a Short`);
+    else if (Math.abs(a - screen) / screen <= W.screenTol) add('aspect', true, out.shape, p.vertical ? '9:16' : '16:9');
     else {
       const pl = placeOn(a, screen), fill = pl.w * pl.h;
       add('aspect', false, out.shape, p.vertical ? '9:16' : '16:9', `fills ${Math.round(fill * 100)}% of the screen; the rest is ${pl.w < 1 ? 'bars at the sides' : 'bars above and below'}`);
@@ -216,9 +235,9 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
 
     // Length.
     if (duration != null) {
-      if (duration > p.maxLength + 0.5) add('length', false, mmss(duration), `up to ${mmss(p.maxLength)}`, id === 'shorts' ? 'longer than 3 minutes: a regular video, not a Short' : 'over the upload limit');
-      else if (p.reachLength && duration > p.reachLength + 0.5) add('length', false, mmss(duration), `up to ${mmss(p.reachLength)} to be recommended`, 'Instagram does not recommend reels over 3 minutes to people who do not follow you');
-      else if (p.verifyLength && duration > p.verifyLength + 0.5) add('length', true, mmss(duration), `up to ${mmss(p.maxLength)}`, 'over 15 minutes needs a verified account');
+      if (duration > p.maxLength + W.lengthSlack) add('length', false, mmss(duration), `up to ${mmss(p.maxLength)}`, id === 'shorts' ? 'longer than 3 minutes: a regular video, not a Short' : 'over the upload limit');
+      else if (p.reachLength && duration > p.reachLength + W.lengthSlack) add('length', false, mmss(duration), `up to ${mmss(p.reachLength)} to be recommended`, 'Instagram does not recommend reels over 3 minutes to people who do not follow you');
+      else if (p.verifyLength && duration > p.verifyLength + W.lengthSlack) add('length', true, mmss(duration), `up to ${mmss(p.maxLength)}`, 'over 15 minutes needs a verified account');
       else add('length', true, mmss(duration), `up to ${mmss(p.maxLength)}`);
     }
 
@@ -232,18 +251,18 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
     else if (loudness?.integrated == null) add('loudness', true, 'silent', 'n/a');
     else {
       const I = loudness.integrated, tp = loudness.truePeak, diff = I - p.loudness.target;
-      const peakNote = tp != null && tp > -1 ? `; peaks at ${r1(tp)} dBTP, over -1, may clip in the platform's encode` : '';
+      const peakNote = tp != null && tp > L.peakDbtp ? `; peaks at ${r1(tp)} dBTP, over ${L.peakDbtp}, may clip in the platform's encode` : '';
       const got = `${r1(I)} LUFS${tp != null ? `, ${r1(tp)} dBTP` : ''}`;
-      if (p.loudness.turnsDown && diff > 1) add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS`, `YouTube turns it down by about ${r1(diff)} dB${peakNote}`);
-      else if (diff < -3) add('loudness', false, got, `about ${p.loudness.target} LUFS`, `${r1(-diff)} dB quieter than most${p.loudness.turnsDown ? '; YouTube never turns quiet uploads up' : ''}${peakNote}`);
-      else if (!p.loudness.turnsDown && diff > 3) add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS`, `${r1(diff)} dB louder than the usual master; likely levelled down${peakNote}`);
-      else add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS, under -1 dBTP`, peakNote.replace(/^; /, ''));
+      if (p.loudness.turnsDown && diff > L.turnsDownDb) add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS`, `YouTube turns it down by about ${r1(diff)} dB${peakNote}`);
+      else if (diff < -L.quietDb) add('loudness', false, got, `about ${p.loudness.target} LUFS`, `${r1(-diff)} dB quieter than most${p.loudness.turnsDown ? '; YouTube never turns quiet uploads up' : ''}${peakNote}`);
+      else if (!p.loudness.turnsDown && diff > L.loudDb) add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS`, `${r1(diff)} dB louder than the usual master; likely levelled down${peakNote}`);
+      else add('loudness', !peakNote, got, `about ${p.loudness.target} LUFS, under ${L.peakDbtp} dBTP`, peakNote.replace(/^; /, ''));
     }
 
     // What sits under the app's buttons and caption.
     if (p.zones.length) {
       const pl = placeOn(a, screen);
-      const hits = boxes.map(b => ({ b, c: boxCovered(b, pl, p.zones) })).filter(x => x.c >= 0.25);
+      const hits = boxes.map(b => ({ b, c: boxCovered(b, pl, p.zones) })).filter(x => x.c >= W.boxUnder);
       let zoneShare = null, areaShare = null;
       if (detail?.n) {
         let tot = 0, inZ = 0, cells = 0;
@@ -259,7 +278,7 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
       // the detail. The zones are large (61% of a Shorts screen), so "the
       // zones hold 1.5 times their share" could never fire there; asking how
       // starved the clear area is works at any zone size.
-      const crowded = zoneShare != null && areaShare < 1 && 1 - zoneShare < 0.4 * (1 - areaShare);
+      const crowded = zoneShare != null && areaShare < 1 && 1 - zoneShare < W.clearShare * (1 - areaShare);
       const notes = [
         ...hits.map(({ b, c }) => `${b.kind} at x ${r2(b.x)}, y ${r2(b.y)} (${r2(b.w)}×${r2(b.h)}) is ${Math.round(c * 100)}% under the app's ${b.y + b.h / 2 > 0.6 ? 'caption' : b.y + b.h / 2 < 0.2 ? 'top bar' : 'buttons'}`),
         ...(crowded ? [`${Math.round(zoneShare * 100)}% of the picture's detail sits under the app's buttons and caption, which cover ${Math.round(areaShare * 100)}% of it`] : []),

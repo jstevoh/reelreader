@@ -785,15 +785,19 @@ summary. `reelreader weights` prints every default as a config. Every key in `do
   README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
   `node scripts/watchweightstest.mjs` (24 checks).
 - **R-150b** open: the remaining modules' numbers: physics, design, structure, footage, camera,
-  shot scale (MIN_SCORE, NMS_IOU, SCALES), shots (beat sync BEAT_TOL, ACCENT_*, the 0.375-period
-  off-beat bar and p < 0.05; lurch LURCH_*), overall, mode, quality, story, words' compare steps,
+  shot scale (MIN_SCORE, NMS_IOU, SCALES), overall, mode, quality, story, words' compare steps,
   and watch.mjs's shape() bars.
-- **R-150c** open: the reads in flight, each with its object of defaults already taking an
-  override: `hook` (HOOK, #56, whose `tuned()` in watchconfig.mjs this replaces with the same
-  config shape), `deadStretches` (DEAD, #55), `compare` (minRef, low, high, #57), `platform`
-  (#61), `ending` (ENDING, #62), `text` (TEXT, textOptions, #59), `faces` (YAW, PITCH_FRONT,
-  PITCH, EXPR_MIN_PX, EXPR_MAX, #58). Each becomes `defineWeights('<name>', <object>)`, listed
-  in WEIGHTED, documented in docs/weights.md (watchweightstest (e) fails until it is).
+- ~~**R-150c**~~ shipped: the newer reads, each a section: `compare` (minRef, the 10th/90th
+  call-outs), `deadStretches` (DEAD), `ending` (ENDING, plus the 0.5 s and 0.25 s sound tails,
+  the seam's 2 steps and the fade's from-levels, which were literals), `faces` (YAW, PITCH_FRONT,
+  PITCH, EXPR_MIN_PX, EXPR_MAX), `platform` (the checks' bars: screen and length slack, the
+  loudness room and peak bar, the box share, the crowded bar; the platforms' own numbers stay a
+  sourced table, R-137), `shots` (beat tol, luck p, the off-beat 0.375, the 3-cut minimum, the
+  tempo finder's bars, ACCENT_*, LURCH_*, the palette share) and `text` (TEXT's bars; the decode
+  sizes stay constants; `textNow()` is TEXT with the weights in force). The hook was already on
+  `hookWeights` (R-150a); watchconfig's `tuned()`/TUNABLE stay exported for 0.3.2 callers,
+  unused, to go at 0.4. Defaults byte for byte: four runs, 58 files, 0 differ.
+  `node scripts/watchweightstest.mjs` (33 checks, (g) one per new section).
 - ~~**R-140**~~ shipped: faces on screen, turned to the camera, and expression (the owner's
   2026-12-05 list, item 6). `scripts/watchfaces.mjs` reads the frames the shot scale read already
   decoded: screen time (each shot's share of frames with a face, weighted by its length),

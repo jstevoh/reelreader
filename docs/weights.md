@@ -139,6 +139,16 @@ outside its band (the range over real shows), then
 | `card.music.weakBase`, `card.music.weakDrop`, `card.music.lagDrop` | 8.5, 2.2, 1.5 | Under it, `weakBase − steps below the band × weakDrop`; then `lagDrop` points per step of lag past the allowed. |
 | `card.weakTie` | 0.6 | The verdict names a second weakest canon when it is within this many points of the weakest. |
 
+### `compare`: a clip among reference clips (`watchcompare.mjs`)
+
+`reelreader compare` and `benchmark`. The table's p10 and p90 columns stay the
+10th and 90th percentiles: they describe the reference set.
+
+| Key | Default | What it does |
+|---|---|---|
+| `compare.minRef` | 5 | Reference clips with a measure needed before a percentile is given (fewer get only a rank). |
+| `compare.lowPct`, `compare.highPct` | 10, 90 | A percentile under `lowPct` or over `highPct` is called out, and the sentence after the table names the middle between them. |
+
 ### `cuts`: hard cuts and dissolves (`watchcuts.mjs`)
 
 `hard` reads each sample's colour histogram and motion against the medians
@@ -159,6 +169,50 @@ raised change that is a mix of its two ends.
 | `cuts.dissolve.gapMin`, `cuts.dissolve.gapOver` | 4, 2.5 | The run's ends must differ by over `gapMin` % and over `gapOver ×` what each take changes by itself. |
 | `cuts.dissolve.leftMax` | 0.1 | Most share the mix of the two ends leaves unexplained in the frames between. |
 | `cuts.dissolve.revisitSec`, `cuts.dissolve.revisitShare` | 3, 0.5 | Neither end may come back within `revisitSec` s nearer than `revisitShare ×` the gap (a light that dims and returns is not a dissolve). |
+
+### `deadStretches`: nothing new in the picture or the sound (`watchdead.mjs`)
+
+A sample is dead when its picture is not new, no new sound is near it, and
+it sits in a long enough run of such samples.
+
+| Key | Default | What it does |
+|---|---|---|
+| `deadStretches.near`, `deadStretches.far` | 0.5, 2.0 | A sample's thumbnail is held against every one from `near` to `far` seconds before it, inside its shot. |
+| `deadStretches.newPct` | 0.8 | The picture is new when the nearest of those differs by more than this % of full brightness. |
+| `deadStretches.soundFloor` | -45 | A sound onset must be louder than this (dBFS). |
+| `deadStretches.rise`, `deadStretches.riseWin` | 6, 0.128 | An onset has risen by `rise` dB over the quietest of the `riseWin` seconds before it. |
+| `deadStretches.hold` | 0.6 | A sample within this many seconds of an onset has new sound. |
+| `deadStretches.minSec`, `deadStretches.minSamples` | 2.0, 3 | A dead stretch lasts at least `minSec` seconds and `minSamples` samples; so does a held picture for `pictureHoldShare`. |
+| `deadStretches.silentDb` | -50 | A stretch whose median loudness is under this is "silent", else "steady". |
+
+### `ending`: the loop seam and how a clip ends (`watchending.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `ending.hold` | 0.1 | A step (thumbnail change, %) under this is held; also the floor of the seam's step. |
+| `ending.seamRatio` | 2 | The picture seam is seamless when its jump is at most this many of the ends' own steps. |
+| `ending.endWin` | 1 | The seconds at each end the step is taken over. |
+| `ending.audioWin` | 0.05 | The sound's windows (s) for its seam and ending. |
+| `ending.audioFloor`, `ending.audioSteps` | 3, 2 | The sound seam is seamless when its jump is at most `audioFloor` dB or `audioSteps` of its median step. |
+| `ending.silent` | -55 | Sound under this (dB) is silence. |
+| `ending.silentTail` | 0.5 | The sound ends "silent" when its last `silentTail` seconds are under `silent`. |
+| `ending.cutOffTail`, `ending.cutOffDb` | 0.25, 6 | The sound is "cut off" when its last `cutOffTail` seconds are within `cutOffDb` dB of its median. |
+| `ending.fadeDb` | 10 | A sound fade falls this many dB from the median and ends at least that far under it. |
+| `ending.endCard` | 1 | The last seconds read for an end card (a title or a held frame). |
+| `ending.fade` | 2 | The last seconds read for a fade, of the picture or the sound. |
+| `ending.dark`, `ending.darkFrom` | 0.06, 2 | A fade to black ends under `dark` brightness from at least `darkFrom ×` that. |
+| `ending.white`, `ending.whiteDrop` | 0.9, 0.2 | A fade to white ends over `white` from at most `white − whiteDrop`. |
+| `ending.tailShare`, `ending.tailMin`, `ending.tailMax` | 0.15, 1, 3 | The tail whose energy is read: this share of the clip, clamped to these seconds. |
+| `ending.builds`, `ending.trails` | 1.3, 0.7 | The tail's motion over the clip's: over `builds` it builds, under `trails` it trails off. |
+
+### `faces`: faces turned to the camera, and expressions (`watchfaces.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `faces.yaw` | 0.2 | Nose across from the eyes' middle, in eye distances, within which a face is turned to the camera (about 18 degrees). |
+| `faces.pitchFront`, `faces.pitch` | 0.49, 0.17 | Nose down from the eye line, as a share of the eye-to-mouth drop, for a frontal face, and the room either side. |
+| `faces.exprMinPx` | 32 | The smallest face (box height in pixels at 320 high) whose expression is read. |
+| `faces.exprMax` | 60 | At most this many faces go to the expression model, spread over the frames. |
 
 ### `freeze`: when the picture stands still (`watch.mjs`)
 
@@ -203,6 +257,23 @@ section.
 | `pace.paceRatio` | 1.33 | A section is quick or slow when its average shot is this ratio off the clip's. |
 | `pace.curve.windowDiv`, `pace.curve.windowMinSec` | 10, 5 | The intensity curve's windows: a tenth of the span, 5 s at least. |
 
+### `platform`: the bars a platform's numbers are checked with (`watchplatform.mjs`)
+
+The platforms' own numbers (length limits, sizes, safe zones, loudness
+targets) are not weights: they are facts with a source and a date, in
+`PLATFORMS`, and [platforms.md](platforms.md) says where each came from.
+
+| Key | Default | What it does |
+|---|---|---|
+| `platform.screenTol` | 0.02 | A shape within this share of the screen's fills it. |
+| `platform.aspectSlack` | 0.01 | Room over a platform's widest shape (Shorts: square). |
+| `platform.lengthSlack` | 0.5 | Seconds of room over a length limit. |
+| `platform.loudness.turnsDownDb` | 1 | On a platform that turns loud uploads down, more than this over the target is named. |
+| `platform.loudness.quietDb`, `platform.loudness.loudDb` | 3, 3 | A master this many dB under, or over, the target is named. |
+| `platform.loudness.peakDbtp` | -1 | True peaks over this may clip in the platform's encode. |
+| `platform.boxUnder` | 0.25 | A box (an overlay, a text) this share or more under the app's buttons or caption is named. |
+| `platform.clearShare` | 0.4 | Crowded when the clear middle holds under this share of its fair share of the picture's detail. |
+
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
 | Key | Default | What it does |
@@ -214,9 +285,39 @@ section.
 | `repetition.loopWindow` | 1.0 | The window (s) compared for a return. |
 | `repetition.loopScoreMin` | 0.5 | From this loop score a loop's period and times are named. |
 
+### `shots`: the beat, motion hits, lurches (`watchshots.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `shots.beat.tol` | 0.07 | A cut within this many seconds of a beat is on it. |
+| `shots.beat.luckP` | 0.05 | Under this chance (binomial) the count on the beat is "not luck". |
+| `shots.beat.minCuts` | 3 | Cuts (or motion hits) needed before luck or off-beat is judged. |
+| `shots.beat.offBeatSpread` | 0.375 | Fewer on the beat than chance and a mean offset of at least this share of the period: between the beats, on purpose. |
+| `shots.tempo.onsetDb`, `shots.tempo.minOnsets`, `shots.tempo.minCorr` | 3, 8, 0.1 | A beat is looked for only with `minOnsets` rises of `onsetDb` or more, and found only when its best lag correlates at `minCorr` of the zero lag. |
+| `shots.accent.ratio`, `shots.accent.min`, `shots.accent.floor` | 3, 1, 0.05 | A motion hit inside a shot is a local peak of at least `min` and `ratio ×` the median around it (floored at `floor`). |
+| `shots.accent.winSec` | 2 | The seconds around a sample that median is taken over. |
+| `shots.accent.maxChance` | 0.4 | Motion hits are not timed when the window would put more than this share of moments on a beat by chance. |
+| `shots.lurch.stillSec`, `shots.lurch.stillMax` | 0.5, 1.0 | A still run: at least `stillSec` seconds under `stillMax` motion. |
+| `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
+| `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
+
+### `text`: on-screen text (`watchtext.mjs`)
+
+The decode heights and the cell size are how the read is computed and stay
+in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
+
+| Key | Default | What it does |
+|---|---|---|
+| `text.edge`, `text.across`, `text.down`, `text.contrast` | 56, 4, 2, 100 | A cell is texty with `across` vertical and `down` horizontal edges (a grey step of `edge` over two pixels) and `contrast` from darkest to lightest. |
+| `text.gap`, `text.run` | 2, 4 | Gaps up to `gap` cells are closed along a row; a run needs `run` cells. |
+| `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
+| `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
+| `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
+| `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples, and may be missed for `miss` and go on. |
+| `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
+| `text.maxRead` | 40 | Pieces read at most (the longest first). |
+
 ## Sections still to come
 
-The reads in flight each bring their own section (dead stretches,
-benchmarks, platform fit, endings, on-screen text, faces, beat sync), and the
-remaining modules (physics, design, structure, footage, camera, shot scale,
-overall, story) follow in a second change. PLAN R-150 tracks them.
+The remaining modules (physics, design, structure, footage, camera, shot
+scale, overall, story) follow in a later change. PLAN R-150 tracks them.

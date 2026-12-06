@@ -66,7 +66,8 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcuts.mjs', './watchhook.mjs', './watchpace.mjs', './watchrepeat.mjs',
+  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs', './watchending.mjs',
+  './watchfaces.mjs', './watchhook.mjs', './watchpace.mjs', './watchplatform.mjs', './watchrepeat.mjs', './watchshots.mjs', './watchtext.mjs',
 ]);
 
 const SECTIONS = new Map(); // name -> { defaults, about }
@@ -205,7 +206,7 @@ export async function command(args = []) {
     if (i >= 0) { const { useConfig } = await import('./watchconfig.mjs'); useConfig(args[i + 1]); }
     const secs = await allWeights();
     if (args.includes('--about')) {
-      for (const k of [...secs.keys()].sort()) console.log(`${k.padEnd(12)} ${secs.get(k).about}`);
+      for (const k of [...secs.keys()].sort()) console.log(`${k.padEnd(Math.max(...[...secs.keys()].map(x => x.length)))} ${secs.get(k).about}`);
       return 0;
     }
     if (i >= 0) {
