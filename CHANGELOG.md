@@ -10,6 +10,23 @@
   150 s or when the watch stops short of the end; `--probe-arc`, `--no-probe-arc`,
   `watchVideo({ probeArc })`; new weights section `arc`; new module `scripts/watcharc.mjs`.
 
+## 0.3.11 (2026-12-06)
+
+Faces turned away are found (PLAN R-186). Additive; a new weights section, no default read removed.
+
+- Where YuNet finds no face, a second small face model (Ultra-Light-Fast-Generic-Face-Detector
+  RFB-640, MIT, 1.6 MB, fetched once and checked by SHA-256 like YuNet; offline,
+  `REELREADER_PROFILE_MODEL`) looks for a face in profile. It runs only in shots that can hold a
+  person, and a find counts only beside another face in such a shot, so a fold of dye on liquid
+  footage is not a face. A phone selfie that turns to a laptop read faces 36% of the time, now
+  57% (the true 55%); the faces line says how many were found turned away, and they count as not
+  turned to the camera. New weights section `profile` (`on`, `minScore`, `nmsIou`, `scale`);
+  `profile.on: false` is the old read. The liquid-or-general face veto stays YuNet's.
+- The in-repo ONNX runner runs dilated Conv, BatchNormalization, Shape, Gather, Unsqueeze,
+  Concat, Slice, Softmax, Exp and Add/Sub/Mul/Div with one number. New module
+  `scripts/watchprofile.mjs` (`detectProfiles`, `anchors`, `confirmProfiles`, `profilePass`,
+  `loadProfile`, `PROFILE_MODEL`); `scaleRead` takes `profile`.
+
 ## 0.3.10 (2026-12-06)
 
 Three more of the varied-clip misses. Additive; new weights keys, no default read removed.

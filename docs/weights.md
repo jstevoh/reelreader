@@ -440,6 +440,15 @@ targets) are not weights: they are facts with a source and a date, in
 | `repetition.loopWindow` | 1.0 | The window (s) compared for a return. |
 | `repetition.loopScoreMin` | 0.5 | From this loop score a loop's period and times are named. |
 
+### `profile`: faces turned away (`watchprofile.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `profile.on` | true | Look for faces turned away with the second model where YuNet finds none (R-186). `false` is YuNet alone, as before 0.3.11. |
+| `profile.minScore` | 0.7 | A find of the profile model counts as a face from this score (the model's own demo's bar). |
+| `profile.nmsIou` | 0.3 | Two of its finds overlapping more than this are one face. |
+| `profile.scale` | 1 | The 320-high frame is scaled by this before the model sees it (1.5 lost the selfie's profiles at 9.5 and 10.5 s). |
+
 ### `scale`: shot size from faces (`watchscale.mjs`)
 
 | Key | Default | What it does |
