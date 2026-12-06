@@ -494,6 +494,17 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
+### `transnet`: TransNet V2's cuts on torn tape (`watchtransnet.mjs`)
+
+The network's own threshold (0.5) and its hard-cut length (3 frames) are the
+published model's and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `transnet.dropout.maxSec` | 1 | A stretch between two cuts shorter than this may be torn picture. |
+| `transnet.dropout.ratio`, `transnet.dropout.minStep`, `transnet.dropout.sideFrames` | 5, 6, 15 | It is torn when its median frame-to-frame step (mean absolute RGB, 0..255) is over `ratio` times the steadier neighbouring shot's (over `sideFrames` frames) and over `minStep`; its two cuts become one, at the first. |
+| `transnet.dropout.sameOver`, `transnet.dropout.sameStep` | 1.5, 8 | A merged run whose two ends differ by under `sameOver` times what the steadier side changes over as many frames (never under `sameStep`) was a dropout inside one shot: no cut. |
+
 ### `words`: each word's edges, and the steps of the compare between two reads (`watchwords.mjs`)
 
 The defaults are the edges `skills/reelreader/watch-words.md` states, so a run

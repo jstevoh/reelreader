@@ -251,6 +251,32 @@ misreads on liquid footage. In order within each group, groups in order.
   remote cameras on the launch tower (shots 1 to 12) are bolted down and shaken by the launch.
   reelreader calls 6 of 15 shots handheld. Shake that rises and falls with the picture's own
   loudness or motion, with no drift between shakes, is a mount, not a hand.
+- **R-163** a large burnt-in clock is not found as on-screen text. The omnibrains.org NASA
+  countdown sample (0.3.5, 2026-12-06, 320x180 tape) shows the count ("02 37" down to "00 08")
+  in a corner, on one camera's shots (0:10–0:22, 0:42–0:55, 1:38–1:44, 2:35–2:39), yet the
+  text read finds only the camera number "005", first at 2:43.5. Tried 2026-12-06, not shipped:
+  (1) the 180-line source is doubled to 360, so a stroke's 90-level step becomes 45 over the
+  edge's two pixels, under `text.edge` 56; measuring across the source pixel (reach 2) alone
+  finds the clock on 0 of 210 one-second frames. (2) The digits are outlined seven-segment
+  strokes, so no one cell has edges both across and down, and their white is often only 85 over
+  the smoke; letting a cell borrow those from its 3x3 neighbours finds the clock on 34 frames
+  (every second it is up) but other boxes rise from 2 to 791 (the tape's top line, the grey pad
+  pictures), and tighter fill or edge bars lose the clock first. (3) Tesseract reads none of the
+  clock's crops ("ip G2", "mT"; digits only: nothing), so found, it would still be dropped as no
+  words. Next: a counter test (a fixed box whose strokes change once a second while the rest
+  holds) rather than looser cells, and whether macOS Vision reads the crops. The black-boxed
+  camera numbers (AA2, 027, 037) are missed too: found at reach 2, not read.
+- **R-164** TransNet V2 counts videotape dropouts as hard cuts. The same sample's torn-picture
+  flashes (1:08.5, 1:45.4, 2:15.9) give 22 TransNet cuts against the rules' 14, with shots of
+  0.5 s and 0.1 s. **Shipped (0.3.6):** `mergeDropouts` folds a torn stretch (under 1 s,
+  changing frame to frame over 5 times the steadier neighbour) into one cut, and drops a tear that
+  returns to the same picture; weights `transnet.dropout`, watchtransnettest (g). The sample: 22
+  hard cuts to 18, the 1.0, 0.5, 0.1 and 0.9 s stretches gone. The rest of the gap to the rules'
+  14 is switches between two grey pad cameras the rules miss (78.0, 91.5, 96.7 s, on the frames).
+- **R-165** the report's Hook table overflowed its card on a desktop: 1317 px in a 1066 px card at
+  1280 px, the one section table outside `.scroll`, every cell on one line. **Shipped (0.3.6):**
+  in `.scroll`, its two sentence columns wrap (`td.prose`): 1034 px at 1280. watchreporttest (j)
+  fails any section table outside a scrolling box.
 
 - **R-46** shot scale counts a shot with no face found as wide. On the testset's
   `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide

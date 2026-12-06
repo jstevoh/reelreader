@@ -12,6 +12,22 @@ A frame-cadence read (PLAN R-166). Additive.
 - New module `scripts/watchcadence.mjs` (`cadenceRead`, `cadenceFromFrames`, `cadenceLines`,
   `cadenceWeights`, `CADENCE`), and its known answers in `scripts/watchcadencetest.mjs`.
 
+## 0.3.6 (2026-12-06)
+
+Two misses found on the omnibrains.org NASA countdown sample. Fixes; nothing removed.
+
+- `--cuts transnet` on old tape (PLAN R-164): a switch between feeds that leaves a few frames of
+  torn picture made the network fire twice, on the tear and on the settle. A stretch under a
+  second that changes 5 times more from frame to frame than the shots beside it is now torn
+  picture: its two cuts become one, and a tear that comes back to the same picture is no cut.
+  The countdown sample reads 18 hard cuts, not 22, and its 1.0, 0.5, 0.1 and 0.9 s "shots" are
+  gone. New export `mergeDropouts`, new weights section `transnet` (`transnet.dropout.*`); the
+  read's result has `torn` (the folded firings) and `raw` (the count before folding), and the
+  summary's TransNet line names them.
+- report.html's Hook table stays inside its card (PLAN R-165): it was the one section table
+  outside a scrolling box, 1317 px in a 1066 px card at a 1280 px window; now 1034 px, its two
+  sentence columns wrapping, and on a phone it scrolls in its box.
+
 ## 0.3.5 (2026-12-06)
 
 Weights everywhere, finished (PLAN R-150d). Additive; no default changes.

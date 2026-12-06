@@ -793,8 +793,8 @@ async function watch() {
         }
       }
       cuts.sort((x, y) => x - y);
-      cutReader = { model: tn.model, frames: tn.frames, fps: tn.fps, seconds: tn.seconds, own,
-        line: `- cuts read by ${tn.model} (--cuts transnet): ${cuts.length - dissolves.length} hard cuts and ${dissolves.length} gradual transitions in ${tn.frames} frames (${tn.seconds.toFixed(0)} s); the rules alone found ${own.cuts} and ${own.dissolves}` };
+      cutReader = { model: tn.model, frames: tn.frames, fps: tn.fps, seconds: tn.seconds, own, torn: tn.torn ?? [],
+        line: `- cuts read by ${tn.model} (--cuts transnet): ${cuts.length - dissolves.length} hard cuts and ${dissolves.length} gradual transitions in ${tn.frames} frames (${tn.seconds.toFixed(0)} s); the rules alone found ${own.cuts} and ${own.dissolves}${tn.torn?.length ? `; ${tn.torn.length} firings on torn tape were folded into the cuts beside them (at ${tn.torn.map(d => d.t.toFixed(1)).join(', ')} s)` : ''}` };
     } catch (e) {
       cutReader = { error: e.message, line: `- TransNet V2 was asked for but did not run (${e.message}); the cuts are reelreader's own` };
     }
