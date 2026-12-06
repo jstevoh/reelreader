@@ -15,6 +15,8 @@
  *     places but not its weights; useWeights() goes over the config's.
  * (e) WEIGHTED names every module that defines weights, and docs/weights.md
  *     names every key of every section (and no key that is not one).
+ * (j) one word's own edge (words.bands) and one technique guess's bar
+ *     (physics.techniques) each change what the read says.
  * (f) end to end on a made clip: watchVideo with `weights` writes design.json
  *     `weights` and a summary line; without, neither, and every other number
  *     is the same.
@@ -44,10 +46,10 @@ import { liquidCues, MAX_CUTS_PER_MIN } from './watchmode.mjs';
 import { qualityLines } from './watchquality.mjs';
 import { scaleOf, SCALES, MIN_SCORE } from './watchscale.mjs';
 import { lookCloser, CITE_SLACK } from './watchstory.mjs';
-import { compareReads } from './watchwords.mjs';
+import { compareReads, describe } from './watchwords.mjs';
 import { overall } from './watchoverall.mjs';
 import { designLines, designGaps } from './watchdesign.mjs';
-import { physicsGaps, physicsLines } from './watchphysics.mjs';
+import { physicsGaps, physicsLines, guessTechniques } from './watchphysics.mjs';
 import { illustrated } from './watchstructure.mjs';
 import { detectAutocrop } from './watchfootage.mjs';
 
@@ -325,6 +327,27 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
   const i1 = illustrated({ flatShare: 0.3, lineCv: 0.2 }).index;
   useWeights(null);
   check('(i) structure.illustrated.minParts: two parts give no index at 3, one at 2', i0 === null && Number.isFinite(i1), `${i0} then ${i1}`);
+}
+
+// ─── (j) the words' own edges and the technique guesses (R-150d) ─────────────
+{
+  useWeights(null);
+  // Words: edges 3% of the width wide are soft by the guide's edges (2 to 4),
+  // painterly once painterly starts at 2.5 and soft stops there.
+  const er = { design: { edgeWidth: { med: 3 } } };
+  const terms = () => describe(er, { liquid: false }).words.filter(w => w.area === 'edges').map(w => w.term).join(',');
+  const e0 = terms();
+  useWeights({ words: { bands: { edgesSoft: { below: 2.5 }, edgesPainterly: { atLeast: 2.5 } } } });
+  const e1 = terms();
+  useWeights(null);
+  check('(j) words.bands.edgesPainterly: 3% edges are soft by default, painterly from 2.5', e0 === 'soft' && e1 === 'painterly', `${e0} then ${e1}`);
+  // Physics: 8 cuts a minute is a montage at the default 6, not at 10.
+  const has = () => guessTechniques({}, {}, 8).some(g => /montage/.test(g.text));
+  const t0 = has();
+  useWeights({ physics: { techniques: { montageCuts: 10 } } });
+  const t1 = has();
+  useWeights(null);
+  check('(j) physics.techniques.montageCuts: 8 cuts a minute is a montage at 6, not at 10', t0 === true && t1 === false, `${t0} then ${t1}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

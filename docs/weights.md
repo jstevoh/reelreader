@@ -335,7 +335,7 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `pace.paceRatio` | 1.33 | A section is quick or slow when its average shot is this ratio off the clip's. |
 | `pace.curve.windowDiv`, `pace.curve.windowMinSec` | 10, 5 | The intensity curve's windows: a tenth of the span, 5 s at least. |
 
-### `physics`: the rigid turn, the flow words, the gap steps (`watchphysics.mjs`)
+### `physics`: the rigid turn, the flow words, the gap steps, the technique guesses (`watchphysics.mjs`)
 
 The block match's own bars are how the flow is measured and stay in the code.
 Word lists as in `design`.
@@ -352,6 +352,19 @@ Word lists as in `design`.
 | `physics.driftMin` | 0.3 | A drift up or down is said from this % of the width a second. |
 | `physics.steps.*` | carried 0.15, spectrum 0.4, wholeShare 0.2, curl 0.05 | A physics gap's just-noticeable step. |
 | `physics.ratioStep` | 1.5 | The step of flow speed, turnover and lifetime, as a ratio. |
+| `physics.techniques.turnWhole`, `physics.techniques.turnPeriod` | 0.5, 90 | A turned glass or dish is guessed when whole-field motion is over this share and one turn takes under this many seconds. |
+| `physics.techniques.panWhole`, `physics.techniques.panSpeed` | 0.5, 2 | Otherwise a pan or slid plate, from this share moving at over this % of the width a second. |
+| `physics.techniques.spread` | 0.03 | Pours or presses, from divergence over this (per second). |
+| `physics.techniques.gravity` | 0.5 | Gravity (drift down) or buoyancy (drift up) past this % of the width a second. |
+| `physics.techniques.viscousOwn`, `physics.techniques.viscousLife` | 1.5, 8 | Viscous oils or slowed footage: own flow under this, a picture living over this many seconds. |
+| `physics.techniques.fastOwn` | 12 | Thin, fast liquids or time-lapse: own flow over this. |
+| `physics.techniques.filamentEl`, `physics.techniques.filamentCoh` | 0.35, 0.5 | Dye stretched by shear: elongation under the first, flow-line coherence over the second. |
+| `physics.techniques.cellsEl`, `physics.techniques.cellsForms` | 0.75, 8 | Cells and droplets: elongation over the first, at least the second forms a frame. |
+| `physics.techniques.mirror` | 0.85 | A kaleidoscope or mirror, from mirror or half-turn symmetry over this. |
+| `physics.techniques.softEdge` | 2.5 | Soft focus: edge width over this % of the width. |
+| `physics.techniques.sharpEdge`, `physics.techniques.sharpSlope` | 0.5, -2.2 | Sharp macro or a high-resolution render: edge width under the first, spectrum slope over the second. |
+| `physics.techniques.darkP5`, `physics.techniques.darkColour` | 0.05, 45 | Colour on a dark ground (projected or UV): 5th luminance under the first, colourfulness over the second. |
+| `physics.techniques.montageCuts` | 6 | An edited montage: over this many cuts a minute. |
 
 ### `platform`: the bars a platform's numbers are checked with (`watchplatform.mjs`)
 
@@ -464,17 +477,65 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
-### `words`: the steps of the compare between two reads (`watchwords.mjs`)
+### `words`: each word's edges, and the steps of the compare between two reads (`watchwords.mjs`)
 
-The words' own bands are the vocabulary of `skills/reelreader/watch-words.md`.
+The defaults are the edges `skills/reelreader/watch-words.md` states, so a run
+without a config says the guide's words. `words.bands.<key>` (the word's area
+and term in camelCase) holds the bars the word's own measure is held to:
+`below` (under), `atMost`, `atLeast`, `above` (over); `notAtLeast` is the bar
+above which a word gives way to a stronger one (symmetric to kaleidoscopic).
+The gates a word borrows from another measure (a hue word is said only of a
+coloured picture) say when the word means anything and stay in the code. A
+changed edge is the run's own vocabulary, no longer the guide's: the run says
+so in design.json `weights`.
 
 | Key | Default | What it does |
 |---|---|---|
 | `words.steps.*` | loudMed 2, loudSpread 3, onBeatShare 0.25, sync1 0.3, curl 0.05, driftSpeed 2.0, carried 0.15, swellsPerMin 1.0, calm 0.15, colourfulness 15, coloured 0.15, hueSpread 0.2, warm 0.2, hueGap 45, huesCount 1.0, lumSpread 0.15, domHue 0.15, lumMean 0.08, rms 0.05, blackMean 0.15, p95 0.1, coherence 0.12, elongation 0.15, spectrum 0.4, mirror 0.2, spread 0.06, centroidOffset 0.12, wholeShare 0.2, div 0.1 | Each measure's just-noticeable step: a change under one step "held". |
 | `words.ratioStep` | 1.5 | The step of measures compared as ratios (motion timing and weight, half-life, edge width, form scale and count, flow speed, turnover, lifetime). |
 | `words.tempoStep` | 1.08 | The tempo's step (8%). |
-
-## Sections still to come
-
-The words' own bands (the vocabulary of `skills/reelreader/watch-words.md`)
-and the physics read's technique guesses follow in a later change (PLAN R-150d).
+| `words.bands.timeSustained.*` | below 2.2 | **sustained**, on motion p90/p50. |
+| `words.bands.timeSudden.*` | atLeast 5 | **sudden**, on motion p90/p50. |
+| `words.bands.weightLight.*` | below 1.5 | **light**, on motion p90. |
+| `words.bands.weightStrong.*` | atLeast 8 | **strong**, on motion p90. |
+| `words.bands.spaceIndirect.*` | atLeast 0.05 | **indirect**, on curl. |
+| `words.bands.spaceDirect.*` | atLeast 2 | **direct**, on drift speed. |
+| `words.bands.flowFree.*` | atLeast 0.6 | **free**, on carried share. |
+| `words.bands.flowBound.*` | below 0.25 | **bound**, on carried share. |
+| `words.bands.buildRhythm.*` | atLeast 1 | **rhythm**, on swells a minute. |
+| `words.bands.buildRepetition.*` | atLeast 1 | **repetition**, on swells a minute. |
+| `words.bands.colourGreyed.*` | below 15 | **greyed**, on colourfulness. |
+| `words.bands.colourMuted.*` | atLeast 15, below 28 | **muted**, on colourfulness. |
+| `words.bands.colourOfHue.*` | atLeast 2.5 | **of hue**, on hues a frame. |
+| `words.bands.colourComplementary.*` | atLeast 150 | **complementary**, on hue gap. |
+| `words.bands.colourAnalogous.*` | below 45 | **analogous**, on hue gap. |
+| `words.bands.colourColdWarm.*` | atLeast 0.3 | **cold-warm**, on warm share. |
+| `words.bands.colourLightDark.*` | atLeast 0.55 | **light-dark**, on luminance spread. |
+| `words.bands.colourOfSaturation.*` | atLeast 0.05, below 0.45 | **of saturation**, on coloured share. |
+| `words.bands.colourOfExtension.*` | atLeast 0.5 | **of extension**, on dominant hue share. |
+| `words.bands.lightDarkGround.*` | atLeast 0.45 | **dark-ground** (general footage: low-key), on near-black share. |
+| `words.bands.lightLuminous.*` | atLeast 0.45 | **luminous**, on 95th luminance. |
+| `words.bands.lightWashed.*` | atLeast 0.55 | **washed** (general footage: high-key), on mean luminance. |
+| `words.bands.lightChiaroscuro.*` | atLeast 0.18 | **chiaroscuro**, on RMS contrast. |
+| `words.bands.edgesHardEdged.*` | below 1 | **hard-edged**, on edge width (% of width). |
+| `words.bands.edgesSoft.*` | atLeast 2, below 4 | **soft**, on edge width (% of width). |
+| `words.bands.edgesPainterly.*` | atLeast 4 | **painterly**, on edge width (% of width). |
+| `words.bands.formMarbling.*` | below 0.35 | **marbling** (general footage: linear), on elongation. |
+| `words.bands.formThreads.*` | below 0.35 | **threads** (general footage: linear), on elongation. |
+| `words.bands.formLobes.*` | atLeast 0.35, below 0.65 | **lobes**, on elongation. |
+| `words.bands.formBeads.*` | atLeast 0.75 | **beads** (general footage: clustered), on elongation. |
+| `words.bands.formCells.*` | atLeast 0.75 | **cells**, on elongation. |
+| `words.bands.formWash.*` | atMost 2 | **wash** (general footage: colour field), on forms a frame. |
+| `words.bands.formFine.*` | below 4.5 | **fine**, on form scale across (% of width). |
+| `words.bands.formBroad.*` | atLeast 10 | **broad**, on form scale across (% of width). |
+| `words.bands.compositionAllOver.*` | atLeast 0.22 | **all-over**, on spread of the light. |
+| `words.bands.compositionCentred.*` | atMost 0.16 | **centred**, on spread of the light. |
+| `words.bands.compositionOffCentre.*` | above 0.15 | **off-centre**, on centroid offset. |
+| `words.bands.compositionKaleidoscopic.*` | atLeast 0.85 | **kaleidoscopic**, on mirror symmetry. |
+| `words.bands.compositionSymmetric.*` | atLeast 0.65, notAtLeast 0.85 | **symmetric**, on mirror symmetry. |
+| `words.bands.compositionAxis.*` | atLeast 0.85 | **axis**, on flow-line coherence. |
+| `words.bands.showBloom.*` | atLeast 0.03 | **bloom**, on divergence. |
+| `words.bands.showTurnedDish.*` | above 0.1396 | **turned dish**, on curl. |
+| `words.bands.showPour.*` | atLeast 0.03 | **pour**, on divergence. |
+| `words.bands.showMarbling.*` | atLeast 1.5 | **marbling**, on own flow speed (% width/s). |
+| `words.bands.showCells.*` | atLeast 1 | **cells**, on own flow speed (% width/s). |

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.5 (2026-12-06)
+
+Weights everywhere, finished (PLAN R-150d). Additive; no default changes.
+
+- `words.bands.<key>`: each of the 45 words' own edges (`below`, `atMost`, `atLeast`, `above`),
+  keyed by the word's area and term in camelCase (`colourOfHue`, `edgesSoft`). The defaults are
+  the edges `skills/reelreader/watch-words.md` states; the gates a word borrows from another
+  measure stay in the code. New export `bandKey`.
+- `physics.techniques.*`: the 20 bars at which `guessTechniques` names how footage was made
+  (turned dish, pan, pours, gravity, viscous or thin liquids, shear, cells, mirror, focus, dark
+  ground, montage). The carried bar stays the lowest real show, a measurement.
+- watchweightstest (j): a changed word edge and a changed technique bar each change the read.
+
 ## 0.3.4 (2026-12-06)
 
 Weights everywhere, the rest: every read's bars can now be set from a named config. Additive; no
@@ -18,7 +31,6 @@ default changes (four runs, 58 output files, 0 differ from 0.3.3, and no slower)
   `endingWeights`, `faceWeights`, `platformWeights`, `shotWeights`, `textWeights`), `textNow`,
   `hasWeights`. Every old exported constant is kept as its default. `tuned()` and TUNABLE in
   watchconfig.mjs are deprecated (unused since 0.3.3) and go at 0.4.
-- Still to come (PLAN R-150d): the words' vocabulary bands and the physics technique guesses.
 
 ## 0.3.3 (2026-12-05)
 
