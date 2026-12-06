@@ -45,7 +45,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.3 | loops and endings (R-156), weights anyone can change (R-150a), and the release's `reuse_ci` option (R-7c) | ~~shipped~~ 2026-12-05 |
 | 0.3.4 | weights everywhere, the rest (R-150b, R-150c) | ~~shipped~~ 2026-12-06 |
 | 0.3.5 | weights everywhere, finished: the words' edges and the technique guesses (R-150d) | ~~shipped~~ 2026-12-06 |
-| 0.3.6 | two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-163, R-164) | releasing 2026-12-06 |
+| 0.3.6 | two misses on the omnibrains.org NASA countdown sample: TransNet on torn tape, the report's Hook table (R-164, R-165) | releasing 2026-12-06 |
+| 0.3.7 | two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -252,6 +253,32 @@ misreads on liquid footage. In order within each group, groups in order.
   remote cameras on the launch tower (shots 1 to 12) are bolted down and shaken by the launch.
   reelreader calls 6 of 15 shots handheld. Shake that rises and falls with the picture's own
   loudness or motion, with no drift between shakes, is a mount, not a hand.
+- **R-163** a large burnt-in clock is not found as on-screen text. The omnibrains.org NASA
+  countdown sample (0.3.5, 2026-12-06, 320x180 tape) shows the count ("02 37" down to "00 08")
+  in a corner, on one camera's shots (0:10–0:22, 0:42–0:55, 1:38–1:44, 2:35–2:39), yet the
+  text read finds only the camera number "005", first at 2:43.5. Tried 2026-12-06, not shipped:
+  (1) the 180-line source is doubled to 360, so a stroke's 90-level step becomes 45 over the
+  edge's two pixels, under `text.edge` 56; measuring across the source pixel (reach 2) alone
+  finds the clock on 0 of 210 one-second frames. (2) The digits are outlined seven-segment
+  strokes, so no one cell has edges both across and down, and their white is often only 85 over
+  the smoke; letting a cell borrow those from its 3x3 neighbours finds the clock on 34 frames
+  (every second it is up) but other boxes rise from 2 to 791 (the tape's top line, the grey pad
+  pictures), and tighter fill or edge bars lose the clock first. (3) Tesseract reads none of the
+  clock's crops ("ip G2", "mT"; digits only: nothing), so found, it would still be dropped as no
+  words. Next: a counter test (a fixed box whose strokes change once a second while the rest
+  holds) rather than looser cells, and whether macOS Vision reads the crops. The black-boxed
+  camera numbers (AA2, 027, 037) are missed too: found at reach 2, not read.
+- **R-164** TransNet V2 counts videotape dropouts as hard cuts. The same sample's torn-picture
+  flashes (1:08.5, 1:45.4, 2:15.9) give 22 TransNet cuts against the rules' 14, with shots of
+  0.5 s and 0.1 s. **Shipped (0.3.6):** `mergeDropouts` folds a torn stretch (under 1 s,
+  changing frame to frame over 5 times the steadier neighbour) into one cut, and drops a tear that
+  returns to the same picture; weights `transnet.dropout`, watchtransnettest (g). The sample: 22
+  hard cuts to 18, the 1.0, 0.5, 0.1 and 0.9 s stretches gone. The rest of the gap to the rules'
+  14 is switches between two grey pad cameras the rules miss (78.0, 91.5, 96.7 s, on the frames).
+- **R-165** the report's Hook table overflowed its card on a desktop: 1317 px in a 1066 px card at
+  1280 px, the one section table outside `.scroll`, every cell on one line. **Shipped (0.3.6):**
+  in `.scroll`, its two sentence columns wrap (`td.prose`): 1034 px at 1280. watchreporttest (j)
+  fails any section table outside a scrolling box.
 
 - **R-46** shot scale counts a shot with no face found as wide. On the testset's
   `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
@@ -803,8 +830,8 @@ summary. `reelreader weights` prints every default as a config. Every key in `do
   README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
   `node scripts/watchweightstest.mjs` (24 checks).
 - **R-150b** in two parts. ~~Part one~~ shipped: `camera` (pan, zoom, roll, shake bars, smoothing, the residual and read bars), `scale` (MIN_SCORE, NMS_IOU, the half-a-shot face share, each size's start), `mode` (the three cues, and the one cue a page covers), `quality` (clip levels, blur words), `overall` (the arc's thirds, surges, peak, rest, drift, sync), `story` (cite slack, reach, the look-closer stills), `words` (COMPARE_SPECS steps, the 1.5x and 8% steps) and `shape` (watch.mjs: swells, calm, hues a frame, reorganisations; the words' hue rule follows it). Four runs, 58 files, 0 differ; watchweightstest (h). ~~Part two~~ shipped: `footage` (bars, title cards, overlays), `design` (the words' bands as rising lists, checked; stretched, the lines' angle, the gap steps), `physics` (the rigid turn, the flow words, the steady-turn and drift bars, the gap steps; the block match's bars stay constants) and `structure` (edge profiles, the illustrated index's scales, the cells' words). watchweightstest (i). Defaults byte for byte, and no slower (27.2 s against 27.9 s for the four runs).
-- ~~**R-163**~~ shipped (0.3.6): a failed config stuck. ChromaGlass's bump to 0.3.5 found it: `watchVideo(clip, { config })` with a mode of "wet" threw, as it should, then a `compareReads` with no config threw the same error from the words' weights, because the bad file stayed the named config. Now `useConfig()` keeps the config before it when the new one fails to load, and a `watchVideo` that throws resets the config and the program's weights to the usual search. watchweightstest (k): bad mode, bad config weights, bad program weights, a throwing useConfig.
-- ~~**R-164**~~ shipped (0.3.6): `defineWeights` threw "defined twice" when a module was loaded twice (ChromaGlass's mutant check imports watchcard.mjs with a `?q` cache-buster). The same defaults and about line under a name already taken are now one section; different ones still throw. watchweightstest (l). Gap found on the way, not done here: ChromaGlass asks for a frame-cadence read (dropped and repeated frames, frame-interval variance at the full frame rate); sampling at 4-10/s cannot see a 16 ms hitch. Its own thread.
+- ~~**R-168**~~ shipped (0.3.7): a failed config stuck. ChromaGlass's bump to 0.3.5 found it: `watchVideo(clip, { config })` with a mode of "wet" threw, as it should, then a `compareReads` with no config threw the same error from the words' weights, because the bad file stayed the named config. Now `useConfig()` keeps the config before it when the new one fails to load, and a `watchVideo` that throws resets the config and the program's weights to the usual search. watchweightstest (k): bad mode, bad config weights, bad program weights, a throwing useConfig.
+- ~~**R-169**~~ shipped (0.3.7): `defineWeights` threw "defined twice" when a module was loaded twice (ChromaGlass's mutant check imports watchcard.mjs with a `?q` cache-buster). The same defaults and about line under a name already taken are now one section; different ones still throw. watchweightstest (l). Gap found on the way, not done here: ChromaGlass asks for a frame-cadence read (dropped and repeated frames, frame-interval variance at the full frame rate); sampling at 4-10/s cannot see a 16 ms hitch. Its own thread.
 - ~~**R-150d**~~ shipped (0.3.5): `words.bands.<key>` (each word's own edges, 45 words, defaults = watch-words.md) and `physics.techniques` (guessTechniques' 20 bars). watchweightstest (j). Proof kept short at the owner's ask: one clip's default run against main. Still open: `overall.still` and `freeze.still` are one floor in two keys; one key read by both would be cleaner.
 - ~~**R-150c**~~ shipped: the newer reads, each a section: `compare` (minRef, the 10th/90th
   call-outs), `deadStretches` (DEAD), `ending` (ENDING, plus the 0.5 s and 0.25 s sound tails,

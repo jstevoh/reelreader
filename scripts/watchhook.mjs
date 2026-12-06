@@ -170,10 +170,10 @@ const about = (k, o) => ({
 /** The report's section: the score, then a table of what makes it up and why. */
 export function hookSection(h) {
   if (!h || h.score == null) return null;
-  const rows = Object.entries(h.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.score == null ? '–' : Math.round(v.score * 100)}</td><td>${v.score == null ? '–' : `${Math.round((v.weight ?? 0) * 100)}%`}</td><td>${esc(v.why)}</td><td>${esc(about(k, h.settings ?? HOOK))}</td></tr>`).join('');
+  const rows = Object.entries(h.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.score == null ? '–' : Math.round(v.score * 100)}</td><td>${v.score == null ? '–' : `${Math.round((v.weight ?? 0) * 100)}%`}</td><td class="prose">${esc(v.why)}</td><td class="prose">${esc(about(k, h.settings ?? HOOK))}</td></tr>`).join('');
   const left = Object.keys(h.components).length - h.used.length;
   return { after: 'best', id: 'hook', title: `Hook (first ${h.seconds} seconds)`,
-    html: `<p><strong>${h.score} of 100, ${esc(h.band)}.</strong> What the opening has that keeps a viewer from swiping on${left ? `, from the ${h.used.length} components read (the others' weights are shared out among them)` : ''}. ${h.tuned?.length ? ` The weights are not reelreader's defaults: whoever ran it set ${esc(h.tuned.join(', '))}.` : ' It says what is there, not how many people stayed: no audience data is behind the default weights.'}</p><table><thead><tr><th>Part</th><th>Score</th><th>Weight</th><th>Here</th><th>What it counts</th></tr></thead><tbody>${rows}</tbody></table>` };
+    html: `<p><strong>${h.score} of 100, ${esc(h.band)}.</strong> What the opening has that keeps a viewer from swiping on${left ? `, from the ${h.used.length} components read (the others' weights are shared out among them)` : ''}. ${h.tuned?.length ? ` The weights are not reelreader's defaults: whoever ran it set ${esc(h.tuned.join(', '))}.` : ' It says what is there, not how many people stayed: no audience data is behind the default weights.'}</p><div class="scroll"><table><thead><tr><th>Part</th><th>Score</th><th>Weight</th><th>Here</th><th>What it counts</th></tr></thead><tbody>${rows}</tbody></table></div>` };
 }
 
 /** design.json's copy: no lines. */

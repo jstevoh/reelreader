@@ -208,7 +208,9 @@ predictions to within 0.0000003. The weights (30 MB) are fetched once from the P
 wheel on PyPI, checked against PyPI's SHA-256 and kept in the same cache folder; offline, point
 `REELREADER_TRANSNET_MODEL` at a copy of the wheel or its `.pth`. It reads about 26 frames a
 second on four cores (a third of PyTorch's speed), so it is off unless asked for; without the model the run goes
-on with the rules' cuts and says so.
+on with the rules' cuts and says so. On old tape, where a switch between feeds leaves a few frames of torn
+picture and the network fires on the tear and again on the settle, the two are folded into one cut,
+and a tear that returns to the same picture is no cut at all (weights `transnet.dropout`).
 
 **Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
 `faces` line and design.json's `scale.faces` give how much of the running time a face is on

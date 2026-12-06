@@ -55,6 +55,7 @@ import { spawn } from 'node:child_process';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { cacheDir } from './watchscale.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 export const MODEL = {
   name: 'TransNet V2',
@@ -464,6 +465,67 @@ export function transitions(single, many = null, { threshold = THRESHOLD } = {})
   return out;
 }
 
+/**
+ * Torn tape between two transitions is one cut, not two (PLAN R-164).
+ *
+ * What was reported: on the omnibrains.org NASA countdown sample (320x180
+ * tape off a broadcast switcher) TransNet V2 read 22 hard cuts where the
+ * rules read 14, and the shot list held shots of 0.5 s and 0.1 s. In the
+ * frames, a switch between two feeds on that tape often lays down a few
+ * frames of torn picture (green streaks, a frame split in two, a colour
+ * smear) before the new feed settles, and the network fires on the tear and
+ * again on the settle. Measured on the clip's 48x27 frames: of 21 stretches
+ * between transitions, four were under a second and changed by 10.6, 15.0,
+ * 22.6 and 13.7 (mean absolute RGB step, 0..255) from each frame to the next,
+ * where every other stretch, liftoff's smoke included, changed by 0.3 to 2.3
+ * on the median and the shots either side of those four by 0.3 to 1.7.
+ *
+ * So a stretch under `maxSec` whose median step from frame to frame is over
+ * `ratio` times the steadier of the two neighbouring shots' (each measured
+ * over `sideFrames` frames) and over `minStep` is torn picture, not a shot:
+ * its two transitions merge into one, at the first, where the old picture
+ * ended. Merging repeats, so three in a row become one. If the last frame
+ * before the run and the first after it are then alike, the picture came
+ * back to where it was and nothing was cut: the run is a dropout inside one
+ * shot and goes. Alike is under `sameOver` times what the steadier side
+ * changes by itself over as many frames, and never under `sameStep` (a still
+ * shot changes by almost nothing). On the clip the three merged runs' ends
+ * differ by 50, 73 and 42 against bars of 12, 8 and 9: all three are cuts. A real short shot (a flash cut in a music
+ * video) is steady inside, however short, and is kept; a fast shot is fast
+ * on either side too, which the ratio allows for.
+ *
+ * On the clip: 22 hard cuts become 18, with the 1.0 s, 0.5 s, 0.1 s and
+ * 0.9 s stretches gone. The rest of the gap to the rules' 14 is switches
+ * between two grey pad cameras, which the rules miss and the network sees
+ * (checked by eye on the frames at 78.0, 91.5 and 96.7 s).
+ */
+export const transnetWeights = defineWeights('transnet', {
+  dropout: { maxSec: 1, ratio: 5, minStep: 6, sideFrames: 15, sameStep: 8, sameOver: 1.5 },
+}, 'TransNet V2 cuts: torn tape between two transitions (watchtransnet.mjs)');
+
+export function mergeDropouts(trs, frames, n, fps, w = transnetWeights().dropout) {
+  const S = W * H * 3;
+  const at = i => { const k = Math.max(0, Math.min(n - 1, i)); return frames.subarray(k * S, (k + 1) * S); };
+  const step = (a, b) => { const A = at(a), B = at(b); let s = 0; for (let i = 0; i < S; i++) s += Math.abs(A[i] - B[i]); return s / S; };
+  const steady = (a, b) => { const v = []; for (let i = Math.max(0, a); i < Math.min(n - 1, b); i++) v.push(step(i, i + 1)); return v.length ? v.sort((x, y) => x - y)[v.length >> 1] : Infinity; };
+  const out = trs.map(v => ({ ...v }));
+  const dropped = [];
+  for (let k = 0; k + 1 < out.length;) {
+    const a = out[k], b = out[k + 1];
+    if (a.kind !== 'cut' || b.kind !== 'cut' || (b.from - a.to) / fps >= w.maxSec) { k++; continue; }
+    const inside = steady(a.to, Math.max(a.to + 1, b.from));
+    const side = Math.min(steady(a.from - 1 - w.sideFrames, a.from - 1), steady(b.to, b.to + w.sideFrames));
+    if (!(inside > w.minStep && inside > w.ratio * side)) { k++; continue; }
+    dropped.push({ at: b.at, merged: a.at });
+    out.splice(k, 2, { ...a, to: b.to, p: Math.max(a.p, b.p), torn: (a.torn ?? 0) + (b.torn ?? 0) + 1, side: Math.min(a.side ?? Infinity, side) });
+  }
+  const back = v => step(v.from, v.to) < Math.max(w.sameStep, w.sameOver * v.side * (v.to - v.from));
+  const kept = out.filter(v => !(v.torn && back(v)));
+  for (const v of kept) delete v.side;
+  for (const v of out) if (!kept.includes(v)) dropped.push({ at: v.at, merged: null });
+  return { transitions: kept, dropped };
+}
+
 /** The window's frames at 48x27 RGB, as the port decodes them (ffmpeg's default scaler), and the frame rate. */
 export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0 }) {
   return new Promise((resolve, reject) => {
@@ -491,6 +553,8 @@ export async function transnetRead({ file, ff = 'ffmpeg', from = 0, to = 0, env 
   const { frames, n, fps } = await decodeSmall({ ff, file, from, to });
   if (!n) throw new Error('no frames decoded');
   const { single, many } = await predict(pth, frames, n, { threads });
-  const tr = transitions(single, many).map(v => ({ ...v, t: from + v.at / fps, tFrom: from + v.from / fps, tTo: from + v.to / fps }));
-  return { model: MODEL.name, frames: n, fps, single, many, transitions: tr, seconds: (Date.now() - t0) / 1000 };
+  const raw = transitions(single, many), md = mergeDropouts(raw, frames, n, fps);
+  const sec = v => ({ ...v, t: from + v.at / fps, tFrom: from + v.from / fps, tTo: from + v.to / fps });
+  const tr = md.transitions.map(sec);
+  return { model: MODEL.name, frames: n, fps, single, many, transitions: tr, torn: md.dropped.map(d => ({ t: from + d.at / fps, mergedInto: d.merged == null ? null : from + d.merged / fps })), raw: raw.length, seconds: (Date.now() - t0) / 1000 };
 }
