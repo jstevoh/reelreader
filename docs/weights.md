@@ -322,6 +322,7 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `mode.maxCutsPerMin` | 2 | One take: at most this many hard cuts a minute. |
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
+| `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
 
 ### `overall`: the arc and character in sentences (`watchoverall.mjs`)
@@ -408,6 +409,7 @@ targets) are not weights: they are facts with a source and a date, in
 |---|---|---|
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
+| `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
 
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
@@ -427,6 +429,7 @@ targets) are not weights: they are facts with a source and a date, in
 | `scale.minScore` | 0.75 | A detection counts as a face from this score. |
 | `scale.nmsIou` | 0.3 | Two detections overlapping more than this are one face. |
 | `scale.faceShare` | 0.5 | A shot has a face when at least this share of its frames do. |
+| `scale.every`, `scale.maxFrames` | 1, 300 | Faces are looked for one frame every `every` seconds (at least three a shot), spread wider so a film never costs more than `maxFrames` detections (R-172). |
 | `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
 
 ### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
@@ -492,6 +495,7 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
 | `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
+| `text.sameCell`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column this alike: the same words grown or faded a little (R-173). |
 | `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples, and may be missed for `miss` and go on. |
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |

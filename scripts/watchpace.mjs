@@ -249,7 +249,10 @@ export function hookRead({ rows, boundaries, from, end, hasSound }) {
     soundAt = first ? first.t - from : null;
   }
   return { seconds: H, firstCut: boundaries.length ? boundaries[0] - from : null, cuts: inHook, restPerHook,
-    motionRatio: mH != null && mR ? mH / mR : null, loudDiff, soundAt };
+    // The rest's motion under STILL's 0.1% a sample is no motion to hold the
+    // opening against: a still clip printed "motion in the opening 170.6×
+    // the rest's" from codec noise over codec noise (PLAN R-183).
+    motionRatio: mH != null && mR >= 0.1 ? mH / mR : null, loudDiff, soundAt };
 }
 
 const paceWord = (len, overall, k = paceWeights().paceRatio) => (len < overall / k ? 'quick' : len > overall * k ? 'slow' : 'even');

@@ -128,7 +128,9 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
       const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '10', '-i', 'pipe:0', ...(vf ? ['-vf', vf] : []), '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '8', file], { input: Buffer.concat(frames) });
       return r.status === 0 ? file : null;
     };
-    const clips = { clean: make('clean.mp4'), soft: make('soft.mp4', 'gblur=sigma=3'), noisy: make('noisy.mp4', 'noise=alls=24:allf=t') };
+    const clips = { clean: make('clean.mp4'), soft: make('soft.mp4', 'gblur=sigma=3'), noisy: make('noisy.mp4', 'noise=alls=24:allf=t'),
+      // Light pumping 0.15 of full brightness either way at 2.5 Hz (PLAN R-179).
+      pumping: make('pumping.mp4', "eq=brightness='0.15*sin(2*PI*2.5*t)':eval=frame") };
     if (!Object.values(clips).every(Boolean)) ok(false, 'encode the three texture clips');
     else {
       const reads = {};
@@ -142,6 +144,11 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
       ok(s.blur.med > c.blur.med + 0.1, `the clip blurred by 3 px reads softer: ${f2(s.blur.med)} against ${f2(c.blur.med)}`);
       ok(n.noise.med > c.noise.med + 3, `the clip with noise added reads noisier: ${f2(n.noise.med)} grey levels against ${f2(c.noise.med)}`);
       ok(c.flicker != null && c.flicker < 1, `the steady drift reads no flicker (${f2(c.flicker)})`);
+      // The Footage section names flicker over quality.flickerFault and not
+      // under it: a strobe-lit TV clip said "clean" at 29.6 (R-179).
+      const fl = md => md.split('## Footage')[1]?.split('\n## ')[0] ?? '';
+      ok(reads.pumping.q.flicker > 15 && /- flicker: the brightness pumps/.test(fl(reads.pumping.md)) && !/flicker/.test(fl(reads.clean.md)),
+        `pumping light (flicker ${f2(reads.pumping.q.flicker)}) is a fault in ## Footage, the steady drift is not`);
       const m = cardMetrics(reads.noisy.dj);
       ok(m.noise === n.noise.med && m.blur === n.blur.med && Number.isFinite(m.blockiness), `cardMetrics carries blur, noise and blockiness for the refit (noise ${f2(m.noise)}, blockiness ${f2(m.blockiness)})`);
     }

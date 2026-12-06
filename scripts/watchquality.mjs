@@ -60,7 +60,7 @@ import { defineWeights } from './watchweights.mjs';
  * to a little soft to soft. The working width and the flattest-80% share of
  * the noise estimate are how the measures are taken, so they stay constants.
  */
-export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55 },
+export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15 },
   'picture quality: clipped levels and the blur words (watchquality.mjs)');
 
 /** The working width the stills are read at. */

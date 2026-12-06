@@ -162,7 +162,11 @@ export function overall(read) {
     sm.forEach((x, i) => { if (i >= hw && i < n - hw && Number.isFinite(x) && whole(i) && (pk < 0 || x > sm[pk])) pk = i; });
     const smMed = median(sm);
     if (pk >= 0) {
-      arc.peakAt = rows[pk].t; arc.peakShare = pk / Math.max(1, n - 1); arc.peakOver = sm[pk] / smMed;
+      arc.peakAt = rows[pk].t; arc.peakShare = (rows[pk].t - rows[0].t) / Math.max(1e-9, rows[n - 1].t - rows[0].t);
+      // By time, not by sample: the rows leave titles out, so the sample's
+      // place in them was not the moment's place in the film, and a peak at
+      // 0:18 of a 50 s clip read "about halfway" (PLAN R-183).
+      arc.peakOver = sm[pk] / smMed;
       if (arc.peakOver >= O.peakOver) sentences.push(`Its strongest moment comes ${where(arc.peakShare)}, at ${stamp(arc.peakAt)}, ${times(arc.peakOver)} the usual motion.`);
       else sentences.push('No one moment stands far above the rest.');
     }
@@ -170,7 +174,11 @@ export function overall(read) {
     // The longest rest: a run under a third of the 90th percentile, the bar `shape()` calls calm.
     const p90 = [...m].filter(Number.isFinite).sort((x, y) => x - y)[Math.floor(0.9 * m.filter(Number.isFinite).length)];
     let run = 0, best = 0, bestEnd = -1;
-    sm.forEach((x, i) => { if (x < p90 / O.restDiv) { run++; if (run > best) { best = run; bestEnd = i; } } else run = 0; });
+    // A rest ends at a cut or a dissolve: the calm of one shot and the
+    // calm of the next are two rests, not one. Spring (60 to 150 s of the
+    // open movie) "rests longest at 0:24, for 23 s" across its cuts at 0:17
+    // and 0:31 (PLAN R-180).
+    sm.forEach((x, i) => { if (rows[i].cut || rows[i].fade) run = 0; else if (x < p90 / O.restDiv) { run++; if (run > best) { best = run; bestEnd = i; } } else run = 0; });
     if (best / rate >= O.restSec) {
       arc.rest = best / rate; arc.restAt = rows[bestEnd - best + 1].t;
       sentences.push(`It rests longest at ${stamp(arc.restAt)}, for ${Math.round(arc.rest)} s.`);

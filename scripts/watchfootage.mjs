@@ -738,9 +738,16 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 const pct = x => `${(x * 100).toFixed(0)}%`;
 
 /** Format `## Footage` lines for `summary.md`. */
-export function footageLines(ft) {
-  if (!ft) return ['## Footage', '', 'clean'];
+export function footageLines(ft, q = null, { flickerFault = 15 } = {}) {
   const items = [];
+  // Flicker the quality read measured, said here too (PLAN R-179):
+  // TelevisionClip_720P-3f4c (YouTube-UGC) pumps under strobe light at 29.6
+  // grey levels and this section said "clean", while the most any other of
+  // 17 varied clips measured was 9.3 (a POV bike ride, cut fast) and a still
+  // 0.003. Over `quality.flickerFault` (15) it is a fault a viewer sees.
+  const flick = q?.flicker != null && q.flicker > flickerFault
+    ? `- flicker: the brightness pumps ${q.flicker.toFixed(1)} grey levels from sample to sample (over ${flickerFault}: strobe light, a camera's exposure hunting, mains flicker or a tape fault)` : null;
+  if (!ft) return ['## Footage', '', ...(flick ? [flick] : ['clean'])];
   if (ft.autocrop) {
     const a = ft.autocrop;
     const sides = [
@@ -766,6 +773,7 @@ export function footageLines(ft) {
   if (ft.reliable && ft.reliable.detail === false) {
     items.push(`- compression softness: detail measures unreliable (${ft.reliable.reason}; blockiness ${ft.blockiness?.toFixed(2) ?? '–'}, cutoff ${ft.cutoff?.toFixed(2) ?? '–'}${ft.bpp != null ? `, ${ft.bpp.toFixed(3)} bpp` : ''})`);
   }
+  if (flick) items.push(flick);
   return ['## Footage', '', ...(items.length ? items : ['clean'])];
 }
 

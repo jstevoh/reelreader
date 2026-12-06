@@ -79,7 +79,7 @@ import { defineWeights } from './watchweights.mjs';
  * exported names are the defaults, the package's API.
  */
 export const modeWeights = defineWeights('mode', {
-  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1,
+  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1, maxFaceShare: 0.25,
 }, 'liquid or general: the three cues from the footage (watchmode.mjs)');
 const MD = modeWeights.defaults;
 export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;
@@ -141,8 +141,19 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
   const cues = liquidCues(m);
   const page = liquidPageWords(info);
   const passed = cues.filter(c => c.ok).length;
+  // Faces say people, and a light show has none in it (PLAN R-171). A
+  // vertical phone selfie (VerticalVideo_720P-456c: one handheld take, a
+  // face in most of it, a lit room with dark corners) passed all three cues
+  // and was read as liquid, "lobes" and all. `m.faces` is the share of a few
+  // frames spread over the clip that hold a face (watch.mjs looks only when
+  // the cues would say liquid); at `maxFaceShare` or more it overrules the
+  // cues and the page. A face in one frame of eight (a reflection, a
+  // detector's false find in a blob) does not.
+  const faces = num(m.faces), people = faces != null && faces >= modeWeights().maxFaceShare;
+  const peopleText = people ? `a face on screen in ${Math.round(faces * (m.faceFrames ?? 1))} of ${m.faceFrames ?? 1} frames looked at (a light show has no people in it)` : '';
   let liquid, by;
   if (forced === true || forced === false) { liquid = forced; by = how ?? 'flag'; }
+  else if (people) { liquid = false; by = 'footage'; }
   else if (passed === cues.length) { liquid = true; by = 'footage'; }
   else if (page.length && passed >= cues.length - modeWeights().pageCovers) { liquid = true; by = 'page'; }
   else { liquid = false; by = 'footage'; }
@@ -155,10 +166,12 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
       : `Read as general footage, as asked (${by}): no physics read, report card, technique guesses or liquid words.`;
   } else if (liquid) {
     line = `Read as liquid footage: ${[...(by === 'page' ? [pageText] : []), ...yes].join('; ')}${no.length ? `; though ${no.join('; ')}` : ''}. \`--general\` reads it as general footage.`;
+  } else if (people) {
+    line = `Read as general footage, not a liquid light show: ${peopleText}${yes.length ? `, though ${yes.join('; ')}` : ''}${no.length ? `; ${no.join('; ')}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   } else {
     line = `Read as general footage, not a liquid light show: ${no.join('; ')}${pageText ? `, though ${pageText}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   }
-  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, line };
+  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, ...(faces != null ? { faces: Math.round(faces * 100) / 100 } : {}), line };
 }
 
 /** The cue numbers from watch()'s reads. */

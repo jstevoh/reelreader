@@ -226,7 +226,8 @@ thirds, a corner logo) in plain JavaScript, with nothing to install: when each p
 how long it stays, where it sits and how much of the frame it covers, and whether a run of
 them is burned-in captions. It reads the words themselves only with a reader already on your
 machine: Apple's Vision on a Mac (part of macOS), else Tesseract if it is on your PATH
-(`brew install tesseract`, `apt install tesseract-ocr`). `REELREADER_OCR=off` keeps it to
+(`brew install tesseract`, `apt install tesseract-ocr`). Tesseract reads every language you
+have installed for it (`REELREADER_OCR_LANGS=eng+chi_sim` picks). `REELREADER_OCR=off` keeps it to
 finding; `--no-text` skips the read. It finds straight, high-contrast text laid on by an
 editor; text in the scene (a sign, a T-shirt) it mostly misses.
 

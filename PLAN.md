@@ -331,20 +331,20 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   calls it "a frozen picture, the fault an audience sees first", dead stretches repeat it and
   Overall says "the picture stops dead". A freeze needs the whole frame held, not a mean motion
   under a floor.
-- **R-171** a face on screen does not stop the liquid read. A vertical phone selfie
+- ~~**R-171**~~ a face in a quarter or more of eight frames, looked for only when the cues would say liquid, reads the clip general (`mode.maxFaceShare`): the phone selfie VerticalVideo_720P-456c read with TransNet's cuts, before liquid, after general, "a face on screen in 3 of 8 frames". The stand-by card reads general on its full length (3 hard cuts a minute); words over most of the frame as a vote against liquid is still open, as R-185. a face on screen does not stop the liquid read. A vertical phone selfie
   (VerticalVideo_720P-456c: faces 67% of the running time, a medium close-up, one handheld take)
   reads "liquid footage: coloured light on a dark ground (colourfulness 59)" and gets liquid words
   ("lobes"). The ChromaGlass stand-by card (a drawn "PLEASE STAND BY" card with VHS glitch bars
   and a scrolling ticker, no liquid in it) reads liquid too, from the bars and the ticker. Faces,
   and words over most of the frame, should vote against liquid.
-- **R-172** faces are looked for in 3 frames a shot (25, 50 and 75% of it,
+- ~~**R-172**~~ faces looked for one frame a second (at least three a shot, at most 300 a film), the opening every half second plus the shot frames in its first 3 s, and a shot with a face in under half its frames is said so, not "no face found": TelevisionClip_720P-3f4c faces 0% to 25%, hook face 0 to 72; NewsClip_720P-4e87's anchor 32% both. The selfie's faces fell from 62% (3 lucky frames) to 36% (7 of 20): the detector misses the turned-away head at 8 to 12 s, a profile face (R-186). faces are looked for in 3 frames a shot (25, 50 and 75% of it,
   `scripts/watchscale.mjs`), so a one-shot clip is a 3-frame sample. TelevisionClip_720P-3f4c:
   all three land on dark strobe moments, faces read 0% while a lit speaker faces the camera at
   1.1 s and 3.1–3.4 s. NewsClip_720P-4e87: the anchor is up from 13.5 s (32%), read 18%. And the
   scale and hook lines drop faces the detector did find: Big Buck Bunny's shot 2 (0:00.7–3.8, a
   close-up of the rabbit) has a face in `scale.faces.perShot`, yet the summary says "14 of the
   wide have no face found" and the hook "face 0". Sample by time (one a second), not by shot.
-- **R-173** on-screen text that moves, fades or is large is missed, and the hook scores text 0
+- **R-173** (part shipped: the same words grown or faded a little are tracked by cell columns (`text.sameCell`), stacked lines are read together, a big line's crop keeps its letters' tops and bottoms, and Tesseract reads every language installed: LyricVideo_720P-1c89 up 15% to 68% (true about 85%), the cartoon's "Cycle Commission" box read 7 to 13 s (was dropped), the music video's "RETTI" found at 0.5 s (first text was at 6.25 s), Chinese read when the pack is there; made check (j), a growing title, share 0 to 0.58. Open: low-contrast large text (the cartoon's green "$100" on pale grey, contrast under 100), the news clip's 3D "Accurate Fast", the made caption clip's plain white line on a dark wall, a logo up from 0.4 s read from 2.8 s) on-screen text that moves, fades or is large is missed, and the hook scores text 0
   over it. Lyric cards fading in and out (LyricVideo_720P-1c89): read "up 15%", all within 0–3 s;
   cards are up about 85%. A cartoon's big "$100" and centred "Cycle Commission" box
   (Animation_720P-13b7, 0–3.7 s and 7–13 s) missed. 3D title words "Accurate Fast" at 0.4–2.0 s
@@ -370,7 +370,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
-- **R-177** game and app pictures read as edits and captions. Minecraft's inventory screen
+- **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker) game and app pictures read as edits and captions. Minecraft's inventory screen
   opening and closing over one continuous take (9.6, 14.6, 19.8 s) read as 3 cuts by both TransNet
   and the rules (9 a minute); a mod's block tooltips read as "burned-in captions, 5 of them"; tweets
   in a screen recording as "captions, 3"; a terminal line as a "title"; the stand-by card's
@@ -379,10 +379,10 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - **R-178** speech under an orchestral score reads as "no voice". Sintel trailer: speech share
   0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
   trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
-- **R-179** "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
+- **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
   tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
   against 0.19 on a studio clip), but "## Footage" says "clean".
-- **R-180** the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
+- **R-180** (part shipped: a rest ends at a cut or a dissolve (made check: calm 10 to 22 s with a cut at 16 reads 6 s, not 12; spring-90s before "rests longest at 0:24, for 14 s" across the 0:24.3 dissolve, after 0:25 for 13 s). Open: the best moment and its frame in dark fog, not reproduced without TransNet's cuts) the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
   near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
   (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
   23 s" runs across real cuts at 0:17 and 0:31.
@@ -395,7 +395,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - **R-182** a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
   shrinking into a box over slides) reads as no cut and a camera "pan left and tilt up and pull
   out and roll". R-10's transitions do not list a squeeze.
-- **R-183** small wording faults (the TransNet line and the 4:3 name shipped with R-184; the rest open). TransNet's "in 237 frames (14 s)" reads as the clip's length;
+- **R-183** (part shipped: a still clip prints no opening motion ratio and "the picture is still" for its shape (was 170.6× and NaN), a title-card opening says so in the hook, and where the strongest moment falls is by time, not by sample (made checks in watchpacetest (d), (g) and watchhooktest (a)). Open: the jump cut inside one framing, the calm man read as disgust (R-140d)) small wording faults (the TransNet line and the 4:3 name shipped with R-184; the rest open). TransNet's "in 237 frames (14 s)" reads as the clip's length;
   it is the time the model took (the clip is 7.9 s). A 4:3 frame (1280x960) is called "wide" in
   platform fit. A clip with no motion prints "motion in the opening 170.6× the rest's",
   "NaN swells a minute, calm NaN%". A title-card opening gives the hook "motion not read (fewer
@@ -403,6 +403,8 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   moment comes about halfway, at 0:18" of 50 s. A jump cut inside one framing (the made beat reel
   at 19.0 s) is not counted. Expression "mostly disgust, 0.61" on a man talking calmly
   (TelevisionClip_720P-1b61), a case for R-140d.
+- **R-185** words over most of the frame should vote against the liquid read, as faces now do (R-171); the stand-by card reads general only from its cuts.
+- **R-186** profile faces: YuNet misses a head turned away or down (the selfie at 8 to 12 s), so screen time counts frontal faces only. A body or head detector, or a profile model, would count the person.
 - ~~**R-184**~~ shipped (Tesseract spawned with `OMP_THREAD_LIMIT=1`; under load 53.4 s -> 0.84 s for eight crops, idle 1.03 s -> 0.85 s). Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
   spin against each other when other work shares the cores. Eight crops took 53 s with two other
   reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it
