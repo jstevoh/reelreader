@@ -33,29 +33,44 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fft } from './watchphysics.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-const BAR_LUMA_MAX = 0.035;
-const BAR_BRIGHT_SHARE = 0.02;
-const BAR_DIFF_MAX = 0.004;
-const BAR_SPATIAL_STD_MAX = 0.009;
-const BAR_HOLD_FRAC = 0.95;
-const BAR_MIN_SHARE = 0.02;
-const MIN_REMAINING = 0.25;
+/**
+ * The footage check's bars, adjustable through the config's `weights.footage`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): what is a black bar
+ * (`bars`), a title card (`title`) and a still overlay such as a burnt-in
+ * caption or a logo (`overlay`). Each read binds the bars in force at its start.
+ */
+export const footageWeights = defineWeights('footage', {
+  bars: {
+    lumaMax: 0.035,
+    brightShare: 0.02,
+    diffMax: 0.004,
+    spatialStdMax: 0.009,
+    holdFrac: 0.95,
+    minShare: 0.02,
+    minRemaining: 0.25,
+  },
+  title: {
+    diffMax: 0.008,
+    movedFracMax: 0.02,
+    groundShareMin: 0.60,
+    flatFracMin: 0.65,
+    edgeMin: 0.004,
+    edgeMax: 0.35,
+    apart: 4,
+    apartMin: 0.03,
+    nearest: 3,
+  },
+  overlay: {
+    stillFrac: 0.90,
+    diffMax: 0.015,
+    edgeMin: 0.08,
+    maxShare: 0.35,
+  },
+}, "the footage check: black bars, title cards, still overlays (watchfootage.mjs)");
 
-const TITLE_DIFF_MAX = 0.008;
-const TITLE_MOVED_FRAC_MAX = 0.02;
-const TITLE_GROUND_SHARE_MIN = 0.60;
-const TITLE_FLAT_FRAC_MIN = 0.65;
-const TITLE_EDGE_MIN = 0.004;
-const TITLE_EDGE_MAX = 0.35;
-const TITLE_APART = 4;         // a card differs from the footage a second away by this many times its own one-second change
-const TITLE_APART_MIN = 0.03;  // and by at least this (mean |dY|), so near-still footage does not lower the bar to nothing
-const TITLE_NEAREST = 3;       // or it differs from the nearest footage sample anywhere by this many times the footage's one-sample change
 
-const OVERLAY_STILL_FRAC = 0.90;
-const OVERLAY_DIFF_MAX = 0.015;
-const OVERLAY_EDGE_MIN = 0.08;
-const OVERLAY_MAX_SHARE = 0.35;
 
 /** Compute [0, 1] luminance array for an RGB24 frame. */
 export function frameLuma(px, W, H) {
@@ -74,6 +89,7 @@ export function frameLuma(px, W, H) {
  * in fractions of frame dimensions, or `null` when no bars are present.
  */
 export function detectAutocrop(frames, W, H) {
+  const W_ = footageWeights(), BAR_LUMA_MAX = W_.bars.lumaMax, BAR_BRIGHT_SHARE = W_.bars.brightShare, BAR_DIFF_MAX = W_.bars.diffMax, BAR_SPATIAL_STD_MAX = W_.bars.spatialStdMax, BAR_HOLD_FRAC = W_.bars.holdFrac, BAR_MIN_SHARE = W_.bars.minShare, MIN_REMAINING = W_.bars.minRemaining;
   if (!frames || frames.length < 2 || W < 16 || H < 16) return null;
   const lums = frames.map(f => (f instanceof Float32Array ? f : frameLuma(f.px ?? f, W, H)));
   const n = lums.length;
@@ -199,6 +215,7 @@ export function detectAutocrop(frames, W, H) {
  * ground with sharp text edges, and then gone (leaving active footage).
  */
 export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
+  const W_ = footageWeights(), TITLE_DIFF_MAX = W_.title.diffMax, TITLE_MOVED_FRAC_MAX = W_.title.movedFracMax, TITLE_GROUND_SHARE_MIN = W_.title.groundShareMin, TITLE_FLAT_FRAC_MIN = W_.title.flatFracMin, TITLE_EDGE_MIN = W_.title.edgeMin, TITLE_EDGE_MAX = W_.title.edgeMax, TITLE_APART = W_.title.apart, TITLE_APART_MIN = W_.title.apartMin, TITLE_NEAREST = W_.title.nearest;
   const n = lums.length;
   const isTitle = new Array(n).fill(false);
   if (n < 4 || W < 16 || H < 16) return { isTitle, spans: [] };
@@ -375,6 +392,7 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
  * while the rest of the frame moves. Returns `{ mask: Uint8Array | null, boxes }`.
  */
 export function detectOverlays(frames, lums, isTitle, W, H) {
+  const W_ = footageWeights(), OVERLAY_STILL_FRAC = W_.overlay.stillFrac, OVERLAY_DIFF_MAX = W_.overlay.diffMax, OVERLAY_EDGE_MIN = W_.overlay.edgeMin, OVERLAY_MAX_SHARE = W_.overlay.maxShare;
   const active = [];
   for (let k = 0; k < frames.length; k++) if (!isTitle[k]) active.push(k);
   if (active.length < 4 || W < 16 || H < 16) return { mask: null, boxes: [] };

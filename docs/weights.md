@@ -202,6 +202,24 @@ it sits in a long enough run of such samples.
 | `deadStretches.minSec`, `deadStretches.minSamples` | 2.0, 3 | A dead stretch lasts at least `minSec` seconds and `minSamples` samples; so does a held picture for `pictureHoldShare`. |
 | `deadStretches.silentDb` | -50 | A stretch whose median loudness is under this is "silent", else "steady". |
 
+### `design`: the design words and gaps (`watchdesign.mjs`)
+
+A word list gives the upper edge of each word but the last, so it keeps its
+length and rises (a config that breaks either is an error).
+
+| Key | Default | What it does |
+|---|---|---|
+| `design.words.colourfulness` | 15, 33, 45, 59, 82, 109 | not, slightly, moderately, averagely, quite, highly, extremely colourful (Hasler and Süsstrunk's steps). |
+| `design.words.hueGap` | 45, 90, 150 | analogous, near-analogous, triadic, complementary (degrees between the two strongest hues). |
+| `design.words.edgeWidth` | 0.4, 1, 2.5 | crisp, clean, soft, very soft (% of the width). |
+| `design.words.coherence` | 0.3, 0.5, 0.7 | no grain, some flow lines, flow lines, strongly linear. |
+| `design.words.elongation` | 0.3, 0.55, 0.8 | threads, elongated lobes, rounded forms, round cells (general footage: lines to round shapes). |
+| `design.words.symmetry` | 0.3, 0.6, 0.85 | free, loosely balanced, clearly symmetric, kaleidoscopic. |
+| `design.stretched` | 1.4 | Forms are stretched across or down past this ratio of their two scales. |
+| `design.linesFrom` | 0.5 | From this coherence the lines' angle is said. |
+| `design.steps.*` | colourfulness 15, coloured 0.15, hueSpread 0.2, warm 0.2, lumMean 0.08, rms 0.05, coherence 0.12, elongation 0.15, mirror 0.2, spread 0.06 | A design gap's just-noticeable step. |
+| `design.ratioStep` | 1.5 | The step of the scales (edge width, form scale, forms a frame), as a ratio. |
+
 ### `ending`: the loop seam and how a clip ends (`watchending.mjs`)
 
 | Key | Default | What it does |
@@ -230,6 +248,21 @@ it sits in a long enough run of such samples.
 | `faces.pitchFront`, `faces.pitch` | 0.49, 0.17 | Nose down from the eye line, as a share of the eye-to-mouth drop, for a frontal face, and the room either side. |
 | `faces.exprMinPx` | 32 | The smallest face (box height in pixels at 320 high) whose expression is read. |
 | `faces.exprMax` | 60 | At most this many faces go to the expression model, spread over the frames. |
+
+### `footage`: black bars, title cards, still overlays (`watchfootage.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `footage.bars.lumaMax`, `footage.bars.brightShare`, `footage.bars.spatialStdMax` | 0.035, 0.02, 0.009 | A bar row or column: mean luminance under `lumaMax`, under `brightShare` of it bright, flat across. |
+| `footage.bars.diffMax`, `footage.bars.holdFrac` | 0.004, 0.95 | ...and unchanged (under `diffMax`) in at least `holdFrac` of the sample pairs. |
+| `footage.bars.minShare`, `footage.bars.minRemaining` | 0.02, 0.25 | A bar is at least this share of the frame; a crop leaving under `minRemaining` of either side is refused. |
+| `footage.title.diffMax`, `footage.title.movedFracMax` | 0.008, 0.02 | A title card holds still against its neighbours. |
+| `footage.title.groundShareMin`, `footage.title.flatFracMin` | 0.6, 0.65 | ...on one flat ground over this share of the frame, with this share of its inside flat... |
+| `footage.title.edgeMin`, `footage.title.edgeMax` | 0.004, 0.35 | ...and between these shares of sharp edges (letters). |
+| `footage.title.apart`, `footage.title.apartMin` | 4, 0.03 | A card differs from the footage a second away by `apart ×` its own one-second change, and by at least `apartMin`. |
+| `footage.title.nearest` | 3 | Or from the nearest footage sample anywhere by this × the footage's one-sample change. |
+| `footage.overlay.stillFrac`, `footage.overlay.diffMax` | 0.9, 0.015 | A still overlay's pixels hold still in `stillFrac` of the samples, changing under `diffMax`... |
+| `footage.overlay.edgeMin`, `footage.overlay.maxShare` | 0.08, 0.35 | ...seeded where their still edge is over `edgeMin`; past `maxShare` of the frame it is the picture, not an overlay. |
 
 ### `freeze`: when the picture stands still (`watch.mjs`)
 
@@ -301,6 +334,24 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `pace.splitRatio` | 1.5 | Neighbouring sections whose average lengths differ by less than this ratio are joined. |
 | `pace.paceRatio` | 1.33 | A section is quick or slow when its average shot is this ratio off the clip's. |
 | `pace.curve.windowDiv`, `pace.curve.windowMinSec` | 10, 5 | The intensity curve's windows: a tenth of the span, 5 s at least. |
+
+### `physics`: the rigid turn, the flow words, the gap steps (`watchphysics.mjs`)
+
+The block match's own bars are how the flow is measured and stay in the code.
+Word lists as in `design`.
+
+| Key | Default | What it does |
+|---|---|---|
+| `physics.turn.ratio`, `physics.turn.pairs`, `physics.turn.sense` | 0.75, 0.6, 0.8 | A pair turns when a turn leaves under `ratio` of the residual; the clip turns when `pairs` of its pairs do, `sense` of them one way. |
+| `physics.words.own` | 0.5, 2, 6, 15 | nearly still, slow, flowing, brisk, fast (own flow, % of the width a second). |
+| `physics.words.div` | -0.02, 0.02 | drawing in, neither, spreading out. |
+| `physics.words.carried` | 0.2, 0.5, 0.75 | changes in place, part carried, mostly carried, carried. |
+| `physics.words.spectrum` | -2.8, -1.8 | steep, a cascade, shallow. |
+| `physics.words.turnover` | 0.5, 2, 6 | churning, lively, unhurried, stately. |
+| `physics.curlMin`, `physics.turnPeriodMax` | 0.01, 120 | A steady turn is said from this curl, with a period under this many seconds. |
+| `physics.driftMin` | 0.3 | A drift up or down is said from this % of the width a second. |
+| `physics.steps.*` | carried 0.15, spectrum 0.4, wholeShare 0.2, curl 0.05 | A physics gap's just-noticeable step. |
+| `physics.ratioStep` | 1.5 | The step of flow speed, turnover and lifetime, as a ratio. |
 
 ### `platform`: the bars a platform's numbers are checked with (`watchplatform.mjs`)
 
@@ -380,6 +431,23 @@ targets) are not weights: they are facts with a source and a date, in
 | `story.reach` | 0.2 | A one-shot clip's Synopsis must reach this share of the span from each end. |
 | `story.closer.longShots`, `story.closer.minShot`, `story.closer.apart` | 3, 2, 1 | Look-closer stills: the middles of the `longShots` longest shots of at least `minShot` seconds, kept `apart` seconds apart. |
 
+### `structure`: edge profiles, the illustrated index, the cells' words (`watchstructure.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `structure.profile.minRange` | 0.03 | An edge profile with less range than this is not read. |
+| `structure.profile.prom`, `structure.profile.stepShare`, `structure.profile.haloShare` | 0.25, 0.5, 0.15 | A peak counts from `prom` of the range; with none, a step needs `stepShare` of it; a line is a halo when both flanks dip past `haloShare`. |
+| `structure.illustrated.flatFrom`, `structure.illustrated.flatSpan` | 0.05, 0.5 | Flat fills score 0 at `flatFrom` and 1 at `flatFrom + flatSpan`. |
+| `structure.illustrated.lineCvFull`, `structure.illustrated.diamCvFull`, `structure.illustrated.hueTvFull` | 0.5, 0.5, 0.4 | Line width spread, form size spread and the colour split at which those parts score 0. |
+| `structure.illustrated.octaves`, `structure.illustrated.specksFull` | 4, 200 | Octaves of specks past one, and specks a frame, at which those parts score 0. |
+| `structure.illustrated.minParts` | 3 | Parts needed for an index. |
+| `structure.words.honeycombMu2`, `structure.words.frothMu2` | 0.3, 1.8 | Cells ordered like a honeycomb under the first, a froth under the second, else disordered. |
+| `structure.words.plateauDeg`, `structure.words.plateauFrom` | 12, 8 | Plateau's 120° holds within `plateauDeg`, said from `plateauFrom` junctions. |
+| `structure.words.tilingShare`, `structure.words.minWholeCells` | 0.5, 3 | Cells are read when this share of the stills is a tiling with this many whole cells. |
+| `structure.words.sidesFrom`, `structure.words.junctionsFrom` | 8, 4 | Sides are said from this many whole cells, junctions from this many junctions. |
+| `structure.words.darkField` | 0.25 | Dark field past this index, bright field under its negative. |
+| `structure.words.clumped`, `structure.words.even` | 0.8, 1.25 | Specks clumped under this Clark–Evans ratio, even over the second. |
+
 ### `text`: on-screen text (`watchtext.mjs`)
 
 The decode heights and the cell size are how the read is computed and stay
@@ -408,5 +476,5 @@ The words' own bands are the vocabulary of `skills/reelreader/watch-words.md`.
 
 ## Sections still to come
 
-The physics, design, structure and footage reads and the words' own bands
-follow in a later change. PLAN R-150 tracks them.
+The words' own bands (the vocabulary of `skills/reelreader/watch-words.md`)
+and the physics read's technique guesses follow in a later change (PLAN R-150d).

@@ -46,6 +46,10 @@ import { scaleOf, SCALES, MIN_SCORE } from './watchscale.mjs';
 import { lookCloser, CITE_SLACK } from './watchstory.mjs';
 import { compareReads } from './watchwords.mjs';
 import { overall } from './watchoverall.mjs';
+import { designLines, designGaps } from './watchdesign.mjs';
+import { physicsGaps, physicsLines } from './watchphysics.mjs';
+import { illustrated } from './watchstructure.mjs';
+import { detectAutocrop } from './watchfootage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let total = 0, failed = 0;
@@ -278,6 +282,49 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
   const o1 = overall({ rows: orows, rate: 4 }).arc.shape;
   useWeights(null);
   check('(h) overall.arc.buildRatio: a 1.35x rise does not build at 1.4, builds at 1.2', o0 !== 'builds' && o1 === 'builds', `${o0} then ${o1}`);
+}
+
+
+// ─── (i) the modules wired in stage 2 (R-150b, second part) ──────────────────
+{
+  useWeights(null);
+  // Footage: 6 rows of black top and bottom in 48 are a letterbox at minShare 0.02, too thin at 0.2.
+  const W = 64, H = 48; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const frames = Array.from({ length: 6 }, () => { const px = new Uint8Array(W * H * 3); for (let y = 6; y < 42; y++) for (let x = 0; x < W * 3; x++) px[y * W * 3 + x] = 40 + rnd() * 200; return px; });
+  const a0 = detectAutocrop(frames, W, H);
+  useWeights({ footage: { bars: { minShare: 0.2 } } });
+  const a1 = detectAutocrop(frames, W, H);
+  useWeights(null);
+  check('(i) footage.bars.minShare: a 12.5% letterbox is cropped at 0.02 and kept at 0.2', a0?.top === 0.125 && a1 === null, `${JSON.stringify(a0)} then ${a1}`);
+  // Design: colourfulness 40 is moderately colourful by the default steps, quite colourful with the steps lowered.
+  const ds = { samples: 4, palette: [], hues: [], colourfulness: { med: 40, p10: 40, p90: 40 } };
+  const word = () => designLines(ds).find(l => l.includes('**colourfulness**'));
+  const d0 = word();
+  useWeights({ design: { words: { colourfulness: [5, 10, 20, 30, 39, 60] } } });
+  const d1 = word();
+  useWeights(null);
+  check('(i) design.words.colourfulness: 40 is moderately colourful by default, highly colourful by a lower list', /moderately colourful/.test(d0) && /highly colourful/.test(d1), `${d0.slice(0, 60)} / ${d1.slice(0, 60)}`);
+  useWeights({ design: { words: { colourfulness: [10, 5] } } });
+  check('(i) design.words: a list of the wrong length or falling is an error naming it', throws(() => designLines(ds), /weights\.design \(useWeights\)\.words\.colourfulness should be 6 rising numbers/));
+  useWeights(null);
+  const g0 = designGaps({ colourfulness: { med: 40 } }, { colourfulness: { med: 50 } }).rows[0].size;
+  useWeights({ design: { steps: { colourfulness: 5 } } });
+  const g1 = designGaps({ colourfulness: { med: 40 } }, { colourfulness: { med: 50 } }).rows[0].size;
+  useWeights(null);
+  check('(i) design.steps.colourfulness: 40 to 50 is 0.67 of a step at 15, 2 at 5', Math.abs(g0 - 10 / 15) < 1e-9 && g1 === 2, `${g0} then ${g1}`);
+  // Physics: carried 0.4 to 0.6 is 1.33 steps at 0.15, 0.5 at 0.4.
+  const pg = () => physicsGaps({ carried: { med: 0.4 } }, { carried: { med: 0.6 } }).rows[0].size;
+  const p0 = pg();
+  useWeights({ physics: { steps: { carried: 0.4 } } });
+  const p1 = pg();
+  useWeights(null);
+  check('(i) physics.steps.carried: 0.4 to 0.6 is 1.33 steps at 0.15, 0.5 at 0.4', Math.abs(p0 - 0.2 / 0.15) < 1e-9 && Math.abs(p1 - 0.5) < 1e-9, `${p0} then ${p1}`);
+  // Structure: two parts read give no index at minParts 3, one at 2.
+  const i0 = illustrated({ flatShare: 0.3, lineCv: 0.2 }).index;
+  useWeights({ structure: { illustrated: { minParts: 2 } } });
+  const i1 = illustrated({ flatShare: 0.3, lineCv: 0.2 }).index;
+  useWeights(null);
+  check('(i) structure.illustrated.minParts: two parts give no index at 3, one at 2', i0 === null && Number.isFinite(i1), `${i0} then ${i1}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

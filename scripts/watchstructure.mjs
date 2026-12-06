@@ -67,8 +67,22 @@ import { toWork, blur, derivs, eig2, quantile, median, mean, cv, otsu, component
 import { sharpnessLayers, motionLayers, depthLines, poolFrame } from './watchdepth.mjs';
 import { colourName } from './watchdesign.mjs';
 import { isMainModule } from './watchtools.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
+/**
+ * The structure read's bars, adjustable through the config's
+ * `weights.structure` (scripts/watchweights.mjs, docs/weights.md, PLAN R-150):
+ * how an edge profile is classed (`profile`), how the illustrated index scales
+ * each of its parts (`illustrated`), and the words the summary chooses
+ * (`words`). The segmentation and the measures stay code.
+ */
+export const structureWeights = defineWeights('structure', {
+  profile: { minRange: 0.03, prom: 0.25, stepShare: 0.5, haloShare: 0.15 },
+  illustrated: { flatFrom: 0.05, flatSpan: 0.5, lineCvFull: 0.5, diamCvFull: 0.5, octaves: 4, specksFull: 200, hueTvFull: 0.4, minParts: 3 },
+  words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, darkField: 0.25, clumped: 0.8, even: 1.25 },
+}, 'structure and light: edge profiles, the illustrated index, the cells\' words (watchstructure.mjs)');
+
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
 const hueName = h => (h == null || h < 0 ? 'grey' : HUE_NAMES[Math.floor(((h + 15) % 360) / 30)]);
 
@@ -228,14 +242,14 @@ export function classifyProfile(raw) {
   const n = raw.length, p = raw.map((v, i) => (raw[Math.max(0, i - 1)] + 2 * v + raw[Math.min(n - 1, i + 1)]) / 4);
   let mx = -Infinity, mn = Infinity;
   for (const v of p) { if (v > mx) mx = v; if (v < mn) mn = v; }
-  const range = mx - mn;
-  if (!(range > 0.03)) return null;
+  const range = mx - mn, P = structureWeights().profile;
+  if (!(range > P.minRange)) return null;
   const k = Math.max(2, Math.round(n / 6));
   const endL = p.slice(0, k).reduce((s, v) => s + v, 0) / k, endR = p.slice(n - k).reduce((s, v) => s + v, 0) / k;
-  const ex = extrema(p).filter(e => e.prom >= 0.25 * range && e.i >= k / 2 && e.i <= n - 1 - k / 2);
+  const ex = extrema(p).filter(e => e.prom >= P.prom * range && e.i >= k / 2 && e.i <= n - 1 - k / 2);
   const step = Math.abs(endR - endL);
   if (!ex.length) {
-    if (step < 0.5 * range) return null;
+    if (step < P.stepShare * range) return null;
     const lo = Math.min(endL, endR), a = lo + 0.1 * step, b = lo + 0.9 * step, up = endR > endL;
     const cross = lvl => { for (let i = 1; i < n; i++) { const u = up ? p[i - 1] < lvl && p[i] >= lvl : p[i - 1] > lvl && p[i] <= lvl; if (u) return i - 1 + (lvl - p[i - 1]) / (p[i] - p[i - 1] || 1); } return null; };
     const ia = cross(up ? a : b), ib = cross(up ? b : a);
@@ -261,7 +275,7 @@ export function classifyProfile(raw) {
   // One line. Its flanks: the opposite extreme between it and each end.
   const flankL = p.slice(0, main.i).reduce((m, v) => (main.sign > 0 ? Math.min(m, v) : Math.max(m, v)), p[0]);
   const flankR = p.slice(main.i + 1).reduce((m, v) => (main.sign > 0 ? Math.min(m, v) : Math.max(m, v)), p[n - 1]);
-  const past = (f, e) => main.sign * (e - f) > 0.15 * range;
+  const past = (f, e) => main.sign * (e - f) > P.haloShare * range;
   const halo = past(flankL, endL) && past(flankR, endR);
   const baseLevel = main.sign > 0 ? Math.max(flankL, flankR) : Math.min(flankL, flankR);
   return { type: halo ? 'halo' : 'line', width: halfWidth(p, main.i, main.sign, baseLevel), polarity: main.sign, range };
@@ -605,16 +619,17 @@ export function hueSplit(hues) {
  * drawn halo both read as two layers of blur.
  */
 export function illustrated({ flatShare, lineCv, diamCv, bandsHeld, specks, hueTv }) {
+  const I = structureWeights().illustrated;
   const parts = {
-    flat: flatShare == null ? null : clamp01((flatShare - 0.05) / 0.5),
-    lineWidth: lineCv == null ? null : clamp01(1 - lineCv / 0.5),
-    formSize: diamCv == null ? null : clamp01(1 - diamCv / 0.5),
-    octaves: bandsHeld == null ? null : clamp01(1 - (bandsHeld - 1) / 4),
-    fewSpecks: specks == null ? null : clamp01(1 - Math.log10(1 + specks) / Math.log10(201)),
-    colourIgnoresStructure: hueTv == null ? null : clamp01(1 - hueTv / 0.4),
+    flat: flatShare == null ? null : clamp01((flatShare - I.flatFrom) / I.flatSpan),
+    lineWidth: lineCv == null ? null : clamp01(1 - lineCv / I.lineCvFull),
+    formSize: diamCv == null ? null : clamp01(1 - diamCv / I.diamCvFull),
+    octaves: bandsHeld == null ? null : clamp01(1 - (bandsHeld - 1) / I.octaves),
+    fewSpecks: specks == null ? null : clamp01(1 - Math.log10(1 + specks) / Math.log10(1 + I.specksFull)),
+    colourIgnoresStructure: hueTv == null ? null : clamp01(1 - hueTv / I.hueTvFull),
   };
   const v = Object.values(parts).filter(x => x != null);
-  return { index: v.length >= 3 ? v.reduce((s, x) => s + x, 0) / v.length : null, parts };
+  return { index: v.length >= I.minParts ? v.reduce((s, x) => s + x, 0) / v.length : null, parts };
 }
 
 const medOf = (frames, f) => median(frames.map(f).filter(v => v != null && Number.isFinite(v)));
@@ -655,22 +670,22 @@ const hueWords = x => (!x ? '–' : x.hue == null || !x.top?.length ? 'grey' : x
 /** The summary's section, in words with the numbers beside them. */
 export function structureLines(s) {
   if (!s) return ['## Structure and light', '', '- not read: no still at a size the read needs (the source is under 360 pixels wide, or no frame decoded)'];
-  const c = s.cells, e = s.edges, l = s.light, k = s.specks;
-  const order = c.mu2 == null ? '' : c.mu2 < 0.3 ? ', ordered like a honeycomb' : c.mu2 < 1.8 ? ', the spread of a coarsened soap froth' : ', disordered';
-  const plateau = c.angleDev == null ? '' : c.angleDev < 12 ? ' (Plateau\'s 120° holds)' : ' (off Plateau\'s 120°)';
+  const c = s.cells, e = s.edges, l = s.light, k = s.specks, W = structureWeights().words;
+  const order = c.mu2 == null ? '' : c.mu2 < W.honeycombMu2 ? ', ordered like a honeycomb' : c.mu2 < W.frothMu2 ? ', the spread of a coarsened soap froth' : ', disordered';
+  const plateau = c.angleDev == null ? '' : c.angleDev < W.plateauDeg ? ' (Plateau\'s 120° holds)' : ' (off Plateau\'s 120°)';
   // Cells are read where most stills are a tiling (thin walls, junctions
   // near 120°: see structureFrame); a summary from before 0.3.0 has no
   // tiling share and keeps the old rule, three whole cells.
-  const cells = c.whole >= 3 && (c.tiling == null || c.tiling >= 0.5);
-  const df = l.darkField == null ? '' : l.darkField > 0.25 ? 'dark field: the light lives on the edges' : l.darkField < -0.25 ? 'bright field: the edges are darker than the middles' : 'even: edges and middles alike';
+  const cells = c.whole >= W.minWholeCells && (c.tiling == null || c.tiling >= W.tilingShare);
+  const df = l.darkField == null ? '' : l.darkField > W.darkField ? 'dark field: the light lives on the edges' : l.darkField < -W.darkField ? 'bright field: the edges are darker than the middles' : 'even: edges and middles alike';
   const lines = [
     '## Structure and light',
     '',
     `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size} (sizes in % of the frame's width).`,
     cells
-      ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= 8 ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= 4 ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= 8 ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
-      : c.whole >= 3
-        ? `- **cells**: no cell structure: ${f(c.whole, 0)} regions a frame, but their "borders" are ${f(c.thickOverCell, 2)}× as thick as the regions they enclose and cover ${pc(c.borderShare)} of the frame${c.junctions >= 4 && c.angleDev != null ? `, junction angles ${f(c.angleDev, 0)}° from 120°` : ''} (a tiling's walls are under half a cell, its junctions near 120°): the edges are the picture's own forms, not walls; ${pc(c.tiling)} of the stills read as a tiling`
+      ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= W.sidesFrom ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= W.junctionsFrom ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= W.plateauFrom ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
+      : c.whole >= W.minWholeCells
+        ? `- **cells**: no cell structure: ${f(c.whole, 0)} regions a frame, but their "borders" are ${f(c.thickOverCell, 2)}× as thick as the regions they enclose and cover ${pc(c.borderShare)} of the frame${c.junctions >= W.junctionsFrom && c.angleDev != null ? `, junction angles ${f(c.angleDev, 0)}° from 120°` : ''} (a tiling's walls are under half a cell, its junctions near 120°): the edges are the picture's own forms, not walls; ${pc(c.tiling)} of the stills read as a tiling`
         : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
     ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),
     `- **edges**: ${f(e.n, 0)} profiles: step ${pc(e.types.step)}, line ${pc(e.types.line)}, double line ${pc(e.types.double)}, halo ${pc(e.types.halo)}; width ${f(e.width, 2)}% (${f(e.widthP10, 2)} to ${f(e.widthP90, 2)}), line widths spread ${f(e.lineCv, 2)}`,
@@ -679,7 +694,7 @@ export function structureLines(s) {
     // they would name the colours of grass and a body as walls and nodes.
     ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),
     `- **colour fringe**: ${l.fringe ? `red and blue edges ${f(l.fringe.absPx, 2)} px apart at the median, ${f(l.fringe.radialPx, 2)} px outward (a lens's lateral aberration reads above about 0.3)` : 'no edges strong enough to read'}`,
-    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < 0.8 ? 'clumped' : k.clarkEvans > 1.25 ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
+    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
     ...depthLines(s.layers, s.motion),
     `- **illustrated index** ${f(s.illustrated.index, 2)} (0 photographic, 1 drawn): flat fills ${f(s.illustrated.parts.flat, 2)}, one line width ${f(s.illustrated.parts.lineWidth, 2)}, one form size ${f(s.illustrated.parts.formSize, 2)}, few octaves ${f(s.illustrated.parts.octaves, 2)}, few specks ${f(s.illustrated.parts.fewSpecks, 2)}, colour ignores structure ${f(s.illustrated.parts.colourIgnoresStructure, 2)}`,
   ];
