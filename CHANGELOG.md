@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.9 (2026-12-06)
+
+On-screen text holds a big growing title on every platform (part of PLAN R-173). No default
+read removed.
+
+- Lines of big bold letters are looked for again at half the size (`text.coarse`, on by
+  default). Six cells tall, such letters fail the per-cell edge test in patches: a made title
+  growing to 130% lost whole samples, read "up 58%" of its 67% with Linux's ffmpeg and 50% with
+  the Mac's, and failed main's Mac CI. A half-size line is kept only where it holds every
+  full-size line it touches and is wider, so captions keep their own boxes, and busy pictures
+  are not looked at again.
+- A new piece that follows another in the same place (over half the same box, a line 20 cells
+  wide or more, not cut by the frame's edge, at most one sample missed between) counts toward
+  `text.minSeen` with the run before it, and starts where it ended. The growing title, drawn
+  with five different ffmpeg scalers, read 37% to 67% before and 67% on all five after;
+  watchtexttest (j) checks it with the nearest-pixel scaler too.
+
 ## 0.3.8 (2026-12-06)
 
 Fixes for the misses a test on 23 varied clips found in 0.3.5 (PLAN R-170 to R-184). Nothing

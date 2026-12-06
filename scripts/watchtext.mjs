@@ -100,6 +100,7 @@ export const textWeights = defineWeights('text', {
   down: 2,          // edges down (a horizontal stroke or a round) a cell needs
   contrast: 100,    // darkest to lightest in a cell
   gap: 2,           // cells of gap closed along a line (a space between words)
+  coarse: true,     // look again at half the size, for big letters (withCoarse)
   maxH: 0.2,        // a line's box is under this share of the frame's height...
   minH: 2,          // ...and at least this many cells tall...
   minW: 8,          // ...and this many wide (48 px at 360 lines: a word of three or four letters at caption size)
@@ -168,8 +169,63 @@ export function findLines(g, W, H, o = textNow()) {
   // the usual step, and a caption on it joins the texture. Captions on busy
   // ground are drawn with a hard outline or on a bar so they can be read,
   // and so they are found again at a step only such edges reach.
-  if (r.busy > o.busy) r = linesAt(g, W, H, C, cw, ch, o.hardEdge, o.hardContrast, o);
-  return { lines: r.lines, cw, ch };
+  const busy = r.busy > o.busy;
+  if (busy) r = linesAt(g, W, H, C, cw, ch, o.hardEdge, o.hardContrast, o);
+  // A busy picture is not looked at again at half the size: its texture,
+  // averaged, makes runs of texty cells there too (the zooming fractal of
+  // watchtexttest (d) read "text" in every corner).
+  return { lines: o.coarse && !busy ? withCoarse(r.lines, g, W, H, o) : r.lines, cw, ch };
+}
+
+/**
+ * Lines found again at half the size, for big letters.
+ * Why (main's Mac CI, 2026-12-06). The texty test asks each cell for several
+ * strong edges across and down; a line of big bold letters (a title six cells
+ * tall, the made "HELLO WORLD" of watchtexttest (j) growing to 130%) has
+ * whole cells inside one thick stroke or one counter, so its cells pass only
+ * here and there: "WORLD" was found and "HELLO" not, the box jumped from
+ * word to word, and in some samples neither word made a run long enough.
+ * The title read "up 58%" of its 67% on Linux and 50% on the Mac, whose
+ * ffmpeg scales it slightly differently. At half the size the same letters
+ * are three cells tall, the size the cell test was made for, and the line
+ * is found whole in every sample. A line found at half size is kept only
+ * where it holds every full-size line it touches, touches at least one, and
+ * is wider than they are together (the whole title for its second word); a
+ * caption found at full size keeps its own, finer box. Alone, the half-size
+ * look also found bare branches against the sky as a line across the top of
+ * a bike ride (Sports_720P-00a1, YouTube-UGC); asking for a piece of the line
+ * at full size too keeps it out.
+ * Captions two or three cells tall are a cell or less at half size and are
+ * not found there at all, so they are untouched.
+ */
+function withCoarse(lines, g, W, H, o) {
+  const w2 = W >> 1, h2 = H >> 1, s = new Uint8Array(w2 * h2), C = o.cell;
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+    const i = 2 * y * W + 2 * x;
+    s[y * w2 + x] = (g[i] + g[i + 1] + g[i + W] + g[i + W + 1] + 2) >> 2;
+  }
+  const cw2 = Math.floor(w2 / C), ch2 = Math.floor(h2 / C);
+  let r = linesAt(s, w2, h2, C, cw2, ch2, o.edge, o.contrast, o);
+  if (r.busy > o.busy) return lines;
+  const out = lines.slice();
+  for (const c of r.lines) {
+    // Only lines three or more cells tall at half size, letters six or more
+    // at full size: shorter ones the full-size look reads well, and a
+    // fractal's texture at half size makes runs two cells tall (watchtexttest
+    // (e)); the made title is four.
+    if (c.h < 3) continue;
+    // Back to full-size cells; the profile's pixel columns each stand for two.
+    const L = { x: 2 * c.x, y: 2 * c.y, w: 2 * c.w, h: 2 * c.h, profile: new Float32Array(2 * c.w * C) };
+    for (let i = 0; i < L.profile.length; i++) L.profile[i] = c.profile[i >> 1];
+    const touch = out.filter(f => f.x < L.x + L.w && L.x < f.x + f.w && f.y < L.y + L.h && L.y < f.y + f.h);
+    const inside = f => f.x >= L.x - 1 && f.x + f.w <= L.x + L.w + 1 && f.y >= L.y - 1 && f.y + f.h <= L.y + L.h + 1;
+    if (!touch.length) continue;
+    if (touch.every(inside) && L.w > touch.reduce((a, f) => a + f.w, 0)) {
+      for (const f of touch) out.splice(out.indexOf(f), 1);
+      out.push(L);
+    }
+  }
+  return out;
 }
 
 function linesAt(g, W, H, C, cw, ch, edge, contrast, o) {
@@ -289,7 +345,41 @@ export function sameCells(a, b, C = TEXT.cell) {
     const cov = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n;
     if (va > 0 && vb > 0) best = Math.max(best, cov / Math.sqrt(va * vb));
   }
+  // And the one stretched to the other's width, when they differ by under a
+  // fifth: a line that grows on the screen keeps its words' order and
+  // spacing but not their cell columns, which drift apart from the middle
+  // out, one cell a sample at each end for the made title of watchtexttest
+  // (j) growing to 130%. Compared cell for cell its samples scored 0.64 to
+  // 0.82, too near the bar to hold it; stretched to the same width, they
+  // score well above it, and two different lines in one place still differ
+  // in their strokes at any width.
+  const ratio = b.w / a.w;
+  if (ratio > 0.8 && ratio < 1.25 && b.w !== a.w) {
+    const n = Math.min(a.profile.length, b.profile.length), pa = stretch(a.profile, n), pb = stretch(b.profile, n);
+    best = Math.max(best, pearson(bins(pa), bins(pb)));
+  }
   return best;
+}
+
+function stretch(p, n) {
+  if (p.length === n) return p;
+  const o = new Float32Array(n), k = p.length / n;
+  for (let i = 0; i < n; i++) {
+    const a = i * k, b = (i + 1) * k;
+    let s = 0;
+    for (let j = Math.floor(a); j < Math.ceil(b) && j < p.length; j++) s += p[j] * (Math.min(b, j + 1) - Math.max(a, j));
+    o[i] = s / k;
+  }
+  return o;
+}
+
+function pearson(A, B) {
+  const n = Math.min(A.length, B.length);
+  if (n < 2) return 0;
+  let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  for (let k = 0; k < n; k++) { const u = A[k], v = B[k]; sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; }
+  const cov = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+  return va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : 0;
 }
 
 const overlap = (a, b) => {
@@ -299,7 +389,7 @@ const overlap = (a, b) => {
 };
 
 /**
- * Pieces of text over a run of samples. `samples` is [{ t, lines, crop? }]
+ * Pieces of text over a run of samples. `samples` is [{ t, lines, cw?, ch?, crop? }]
  * from findLines, in time order, `step` the seconds between them. A line
  * continues a piece when its box and its texty cells match the piece's last
  * (TEXT.same); a piece missed for more than TEXT.miss samples ends. Pieces
@@ -329,11 +419,34 @@ export function trackPieces(samples, step, o = textNow()) {
     }
     for (let k = open.length - 1; k >= 0; k--) if (i - open[k].lastI > o.miss) done.push(...open.splice(k, 1));
     s.lines.forEach((l, k) => {
-      if (!used.has(k)) open.push({ from: s.t, to: s.t + step, seen: 1, last: l, lastI: i, box: { x: l.x, y: l.y, w: l.w, h: l.h }, at: i });
+      if (used.has(k)) return;
+      // A new piece where one was the sample before, over most of the same
+      // box, follows it: text that stayed up but changed (a title growing,
+      // a caption followed by the next in its place). It is its own piece,
+      // but it is not a speck seen once: TEXT.minSeen counts the samples of
+      // the whole run of pieces in that place. A made title growing to 130%
+      // (watchtexttest (j)) changes enough every second or so to start a
+      // new piece, and each last piece, seen once, was dropped: "up 58%" of
+      // its 67% on Linux, 50% on the Mac (main's Mac CI, 2026-12-06).
+      // Only for lines TEXT.sameCellW cells wide or more, as sameCells: a
+      // zooming fractal's specks (watchtexttest (d), (e)) sit in one place
+      // sample after sample, 10 to 19 cells wide, each unlike the last. And
+      // not for a box that touches the frame's edge, which the frame cuts,
+      // not a line of text set inside it: bare branches against the sky,
+      // found as a line along the top of a bike ride (Sports_720P-00a1,
+      // YouTube-UGC) sample after sample, stay specks.
+      const edge = l.x === 0 || l.y === 0 || l.x + l.w >= (s.cw ?? Infinity) || l.y + l.h >= (s.ch ?? Infinity);
+      const before = l.w < o.sameCellW || edge ? null : [...open, ...done].find(p => i - p.lastI <= o.miss + 1 && p.lastI < i && p.last.w >= o.sameCellW && overlap(p.last, l) >= o.sameOverlap);
+      const chain = before ? before.chain : { seen: 0 };
+      chain.seen++;
+      // Across a sample missed between them (TEXT.miss, as within a piece),
+      // it starts where the one before ended: the text was up all along.
+      open.push({ from: before ? Math.min(s.t, before.to) : s.t, to: s.t + step, seen: 1, last: l, lastI: i, box: { x: l.x, y: l.y, w: l.w, h: l.h }, at: i, chain });
     });
+    for (const pc of open) if (pc.lastI === i && pc.seen > 1) pc.chain.seen++;
   });
   done.push(...open);
-  return done.filter(p => p.seen >= o.minSeen).sort((a, b) => a.from - b.from)
+  return done.filter(p => p.seen >= o.minSeen || p.chain.seen >= o.minSeen).sort((a, b) => a.from - b.from)
     .map(({ from, to, seen, box, at }) => ({ from, to, seen, box, at }));
 }
 
@@ -629,7 +742,7 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
   await decodeGrey({ ff, seek, pre, rate, height: o.height }, (g, i, w, h) => {
     const f = findLines(g, w, h, o);
     W = w; cw = f.cw; ch = f.ch;
-    samples.push({ t: from + i * step, lines: f.lines });
+    samples.push({ t: from + i * step, lines: f.lines, cw: f.cw, ch: f.ch });
   });
   const raw = trackPieces(samples, step, o);
   const pieces = raw.map(p => ({
