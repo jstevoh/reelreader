@@ -114,7 +114,7 @@ export const INPUT_H = 320;
  * MIN_SCORE, NMS_IOU and SCALES are the defaults, the package's API.
  */
 export const scaleWeights = defineWeights('scale', {
-  minScore: 0.75, nmsIou: 0.3, faceShare: 0.5,
+  minScore: 0.75, nmsIou: 0.3, faceShare: 0.5, every: 1, maxFrames: 300,
   from: { extremeCloseUp: 0.6, closeUp: 0.35, mediumCloseUp: 0.22, medium: 0.12, full: 0.05 },
 }, 'shot size from faces: the detector\'s bars and where each size begins (watchscale.mjs)');
 export const MIN_SCORE = scaleWeights.defaults.minScore;
@@ -472,10 +472,28 @@ export function detectFaces(g, px, W, H, { minScore = scaleWeights().minScore, n
 
 // ---------------------------------------------------------------- shots
 
-/** The times to look at in one shot: a quarter, a half and three quarters in (one for a shot under half a second). */
-export function shotPicks(shot) {
+/**
+ * The times to look at in one shot: one every `every` seconds, evenly
+ * spread (each in the middle of its stretch), and never fewer than three;
+ * one for a shot under half a second.
+ * It was three a shot, a quarter, a half and three quarters in, whatever the
+ * shot's length, so a one-shot clip was a three-frame sample (PLAN R-172).
+ * TelevisionClip_720P-3f4c (YouTube-UGC, one 20 s shot under strobe light)
+ * had all three land on dark moments and read faces 0% while a lit speaker
+ * faces the camera at 1.1 s and 3.1 to 3.4 s; NewsClip_720P-4e87's anchor,
+ * up from 13.5 s, read 18% of the running time for the true 32%. A face is
+ * on screen for a stretch of time, not for a share of a shot, so the read
+ * samples by time. scaleRead sets `every` from the clip's length
+ * (SCALE.maxFrames), so a long film still costs a bounded number of
+ * detections.
+ */
+export function shotPicks(shot, opts) {
+  // An options object, so shotPicks can go straight to map and flatMap
+  // (whose second argument is an index).
+  const every = (opts && typeof opts === 'object' && opts.every) || 1;
   if (shot.length < 0.5) return [shot.start + shot.length / 2];
-  return [0.25, 0.5, 0.75].map(f => shot.start + f * shot.length);
+  const n = Math.max(3, Math.round(shot.length / every));
+  return Array.from({ length: n }, (_, i) => shot.start + ((i + 0.5) / n) * shot.length);
 }
 
 /**
@@ -540,9 +558,14 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   if (!g) {
     try { g = await loadDetector({ env }); } catch (e) { return { error: e.message, lines: [`- shot scale: not read, ${e.message}`] }; }
   }
-  const list = shots.shots, picks = list.map(shotPicks), times = picks.flat();
-  // The opening's frames ride in the same decode (openingTimes).
+  // One frame a second (`every`), or as many seconds apart as keep the
+  // whole read to `maxFrames` frames (a two-hour film is 300 frames, not
+  // 7,200; each costs a decode and a detection, about 0.3 s on CI by watchscaletest (g)).
+  const list = shots.shots, { every: each, maxFrames } = scaleWeights();
   const end = list.length ? Math.max(...list.map(s => s.start + s.length)) : from;
+  const every = Math.max(each, (end - (list[0]?.start ?? from)) / maxFrames);
+  const picks = list.map(s => shotPicks(s, { every })), times = picks.flat();
+  // The opening's frames ride in the same decode (openingTimes).
   const open = openingTimes(from, end);
   const frames = await framesAt({ ff, seek, pre, from, times: [...times, ...open] });
   let k = 0;
@@ -553,10 +576,15 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
     const found = ff_.map(f => (f.faces = detectFaces(g, f.px, f.W, f.H)));
     const r = shotScaleFrom(found, ff_[0].H);
-    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces });
+    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
   }
-  const of = frames.slice(times.length).filter(Boolean);
-  const openFaces = of.map(f => detectFaces(g, f.px, f.W, f.H));
+  // The opening is read from its own three frames and from every shot
+  // frame inside its three seconds: Big Buck Bunny's close-up of the rabbit
+  // (0:00.7 to 3.8) had a face in the shot read and none at 0.5, 1.5 and
+  // 2.5 s, and the hook scored "face 0" over it (PLAN R-172).
+  const shotOpen = times.map((t, i) => ({ t, f: frames[i] })).filter(x => x.f && x.t < from + 3).map(x => x.f);
+  const of = [...new Set([...frames.slice(times.length).filter(Boolean), ...shotOpen])];
+  const openFaces = of.map(f => f.faces ?? detectFaces(g, f.px, f.W, f.H));
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
@@ -571,15 +599,37 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
 }
 
 /**
+ * The share of `n` frames spread evenly over [from, from + span) that hold a
+ * face, for the liquid-or-general choice (watchmode.mjs readMode, PLAN
+ * R-171), which is made before the shot list and the scale read exist.
+ * Eight frames cost about three seconds, and watch.mjs asks only when the
+ * footage's cues would read it as liquid. Returns { share, frames } or null
+ * when no detector can be had.
+ */
+export async function faceShareOver({ ff, seek, pre = '', from = 0, span, n = 8, env = process.env, detector = null }) {
+  let g = detector;
+  if (!g) { try { g = await loadDetector({ env }); } catch { return null; } }
+  const times = Array.from({ length: n }, (_, i) => from + ((i + 0.5) / n) * span);
+  const frames = (await framesAt({ ff, seek, pre, from, times })).filter(Boolean);
+  if (!frames.length) return null;
+  const hit = frames.filter(f => detectFaces(g, f.px, f.W, f.H).length).length;
+  return { share: hit / frames.length, frames: frames.length };
+}
+
+/**
  * Is there a face in the first three seconds, and how big (R-119, from the
  * same user's batch: short vertical clips are judged on whether a person is
- * on screen at once, the "hook"). Read at 0.5, 1.5 and 2.5 s into the
+ * on screen at once, the "hook"). Read every half second from 0.25 s into the
  * window, whichever shots those fall in, and only the ones before the end:
  * the per-shot picks cannot answer it, since a first shot of eight seconds
  * has its first pick at two.
  */
 export function openingTimes(from, end) {
-  return [0.5, 1.5, 2.5].map(d => from + d).filter(t => t < end);
+  // Every half second, not at 0.5, 1.5 and 2.5 s: a lit speaker facing the
+  // camera at 1.1 s and 3.1 to 3.4 s under strobe light
+  // (TelevisionClip_720P-3f4c) fell between those three and the hook
+  // scored "face 0" (PLAN R-172).
+  return [0.25, 0.75, 1.25, 1.75, 2.25, 2.75].map(d => from + d).filter(t => t < end);
 }
 
 /** The opening's faces: { seconds, frames, hasFace, faceCount (most in one frame), maxFaceHeight (share of the height) }. */
@@ -602,7 +652,12 @@ export function scaleSummary(list, opening = null) {
   const total = graded.reduce((a, s) => a + s.length, 0) || 1;
   const timeShare = c => graded.filter(s => s.coarse === c).reduce((a, s) => a + s.length, 0) / total;
   const res = { counts, byName, closest: closest && { n: closest.n, start: closest.start, face: closest.face, scale: closest.scale },
-    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, noFace: byName['no face'] ?? 0, graded: graded.length };
+    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, noFace: byName['no face'] ?? 0, graded: graded.length,
+    // Of the shots with no size, those where the detector did find a face,
+    // in fewer than half the frames looked at (scaleWeights().faceShare):
+    // "no face found" was said of them too, beside a face line that counted
+    // their faces (PLAN R-172, Big Buck Bunny's shot 2).
+    someFace: graded.filter(s => s.scale === 'no face' && s.faceIn > 0).length };
   if (opening) res.opening = opening;
   res.lines = scaleLines(res);
   return res;
@@ -619,7 +674,9 @@ export function scaleLines(r) {
   const part = (k, word) => (c[k] ? `${c[k]} ${word}${c[k] > 1 ? 's' : ''}` : null);
   const bits = [part('close', 'close shot'), part('medium', 'medium shot'), part('wide', 'wide shot')].filter(Boolean).join(', ');
   const time = `close ${pct(r.timeShare.close)}, medium ${pct(r.timeShare.medium)}, wide ${pct(r.timeShare.wide)} of the running time`;
-  const none = r.noFace ? `; ${r.noFace} of the wide ${r.noFace > 1 ? 'have' : 'has'} no face found (wide, or no one in it; an extreme close-up cut by the frame can read so too)` : '';
+  const some = r.someFace ?? 0, nobody = r.noFace - some;
+  const none = (nobody > 0 ? `; ${nobody} of the wide ${nobody > 1 ? 'have' : 'has'} no face found (wide, or no one in it; an extreme close-up cut by the frame can read so too)` : '')
+    + (some > 0 ? `; ${some} ${some > 1 ? 'shots have' : 'shot has'} a face in under half of ${some > 1 ? 'their' : 'its'} frames, too seldom to size the shot by` : '');
   const closest = r.closest ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, a ${r.closest.scale} (face ${pct(r.closest.face)} of the frame's height)` : '';
   return [`- shot scale (from faces): ${n === 1 ? 'one shot, ' : ''}${bits} (${time})${closest}${none}`];
 }

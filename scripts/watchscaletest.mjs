@@ -131,7 +131,13 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   check('(e) the largest face, median over the frames with one', near(shotScaleFrom([[box(100), box(30)], [box(110)], [box(90)]], 320).face, 100 / 320, 1e-9));
   check('(e) a face in one frame of three does not count', shotScaleFrom([[box(150)], [], []], 320).name === 'no face');
   check('(e) a face in two frames of three does', shotScaleFrom([[box(150)], [], [box(140)]], 320).name === 'close-up');
-  check('(e) three picks in a shot, one in a short one', shotPicks({ start: 2, length: 4 }).join() === '3,4,5' && shotPicks({ start: 2, length: 0.4 }).length === 1);
+  // One a second, spread evenly, at least three (PLAN R-172: three a shot
+  // was a three-frame sample of a one-shot clip); one in a short shot; and
+  // as far apart as asked (scaleRead spreads a long film).
+  check('(e) a pick a second in a shot, at least three, one in a short one, spread as asked',
+    shotPicks({ start: 2, length: 4 }).join() === '2.5,3.5,4.5,5.5' && shotPicks({ start: 2, length: 1 }).length === 3
+      && shotPicks({ start: 2, length: 0.4 }).length === 1 && shotPicks({ start: 0, length: 20 }).length === 20 && shotPicks({ start: 0, length: 20 }, { every: 4 }).length === 5,
+    `${shotPicks({ start: 2, length: 4 }).join()}; 1 s ${shotPicks({ start: 2, length: 1 }).length}; 20 s ${shotPicks({ start: 0, length: 20 }).length}, every 4 s ${shotPicks({ start: 0, length: 20 }, { every: 4 }).length}`);
   const s = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'close-up', coarse: 'close', face: 0.4 }, { n: 2, start: 3, length: 1, scale: 'no face', coarse: 'wide', face: null }]);
   check('(e) the summary counts, times and names the closest', s.counts.close === 1 && s.counts.wide === 1 && near(s.timeShare.close, 0.75, 1e-9) && s.closest.n === 1 && /1 close shot, 1 wide shot/.test(s.lines[0]) && /no face found/.test(s.lines[0]), s.lines[0]);
 }
@@ -202,7 +208,10 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
     `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
   const op = dj.scale?.opening;
-  check('(g) the opening: a face in its first three seconds, the largest the close-up at 2.5 s', op?.hasFace === true && op.frames === 3 && op.faceCount === 1 && near(op.maxFaceHeight / 0.45, 1, 0.1), JSON.stringify(op));
+  // The opening's three frames and every shot frame inside its first three
+  // seconds (R-172), each frame once.
+  const openN = 6 + sh.flatMap(x => shotPicks(x)).filter(t => t < 3 && ![0.25, 0.75, 1.25, 1.75, 2.25, 2.75].some(o => Math.abs(o - t) < 1 / 30)).length;
+  check('(g) the opening: a face in its first three seconds, the largest the close-up at 2.5 s', op?.hasFace === true && op.frames === openN && op.faceCount === 1 && near(op.maxFaceHeight / 0.45, 1, 0.1), JSON.stringify(op));
   check('(g) --no-faces leaves it out', r2.scale === null && r2.shots.shots[0].scale === undefined && !/shot scale/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
 }
 
@@ -227,10 +236,10 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const bad = fr.map((f, i) => (f && Math.abs(f.t - want[i]) < 1e-3 ? -1 : i)).filter(i => i >= 0);
   check('(h) 120 shots: every time gets the first frame at or after it, in the order asked', fr.length === asked.length && !bad.length && fr[0].H === INPUT_H,
     bad.length ? `${bad.length} off, first at ${asked[bad[0]]}: got ${fr[bad[0]]?.t}` : `${fr.length} frames at ${fr[0].W}x${fr[0].H}`);
-  check('(h) the opening reads 0.5, 1.5 and 2.5 s in, before the end only', openingTimes(10, 60).join() === '10.5,11.5,12.5' && openingTimes(0, 2).join() === '0.5,1.5');
+  check('(h) the opening reads every half second from 0.25 s, before the end only', openingTimes(10, 60).join() === '10.25,10.75,11.25,11.75,12.25,12.75' && openingTimes(0, 1).join() === '0.25,0.75');
   const shots = { shots: Array.from({ length: 120 }, (_, i) => ({ n: i + 1, start: i * 0.5, length: 0.5 })) };
   const r = await scaleRead({ shots, ff, seek: ['-i', film], from: 0, detector: g });
-  check('(h) the whole read runs on 120 shots, and a film with no face opens with none', !r.error && r.graded === 120 && r.opening?.hasFace === false && r.opening.frames === 3 && r.opening.maxFaceHeight === null, JSON.stringify(r.opening));
+  check('(h) the whole read runs on 120 shots, and a film with no face opens with none', !r.error && r.graded === 120 && r.opening?.hasFace === false && r.opening.frames === 6 + shots.shots.flatMap(x => shotPicks(x)).filter(t => t < 3 && ![0.25, 0.75, 1.25, 1.75, 2.25, 2.75].some(o => Math.abs(o - t) < 1 / 30)).length && r.opening.maxFaceHeight === null, JSON.stringify(r.opening));
 }
 
 if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true });

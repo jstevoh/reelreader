@@ -21,6 +21,7 @@
  *   (g) a lower third is one
  *   (h) the words, exactly, when a reader is on this machine (Tesseract or
  *       macOS Vision); CI on Linux installs Tesseract so this runs there
+ *   (j) a title that grows and two stacked caption lines (R-173, R-177)
  *   (i) end to end: watchVideo puts the read in design.json and summary.md,
  *       and --no-text leaves it out
  */
@@ -143,6 +144,30 @@ else {
   for (const [name, f] of [['noise', noise0], ['a fractal', fractal0]]) {
     const r = await read(f, 6);
     check(`(h) no text on ${name}: none read`, r.pieces.length === 0, show(r));
+  }
+}
+
+// ─── (j) growing text, and two lines up together (PLAN R-173, R-177) ────────
+// A title that grows slowly (to 130% over its four seconds, as a lyric card
+// does on LyricVideo_720P-1c89) is the same words all the while: one stretch
+// of text 1 to 5 s, not specks seen once and dropped. Two caption lines up
+// together, stacked, are one piece: counted once, read together.
+{
+  const grow = path.join(dir, 'grow.mp4');
+  const g = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x3050a0:${S}`, '-loop', '1', '-i', path.join(TD, 'hello.png'),
+    '-filter_complex', `[1:v]scale=w='trunc(640*(1+0.3*min(max(t-1\\,0)\\,4)/4)/2)*2':h=-2:eval=frame[s];[0:v][s]overlay=x='(W-w)/2':y='(H-h)/2':enable='between(t,1,5)':shortest=1`,
+    '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', grow], { encoding: 'utf8' });
+  if (g.status !== 0) throw new Error(`grow: ${g.stderr}`);
+  const rg = await read(grow, 6, off);
+  check('(j) a title growing to 130% over 1 to 5 s is text up for those four seconds', near(rg.share, 4 / 6, 0.09) && near(rg.firstAt, 1, 0.3), `share ${rg.share}, first ${rg.firstAt}; ${show(rg)}`);
+  const two = clip('two', `color=c=0x3050a0:${S}`, [lay('cap1', 262, 1, 4), lay('cap2', 297, 1, 4)], 5);
+  const r2 = await read(two, 5, off);
+  const n = Object.values(r2.counts).reduce((a, b) => a + b, 0);
+  check('(j) two caption lines up together are one piece of text', r2.pieces.length === 2 && n === 1 && r2.pieces[0].block != null && r2.pieces[0].block === r2.pieces[1].block, `${n} counted; ${show(r2)}`);
+  if (reader) {
+    const rr = await read(two, 5);
+    const norm = s => (s ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    check(`(j) ${reader.kind}: and read together, both lines, said once`, rr.pieces.every(p => norm(p.words) === 'first caption here and the second one') && (rr.lines[1].match(/first caption/gi) ?? []).length === 1, `${rr.pieces.map(p => p.words).join(' | ')}; ${rr.lines[1]}`);
   }
 }
 

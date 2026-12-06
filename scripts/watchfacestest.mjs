@@ -23,8 +23,10 @@
  *       portrait, two seconds with no one, a medium close-up; a face on screen
  *       for two thirds of it, turned to the camera in every frame with one,
  *       happy, in summary.md and design.json's scale.faces, the opening turned
- *       to the camera two frames in three; and without --expressions no
- *       expression is read.
+ *       to the camera seven frames in ten; and without --expressions no
+ *       expression is read;
+ *   (i) a face in most of eight frames reads a clip general over three
+ *       passed liquid cues (R-171).
  */
 
 import { spawnSync } from 'node:child_process';
@@ -36,6 +38,7 @@ import { watchVideo, findFfmpeg } from './watch.mjs';
 import { loadDetector, detectFaces } from './watchscale.mjs';
 import { EXPR_MODEL, EXPRESSIONS, TEMPLATE, EXPR_MIN_PX, headTurn, similarity, alignedInput, expressionOf, loadExpressions, faceRead, faceLines } from './watchfaces.mjs';
 import { runOnnx } from './watchscale.mjs';
+import { readMode } from './watchmode.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -151,6 +154,22 @@ const px = rgb('null', 260, 330), [face] = detectFaces(g, px, 260, 330);
   check('(g) offline says what to do', /ENOTFOUND/.test(off) && /REELREADER_EXPRESSION_MODEL/.test(off) && /leave out --expressions/.test(off), off);
 }
 
+// ─── (i) faces vote against the liquid read (PLAN R-171) ────────────────────
+// A phone selfie passed all three liquid cues (one take, its own motion,
+// lit against dark corners) and read as liquid. With a face in six of eight
+// frames it reads general, the cues passed named; a face in one frame of
+// eight (a reflection, a false find) leaves the liquid read; no face read
+// (no detector) is no vote; `--liquid` still wins.
+{
+  const pass = { cutsPerMin: 0, wholeShare: 0.3, own: 2.7, black: 0.41, colourfulness: 40 };
+  const six = readMode({ m: { ...pass, faces: 6 / 8, faceFrames: 8 } }), one = readMode({ m: { ...pass, faces: 1 / 8, faceFrames: 8 } });
+  const none = readMode({ m: pass }), asked = readMode({ forced: true, how: '--liquid', m: { ...pass, faces: 1, faceFrames: 8 } });
+  check('(i) a face in 6 of 8 frames reads general over three passed cues; 1 of 8, none read, or --liquid stay liquid',
+    six.liquid === false && /a face on screen in 6 of 8 frames/.test(six.line) && /though one take/.test(six.line)
+      && one.liquid === true && none.liquid === true && asked.liquid === true,
+    `six: ${six.line}`);
+}
+
 // ─── (h) a cut film, end to end ─────────────────────────────────────────────
 {
   const BOX = { cx: 88.1 + 89.8 / 2, cy: 67.1 + 111.6 / 2, h: 111.6 };
@@ -182,7 +201,11 @@ const px = rgb('null', 260, 330), [face] = detectFaces(g, px, 260, 330);
   check('(h) summary.md carries the line', /on screen 6\d% .*turned to the camera in 100% of 6 frames.*expression mostly happy/.test(line), line);
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
   check('(h) design.json carries scale.faces', dj.scale?.faces?.expressions?.dominant === 'happy' && Array.isArray(dj.scale.faces.perShot));
-  check('(h) the opening is turned to the camera two frames in three', near(dj.scale?.opening?.towardCamera, 2 / 3, 1e-9), JSON.stringify(dj.scale?.opening));
+  // The opening's frames (every half second from 0.25 s) and the shot
+  // frames inside its three seconds (R-172): 0.25, 0.75, 1.25, 1.75 and the
+  // close-up's 0.33, 1.0, 1.67 hold the face, 2.25, 2.75 and the empty
+  // shot's 2.33 do not: seven frames in ten.
+  check('(h) the opening is turned to the camera seven frames in ten', near(dj.scale?.opening?.towardCamera, 7 / 10, 1e-9) && dj.scale.opening.frames === 10, JSON.stringify(dj.scale?.opening));
   const r2 = await watchVideo(film, { out: path.join(tmp, 'out2'), rate: 4, frames: 12, quiet: true, liquid: false, report: false });
   check('(h) without --expressions no expression is read', r2.scale?.faces && r2.scale.faces.expressions === null && r2.scale.faces.toward?.share === 1, JSON.stringify(r2.scale?.faces?.expressions));
 }

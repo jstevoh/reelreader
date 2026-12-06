@@ -110,6 +110,9 @@ export const textWeights = defineWeights('text', {
   hardEdge: 150,    // ...this step...
   hardContrast: 180, // ...and this contrast (see findLines)
   same: 0.9,        // signatures this alike (Pearson's r) are the same words (sameWords)
+  sameCell: 0.7,    // ...or, where two boxes overlap by sameOverlap or more, cell signatures this alike (sameCells)
+  sameOverlap: 0.5, // (intersection over union of the boxes)...
+  sameCellW: 20,    // ...and both boxes at least this many cells wide (a line of words, not a speck of texture)
   minSeen: 2,       // samples a piece needs to count as text
   miss: 1,          // samples a piece may be missed and go on
   minConf: 20,      // a reader's confidence (0..100) for a word to count (the reading as a whole is then judged on its mean)
@@ -251,6 +254,44 @@ export function sameWords(a, b, C = TEXT.cell) {
   return va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : 0;
 }
 
+/**
+ * The same words, read coarser: the strong edges across counted down each
+ * cell column of the box (not each pixel column), compared as sameWords
+ * does at shifts of one cell either way. Pearson's r, 0 when the boxes
+ * share under 70% of the wider one's cell columns.
+ * Why (PLAN R-173). A lyric card that grows slowly on the screen, or fades
+ * in and out, keeps its words but not its pixel columns: on
+ * LyricVideo_720P-1c89 (YouTube-UGC) the same three lines, a quarter of a
+ * second apart, scored 0.18 to 0.47 by sameWords, every piece was seen once
+ * and dropped, and the cards, up about 85% of the time, read "up 15%". Per
+ * cell column the same pairs score 0.72 to 0.95. Used only where the boxes
+ * nearly coincide (trackPieces), so a caption replaced by the next one in
+ * the same place still has to differ by its cells' strokes. And only for
+ * boxes 20 cells wide or more (TEXT.sameCellW, 120 px at 360 lines, a line
+ * of a few words): a zooming fractal's specks (watchtexttest (e)) are 10 to
+ * 19 cells wide and also score 0.6 to 0.93 per cell column as they grow,
+ * where the lyric lines are 21 to 49. A short word that grows or fades
+ * alone is still lost; PLAN says so.
+ */
+export function sameCells(a, b, C = TEXT.cell) {
+  const bins = p => { const n = Math.floor(p.length / C), o = new Float32Array(n); for (let i = 0; i < n * C; i++) o[(i / C) | 0] += p[i]; return o; };
+  const A = bins(a.profile), B = bins(b.profile);
+  let best = 0;
+  for (let d = -1; d <= 1; d++) {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+    for (let k = 0; k < A.length; k++) {
+      const j = a.x + k + d - b.x;
+      if (j < 0 || j >= B.length) continue;
+      const u = A[k], v = B[j];
+      sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; n++;
+    }
+    if (n < 2 || n < 0.7 * Math.max(A.length, B.length)) continue;
+    const cov = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+    if (va > 0 && vb > 0) best = Math.max(best, cov / Math.sqrt(va * vb));
+  }
+  return best;
+}
+
 const overlap = (a, b) => {
   const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
   const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
@@ -272,9 +313,13 @@ export function trackPieces(samples, step, o = textNow()) {
     for (const pc of open) {
       let best = -1, bs = 0;
       s.lines.forEach((l, k) => {
-        if (used.has(k) || overlap(pc.last, l) < 0.3) return;
-        const j = sameWords(pc.last, l, o.cell);
-        if (j >= o.same && j > bs) { bs = j; best = k; }
+        const ov = overlap(pc.last, l);
+        if (used.has(k) || ov < 0.3) return;
+        let j = sameWords(pc.last, l, o.cell);
+        // Coarser where the boxes nearly coincide: the same words grown or
+        // faded a little (sameCells says why).
+        if (j < o.same && ov >= o.sameOverlap && Math.min(pc.last.w, l.w) >= o.sameCellW) { const c = sameCells(pc.last, l, o.cell); if (c >= o.sameCell) j = o.same * c; }
+        if (j >= o.same * o.sameCell && j > bs && (j >= o.same || (ov >= o.sameOverlap && Math.min(pc.last.w, l.w) >= o.sameCellW))) { bs = j; best = k; }
       });
       if (best >= 0) {
         const l = s.lines[best]; used.add(best);
@@ -336,6 +381,8 @@ export function textSummary(pieces, times, step, from, span) {
   const withText = up.filter(u => u.length);
   const area = u => Math.min(1, u.reduce((s, p) => s + p.box.w * p.box.h, 0));
   const caps = shown.filter(p => p.kind === 'caption');
+  // A block of stacked lines (textRead sets `block`) counts once.
+  const once = ps => { const seen = new Set(); return ps.filter(p => p.block == null || (!seen.has(p.block) && seen.add(p.block))); };
   const capUp = times.filter(t => caps.some(p => t >= p.from - 1e-6 && t < p.to - 1e-6)).length;
   const first = shown.length ? Math.min(...shown.map(p => p.from)) : null;
   const r3 = x => Math.round(x * 1000) / 1000;
@@ -343,11 +390,11 @@ export function textSummary(pieces, times, step, from, span) {
     share: times.length ? r3(withText.length / times.length) : 0,
     firstAt: first == null ? null : r3(first - from),
     coverage: withText.length ? { mean: r3(withText.reduce((s, u) => s + area(u), 0) / withText.length), max: r3(Math.max(...withText.map(area))) } : { mean: 0, max: 0 },
-    captions: caps.length >= 3,
+    captions: once(caps).length >= 3,
     captionShare: times.length ? r3(capUp / times.length) : 0,
-    captionCount: caps.length,
+    captionCount: once(caps).length,
     opening: { textBy3s: first != null && first - from < 3, firstAt: first == null ? null : r3(first - from) },
-    counts: shown.reduce((m, p) => ((m[p.kind] = (m[p.kind] ?? 0) + 1), m), {}),
+    counts: once(shown).reduce((m, p) => ((m[p.kind] = (m[p.kind] ?? 0) + 1), m), {}),
     marks: pieces.length - shown.length,
   };
 }
@@ -398,9 +445,30 @@ export function tesseractEnv(env = process.env) {
   return { ...env, OMP_THREAD_LIMIT: env.OMP_THREAD_LIMIT ?? '1' };
 }
 
+/**
+ * The languages Tesseract reads in: REELREADER_OCR_LANGS when set (as
+ * Tesseract spells them, "eng+chi_sim"), else English and every other
+ * language this machine's Tesseract has installed. It read English only,
+ * so a news clip's Chinese lower third and headline (NewsClip_720P-4e87)
+ * were never read, or read as "SERRE" (PLAN R-173). A machine with only
+ * English installed, the usual case, reads as before; whoever installs a
+ * language pack (apt's tesseract-ocr-chi-sim, Homebrew's tesseract-lang)
+ * has it read. Asked once a run.
+ */
+const langsFor = new Map();
+export function tesseractLangs(bin, env = process.env) {
+  if (env.REELREADER_OCR_LANGS) return env.REELREADER_OCR_LANGS;
+  if (!langsFor.has(bin)) {
+    const r = spawnSync(bin, ['--list-langs'], { encoding: 'utf8', windowsHide: true, env: tesseractEnv(env) });
+    const have = String(r.stdout ?? '').split(/\r?\n/).slice(1).map(x => x.trim()).filter(x => /^[a-z_]+$/.test(x) && x !== 'osd' && x !== 'equ');
+    langsFor.set(bin, have.includes('eng') ? ['eng', ...have.filter(x => x !== 'eng')].join('+') : have.join('+') || 'eng');
+  }
+  return langsFor.get(bin);
+}
+
 /** Tesseract on one PNG as a single block: { text, conf } from its TSV, words at minConf and over. */
 function tesseract(bin, file, minConf) {
-  const r = spawnSync(bin, [file, 'stdout', '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true, env: tesseractEnv() });
+  const r = spawnSync(bin, [file, 'stdout', '-l', tesseractLangs(bin), '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true, env: tesseractEnv() });
   if (r.status !== 0) return { text: '', conf: 0 };
   const words = [], confs = [];
   for (const line of r.stdout.split(/\r?\n/).slice(1)) {
@@ -570,12 +638,26 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
     words: null, _t: samples[p.at].t, _cells: p.box,
   }));
   classify(pieces, span);
+  // Stacked lines up together are one piece of text to a viewer (a two-line
+  // caption): grouped here (textBlocks), counted once and given one kind,
+  // and read together below. The 9:16 caption clip's two-line captions were
+  // split into a "caption" and a "text", ten captions for six (PLAN R-177).
+  const blocks = textBlocks(pieces);
+  blocks.forEach((bl, k) => { if (bl.members.length > 1) for (const m of bl.members) m.block = k; });
+  sameKind(pieces);
   let reader = findReader(env, platform)?.kind ?? null;
   if (reader && pieces.length) {
     // The words are read from the frame decoded again at twice the lines
     // (TEXT.readHeight), at the sample where each piece was widest: a caption
     // is 10 to 20 lines tall at 360, under what a reader reads well.
-    const todo = pieces.slice().sort((a, b) => b.seconds - a.seconds).slice(0, o.maxRead);
+    // Lines up at once and stacked (a two-line caption, a card of three
+    // lines) are read together, as one block, at a time all of them are up:
+    // read one by one, each crop cut its neighbour's letters in half at its
+    // edge, and Tesseract read neither (Animation_720P-13b7's "Cycle /
+    // Commission" box, up 7 to 13 s, was dropped as no words; read as a
+    // block it reads "Cycle Commission", PLAN R-173). Each line of the block
+    // carries the block's words; the summary says them once.
+    const todo = blocks.slice().sort((a, b) => b.seconds - a.seconds).slice(0, o.maxRead);
     const frames = await greyAt({ ff, seek, pre, from, times: todo.map(p => p._t), height: o.readHeight });
     todo.forEach((p, i) => {
       const f = frames[i]; if (!f) return;
@@ -583,16 +665,21 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
       // A margin of three cells across and one and a half down: a box ends at
       // the last texty cell, and the first and last letters' outer strokes
       // can fall in the cells beside it (the made caption read "tthird
-      // linesnow)" with one cell, "third line now" with three).
-      const mx = 3 * C, my = 1.5 * C;
+      // linesnow)" with one cell, "third line now" with three). Down, at
+      // least a third of the line's height: a big title's letters are hollow
+      // inside a cell's view, its box ends short of their tops and bottoms,
+      // and the cartoon's "$100" (a line 6 cells tall) lost its feet.
+      const lineH = b.h / (p.members?.length ?? 1);
+      const mx = 3 * C, my = Math.max(1.5, lineH / 3) * C;
       p.crop = cropOf(f.g, f.W, f.H, Math.round((b.x * C - mx) * sx), Math.round((b.y * C - my) * sy), Math.round(((b.x + b.w) * C + mx) * sx), Math.round(((b.y + b.h) * C + my) * sy));
     });
-    reader = readWords(pieces, { env, platform, o });
+    reader = readWords(todo, { env, platform, o });
+    for (const bl of blocks) for (const m of bl.members) { m.words = bl.words ?? null; if (bl.conf != null) m.conf = bl.conf; }
   }
   for (const p of pieces) { delete p._t; delete p._cells; }
   const kept = reader ? pieces.filter(p => p.words == null || p.words) : pieces;
   for (const p of pieces) delete p.crop;
-  if (reader && kept.length !== pieces.length) classify(kept, span);
+  if (reader && kept.length !== pieces.length) { classify(kept, span); sameKind(kept); }
   const times = samples.map(s => s.t);
   const sum = textSummary(kept, times, step, from, span);
   const out = { ...sum, pieces: kept, dropped: pieces.length - kept.length, reader, rate, width: W, seconds: round((Date.now() - t0) / 1000) };
@@ -601,6 +688,49 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
 }
 
 const round = x => Math.round(x * 1000) / 1000;
+
+/** The lines of one block take one kind: caption if any is one, else the first line's. */
+function sameKind(pieces) {
+  const by = new Map();
+  for (const p of pieces) if (p.block != null) { if (!by.has(p.block)) by.set(p.block, []); by.get(p.block).push(p); }
+  for (const ms of by.values()) {
+    const kind = ms.some(m => m.kind === 'caption') ? 'caption' : ms.some(m => m.kind === 'mark') && ms.every(m => m.kind === 'mark') ? 'mark' : ms[0].kind;
+    for (const m of ms) m.kind = kind;
+  }
+}
+
+/**
+ * Pieces grouped into blocks to be read together: two pieces join when they
+ * are up at the same time, overlap across by half the narrower one, and the
+ * gap between them is at most one and a half times the taller one's height
+ * (a caption's second line sits about one line's height under the first). Each block is
+ * { members, _t (a time all members are up), _cells (the union box, in
+ * cells), seconds }; a piece alone is a block of one.
+ */
+export function textBlocks(pieces) {
+  const parent = pieces.map((_, i) => i);
+  const root = i => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+    const a = pieces[i], b = pieces[j], A = a._cells, B = b._cells;
+    const t0 = Math.max(a.from, b.from), t1 = Math.min(a.to, b.to);
+    if (t1 - t0 <= 0) continue;
+    const ox = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x);
+    const gap = Math.max(A.y, B.y) - Math.min(A.y + A.h, B.y + B.h);
+    if (ox >= 0.5 * Math.min(A.w, B.w) && gap <= 1.5 * Math.max(A.h, B.h)) parent[root(j)] = root(i);
+  }
+  const groups = new Map();
+  pieces.forEach((p, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
+  return [...groups.values()].map(members => {
+    if (members.length === 1) { const p = members[0]; return { members, _t: p._t, _cells: p._cells, seconds: p.seconds }; }
+    const t0 = Math.max(...members.map(m => m.from)), t1 = Math.min(...members.map(m => m.to));
+    // A time every member is up, when there is one (the middle of it); else
+    // the longest member's own.
+    const longest = members.reduce((p, q) => (q.seconds > p.seconds ? q : p));
+    const x0 = Math.min(...members.map(m => m._cells.x)), y0 = Math.min(...members.map(m => m._cells.y));
+    const x1 = Math.max(...members.map(m => m._cells.x + m._cells.w)), y1 = Math.max(...members.map(m => m._cells.y + m._cells.h));
+    return { members: members.sort((p, q) => p._cells.y - q._cells.y), _t: t1 > t0 ? (t0 + t1) / 2 : longest._t, _cells: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, seconds: longest.seconds };
+  });
+}
 
 function cropOf(g, W, H, x0, y0, x1, y1) {
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
@@ -626,8 +756,10 @@ export function textLines(r) {
     + (r.reader ? '' : '; words not read (no reader: macOS Vision, or Tesseract on PATH)');
   const lines = [head];
   if (r.reader) {
-    const said = shown.filter(p => p.words).slice(0, 12).map(p => `${stamp(p.from)} "${p.words}"`);
-    if (said.length) lines.push(`- words on screen (${r.reader}): ${said.join('; ')}${shown.filter(p => p.words).length > 12 ? '; …' : ''}`);
+    // The lines of one block carry its words each: said once, at the first.
+    const seen = new Set(), worded = shown.filter(p => p.words && (p.block == null || (!seen.has(p.block) && seen.add(p.block))));
+    const said = worded.slice(0, 12).map(p => `${stamp(p.from)} "${p.words}"`);
+    if (said.length) lines.push(`- words on screen (${r.reader}): ${said.join('; ')}${worded.length > 12 ? '; …' : ''}`);
   }
   return lines;
 }
