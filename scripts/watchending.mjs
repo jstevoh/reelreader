@@ -100,8 +100,17 @@
  */
 
 import { TW, TH } from './watchcuts.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const ENDING = Object.freeze({ hold: 0.1, seamRatio: 2, endWin: 1, audioWin: 0.05, audioFloor: 3, silent: -55, endCard: 1, fade: 2, dark: 0.06, white: 0.9, fadeDb: 10, cutOffDb: 6, tailShare: 0.15, tailMin: 1, tailMax: 3, builds: 1.3, trails: 0.7 });
+/**
+ * The read's numbers, adjustable through the config's `weights.ending`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150). ENDING is the
+ * defaults, kept as the package's API; a run reads endingWeights().
+ */
+export const endingWeights = defineWeights('ending', { hold: 0.1, seamRatio: 2, endWin: 1, audioWin: 0.05, audioFloor: 3, silent: -55, endCard: 1, fade: 2, dark: 0.06, white: 0.9, fadeDb: 10, cutOffDb: 6, tailShare: 0.15, tailMin: 1, tailMax: 3, builds: 1.3, trails: 0.7,
+  silentTail: 0.5, cutOffTail: 0.25, audioSteps: 2, darkFrom: 2, whiteDrop: 0.2 },
+  'the loop seam and how a clip ends (watchending.mjs)');
+export const ENDING = endingWeights.defaults;
 
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return (s / a.length) * 100; };
 const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN);
@@ -122,7 +131,7 @@ function windowsDb(pcm, sec, win) {
  * motion, and the flags title, cut, fade); `pcm` the 8 kHz mono sound or
  * null; `span` the seconds read. Returns { seam, ending } or null.
  */
-export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING) {
+export function endingRead({ thumbs, rows, pcm = null, span = null }, o = endingWeights()) {
   const n = Math.min(thumbs.length, rows.length);
   const ok = [];
   for (let k = 0; k < n; k++) if (thumbs[k]?.length === TW * TH) ok.push(k);
@@ -161,12 +170,12 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING
       const med = median(db);
       const tailOf = s => db.slice(Math.max(0, db.length - Math.max(1, Math.round(s / o.audioWin))));
       const both = db[0] < o.silent && db.at(-1) < o.silent;
-      const fadeWin = tailOf(o.fade), end = median(tailOf(0.25));
+      const fadeWin = tailOf(o.fade), end = median(tailOf(o.cutOffTail));
       let kind = 'settles';
-      if (Math.max(...tailOf(0.5)) < o.silent && med >= o.silent) kind = 'silent';
+      if (Math.max(...tailOf(o.silentTail)) < o.silent && med >= o.silent) kind = 'silent';
       else if (med >= o.silent && end <= med - o.fadeDb && fadeWin[0] - end >= o.fadeDb) kind = 'fade';
       else if (end >= med - o.cutOffDb) kind = 'cut off';
-      audio = { jumpDb: r2(aJump), stepDb: r2(aStep), seamless: both || aJump <= Math.max(o.audioFloor, 2 * aStep), ending: med < o.silent ? 'silent' : kind, medianDb: r2(med), endDb: r2(end) };
+      audio = { jumpDb: r2(aJump), stepDb: r2(aStep), seamless: both || aJump <= Math.max(o.audioFloor, o.audioSteps * aStep), ending: med < o.silent ? 'silent' : kind, medianDb: r2(med), endDb: r2(end) };
     }
   }
 
@@ -179,8 +188,8 @@ export function endingRead({ thumbs, rows, pcm = null, span = null }, o = ENDING
   const fadeKs = lastSec(o.fade);
   const lumEnd = rows[n - 1].lum, lumFrom = rows[fadeKs[0]].lum;
   const cutIn = fadeKs.slice(1).some(k => rows[k].cut && !rows[k].dissolve);
-  const toDark = lumEnd < o.dark && lumFrom >= 2 * o.dark;
-  const toWhite = lumEnd > o.white && lumFrom <= o.white - 0.2;
+  const toDark = lumEnd < o.dark && lumFrom >= o.darkFrom * o.dark;
+  const toWhite = lumEnd > o.white && lumFrom <= o.white - o.whiteDrop;
   let kind;
   const seamless = !still && ratio <= o.seamRatio;
   if (seamless && (!audio || audio.seamless)) kind = 'loop';

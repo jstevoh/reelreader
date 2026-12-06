@@ -70,12 +70,23 @@
  */
 
 import { scanTechniques } from './watchphysics.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const MAX_CUTS_PER_MIN = 2;
-export const MAX_WHOLE_SHARE = 0.5;
-export const MIN_OWN_FLOW = 0.3;
-export const MIN_NEAR_BLACK = 0.1;
-export const MIN_COLOURFULNESS = 30;
+/**
+ * The three cues' bars, adjustable through the config's `weights.mode`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150), and how many cues
+ * a page that names a liquid technique may make up for (`pageCovers`). The
+ * exported names are the defaults, the package's API.
+ */
+export const modeWeights = defineWeights('mode', {
+  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1,
+}, 'liquid or general: the three cues from the footage (watchmode.mjs)');
+const MD = modeWeights.defaults;
+export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;
+export const MAX_WHOLE_SHARE = MD.maxWholeShare;
+export const MIN_OWN_FLOW = MD.minOwnFlow;
+export const MIN_NEAR_BLACK = MD.minNearBlack;
+export const MIN_COLOURFULNESS = MD.minColourfulness;
 /** The technique families in a page that say liquid (not "heat", "milk" or "bubbles": a cooking video). */
 export const LIQUID_FAMILIES = ['liquid light rig', 'oils and water', 'dyes and inks', 'magnetism'];
 
@@ -88,6 +99,7 @@ const pct = x => (x == null ? '–' : `${(x * 100).toFixed(0)}%`);
  * wholeShare, own, black, colourfulness }`, any of them null when not read.
  */
 export function liquidCues(m) {
+  const { maxCutsPerMin: MAX_CUTS_PER_MIN, maxWholeShare: MAX_WHOLE_SHARE, minOwnFlow: MIN_OWN_FLOW, minNearBlack: MIN_NEAR_BLACK, minColourfulness: MIN_COLOURFULNESS } = modeWeights();
   const cuts = num(m.cutsPerMin), whole = num(m.wholeShare), own = num(m.own), black = num(m.black), colour = num(m.colourfulness);
   return [
     { key: 'take', ok: cuts != null && cuts <= MAX_CUTS_PER_MIN,
@@ -132,7 +144,7 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
   let liquid, by;
   if (forced === true || forced === false) { liquid = forced; by = how ?? 'flag'; }
   else if (passed === cues.length) { liquid = true; by = 'footage'; }
-  else if (page.length && passed >= cues.length - 1) { liquid = true; by = 'page'; }
+  else if (page.length && passed >= cues.length - modeWeights().pageCovers) { liquid = true; by = 'page'; }
   else { liquid = false; by = 'footage'; }
   const yes = cues.filter(c => c.ok).map(c => c.yes), no = cues.filter(c => !c.ok).map(c => c.no);
   const pageText = page.length ? `the page says ${page.slice(0, 4).map(w => `"${w}"`).join(', ')}` : '';

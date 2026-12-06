@@ -50,11 +50,31 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { esc } from './watchreport.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const BEAT_TOL = 0.07;
+/**
+ * The shot list's numbers, adjustable through the config's `weights.shots`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): the beat (how near
+ * a cut must land, when the count is luck, when cuts sit between the beats,
+ * the tempo finder's bars), the motion accents inside shots, the lurch, and a
+ * shot's palette. The exported names (BEAT_TOL, ONSET_DB, LURCH_*, ACCENT_*)
+ * are the defaults, the package's API; the reads use the weights in force.
+ * The envelope's hop, the tempo prior around 120 bpm and its 0.3 to 1 s range
+ * are how the beat is computed, not bars, so they stay constants; so do the
+ * seek costs, which are speed and not judgement.
+ */
+export const shotWeights = defineWeights('shots', {
+  beat: { tol: 0.07, luckP: 0.05, minCuts: 3, offBeatSpread: 0.375 },
+  tempo: { onsetDb: 3, minOnsets: 8, minCorr: 0.1 },
+  accent: { ratio: 3, min: 1, winSec: 2, maxChance: 0.4, floor: 0.05 },
+  lurch: { stillSec: 0.5, stillMax: 1.0, withinSec: 0.3, min: 4, ratio: 1.5 },
+  paletteShare: 0.08,
+}, 'shots: cuts on the beat, the tempo, motion hits, lurches, each shot\'s palette (watchshots.mjs)');
+const SD = shotWeights.defaults;
+export const BEAT_TOL = SD.beat.tol;
 export const HOP = 0.01;
 /** The rise, in dB over the hops before, that counts as an onset when tempoPeriod counts them. */
-export const ONSET_DB = 3;
+export const ONSET_DB = SD.tempo.onsetDb;
 const SR = 8000;
 
 /**
@@ -76,27 +96,28 @@ const SR = 8000;
  * off reads 2.4 on release (under LURCH_MIN), resuming three seconds on reads 8.1 (2.5
  * times the pace before: a lurch).
  */
-export const LURCH_STILL_S = 0.5;
-export const LURCH_STILL_MAX = 1.0;
-export const LURCH_WITHIN_S = 0.3;
-export const LURCH_MIN = 4;
-export const LURCH_RATIO = 1.5;
+export const LURCH_STILL_S = SD.lurch.stillSec;
+export const LURCH_STILL_MAX = SD.lurch.stillMax;
+export const LURCH_WITHIN_S = SD.lurch.withinSec;
+export const LURCH_MIN = SD.lurch.min;
+export const LURCH_RATIO = SD.lurch.ratio;
 
 /** The first still-then-jump in rows [k0, k1) (cut and fade samples never count), or null. */
 export function shotLurch(rows, k0, k1, rate) {
   const ok = k => k > k0 && k < k1 && Number.isFinite(rows[k]?.motion) && !rows[k].cut && !rows[k].fade;
-  const need = Math.max(2, Math.round(LURCH_STILL_S * rate)), within = Math.max(1, Math.round(LURCH_WITHIN_S * rate));
+  const L = shotWeights().lurch;
+  const need = Math.max(2, Math.round(L.stillSec * rate)), within = Math.max(1, Math.round(L.withinSec * rate));
   const med = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
   for (let k = k0 + 1; k < k1; k++) {
-    if (!ok(k) || rows[k].motion >= LURCH_STILL_MAX) continue;
-    let e = k; while (e + 1 < k1 && ok(e + 1) && rows[e + 1].motion < LURCH_STILL_MAX) e++;
+    if (!ok(k) || rows[k].motion >= L.stillMax) continue;
+    let e = k; while (e + 1 < k1 && ok(e + 1) && rows[e + 1].motion < L.stillMax) e++;
     if (e - k + 1 >= need) {
       let best = -1;
       for (let j = e + 1; j <= Math.min(k1 - 1, e + within); j++) if (ok(j) && (best < 0 || rows[j].motion > rows[best].motion)) best = j;
       const before = [];
       for (let j = Math.max(k0 + 1, k - need); j < k; j++) if (ok(j)) before.push(rows[j].motion);
       const pace = med(before) ?? 0;
-      if (best >= 0 && rows[best].motion >= LURCH_MIN && rows[best].motion >= LURCH_RATIO * pace) {
+      if (best >= 0 && rows[best].motion >= L.min && rows[best].motion >= L.ratio * pace) {
         return { from: rows[k - 1]?.t ?? rows[k].t, to: rows[e].t, at: rows[best].t, still: med(rows.slice(k, e + 1).map(r => r.motion)), jump: rows[best].motion, pace };
       }
     }
@@ -160,9 +181,10 @@ export function onsetEnvelope(pcm, sr = SR) {
 export function tempoPeriod(env) {
   const n = env.length;
   if (n < 400) return null;
+  const T = shotWeights().tempo;
   let peaks = 0;
-  for (let i = 1; i + 1 < n; i++) if (env[i] >= ONSET_DB && env[i] >= env[i - 1] && env[i] > env[i + 1]) peaks++;
-  if (peaks < 8) return null;
+  for (let i = 1; i + 1 < n; i++) if (env[i] >= T.onsetDb && env[i] >= env[i - 1] && env[i] > env[i + 1]) peaks++;
+  if (peaks < T.minOnsets) return null;
   let mean = 0; for (const v of env) mean += v; mean /= n;
   const x = Float64Array.from(env, v => v - mean);
   let r0 = 0; for (const v of x) r0 += v * v;
@@ -176,7 +198,7 @@ export function tempoPeriod(env) {
     const w = r * Math.exp(-0.5 * (Math.log2(bpm / 120) / 0.9) ** 2);
     if (w > bestW) { bestW = w; best = lag; bestR = r; }
   }
-  return bestR >= 0.1 ? best : null;
+  return bestR >= T.minCorr ? best : null;
 }
 
 /**
@@ -317,14 +339,14 @@ export function shotPalette(rows) {
   const sum = new Float64Array(64); let n = 0;
   for (const r of rows) { if (!r.hist || r.cut || r.fade || r.title) continue; for (let i = 0; i < 64; i++) sum[i] += r.hist[i]; n++; }
   if (!n) return [];
-  return [...sum].map((v, i) => ({ colour: hex(i), share: v / n })).filter(c => c.share >= 0.08).sort((a, b) => b.share - a.share).slice(0, 3);
+  return [...sum].map((v, i) => ({ colour: hex(i), share: v / n })).filter(c => c.share >= shotWeights().paletteShare).sort((a, b) => b.share - a.share).slice(0, 3);
 }
 
 /**
  * The beat read of a list of cut times: how many lie within `tol` of a beat,
  * and what chance would give. Null with no beats.
  */
-export function cutsOnBeat(cutTimes, beat, tol = BEAT_TOL) {
+export function cutsOnBeat(cutTimes, beat, tol = shotWeights().beat.tol) {
   if (!beat?.beats?.length || !beat.period) return null;
   const bs = beat.beats;
   const offs = cutTimes.map(t => {
@@ -355,7 +377,7 @@ export function cutsOnBeat(cutTimes, beat, tol = BEAT_TOL) {
  *
  * Null for an empty list.
  */
-export function offsetRead(offs, tol = BEAT_TOL) {
+export function offsetRead(offs, tol = shotWeights().beat.tol) {
   if (!offs.length) return { lag: null, spread: null };
   const onOffs = offs.filter(d => Math.abs(d) <= tol);
   return { lag: onOffs.length ? onOffs.reduce((a, b) => a + b, 0) / onOffs.length : null,
@@ -405,25 +427,26 @@ export function binomTail(k, n, q) {
  * track, watched at 10 samples a second, puts every accent on a beat; the same
  * pattern jolting on the off-beat puts none there.
  */
-export const ACCENT_RATIO = 3;
-export const ACCENT_MIN = 1;
-export const ACCENT_WIN_S = 2;
-export const ACCENT_MAX_CHANCE = 0.4;
+export const ACCENT_RATIO = SD.accent.ratio;
+export const ACCENT_MIN = SD.accent.min;
+export const ACCENT_WIN_S = SD.accent.winSec;
+export const ACCENT_MAX_CHANCE = SD.accent.maxChance;
 export function motionAccents(rows, rate) {
   const ok = k => k > 0 && !rows[k].cut && !rows[k].fade && !rows[k - 1].cut;
-  const half = Math.max(1, Math.round((ACCENT_WIN_S * rate) / 2));
+  const A = shotWeights().accent;
+  const half = Math.max(1, Math.round((A.winSec * rate) / 2));
   const out = [];
   for (let k = 1; k < rows.length; k++) {
     if (!ok(k)) continue;
     const m = rows[k].motion;
-    if (!(m >= ACCENT_MIN)) continue;
+    if (!(m >= A.min)) continue;
     if ((ok(k - 1) && rows[k - 1].motion > m) || (k + 1 < rows.length && ok(k + 1) && rows[k + 1].motion > m)) continue;
     const around = [];
     for (let j = Math.max(1, k - half); j <= Math.min(rows.length - 1, k + half); j++) if (j !== k && ok(j)) around.push(rows[j].motion);
     if (around.length < 2) continue;
     around.sort((a, b) => a - b);
     const med = around[around.length >> 1];
-    if (m < ACCENT_RATIO * Math.max(med, 0.05)) continue;
+    if (m < A.ratio * Math.max(med, A.floor)) continue;
     out.push({ k, t: (rows[k].t + rows[k - 1].t) / 2, motion: m });
   }
   return out;
@@ -432,9 +455,10 @@ export function motionAccents(rows, rate) {
 /** The accents' beat read: cutsOnBeat on their times with the wider window, or why not. */
 export function motionOnBeat(rows, rate, beat) {
   if (!beat?.beats?.length || !beat.period) return null;
-  const tol = Math.max(BEAT_TOL, 0.5 / rate);
+  const w = shotWeights();
+  const tol = Math.max(w.beat.tol, 0.5 / rate);
   const chance = Math.min(1, (2 * tol) / beat.period);
-  if (chance > ACCENT_MAX_CHANCE) return { of: 0, tol, chance, coarse: true };
+  if (chance > w.accent.maxChance) return { of: 0, tol, chance, coarse: true };
   const acc = motionAccents(rows, rate);
   const r = cutsOnBeat(acc.map(a => a.t), beat, tol);
   // No lag: an accent's time is only known to half a sample interval, so an
@@ -489,7 +513,7 @@ export async function shotList({ rows, cuts, dissolves = [], cutAt = new Map(), 
     const k1 = i + 1 < starts.length ? starts[i + 1].k : n;
     const off = s.kind === 'cut' && onBeat ? onBeat.offsets[ci++] : null;
     return { n: i + 1, start: s.t, end: e, length: e - s.t, startsWith: s.kind,
-      onBeat: off == null ? null : Math.abs(off) <= BEAT_TOL, beatOffset: off, palette: shotPalette(rows.slice(s.k, k1)), lurch: shotLurch(rows, s.k, k1, rate) };
+      onBeat: off == null ? null : Math.abs(off) <= shotWeights().beat.tol, beatOffset: off, palette: shotPalette(rows.slice(s.k, k1)), lurch: shotLurch(rows, s.k, k1, rate) };
   });
   const lens = shots.map(s => s.length);
   const avg = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
@@ -529,20 +553,20 @@ const ms = x => `${Math.round(Math.abs(x) * 1000)} ms`;
 const lagWords = x => (Math.abs(x) < 0.0055 ? 'right on it' : `${ms(x)} ${x > 0 ? 'late' : 'early'} on average`);
 // Fewer on the beat than chance, and sitting near the half-beat on average:
 // placed between the beats on purpose (an off-beat edit), not merely loose.
-const between = (x, period) => x.on < x.of * x.chance && x.spread >= 0.375 * period;
-const luck = p => (p < 0.05 ? `not luck (p ${p < 0.001 ? '< 0.001' : p.toFixed(3)})` : `could be luck (p ${p.toFixed(2)})`);
+const between = (x, period) => x.on < x.of * x.chance && x.spread >= shotWeights().beat.offBeatSpread * period;
+const luck = p => (p < shotWeights().beat.luckP ? `not luck (p ${p < 0.001 ? '< 0.001' : p.toFixed(3)})` : `could be luck (p ${p.toFixed(2)})`);
 export function syncLines(s) {
   const period = 60 / s.beat.bpm, parts = [];
   const o = s.onBeat;
   if (o?.of) {
     parts.push(`cuts sit ${ms(o.spread)} from the nearest beat on average (chance ${ms(period / 4)})`);
     if (o.on) parts.push(`the on-beat cuts land ${lagWords(o.lag)}`);
-    if (o.of >= 3) parts.push(between(o, period) ? 'they fall between the beats (off-beat)' : `the count is ${luck(o.p)}`);
+    if (o.of >= shotWeights().beat.minCuts) parts.push(between(o, period) ? 'they fall between the beats (off-beat)' : `the count is ${luck(o.p)}`);
   }
   const m = s.motionOnBeat;
   if (m?.coarse) parts.push(`motion hits not timed: samples too far apart to place them within a beat (${ms(m.tol)} window, ${(m.chance * 100).toFixed(0)}% by chance); watch with --rate 10`);
   else if (m && !m.of) parts.push('no big changes of motion inside shots to land on the beat');
-  else if (m) parts.push(`${m.on} of ${m.of} big changes of motion inside shots on a beat (within ${ms(m.tol)}), against ${Math.round(m.of * m.chance * 10) / 10} by chance, ${ms(m.spread)} from a beat on average${m.of < 3 ? '' : between(m, period) ? ', between the beats (off-beat)' : `, ${luck(m.p)}`}`);
+  else if (m) parts.push(`${m.on} of ${m.of} big changes of motion inside shots on a beat (within ${ms(m.tol)}), against ${Math.round(m.of * m.chance * 10) / 10} by chance, ${ms(m.spread)} from a beat on average${m.of < shotWeights().beat.minCuts ? '' : between(m, period) ? ', between the beats (off-beat)' : `, ${luck(m.p)}`}`);
   return parts.length ? [`- beat sync: ${parts.join('; ')}`] : [];
 }
 

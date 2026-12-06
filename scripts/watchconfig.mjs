@@ -77,7 +77,7 @@ export const GENERAL = Object.freeze({
 });
 
 /**
- * Kept for callers of 0.3.2: `tuned` and TUNABLE were the hook's first way in
+ * Deprecated, kept for callers of 0.3.2 until 0.4: `tuned` and TUNABLE were the hook's first way in
  * (#56). Since R-150 every read's weights go through scripts/watchweights.mjs
  * (`defineWeights`, `weightsFor`), with the same config shape; a run no longer
  * calls these.

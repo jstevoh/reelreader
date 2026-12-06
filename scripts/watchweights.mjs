@@ -66,7 +66,9 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watchaudio.mjs', './watchcard.mjs', './watchcuts.mjs', './watchhook.mjs', './watchpace.mjs', './watchrepeat.mjs',
+  './watch.mjs', './watchaudio.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
+  './watchdesign.mjs', './watchending.mjs', './watchfaces.mjs', './watchfootage.mjs', './watchhook.mjs', './watchmode.mjs', './watchoverall.mjs', './watchpace.mjs', './watchphysics.mjs', './watchplatform.mjs',
+  './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchshots.mjs', './watchstory.mjs', './watchstructure.mjs', './watchtext.mjs', './watchwords.mjs',
 ]);
 
 const SECTIONS = new Map(); // name -> { defaults, about }
@@ -148,6 +150,9 @@ export function weightsFor(name) {
   return value;
 }
 
+/** Whether a section is registered (its module loaded): for a read that borrows another's rule. */
+export const hasWeights = name => SECTIONS.has(name);
+
 /** A program's own weights, `{ section: { key: value } }`, over the config's; null clears them. */
 export function useWeights(w) {
   if (w != null && !isObj(w)) throw new Error('useWeights wants an object of sections');
@@ -205,7 +210,7 @@ export async function command(args = []) {
     if (i >= 0) { const { useConfig } = await import('./watchconfig.mjs'); useConfig(args[i + 1]); }
     const secs = await allWeights();
     if (args.includes('--about')) {
-      for (const k of [...secs.keys()].sort()) console.log(`${k.padEnd(12)} ${secs.get(k).about}`);
+      for (const k of [...secs.keys()].sort()) console.log(`${k.padEnd(Math.max(...[...secs.keys()].map(x => x.length)))} ${secs.get(k).about}`);
       return 0;
     }
     if (i >= 0) {

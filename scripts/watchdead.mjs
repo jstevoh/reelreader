@@ -81,8 +81,18 @@
  */
 
 import { TW, TH } from './watchcuts.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const DEAD = Object.freeze({ near: 0.5, far: 2.0, newPct: 0.8, soundFloor: -45, rise: 6, riseWin: 0.128, hold: 0.6, minSec: 2.0, minSamples: 3, silentDb: -50 });
+/**
+ * The read's numbers, adjustable through the config's `weights.deadStretches`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150). DEAD is the
+ * defaults, kept as the package's API since 0.3.2; a run reads deadWeights().
+ * The frame and hop of the onset detector (N, HOP) and its 3 dB re-arm are how
+ * an onset is found, not where a bar sits, so they stay constants.
+ */
+export const deadWeights = defineWeights('deadStretches', { near: 0.5, far: 2.0, newPct: 0.8, soundFloor: -45, rise: 6, riseWin: 0.128, hold: 0.6, minSec: 2.0, minSamples: 3, silentDb: -50 },
+  'stretches with nothing new in the picture or the sound (watchdead.mjs)');
+export const DEAD = deadWeights.defaults;
 
 const SR = 8000, N = 256, HOP = 128;
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return (s / a.length) * 100; };
@@ -95,7 +105,7 @@ const r3 = v => Math.round(v * 1000) / 1000;
  * the frames in the `riseWin` before it, in the plain or the pre-emphasised
  * reading. After an onset, the next waits for a 3 dB dip and 144 ms.
  */
-export function soundOnsets(pcm, o = DEAD) {
+export function soundOnsets(pcm, o = deadWeights()) {
   if (!pcm || pcm.length < N) return [];
   const F = Math.floor((pcm.length - N) / HOP) + 1;
   const plain = new Float64Array(F), emph = new Float64Array(F);
@@ -143,7 +153,7 @@ export function soundOnsets(pcm, o = DEAD) {
  * to, sec, sound }], count, deadSec, deadShare, longestSec, firstAt,
  * pictureHoldShare } or null with under four samples.
  */
-export function deadStretchRead({ thumbs, rows, rate, pcm = null, from = 0 }, o = DEAD) {
+export function deadStretchRead({ thumbs, rows, rate, pcm = null, from = 0 }, o = deadWeights()) {
   const n = Math.min(thumbs.length, rows.length);
   if (n < 4 || !(rate > 0)) return null;
   const near = Math.max(1, Math.round(o.near * rate)), far = Math.max(near, Math.round(o.far * rate));

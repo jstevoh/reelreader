@@ -51,6 +51,17 @@
  */
 
 import { toWork } from './watchimage.mjs';
+import { defineWeights } from './watchweights.mjs';
+
+/**
+ * The read's bars, adjustable through the config's `weights.quality`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): the 8-bit levels
+ * that count as blown and crushed, and where the blur's word turns from sharp
+ * to a little soft to soft. The working width and the flattest-80% share of
+ * the noise estimate are how the measures are taken, so they stay constants.
+ */
+export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55 },
+  'picture quality: clipped levels and the blur words (watchquality.mjs)');
 
 /** The working width the stills are read at. */
 export const QUALITY_WIDTH = 1280;
@@ -106,9 +117,9 @@ export function noiseSigma(L, w, h) {
 
 /** The measures of one still (a working image from toWork). */
 export function qualityFrame(img) {
-  const { L, w, h } = img;
+  const { L, w, h } = img, { clipHigh, clipLow } = qualityWeights();
   let hi = 0, lo = 0;
-  for (let p = 0; p < L.length; p++) { const v = L[p] * 255; if (v >= 250) hi++; else if (v <= 5) lo++; }
+  for (let p = 0; p < L.length; p++) { const v = L[p] * 255; if (v >= clipHigh) hi++; else if (v <= clipLow) lo++; }
   return { blur: blurRatio(L, w, h), noise: noiseSigma(L, w, h), clipHigh: hi / L.length, clipLow: lo / L.length };
 }
 
@@ -152,7 +163,8 @@ const pc = x => (x == null ? '–' : `${(100 * x).toFixed(1)}%`);
 /** Lines for summary.md, with the footage check's compression figures beside them. */
 export function qualityLines(q, footage = null) {
   if (!q || !q.stills) return [];
-  const blurWord = b => (b == null ? '' : b < 0.4 ? ' (sharp)' : b < 0.55 ? ' (a little soft)' : ' (soft)');
+  const { blurSharp, blurSoft } = qualityWeights();
+  const blurWord = b => (b == null ? '' : b < blurSharp ? ' (sharp)' : b < blurSoft ? ' (a little soft)' : ' (soft)');
   return [
     '## Picture quality',
     '',

@@ -63,6 +63,8 @@
 // viscosity the frames do not carry. And a camera that moves makes its own
 // whole-field motion, which is why that part is measured and set apart.
 
+import { defineWeights } from './watchweights.mjs';
+
 /** Average-pool an RGB24 frame to a luminance image k times smaller, as bytes. */
 function poolLum(px, W, H, k) {
   const w = Math.floor(W / k), h = Math.floor(H / k), out = new Uint8Array(w * h);
@@ -625,7 +627,32 @@ function bestAngle(A, B, cx, cy, lo, hi, step, m) {
  * nothing). The bar sits at 0.75, under the good take's least; a clip turns
  * when 60% of its pairs do (the turned take's 81%), 80% of them one way.
  */
-const TURN_RATIO = 0.75, TURN_PAIRS = 0.6, TURN_SENSE = 0.8;
+const TURN_D = Object.freeze({ ratio: 0.75, pairs: 0.6, sense: 0.8 });
+
+/**
+ * The physics read's bars, adjustable through the config's `weights.physics`
+ * (scripts/watchweights.mjs, docs/weights.md, PLAN R-150): the rigid turn's
+ * three bars above (`turn`), the words' bands (`words.<measure>`: the upper
+ * edges of each word but the last), the steady-turn and drift bars, and the
+ * gap steps between two clips. The block match's own bars (SEED_SLACK,
+ * APERTURE, MIN_ROWS) are how the flow is measured and stay constants; the
+ * real shows are measurements, not settings (the card's bands take their place
+ * in a config: `weights.card.bands`). The technique guesses' bars move with
+ * the words' vocabulary (PLAN R-150d).
+ */
+export const physicsWeights = defineWeights('physics', {
+  turn: { ...TURN_D },
+  words: { own: [0.5, 2, 6, 15], div: [-0.02, 0.02], carried: [0.2, 0.5, 0.75], spectrum: [-2.8, -1.8], turnover: [0.5, 2, 6] },
+  curlMin: 0.01, turnPeriodMax: 120, driftMin: 0.3,
+  steps: { carried: 0.15, spectrum: 0.4, wholeShare: 0.2, curl: 0.05 },
+  ratioStep: 1.5,
+}, 'the physics read: the rigid turn, the flow words, the gap steps (watchphysics.mjs)', (v, where) => {
+  for (const [k, list] of Object.entries(v.words)) {
+    if (list.length !== physicsWeights.defaults.words[k].length || list.some((x, i) => i && x <= list[i - 1])) throw new Error(`${where}.words.${k} should be ${physicsWeights.defaults.words[k].length} rising numbers, got ${JSON.stringify(list)}`);
+  }
+});
+/** A band()'s cuts from its upper edges and its words, the last open. */
+const cutsOf = (edges, words) => words.map((w, i) => [i < edges.length ? edges[i] : Infinity, w]);
 
 /**
  * Find a rigid turn: the whole picture (a dish, a glass, a rolling camera)
@@ -635,6 +662,7 @@ const TURN_RATIO = 0.75, TURN_PAIRS = 0.6, TURN_SENSE = 0.8;
  * against no move or the best shift) }.
  */
 export function findTurn(F, { rate, title = [], shotOf, mask2 = null }) {
+  const { ratio: TURN_RATIO, pairs: TURN_PAIRS, sense: TURN_SENSE } = physicsWeights().turn;
   const n = F.length;
   if (n < 4) return null;
   const Q = F.map(halve), w = Q[0].w, h = Q[0].h;
@@ -930,26 +958,27 @@ const band = (x, cuts) => { if (x == null || !Number.isFinite(x)) return ''; for
 
 /** The physics section of summary.md. */
 export function physicsLines(p) {
+  const P = physicsWeights(), B = P.words;
   const own = p.own.med;
-  const pace = band(own, [[0.5, 'nearly still'], [2, 'slow, viscous drift'], [6, 'flowing'], [15, 'brisk'], [Infinity, 'fast, churning']]);
+  const pace = band(own, cutsOf(B.own, ['nearly still', 'slow, viscous drift', 'flowing', 'brisk', 'fast, churning']));
   const curl = p.curl.med;
   // Rotation period of a solid turn: curl = 2Ω.
-  const period = curl && Math.abs(curl) > 0.01 ? (4 * Math.PI) / Math.abs(curl) : null;
+  const period = curl && Math.abs(curl) > P.curlMin ? (4 * Math.PI) / Math.abs(curl) : null;
   // The structure read's motion layers (watchdepth.mjs) say when the curl is
   // a camera glide's parallax: near and far moving at two speeds leave a
   // shear in this one affine fit, half of which is rotation by arithmetic.
   const glide = /^glide/.test(p.motionKind ?? '');
-  const turn = glide ? 'no turn: the curl is a camera glide\'s parallax (see motion layers)' : period != null && period < 120 ? `turning ${curl < 0 ? 'anticlockwise' : 'clockwise'} on screen, about one turn in ${f(period, 0)} s` : 'no steady turn';
+  const turn = glide ? 'no turn: the curl is a camera glide\'s parallax (see motion layers)' : period != null && period < P.turnPeriodMax ? `turning ${curl < 0 ? 'anticlockwise' : 'clockwise'} on screen, about one turn in ${f(period, 0)} s` : 'no steady turn';
   const dv = p.div.med;
-  const spread = band(dv, [[-0.02, 'drawing in (converging)'], [0.02, 'neither spreading nor drawing in'], [Infinity, 'spreading out (diverging), as from a pour or a press']]);
+  const spread = band(dv, cutsOf(B.div, ['drawing in (converging)', 'neither spreading nor drawing in', 'spreading out (diverging), as from a pour or a press']));
   const car = p.carried.med;
   // The words are the synthetic cases'; the real-show range printed beside
   // the number says where performances fall (they read low: REAL_SHOWS).
-  const carriedWord = band(car, [[0.2, 'the picture changes in place more than it moves (fading, light changes, dissolves, or diffusion outrunning flow)'], [0.5, 'part carried, part changing in place'], [0.75, 'mostly carried by the flow'], [Infinity, 'carried: the material is transported']]);
+  const carriedWord = band(car, cutsOf(B.carried, ['the picture changes in place more than it moves (fading, light changes, dissolves, or diffusion outrunning flow)', 'part carried, part changing in place', 'mostly carried by the flow', 'carried: the material is transported']));
   const sl = p.spectrum.med;
-  const spec = band(sl, [[-2.8, 'steep: smooth blobs and soft edges, little fine detail (defocus, or a coarse grid)'], [-1.8, 'a cascade: detail at every scale, falling off like stirred turbulence'], [Infinity, 'shallow: fine filaments and sharp detail all the way down, as a slowly diffusing dye stretched by flow']]);
+  const spec = band(sl, cutsOf(B.spectrum, ['steep: smooth blobs and soft edges, little fine detail (defocus, or a coarse grid)', 'a cascade: detail at every scale, falling off like stirred turbulence', 'shallow: fine filaments and sharp detail all the way down, as a slowly diffusing dye stretched by flow']));
   const vert = p.vertical;
-  const drift = vert == null || Math.abs(vert) < 0.3 ? 'no steady drift up or down' : vert > 0 ? `drifting down (${f(vert, 1)}% of the width a second): falling, pouring or a plate tilted down` : `drifting up (${f(-vert, 1)}% a second): rising, as warm wax or bubbles`;
+  const drift = vert == null || Math.abs(vert) < P.driftMin ? 'no steady drift up or down' : vert > 0 ? `drifting down (${f(vert, 1)}% of the width a second): falling, pouring or a plate tilted down` : `drifting up (${f(-vert, 1)}% a second): rising, as warm wax or bubbles`;
   const turnover = p.turnover;
   const lifeLine = `- **lifetime**: ${p.lifetime != null ? `a picture stays like itself for about ${f(p.lifetime, 1)} s (correlation with itself falls to a half)${realNote('lifetime', p.lifetime)}` : `longer than the clip shows (longest shot ${f(p.longestShot, 0)} s)`}`;
   const specLine = p.spectrum?.reliable === false
@@ -978,7 +1007,7 @@ export function physicsLines(p) {
       : `- **rotation**: curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}): ${turn}`,
     `- **spreading**: divergence median ${f(dv, 3)}/s (${f(p.div.p10, 3)} to ${f(p.div.p90, 3)}): ${spread}`,
     `- **carried**: ${f(car, 2)} (${f(p.carried.p10, 2)} to ${f(p.carried.p90, 2)}, over ${p.carried.n} changing pairs)${realNote('carried', car, 2)} of the change from one sample to the next (the grain, about ${f(p.noiseFloor, 1)} grey levels of it, taken out) is the flow moving material: ${carriedWord}`,
-    `- **turnover**: ${turnover != null ? `${f(turnover, 1)} s for the flow to carry a form across its own size${realNote('turnover', turnover)}` : '–'}${turnover != null ? `, ${band(turnover, [[0.5, 'churning'], [2, 'lively'], [6, 'unhurried'], [Infinity, 'stately, viscous']])}` : ''}`,
+    `- **turnover**: ${turnover != null ? `${f(turnover, 1)} s for the flow to carry a form across its own size${realNote('turnover', turnover)}` : '–'}${turnover != null ? `, ${band(turnover, cutsOf(B.turnover, ['churning', 'lively', 'unhurried', 'stately, viscous']))}` : ''}`,
     lifeLine,
     specLine,
     `- **drift**: ${drift}`,
@@ -987,7 +1016,7 @@ export function physicsLines(p) {
 
 /** Structured physics gaps between `ref` and `cur`, biggest first. */
 export function physicsGaps(ref, cur) {
-  const rows = [];
+  const rows = [], P = physicsWeights();
   const skipped = [];
   const add = (key, label, a, b, kind, words, reliable = true) => {
     if (!reliable) { skipped.push(label); return; }
@@ -995,10 +1024,10 @@ export function physicsGaps(ref, cur) {
     let size, say;
     if (kind === 'ratio') {
       if (a <= 0 || b <= 0) return;
-      size = Math.abs(Math.log(b / a)) / Math.log(1.5);
+      size = Math.abs(Math.log(b / a)) / Math.log(P.ratioStep);
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? `${f(b / a, 1)}× ${words[0]}` : `${f(a / b, 1)}× ${words[1]}`}`;
     } else {
-      size = Math.abs(b - a) / kind;
+      size = Math.abs(b - a) / P.steps[key];
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? words[0] : words[1]}`;
     }
     rows.push({ key, label, ref: a, cur: b, size, direction: b < a ? 'raise' : 'lower', words, say });

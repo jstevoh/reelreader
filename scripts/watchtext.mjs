@@ -77,10 +77,24 @@ import path from 'node:path';
 import { savePng } from './watchimage.mjs';
 import { whichBin } from './watchtools.mjs';
 import { anyOf } from './watchffmpeg.mjs';
+import { defineWeights } from './watchweights.mjs';
 
-export const TEXT = Object.freeze({
+/**
+ * How the frames are decoded and cut into cells: how the read is computed,
+ * not where a bar sits, so these stay constants (scripts/watchweights.mjs,
+ * "What is not here").
+ */
+const SIZES = Object.freeze({
   height: 360,      // lines every frame is decoded at
   cell: 6,          // pixels a side of a cell
+  readHeight: 720,  // lines the frames a piece is read from are decoded at
+});
+
+/**
+ * Every bar the read judges with, adjustable through the config's
+ * `weights.text` (scripts/watchweights.mjs, docs/weights.md, PLAN R-150).
+ */
+export const textWeights = defineWeights('text', {
   edge: 56,         // a step of this much grey (0..255) over two pixels is a stroke's edge
   across: 4,        // edges across (a vertical stroke) a cell needs, of 36 pixels
   down: 2,          // edges down (a horizontal stroke or a round) a cell needs
@@ -101,8 +115,19 @@ export const TEXT = Object.freeze({
   minConf: 20,      // a reader's confidence (0..100) for a word to count (the reading as a whole is then judged on its mean)
   minLine: 60,      // a reading's mean confidence for it to be words at all (readWords)
   maxRead: 40,      // pieces read at most (the longest first)
-  readHeight: 720,  // lines the frames a piece is read from are decoded at
-});
+}, 'on-screen text: what is a line of text, when it is the same words, when a reading is words (watchtext.mjs)');
+
+/** Every setting at its default, the package's API since 0.3.2: the sizes and the weights. */
+export const TEXT = Object.freeze({ ...SIZES, ...textWeights.defaults });
+
+let nowFor = null, nowVal = TEXT;
+/** TEXT with the weights in force: TEXT itself when they are the defaults. */
+export function textNow() {
+  const w = textWeights();
+  if (w === textWeights.defaults) return TEXT;
+  if (w !== nowFor) { nowFor = w; nowVal = Object.freeze({ ...SIZES, ...w }); }
+  return nowVal;
+}
 
 /**
  * TEXT with a run's own values over it (the owner, 2026-12-05: every weight
@@ -112,13 +137,13 @@ export const TEXT = Object.freeze({
  * default, so a typo cannot pass for a tuned run. No `over` is TEXT itself.
  */
 export function textOptions(over) {
-  if (over == null) return TEXT;
+  if (over == null) return textNow();
   if (typeof over !== 'object' || Array.isArray(over)) throw new Error('text weights: expected an object of numbers');
   for (const [k, v] of Object.entries(over)) {
     if (!(k in TEXT)) throw new Error(`text weights: no such setting "${k}" (one of ${Object.keys(TEXT).join(', ')})`);
     if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`text weights: ${k} is ${JSON.stringify(v)}, not a number`);
   }
-  return Object.freeze({ ...TEXT, ...over });
+  return Object.freeze({ ...textNow(), ...over });
 }
 
 /** Samples a second: four for a short clip, two for most, fewer past ten minutes, so a watch never decodes more than 1500 frames for this. */
@@ -133,7 +158,7 @@ export function textRate(span) {
  * The text lines in one grey frame: [{ x, y, w, h } in cells, profile: the
  * signature sameWords compares] with the frame's cell grid { cw, ch }.
  */
-export function findLines(g, W, H, o = TEXT) {
+export function findLines(g, W, H, o = textNow()) {
   const C = o.cell, cw = Math.floor(W / C), ch = Math.floor(H / C);
   let r = linesAt(g, W, H, C, cw, ch, o.edge, o.contrast, o);
   // A busy picture (noise, foliage, a fractal) is texty almost everywhere at
@@ -240,7 +265,7 @@ const overlap = (a, b) => {
  * seen fewer than TEXT.minSeen times are dropped. Returns [{ from, to, seen,
  * box (cells), at (index of the sample its box was widest in) }].
  */
-export function trackPieces(samples, step, o = TEXT) {
+export function trackPieces(samples, step, o = textNow()) {
   const open = [], done = [];
   samples.forEach((s, i) => {
     const used = new Set();
@@ -426,7 +451,7 @@ const greyPng = (file, img) => { const rgb = Buffer.alloc(img.W * img.H * 3); fo
  * each (a string, '' for none read) and returns the reader's name, or null
  * when there is none (the pieces keep `words: null`).
  */
-export function readWords(pieces, { env = process.env, platform = process.platform, o = TEXT } = {}) {
+export function readWords(pieces, { env = process.env, platform = process.platform, o = textNow() } = {}) {
   const reader = findReader(env, platform);
   if (!reader) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reelreader-text-'));
@@ -514,7 +539,7 @@ function greyAt({ ff, seek, pre = '', from = 0, times, height }) {
  * as watch.mjs decodes with. Returns { pieces, ...textSummary, reader,
  * rate, lines } (lines for summary.md).
  */
-export async function textRead({ ff, seek, pre = '', from = 0, span, env = process.env, platform = process.platform, o = TEXT }) {
+export async function textRead({ ff, seek, pre = '', from = 0, span, env = process.env, platform = process.platform, o = textNow() }) {
   const t0 = Date.now(), rate = textRate(span), step = 1 / rate;
   const samples = []; let W = 0, cw = 0, ch = 0;
   await decodeGrey({ ff, seek, pre, rate, height: o.height }, (g, i, w, h) => {

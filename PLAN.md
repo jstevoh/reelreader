@@ -43,6 +43,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.1 | TransNet V2 as an optional cut reader (R-89, R-124..R-126), faces on screen and beat sync (R-129, R-140) | ~~shipped~~ 2026-12-05 |
 | 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-151), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
 | 0.3.3 | loops and endings (R-156), weights anyone can change (R-150a), and the release's `reuse_ci` option (R-7c) | ~~shipped~~ 2026-12-05 |
+| 0.3.4 | weights everywhere, the rest (R-150b, R-150c) | ~~shipped~~ 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -784,16 +785,19 @@ summary. `reelreader weights` prints every default as a config. Every key in `do
   byte: four runs (a made clip with a dissolve and sound, a silent made clip read as liquid, the
   README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
   `node scripts/watchweightstest.mjs` (24 checks).
-- **R-150b** open: the remaining modules' numbers: physics, design, structure, footage, camera,
-  shot scale (MIN_SCORE, NMS_IOU, SCALES), shots (beat sync BEAT_TOL, ACCENT_*, the 0.375-period
-  off-beat bar and p < 0.05; lurch LURCH_*), overall, mode, quality, story, words' compare steps,
-  and watch.mjs's shape() bars.
-- **R-150c** open: the reads in flight, each with its object of defaults already taking an
-  override: `hook` (HOOK, #56, whose `tuned()` in watchconfig.mjs this replaces with the same
-  config shape), `deadStretches` (DEAD, #55), `compare` (minRef, low, high, #57), `platform`
-  (#61), `ending` (ENDING, #62), `text` (TEXT, textOptions, #59), `faces` (YAW, PITCH_FRONT,
-  PITCH, EXPR_MIN_PX, EXPR_MAX, #58). Each becomes `defineWeights('<name>', <object>)`, listed
-  in WEIGHTED, documented in docs/weights.md (watchweightstest (e) fails until it is).
+- **R-150b** in two parts. ~~Part one~~ shipped: `camera` (pan, zoom, roll, shake bars, smoothing, the residual and read bars), `scale` (MIN_SCORE, NMS_IOU, the half-a-shot face share, each size's start), `mode` (the three cues, and the one cue a page covers), `quality` (clip levels, blur words), `overall` (the arc's thirds, surges, peak, rest, drift, sync), `story` (cite slack, reach, the look-closer stills), `words` (COMPARE_SPECS steps, the 1.5x and 8% steps) and `shape` (watch.mjs: swells, calm, hues a frame, reorganisations; the words' hue rule follows it). Four runs, 58 files, 0 differ; watchweightstest (h). ~~Part two~~ shipped: `footage` (bars, title cards, overlays), `design` (the words' bands as rising lists, checked; stretched, the lines' angle, the gap steps), `physics` (the rigid turn, the flow words, the steady-turn and drift bars, the gap steps; the block match's bars stay constants) and `structure` (edge profiles, the illustrated index's scales, the cells' words). watchweightstest (i). Defaults byte for byte, and no slower (27.2 s against 27.9 s for the four runs).
+- **R-150d** open: the words' own BANDS in watchwords.mjs (45 tests, the vocabulary of skills/reelreader/watch-words.md, which a change must keep in step) and the physics read's technique guesses (guessTechniques). Also a gap: `overall.still` and `freeze.still` are one floor in two keys; one key read by both would be cleaner.
+- ~~**R-150c**~~ shipped: the newer reads, each a section: `compare` (minRef, the 10th/90th
+  call-outs), `deadStretches` (DEAD), `ending` (ENDING, plus the 0.5 s and 0.25 s sound tails,
+  the seam's 2 steps and the fade's from-levels, which were literals), `faces` (YAW, PITCH_FRONT,
+  PITCH, EXPR_MIN_PX, EXPR_MAX), `platform` (the checks' bars: screen and length slack, the
+  loudness room and peak bar, the box share, the crowded bar; the platforms' own numbers stay a
+  sourced table, R-137), `shots` (beat tol, luck p, the off-beat 0.375, the 3-cut minimum, the
+  tempo finder's bars, ACCENT_*, LURCH_*, the palette share) and `text` (TEXT's bars; the decode
+  sizes stay constants; `textNow()` is TEXT with the weights in force). The hook was already on
+  `hookWeights` (R-150a); watchconfig's `tuned()`/TUNABLE stay exported for 0.3.2 callers,
+  unused, to go at 0.4. Defaults byte for byte: four runs, 58 files, 0 differ.
+  `node scripts/watchweightstest.mjs` (33 checks, (g) one per new section).
 - ~~**R-140**~~ shipped: faces on screen, turned to the camera, and expression (the owner's
   2026-12-05 list, item 6). `scripts/watchfaces.mjs` reads the frames the shot scale read already
   decoded: screen time (each shot's share of frames with a face, weighted by its length),

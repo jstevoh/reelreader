@@ -67,6 +67,30 @@
 // itself matters. Plain loops over typed arrays: a ten-minute clip is a
 // thousand samples and this adds a few seconds to the watch.
 
+import { defineWeights } from './watchweights.mjs';
+
+/**
+ * The words' bands and the gap steps, adjustable through the config's
+ * `weights.design` (scripts/watchweights.mjs, docs/weights.md, PLAN R-150).
+ * `words.<measure>` lists the upper edges of each word but the last (so a list
+ * keeps its length and rises); `stretched` is the across/down ratio named
+ * stretched; `linesFrom` the coherence from which the lines' angle is said;
+ * `steps.<key>` each difference gap's just-noticeable step, `ratioStep` the
+ * scales' (1.5x). The measures themselves are how the picture is read and stay code.
+ */
+export const designWeights = defineWeights('design', {
+  words: { colourfulness: [15, 33, 45, 59, 82, 109], hueGap: [45, 90, 150], edgeWidth: [0.4, 1, 2.5], coherence: [0.3, 0.5, 0.7], elongation: [0.3, 0.55, 0.8], symmetry: [0.3, 0.6, 0.85] },
+  stretched: 1.4, linesFrom: 0.5,
+  steps: { colourfulness: 15, coloured: 0.15, hueSpread: 0.2, warm: 0.2, lumMean: 0.08, rms: 0.05, coherence: 0.12, elongation: 0.15, mirror: 0.2, spread: 0.06 },
+  ratioStep: 1.5,
+}, 'the design words and the design gaps between two clips (watchdesign.mjs)', (v, where) => {
+  for (const [k, list] of Object.entries(v.words)) {
+    if (list.length !== designWeights.defaults.words[k].length || list.some((x, i) => i && x <= list[i - 1])) throw new Error(`${where}.words.${k} should be ${designWeights.defaults.words[k].length} rising numbers, got ${JSON.stringify(list)}`);
+  }
+});
+/** Each word's band from its upper edges and its words, the last open: band()'s cuts. */
+const cutsOf = (edges, words) => words.map((w, i) => [i < edges.length ? edges[i] : Infinity, w]);
+
 const HUE12 = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
 
 /** Hue in degrees, saturation and value of an 8-bit RGB triple (hue -1 when grey). */
@@ -387,20 +411,21 @@ const range = (st, fmt = f) => (st ? `${fmt(st.med)} (${fmt(st.p10)} to ${fmt(st
  * the forms' shape in general words: lobes and cells are a liquid's.
  */
 export function designLines(s, { liquid = true } = {}) {
+  const D = designWeights(), B = D.words;
   const M = s.colourfulness?.med;
-  const vivid = band(M, [[15, 'not colourful'], [33, 'slightly colourful'], [45, 'moderately colourful'], [59, 'averagely colourful'], [82, 'quite colourful'], [109, 'highly colourful'], [Infinity, 'extremely colourful']]);
+  const vivid = band(M, cutsOf(B.colourfulness, ['not colourful', 'slightly colourful', 'moderately colourful', 'averagely colourful', 'quite colourful', 'highly colourful', 'extremely colourful']));
   const gap = s.hueGap?.med;
-  const harmony = gap == null ? 'one hue' : band(gap, [[45, 'analogous'], [90, 'near-analogous'], [150, 'triadic'], [Infinity, 'complementary']]);
+  const harmony = gap == null ? 'one hue' : band(gap, cutsOf(B.hueGap, ['analogous', 'near-analogous', 'triadic', 'complementary']));
   const ew = s.edgeWidth?.med;
-  const edges = band(ew, [[0.4, 'crisp'], [1, 'clean'], [2.5, 'soft'], [Infinity, 'very soft, blurred']]);
+  const edges = band(ew, cutsOf(B.edgeWidth, ['crisp', 'clean', 'soft', 'very soft, blurred']));
   const coh = s.coherence?.med;
-  const lines = band(coh, liquid ? [[0.3, 'no grain: blobs and texture going every way'], [0.5, 'some flow lines'], [0.7, 'flow lines: filaments and combed streaks'], [Infinity, 'strongly linear: streaks or stripes']]
-    : [[0.3, 'no grain: shapes and texture going every way'], [0.5, 'some lines in one direction'], [0.7, 'lines: edges and streaks mostly one way'], [Infinity, 'strongly linear: streaks or stripes']]);
+  const lines = band(coh, cutsOf(B.coherence, liquid ? ['no grain: blobs and texture going every way', 'some flow lines', 'flow lines: filaments and combed streaks', 'strongly linear: streaks or stripes']
+    : ['no grain: shapes and texture going every way', 'some lines in one direction', 'lines: edges and streaks mostly one way', 'strongly linear: streaks or stripes']));
   const el = s.elongation?.med;
-  const shape = band(el, liquid ? [[0.3, 'threads and filaments'], [0.55, 'elongated lobes'], [0.8, 'rounded forms'], [Infinity, 'round cells and discs']]
-    : [[0.3, 'long, thin lines'], [0.55, 'elongated shapes'], [0.8, 'rounded shapes'], [Infinity, 'round shapes']]);
+  const shape = band(el, cutsOf(B.elongation, liquid ? ['threads and filaments', 'elongated lobes', 'rounded forms', 'round cells and discs']
+    : ['long, thin lines', 'elongated shapes', 'rounded shapes', 'round shapes']));
   const sym = Math.max(s.mirror?.med ?? -1, s.halfTurn?.med ?? -1);
-  const symWord = band(sym, [[0.3, 'free, asymmetric'], [0.6, 'loosely balanced'], [0.85, 'clearly symmetric'], [Infinity, 'kaleidoscopic']]);
+  const symWord = band(sym, cutsOf(B.symmetry, ['free, asymmetric', 'loosely balanced', 'clearly symmetric', 'kaleidoscopic']));
   const sx = s.scaleX?.med, sy = s.scaleY?.med;
   const thirdNames = ['top left', 'top', 'top right', 'left', 'centre', 'right', 'bottom left', 'bottom', 'bottom right'];
   const ti = s.thirds ? s.thirds.indexOf(Math.max(...s.thirds)) : -1;
@@ -414,8 +439,8 @@ export function designLines(s, { liquid = true } = {}) {
     `- **hues**: ${s.hues.map(([n, v]) => `${n} ${pc(v)}`).join(', ') || 'none'}; coloured ${range(s.coloured, pc)} of the frame; the two strongest ${f(gap, 0)}° apart, ${harmony}; spread ${range(s.hueSpread, x => f(x, 2))} (0 one hue, 1 all); warm ${range(s.warm, pc)} of the colour`,
     `- **light**: mean luminance ${range(s.lumMean, x => f(x, 2))}; 5th to 95th percentile ${f(s.p5?.med, 2)} to ${f(s.p95?.med, 2)}; RMS contrast ${range(s.rms, x => f(x, 2))}`,
     `- **edges**: ${s.edgeWidth?.reliable === false ? 'unreliable (compression)' : `${range(s.edgeWidth, x => `${f(x, 2)}%`)} of the frame's width, ${edges}; ${range(s.edgeShare, pc)} of the frame on an edge`}`,
-    `- **scale**: ${(s.scaleX?.reliable === false || s.scaleY?.reliable === false) ? 'unreliable (compression)' : `forms hold together over ${f(sx, 1)}% of the width across and ${f(sy, 1)}% down${sx && sy ? ` (${sx / sy > 1.4 ? 'stretched across' : sy / sx > 1.4 ? 'stretched down' : 'about even'})` : ''}; 10th to 90th across ${f(s.scaleX?.p10, 1)} to ${f(s.scaleX?.p90, 1)}%`}`,
-    `- **flow lines**: coherence ${range(s.coherence, x => f(x, 2))}, ${lines}${coh != null && coh >= 0.5 && s.lineAngle != null ? `, running at ${f(s.lineAngle, 0)}° (0 across, 90 up and down)` : ''}`,
+    `- **scale**: ${(s.scaleX?.reliable === false || s.scaleY?.reliable === false) ? 'unreliable (compression)' : `forms hold together over ${f(sx, 1)}% of the width across and ${f(sy, 1)}% down${sx && sy ? ` (${sx / sy > D.stretched ? 'stretched across' : sy / sx > D.stretched ? 'stretched down' : 'about even'})` : ''}; 10th to 90th across ${f(s.scaleX?.p10, 1)} to ${f(s.scaleX?.p90, 1)}%`}`,
+    `- **flow lines**: coherence ${range(s.coherence, x => f(x, 2))}, ${lines}${coh != null && coh >= D.linesFrom && s.lineAngle != null ? `, running at ${f(s.lineAngle, 0)}° (0 across, 90 up and down)` : ''}`,
     `- **forms**: ${s.forms?.reliable === false ? 'unreliable (compression)' : `${range(s.forms, x => f(x, 0))} bright forms a frame, median size ${range(s.formArea, x => `${f(x * 100, 2)}%`)} of the frame; elongation ${range(s.elongation, x => f(x, 2))}, ${shape}`}`,
     `- **symmetry**: mirror ${range(s.mirror, x => f(x, 2))}, half-turn ${range(s.halfTurn, x => f(x, 2))}: ${symWord}`,
     `- **composition**: light centred at ${s.centroid ? `${f(s.centroid[0], 2)} across, ${f(s.centroid[1], 2)} down` : '–'}, spread ${range(s.spread, x => f(x, 2))} (0 a point, about 0.4 even); most light in the ${ti >= 0 ? thirdNames[ti] : '–'} third (${s.thirds ? pc(s.thirds[ti]) : '–'})`,
@@ -441,7 +466,7 @@ const DESIGN_GAPS = [
 /** Structured design gaps between `ref` and `cur`, biggest first. */
 export function designGaps(ref, cur) {
   const rows = [];
-  const skipped = [];
+  const skipped = [], D = designWeights();
   for (const [label, key, kind, words] of DESIGN_GAPS) {
     if (ref[key]?.reliable === false || cur[key]?.reliable === false) {
       skipped.push(label);
@@ -452,10 +477,10 @@ export function designGaps(ref, cur) {
     let size, say;
     if (kind === 'ratio') {
       if (a <= 0 || b <= 0) continue;
-      size = Math.abs(Math.log(b / a)) / Math.log(1.5);
+      size = Math.abs(Math.log(b / a)) / Math.log(D.ratioStep);
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? `${f(b / a, 1)}× ${words[0]}` : `${f(a / b, 1)}× ${words[1]}`}`;
     } else {
-      size = Math.abs(b - a) / kind;
+      size = Math.abs(b - a) / D.steps[key];
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? words[0] : words[1]}`;
     }
     rows.push({ key, label, ref: a, cur: b, size, direction: b < a ? 'raise' : 'lower', words, say });

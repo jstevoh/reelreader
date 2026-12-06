@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.4 (2026-12-06)
+
+Weights everywhere, the rest: every read's bars can now be set from a named config. Additive; no
+default changes (four runs, 58 output files, 0 differ from 0.3.3, and no slower).
+
+- Weights for the newer reads (PLAN R-150c): sections `compare`, `deadStretches`, `ending`,
+  `faces`, `platform` (the checks' bars; the platforms' own numbers stay a sourced table), `shots`
+  (beat, tempo, motion hits, lurch, palette) and `text` (TEXT's bars; decode sizes stay constants).
+- Weights for the older modules (PLAN R-150b): `camera`, `scale`, `mode`, `quality`, `overall`,
+  `story`, `words` (the compare's steps), `shape` (swells, calm, hues, reorganisations), `footage`,
+  `design`, `physics` and `structure`. Word bands are rising lists, checked for length and order.
+- 252 new keys, each in `docs/weights.md`; `reelreader weights` lists 26 sections.
+- New exports: one getter per module (`cameraWeights`, `scaleWeights`, `modeWeights`,
+  `qualityWeights`, `overallWeights`, `storyWeights`, `wordsWeights`, `footageWeights`,
+  `designWeights`, `physicsWeights`, `structureWeights`, `compareWeights`, `deadWeights`,
+  `endingWeights`, `faceWeights`, `platformWeights`, `shotWeights`, `textWeights`), `textNow`,
+  `hasWeights`. Every old exported constant is kept as its default. `tuned()` and TUNABLE in
+  watchconfig.mjs are deprecated (unused since 0.3.3) and go at 0.4.
+- Still to come (PLAN R-150d): the words' vocabulary bands and the physics technique guesses.
+
 ## 0.3.3 (2026-12-05)
 
 Loops and endings, and weights anyone can change across the reads. Additive, with one narrowing:
