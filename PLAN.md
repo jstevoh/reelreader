@@ -47,6 +47,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.5 | weights everywhere, finished: the words' edges and the technique guesses (R-150d) | ~~shipped~~ 2026-12-06 |
 | 0.3.6 | two misses on the omnibrains.org NASA countdown sample: TransNet on torn tape, the report's Hook table (R-164, R-165) | releasing 2026-12-06 |
 | 0.3.7 | the frame-cadence read for jitter (R-166), and two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
+| 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | releasing 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
