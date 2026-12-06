@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.6 (2026-12-06)
+
+Two weights bugs ChromaGlass hit bumping to 0.3.5 (PLAN R-163, R-164). No default changes.
+
+- A failed config no longer sticks. `useConfig(file)` that throws (missing, not JSON, a mode that
+  is not auto, liquid or general) keeps the config before it, and a `watchVideo` that throws
+  resets the config and the program's weights to the usual search. Before, a later
+  `compareReads` or `reportCard` with no config read the bad file again and threw.
+- A module loaded twice (a `?q` cache-buster beside the plain import) no longer throws
+  `weights section "…" is defined twice`: the same defaults under the same name are one section.
+  Different defaults under one name still throw.
+- watchweightstest (k) and (l) check both.
+
 ## 0.3.5 (2026-12-06)
 
 Weights everywhere, finished (PLAN R-150d). Additive; no default changes.

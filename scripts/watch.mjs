@@ -1771,9 +1771,21 @@ export async function watchVideo(input, options = {}) {
   Object.assign(opt, DEFAULTS, options, { input });
   // A call names its own config or gets the usual search (watchconfig.mjs),
   // never the one an earlier call named.
-  useConfig(options.config || null);
-  useWeights(options.weights || null);
-  return watch();
+  try {
+    useConfig(options.config || null);
+    useWeights(options.weights || null);
+    return await watch();
+  } catch (e) {
+    // A run that fails leaves no config or weights of its own behind. Before
+    // this, a config whose weights were wrong (or a program's own) failed the
+    // run and then failed every later read of weights in the same program, a
+    // compareReads or a reportCard with no config of its own included: the
+    // bad file stayed the named config (watchweightstest (k), found by
+    // ChromaGlass on 0.3.5). The usual search, as the next call would start.
+    useWeights(null);
+    try { useConfig(null); } catch { /* a bad config in the folder: the next run says so */ }
+    throw e;
+  }
 }
 
 /**
