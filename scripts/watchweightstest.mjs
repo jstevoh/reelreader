@@ -20,6 +20,13 @@
  * (f) end to end on a made clip: watchVideo with `weights` writes design.json
  *     `weights` and a summary line; without, neither, and every other number
  *     is the same.
+ * (k) a failed run leaves nothing behind (found by ChromaGlass on 0.3.5): after
+ *     watchVideo throws on a bad config's mode, a bad config's weights or a
+ *     program's bad weights, compareReads with no config still works, and a
+ *     useConfig() that throws leaves the config before it in force.
+ * (l) a module loaded twice (a test's `?q` cache-buster beside the plain
+ *     import) defines its section twice with the same defaults: a no-op that
+ *     hands back the same weights, while different defaults are still an error.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -170,9 +177,34 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
     check('(f) with no weights: no `weights` in design.json, no line in the summary', !('weights' in da) && !/^- weights:/m.test(sa));
     check('(f) with weights: design.json names the change, the summary says whose scores these are', db.weights?.changed?.[0]?.path === 'freeze.still' && db.weights.program === true && /^- weights: 1 changed from reelreader's defaults by whoever ran it \(freeze\.still\)/m.test(sb), JSON.stringify(db.weights));
     check('(f) and the change took: the moving test card reads as a still at a bar of 1000%', da.shape?.still === false && db.shape?.still === true, `${da.shape?.still} then ${db.shape?.still}`);
+
+    // ─── (k) a failed run leaves nothing behind ──────────────────────────────
+    // ChromaGlass's watchmodetest (f) then (g): a config whose mode is "wet" made
+    // watchVideo throw, as it should, and then a compareReads with no config at
+    // all threw too, from inside the words' weights, because the bad file was
+    // still the named config and every later loadConfig() read it again.
+    const r = await watchVideo(clip, { out: path.join(dir, 'k'), quiet: true, config: none, report: false, faces: false });
+    const after = () => { try { compareReads(r, r); return 'ok'; } catch (e) { return e.message.split('\n')[0]; } };
+    const fails = async o => { try { await watchVideo(clip, { out: path.join(dir, 'k-bad'), quiet: true, report: false, faces: false, ...o }); return 'no error'; } catch (e) { return e.message.split('\n')[0]; } };
+    const badMode = cfgFile('bad-mode.json', { mode: 'wet' });
+    const e1 = await fails({ config: badMode });
+    const c1 = after();
+    check('(k) a bad mode fails the run, and compareReads after it still works', /mode is "wet"/.test(e1) && c1 === 'ok', `${e1} / ${c1}`);
+    check('(k) and the bad file is not the config any more', loadConfig().file !== badMode, String(loadConfig().file));
+    const badWeights = cfgFile('bad-weights.json', { weights: { words: { notAWeight: 1 } } });
+    const e2 = await fails({ config: badWeights });
+    const c2 = after();
+    check("(k) a config's bad weights fail the run, and compareReads after it still works", /notAWeight is not a weight/.test(e2) && c2 === 'ok', `${e2} / ${c2}`);
+    const e3 = await fails({ config: none, weights: { words: { notAWeight: 1 } } });
+    const c3 = after();
+    check("(k) a program's bad weights fail the run, and compareReads after it still works", /notAWeight is not a weight/.test(e3) && c3 === 'ok', `${e3} / ${c3}`);
+    const good = cfgFile('good.json', { weights: { freeze: { still: 7 } } });
+    useConfig(good);
+    const e4 = (() => { try { useConfig(badMode); return 'no error'; } catch (e) { return e.message; } })();
+    check('(k) a useConfig() that throws leaves the config before it in force', /mode is "wet"/.test(e4) && loadConfig().file === good && weightsFor('freeze').still === 7, `${e4.split('\n')[0]}; in force ${loadConfig().file}`);
+    useConfig(cfgFile('none3.json', {}));
   }
 }
-
 
 // ─── (g) the reads wired in stage 3 (R-150c): each one's weights take ────────
 {
@@ -349,6 +381,25 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
   useWeights(null);
   check('(j) physics.techniques.montageCuts: 8 cuts a minute is a montage at 6, not at 10', t0 === true && t1 === false, `${t0} then ${t1}`);
 }
+
+// ─── (l) a module loaded twice ───────────────────────────────────────────────
+{
+  // ChromaGlass's mutant check imports watchcard.mjs with a `?q` cache-buster
+  // while watch.mjs imports it plain: two copies of the module, one registry.
+  let err = '';
+  let again = null;
+  const busted = new URL(`watchcard.mjs?q=${Date.now()}`, import.meta.url).href;
+  try { again = await import(busted); } catch (e) { err = e.message; }
+  const { cardWeights } = await import('./watchcard.mjs');
+  check('(l) the same module loaded a second time is not an error', !err && !!again, err);
+  check('(l) and both copies read the one section', again && again.cardWeights !== cardWeights && again.cardWeights() === cardWeights() && again.cardWeights.defaults === cardWeights.defaults);
+  const d = { a: 1, deep: { b: [1, 2] } };
+  const g1 = defineWeights('twiceTest', d, 'one');
+  const g2 = defineWeights('twiceTest', { a: 1, deep: { b: [1, 2] } }, 'one');
+  check('(l) the same defaults twice give the same weights', g1() === g2() && g2.defaults === g1.defaults);
+  check('(l) different defaults under a name already taken are still an error', throws(() => defineWeights('twiceTest', { a: 2, deep: { b: [1, 2] } }), /defined twice/) && throws(() => defineWeights('twiceTest', { a: 1 }), /defined twice/));
+}
+
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
