@@ -31,13 +31,20 @@
  *       MODEL_MISSES) is held as a miss.
  *   (f) a model that cannot be had is a line, not a failure: the run goes on
  *       with the rules' cuts and says TransNet V2 did not run.
+ *   (g) torn tape is not a shot (R-164, mergeDropouts): on the made frames,
+ *       with eight frames of noise laid between shot 1 and shot 2 and the
+ *       network's two firings around them, one cut is left, at the first;
+ *       four frames of noise inside shot 3 with the picture coming back, no
+ *       cut; a steady 6-frame shot between two cuts, both cuts kept; and on
+ *       the frames as made, the cuts untouched. Without the merge the
+ *       countdown sample read 22 hard cuts, with it 18.
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readZip, readStateDict, readPth, modelBytes, prepare, predict, transitions, windows, MODEL, W, H } from './watchtransnet.mjs';
+import { readZip, readStateDict, readPth, modelBytes, prepare, predict, transitions, windows, mergeDropouts, MODEL, W, H } from './watchtransnet.mjs';
 
 /**
  * The made frames for (b) and (c): Uint8Array [160][27][48][3]. Each shot is
@@ -92,6 +99,24 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const HERE = path.dirname(fileURLToPath(import.meta.url));
   let total = 0, failed = 0;
   const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+  // (g) torn tape, before anything needs the weights.
+  {
+    const made = madeFrames(), S = W * H * 3, fr = made.frames.slice();
+    let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const tear = (a, b) => { for (let f = a; f < b; f++) for (let i = 0; i < S; i++) fr[f * S + i] = Math.round(rnd() * 255); };
+    tear(40, 48); tear(96, 100);
+    const cut = (from, to) => ({ from, to, at: to, kind: 'cut', p: 0.9 });
+    const torn = mergeDropouts([cut(39, 40), cut(47, 48), cut(95, 96), cut(99, 100)], fr, made.n, 25).transitions;
+    check('(g) eight frames of tear between two shots: one cut, at the first', torn.length === 1 && torn[0].at === 40 && torn[0].torn === 1, torn.map(v => v.at).join(', ') || 'none');
+    // A real 6-frame shot: shot 3's frames, steady, between shots 1 and 2.
+    const fr2 = made.frames.slice();
+    for (let f = 40; f < 46; f++) fr2.set(made.frames.subarray((90 + f - 40) * S, (91 + f - 40) * S), f * S);
+    const short = mergeDropouts([cut(39, 40), cut(45, 46)], fr2, made.n, 25).transitions;
+    check('(g) a steady 6-frame shot keeps both its cuts', short.length === 2, short.map(v => v.at).join(', '));
+    const clean = mergeDropouts([cut(39, 40), cut(79, 80)], made.frames, made.n, 25).transitions;
+    check('(g) the made frames\' own cuts are untouched', clean.map(v => v.at).join(',') === '40,80', clean.map(v => v.at).join(', '));
+  }
 
   const t0 = Date.now();
   const pth = await modelBytes();

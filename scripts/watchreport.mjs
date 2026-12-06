@@ -273,6 +273,7 @@ figure{margin:12px 0}figcaption{color:var(--dim);font-size:.88rem;margin-top:6px
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}img.wide{min-width:720px;max-width:none;width:100%}
 table{border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}
 th,td{border-bottom:1px solid var(--rule);padding:4px 10px;text-align:left;white-space:nowrap}
+td.prose{white-space:normal;min-width:14em;overflow-wrap:anywhere}
 code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:#0000004d;padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
 details>summary{cursor:pointer;color:var(--accent);margin:4px 0}
 footer{color:var(--dim);font-size:.85rem;margin-top:28px}
