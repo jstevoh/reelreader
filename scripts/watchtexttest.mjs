@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { textRead, textRate, sameWords, classify, otsuGrey, findReader, textOptions, TEXT } from './watchtext.mjs';
+import { textRead, textRate, sameWords, classify, otsuGrey, findReader, textOptions, tesseractEnv, TEXT } from './watchtext.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -51,6 +51,8 @@ const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.word
   const g = new Uint8Array(1000); g.fill(30, 0, 600); g.fill(220, 600);
   const t = otsuGrey(g);
   check('(a) otsuGrey splits two levels between them', t >= 30 && t < 220, t);
+  // R-184: Tesseract's OpenMP threads spin against the rest of a watch; one thread a call.
+  check('(a) Tesseract runs with OMP_THREAD_LIMIT=1 unless the caller set it', tesseractEnv({ PATH: '/x' }).OMP_THREAD_LIMIT === '1' && tesseractEnv({ PATH: '/x' }).PATH === '/x' && tesseractEnv({ OMP_THREAD_LIMIT: '4' }).OMP_THREAD_LIMIT === '4');
   const thr = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
   const o2 = textOptions({ edge: 70, minW: 6 });
   check('(a) textOptions: values over the defaults, the rest kept; none is the defaults', o2.edge === 70 && o2.minW === 6 && o2.cell === TEXT.cell && textOptions() === TEXT && textOptions(null) === TEXT);
