@@ -86,7 +86,7 @@ export const audioWeights = defineWeights('audio', {
   silentDb: -45, clip: 32700, bandLoHz: 300, bandHiHz: 3400,
   minBand: 0.5, maxFlat: 0.5, maxZcr: 0.45,
   modMinDepth: 6, modMinRatio: 0.5, syllableLoHz: 3, syllableHiHz: 8, modTopHz: 15, periodicMax: 0.6,
-  fillGapSec: 0.2, minSpeechSec: 0.25,
+  fillGapSec: 0.2, minSpeechSec: 0.25, holdSec: 1.5,
   voiceShareMin: 0.02, clippedShareMin: 0.001,
 }, 'voice and music from the sound alone (watchaudio.mjs)');
 
@@ -133,6 +133,7 @@ export function audioRead(pcm, { loud = null, w = audioWeights() } = {}) {
   for (let i = 0; i < pcm.length; i++) if (pcm[i] >= CLIP || pcm[i] <= -CLIP) clipped++;
   const F = Math.floor((pcm.length - N) / HOP) + 1;
   const db = new Float64Array(F), band = new Float64Array(F), flat = new Float64Array(F), zcr = new Float64Array(F), bandDb = new Float64Array(F);
+  const NB = BAND_HI - BAND_LO + 1, bandP = new Float32Array(F * NB);
   const re = new Float64Array(N), im = new Float64Array(N);
   for (let f = 0; f < F; f++) {
     const o = f * HOP;
@@ -149,7 +150,7 @@ export function audioRead(pcm, { loud = null, w = audioWeights() } = {}) {
     let tot = 0, inBand = 0, logSum = 0, magSum = 0;
     for (let k = 1; k <= N / 2; k++) {
       const p = re[k] * re[k] + im[k] * im[k], m = Math.sqrt(p);
-      tot += p; if (k >= BAND_LO && k <= BAND_HI) inBand += p;
+      tot += p; if (k >= BAND_LO && k <= BAND_HI) { inBand += p; bandP[f * NB + k - BAND_LO] = p; }
       logSum += Math.log(m + 1e-12); magSum += m;
     }
     band[f] = tot > 0 ? inBand / tot : 0;
@@ -160,37 +161,69 @@ export function audioRead(pcm, { loud = null, w = audioWeights() } = {}) {
     bandDb[f] = Math.max(-60, 10 * Math.log10(inBand / (N * N / 4) + 1e-12));
   }
 
+  // The speech band's level again with what holds still taken out (PLAN
+  // R-178). A voice under a score: the Sintel trailer's spoken lines read
+  // "no voice", and a made voice under a held, swelling chord at the
+  // voice's own level read 0% voice where alone it reads 83%: the chord's
+  // steady energy fills the band between syllables, so the band's level no
+  // longer swings 6 dB at the syllables' pace. Each bin's power, less its
+  // own minimum over the second and a half around (minimum statistics, as a
+  // noise estimate is taken in speech enhancement: Martin 2001), in dB and
+  // averaged over the band's bins, says how far the band stands above its
+  // own floor: what comes and goes within that time, the syllables, and not
+  // a held note. In dB, so a chord's slow swell (a quarter up and down every
+  // two seconds) adds a dB or two and not the half again of its power that a
+  // difference of powers did, which buried the syllables' rate in the
+  // swell's (tried first: 0% voice still). The made voice under the chord at
+  // its own level now swings 8 to 12 dB at the syllables' pace, the chord
+  // alone 1 to 1.5 dB. A frame is voice when either level, the whole band's
+  // or this one, swings as talk does.
+  const fps = SR / HOP;
+  const MINW = Math.round(w.holdSec * fps), half = MINW >> 1, bandDbR = new Float64Array(F), dq = new Int32Array(F);
+  const resid = new Float64Array(F);
+  for (let k = 0; k < NB; k++) {
+    // A sliding minimum over ±half frames (a monotone deque, one pass).
+    let h0 = 0, h1 = 0;
+    for (let f = 0, add = 0; f < F; f++) {
+      for (; add < F && add <= f + half; add++) { const v = bandP[add * NB + k]; while (h1 > h0 && bandP[dq[h1 - 1] * NB + k] >= v) h1--; dq[h1++] = add; }
+      while (dq[h0] < f - half) h0++;
+      resid[f] += Math.max(0, 10 * Math.log10((bandP[f * NB + k] + 1e-3) / (bandP[dq[h0] * NB + k] + 1e-3))) / NB;
+    }
+  }
+  for (let f = 0; f < F; f++) bandDbR[f] = resid[f];
   // Syllable-rate modulation of the speech band's level, over 1 s windows (a 2 s window let one 0.3 s breath dominate the envelope's spectrum: on the made speech, 52% voice against 69%)
   // moved 0.128 s at a time; each frame takes the window centred nearest it.
-  const fps = SR / HOP, modOk = new Uint8Array(F);
+  const modOk = new Uint8Array(F);
   const lo = Math.round(w.syllableLoHz * MOD_N / fps), hi = Math.round(w.syllableHiHz * MOD_N / fps), all = Math.round(w.modTopHz * MOD_N / fps);
   const mr = new Float64Array(MOD_N), mi = new Float64Array(MOD_N);
-  for (let c = 0; c < F; c += MOD_STEP) {
-    const s0 = Math.max(0, Math.min(F - MOD_N, c - MOD_N / 2)), len = Math.min(MOD_N, F);
-    let mean = 0; for (let i = 0; i < len; i++) mean += bandDb[s0 + i]; mean /= len;
-    let v = 0;
-    for (let i = 0; i < MOD_N; i++) { const d = i < len ? bandDb[s0 + i] - mean : 0; v += d * d; mr[i] = d * MOD_WIN[i]; mi[i] = 0; }
-    const depth = Math.sqrt(v / len) * 2;            // about the swing, peak to trough, of a sine-like envelope
-    fft(mr, mi);
-    let syl = 0, tot = 0;
-    for (let k = 1; k <= all; k++) { const p = mr[k] * mr[k] + mi[k] * mi[k]; tot += p; if (k >= lo && k <= hi) syl += p; }
-    let ok = depth > w.modMinDepth && tot > 0 && syl / tot > w.modMinRatio;
-    // Syllables come at an uneven pace; a beat, a strum or a tremolo repeats.
-    // An envelope that matches itself shifted by 0.2 to 1 s over the three
-    // seconds around (normalised autocorrelation over periodicMax) is music,
-    // however syllable-like its rate.
-    if (ok) {
-      const p0 = Math.max(0, c + MOD_STEP / 2 - PER_N / 2), p1 = Math.min(F, p0 + PER_N), L = p1 - p0;
-      let m = 0; for (let i = p0; i < p1; i++) m += bandDb[i]; m /= L;
-      let e = 0; for (let i = p0; i < p1; i++) e += (bandDb[i] - m) ** 2;
-      let per = 0;
-      for (let lag = PER_LAG[0]; lag <= PER_LAG[1] && lag < L / 2; lag++) {
-        let cc = 0; for (let i = p0; i + lag < p1; i++) cc += (bandDb[i] - m) * (bandDb[i + lag] - m);
-        per = Math.max(per, (cc / e) * (L / (L - lag)));
+  for (const lev of [bandDb, bandDbR]) {
+    for (let c = 0; c < F; c += MOD_STEP) {
+      const s0 = Math.max(0, Math.min(F - MOD_N, c - MOD_N / 2)), len = Math.min(MOD_N, F);
+      let mean = 0; for (let i = 0; i < len; i++) mean += lev[s0 + i]; mean /= len;
+      let v = 0;
+      for (let i = 0; i < MOD_N; i++) { const d = i < len ? lev[s0 + i] - mean : 0; v += d * d; mr[i] = d * MOD_WIN[i]; mi[i] = 0; }
+      const depth = Math.sqrt(v / len) * 2;            // about the swing, peak to trough, of a sine-like envelope
+      fft(mr, mi);
+      let syl = 0, tot = 0;
+      for (let k = 1; k <= all; k++) { const p = mr[k] * mr[k] + mi[k] * mi[k]; tot += p; if (k >= lo && k <= hi) syl += p; }
+      let ok = depth > w.modMinDepth && tot > 0 && syl / tot > w.modMinRatio;
+      // Syllables come at an uneven pace; a beat, a strum or a tremolo repeats.
+      // An envelope that matches itself shifted by 0.2 to 1 s over the three
+      // seconds around (normalised autocorrelation over periodicMax) is music,
+      // however syllable-like its rate.
+      if (ok) {
+        const p0 = Math.max(0, c + MOD_STEP / 2 - PER_N / 2), p1 = Math.min(F, p0 + PER_N), L = p1 - p0;
+        let m = 0; for (let i = p0; i < p1; i++) m += lev[i]; m /= L;
+        let e = 0; for (let i = p0; i < p1; i++) e += (lev[i] - m) ** 2;
+        let per = 0;
+        for (let lag = PER_LAG[0]; lag <= PER_LAG[1] && lag < L / 2; lag++) {
+          let cc = 0; for (let i = p0; i + lag < p1; i++) cc += (lev[i] - m) * (lev[i + lag] - m);
+          per = Math.max(per, (cc / e) * (L / (L - lag)));
+        }
+        if (e > 0 && per > w.periodicMax) ok = false;
       }
-      if (e > 0 && per > w.periodicMax) ok = false;
+      for (let f = c; f < Math.min(F, c + MOD_STEP); f++) if (ok) modOk[f] = 1;
     }
-    for (let f = c; f < Math.min(F, c + MOD_STEP); f++) modOk[f] = ok ? 1 : 0;
   }
 
   const voiced = new Uint8Array(F);

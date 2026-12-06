@@ -47,7 +47,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.5 | weights everywhere, finished: the words' edges and the technique guesses (R-150d) | ~~shipped~~ 2026-12-06 |
 | 0.3.6 | two misses on the omnibrains.org NASA countdown sample: TransNet on torn tape, the report's Hook table (R-164, R-165) | releasing 2026-12-06 |
 | 0.3.7 | the frame-cadence read for jitter (R-166), and two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
-| 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | releasing 2026-12-06 |
+| 0.3.10 | words vote against liquid (R-185), the picture-in-picture squeeze (R-182), a voice under a score (R-178 part) | releasing 2026-12-06 |
+| 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
@@ -374,13 +375,13 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
-- **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker) game and app pictures read as edits and captions. Minecraft's inventory screen
+- **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker. Tried and failed for the menus, 2026-12-06: how many of a 8×6 grid's textured cells keep their pattern across the cut (Pearson's r 0.7 or more, gain-free, so a dimmed world behind a menu would keep it): the Minecraft menu's three "cuts" 0.13, 0.29, 0.00, while real cuts on a news clip with its graphics up read 0.02 to 0.55; no bar between them) game and app pictures read as edits and captions. Minecraft's inventory screen
   opening and closing over one continuous take (9.6, 14.6, 19.8 s) read as 3 cuts by both TransNet
   and the rules (9 a minute); a mod's block tooltips read as "burned-in captions, 5 of them"; tweets
   in a screen recording as "captions, 3"; a terminal line as a "title"; the stand-by card's
   ticker as "captions, 14" with 54 of its 85 text pieces unread (`words: null`); two-line
   captions on the 9:16 clip split into a "caption" and a "text" (10 captions for 6).
-- **R-178** speech under an orchestral score reads as "no voice". Sintel trailer: speech share
+- **R-178** (part shipped: the speech band's level above each bin's own floor over 1.5 s (`audio.holdSec`) is tested for the syllable swing too, so a voice under a held score is heard: made check watchaudiotest (k), the made voice under the chord at its own level, before 0% voice, after 79%; Big Buck Bunny, Spring and the stand-by card, no dialogue, 3.5, 2.6 and 0% voice before, 3.7, 3.0 and 0% after. Open: the Sintel trailer still 0.3%: at its spoken line near 1:08 the band holds 0.2 of the energy under a bass-heavy score and the line stands 4 dB above the floor, under the 6 dB swing; untimed by ear, so not tuned to it) speech under an orchestral score reads as "no voice". Sintel trailer: speech share
   0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
   trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
 - **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
@@ -396,7 +397,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   is where it fails. The Sintel trailer's 0:20–0:38 dissolve montage reads as one 18 s handheld
   shot, so the camera read measures crossfades. A fade to black and back (MusicVideo_720P-44c1,
   2.6–3.1 s) reads as two dissolves.
-- **R-182** a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
+- ~~**R-182**~~ a squeeze (the picture shrinking into a box or growing out of one) is named, and left out of the camera's moves (`camera.squeeze*`, design.json `camera.squeezes`, a "squeezes" summary line): the lecture at 17.3 to 18.2 s, before "pan left and tilt up and pull out and roll", after "squeeze into a box at the bottom right" at 4, 8 and 10 samples a second (missed at 6); six other UGC clips none (a first, looser bar gave the bike ride and a game 7 each); made check watchcameratest (h). Open: its end is read early as the box gets small (2.75 of 3.5 s on the made one), and a squeeze is not yet a shot boundary in the shot list. Was: a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
   shrinking into a box over slides) reads as no cut and a camera "pan left and tilt up and pull
   out and roll". R-10's transitions do not list a squeeze.
 - **R-183** (part shipped: a still clip prints no opening motion ratio and "the picture is still" for its shape (was 170.6× and NaN), a title-card opening says so in the hook, and where the strongest moment falls is by time, not by sample (made checks in watchpacetest (d), (g) and watchhooktest (a)). Open: the jump cut inside one framing, the calm man read as disgust (R-140d)) small wording faults (the TransNet line and the 4:3 name shipped with R-184; the rest open). TransNet's "in 237 frames (14 s)" reads as the clip's length;
@@ -407,8 +408,8 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   moment comes about halfway, at 0:18" of 50 s. A jump cut inside one framing (the made beat reel
   at 19.0 s) is not counted. Expression "mostly disgust, 0.61" on a man talking calmly
   (TelevisionClip_720P-1b61), a case for R-140d.
-- **R-185** words over most of the frame should vote against the liquid read, as faces now do (R-171); the stand-by card reads general only from its cuts.
-- **R-186** profile faces: YuNet misses a head turned away or down (the selfie at 8 to 12 s), so screen time counts frontal faces only. A body or head detector, or a profile model, would count the person.
+- ~~**R-185**~~ words up half the time or more (marks not counted) read the clip general, as faces do (`mode.maxTextShare`; the text read now runs before the mode): made check watchtexttest (k), words up 90% over three passed cues read general and say so, a title up 20% stays liquid. Was: words over most of the frame should vote against the liquid read, as faces now do (R-171); the stand-by card reads general only from its cuts.
+- **R-186** profile faces: YuNet misses a head turned away or down (the selfie at 8 to 12 s), so screen time counts frontal faces only. A body or head detector, or a profile model, would count the person. Needs a second model run by watchscale's own ONNX reader, which knows only YuNet's operators: its own piece of work (2026-12-06).
 - ~~**R-184**~~ shipped (Tesseract spawned with `OMP_THREAD_LIMIT=1`; under load 53.4 s -> 0.84 s for eight crops, idle 1.03 s -> 0.85 s). Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
   spin against each other when other work shares the cores. Eight crops took 53 s with two other
   reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it

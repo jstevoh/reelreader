@@ -87,6 +87,7 @@ import { defineWeights } from './watchweights.mjs';
 export const cameraWeights = defineWeights('camera', {
   panMin: 2, zoomMin: 0.02, rollMin: 2, shakeMin: 0.25,
   smoothSec: 1, minRunSec: 0.75, shakeWinSec: 1, residMax: 0.6, readMin: 0.5,
+  squeezeMin: 0.2, squeezeOff: 0.6, squeezeShare: 0.6,
 }, 'camera moves: pan, tilt, push, roll, handheld (watchcamera.mjs)');
 const CW = cameraWeights.defaults;
 export const PAN_MIN = CW.panMin;          // % of the width a second
@@ -194,7 +195,7 @@ export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null 
       vs.push({ x: (g.x - cx) * sc, y: (g.y - cy) * sc, u: (g.dx * sc) / dt, w: (g.dy * sc) / dt });
     }
     const fit = similarityFit(vs);
-    pairs.push({ k, t: times[k], dt, run, ...(fit ?? { tx: null, ty: null, s: null, r: null, share: null, n: vs.length }) });
+    pairs.push({ k, t: times[k], dt, run, ay: (50 * A.h) / hw, ...(fit ?? { tx: null, ty: null, s: null, r: null, share: null, n: vs.length }) });
   }
   return { rate, lag: L, pairs };
 }
@@ -233,11 +234,91 @@ function runMedian(a, h) {
  * Returns { move, parts: [{ from, to, move }], handheld, shake, pan, tilt,
  * zoom, roll, read } with the medians of the moving parts' speeds.
  */
+/**
+ * Where a pair's picture holds still while it grows or shrinks: the fixed
+ * point of its similarity motion, in % of the width from the frame's centre
+ * ({ x, y }, y down), or null when it neither grows nor turns.
+ */
+export function fixedPoint(p) {
+  const det = p.s * p.s + p.r * p.r;
+  if (!(det > 0)) return null;
+  return { x: -(p.s * p.tx + p.r * p.ty) / det, y: (p.r * p.tx - p.s * p.ty) / det };
+}
+
+/**
+ * A squeeze: the picture shrinking into a box (or growing out of one), an
+ * editor's picture-in-picture move, not the camera's.
+ * Why (PLAN R-182). A lecture (Lecture_720P-07e0, YouTube-UGC) shrinks its
+ * camera picture into a box at the bottom right over its slides at 17.5 to
+ * 18.0 s; the read called it "pan left and tilt up and pull out and roll".
+ * A camera zooms (or dollies) about the middle of its frame, the optical
+ * axis, and does so slowly: the made push in grows 6% a second, and a fast
+ * real zoom a few tens of percent. The squeeze shrank the picture 42% and
+ * 66% a second about a point at (64, 29) and (50, 29) % of the width from
+ * the centre: the frame's bottom right corner, where the box sits. So a
+ * pair that grows or shrinks by `squeezeMin` a second or more about a point
+ * `squeezeOff` or more of the way from the centre to the frame's edge
+ * (across or down) is a squeeze. A zoom that also pans moves its fixed
+ * point off the centre too, but by the pan over the zoom: 10% of the width
+ * a second over a growth of 0.2 is 50, a whip of a pan on a crash zoom,
+ * which the bar leaves to be called a squeeze.
+ */
+function squeezeOf(p, C) {
+  // And held to the fit: a box neither turns (a turn under a quarter of
+  // the growth) nor leaves most of the frame unexplained (the fit's share
+  // `squeezeShare` or more). A bike ride's and a game's shaking camera
+  // (Sports_720P-00a1, Gaming_720P-2dbe) made pairs that grew and shrank
+  // 20 to 60% a second about points off the frame, turning as much, half
+  // the blocks fitted: without these bars 7 "squeezes" each.
+  if (p.s == null || Math.abs(p.s) < C.squeezeMin || Math.abs(p.r) > 0.25 * Math.abs(p.s) || !(p.share >= C.squeezeShare)) return null;
+  const f = fixedPoint(p);
+  if (!f) return null;
+  const ay = p.ay ?? 28.125;
+  if (Math.abs(f.x) < 50 * C.squeezeOff && Math.abs(f.y) < ay * C.squeezeOff) return null;
+  const where = [Math.abs(f.y) >= ay * C.squeezeOff ? (f.y > 0 ? 'bottom' : 'top') : '', Math.abs(f.x) >= 50 * C.squeezeOff ? (f.x > 0 ? 'right' : 'left') : ''].filter(Boolean).join(' ');
+  return { into: p.s < 0, where };
+}
+
 export function shotMove(pairs, { start, end, rate }) {
   const mine = pairs.filter(p => p.t >= start - 1e-6 && p.t < end - 1e-6);
-  const good = mine.filter(p => p.tx != null);
-  const read = mine.length ? good.length / mine.length : 0, C = cameraWeights();
-  if (good.length < 2 || read < C.readMin) return { start, end, move: 'not read', parts: [], handheld: false, shake: null, read, pairs: mine.length };
+  const all = mine.filter(p => p.tx != null);
+  const read = mine.length ? all.length / mine.length : 0, C = cameraWeights();
+  if (all.length < 2 || read < C.readMin) return { start, end, move: 'not read', parts: [], handheld: false, shake: null, read, pairs: mine.length, squeezes: [] };
+  // Squeezes (squeezeOf) are left out of the camera's moves, with the pair
+  // either side in their run: the box's edges sweep through those, and the
+  // lecture's read a pan of 15% of the width a second on each.
+  // Two pairs in a row at least, shrinking (or growing) the same way about
+  // much the same place (fixed points within a fifth of the width): a box
+  // takes its time over half a second or more and goes to one corner. A
+  // single pair is most often a camera's jolt; at eight samples a second
+  // the lecture's squeeze is two.
+  const one = all.map(p => squeezeOf(p, C));
+  const fp = all.map(p => (p.s != null ? fixedPoint(p) : null));
+  const pairOk = (i, j) => one[i] && one[j] && all[i].run === all[j].run && one[i].into === one[j].into && Math.hypot(fp[i].x - fp[j].x, fp[i].y - fp[j].y) <= 20;
+  // Or one pair that leaves no doubt: twice the growth, four fifths of the
+  // blocks fitted, hardly a turn. At four samples a second the lecture's
+  // squeeze is one such pair (shrinking 55% a second, 95% fitted) and a
+  // second the box's edge has torn.
+  // And neither neighbour swings back the other way as fast: a shaking
+  // camera's jolts alternate (the bike ride at 4.25 to 4.75 s grew 30%,
+  // shrank 76%, grew 44% a second), a box does not come back.
+  const back = (i, j) => all[j] && all[j].run === all[i].run && all[j].s != null && Math.sign(all[j].s) !== Math.sign(all[i].s) && Math.abs(all[j].s) >= C.squeezeMin;
+  const strong = i => one[i] && Math.abs(all[i].s) >= 2 * C.squeezeMin && all[i].share >= 0.8 && Math.abs(all[i].r) <= 0.1 * Math.abs(all[i].s) && !back(i, i - 1) && !back(i, i + 1);
+  const sq = one.map((q, i) => (q && (pairOk(i, i - 1) || pairOk(i, i + 1) || strong(i)) ? q : null));
+  const out = new Set();
+  all.forEach((p, i) => { if (!sq[i]) return; out.add(i); for (const j of [i - 1, i + 1]) if (all[j] && all[j].run === p.run) out.add(j); });
+  const squeezes = [];
+  [...out].sort((a, b) => a - b).forEach(i => {
+    const p = all[i], last = squeezes[squeezes.length - 1];
+    if (last && last.run === p.run && last.last === i - 1) { last.to = p.t + p.dt; last.last = i; if (sq[i] && !last.where) Object.assign(last, sq[i]); }
+    else squeezes.push({ from: p.t, to: p.t + p.dt, run: p.run, last: i, ...(sq[i] ?? { into: null, where: '' }) });
+  });
+  for (const q of squeezes) { delete q.run; delete q.last; q.move = `squeeze ${q.into ? 'into' : 'out of'} a box${q.where ? ` at the ${q.where}` : ''}`; }
+  const good = all.filter((_, i) => !out.has(i));
+  if (good.length < 2) {
+    const parts = squeezes.length ? [{ from: start, to: end, move: squeezes[0].move }] : [];
+    return { start, end, move: parts.length ? parts[0].move : 'not read', parts, handheld: false, shake: null, read, pairs: mine.length, squeezes };
+  }
   const pr = rate / Math.max(1, Math.round(rate * LAG_S));   // pairs a second
   const h = Math.max(1, Math.round((C.smoothSec * pr) / 2));
   // Per run of neighbouring pairs: smooth, label, and the path's wander.
@@ -281,10 +362,25 @@ export function shotMove(pairs, { start, end, rate }) {
   }
   parts[0].from = start; parts[parts.length - 1].to = end;
   for (let i = 1; i < parts.length; i++) parts[i].from = parts[i - 1].to;
+  // The squeezes go in as parts of their own, cutting the camera's parts
+  // they fall in; a camera part left under MIN_RUN_S beside one is dropped
+  // into it.
+  for (const q of squeezes) {
+    const next = [];
+    for (const p of parts) {
+      if (p.to <= q.from || p.from >= q.to) { next.push(p); continue; }
+      if (p.from < q.from) next.push({ ...p, to: q.from });
+      if (p.to > q.to) next.push({ ...p, from: q.to, ms: p.ms });
+    }
+    next.push({ from: q.from, to: q.to, move: q.move, ms: [], squeeze: true });
+    parts = next.sort((a, b) => a.from - b.from).filter(p => p.squeeze || p.to - p.from >= C.minRunSec || next.length === 1);
+    for (let i = 1; i < parts.length; i++) parts[i].from = parts[i - 1].to;
+    parts[0].from = start; parts[parts.length - 1].to = end;
+  }
   const shake = rms(wander);
   const handheld = shake != null && shake >= C.shakeMin;
   const med = a => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
-  const moving = parts.filter(p => p.move !== 'still').flatMap(p => p.ms);
+  const moving = parts.filter(p => p.move !== 'still' && !p.squeeze).flatMap(p => p.ms);
   const speeds = {
     pan: med(moving.map(m => m.tx)), tilt: med(moving.map(m => m.ty)),
     zoom: med(moving.map(m => m.s)), roll: med(moving.map(m => m.r / DEG)),
@@ -292,7 +388,7 @@ export function shotMove(pairs, { start, end, rate }) {
   const words = parts.map(p => p.move);
   const move = words.length === 1 && words[0] === 'still' ? (handheld ? 'handheld, no move' : 'static')
     : `${handheld ? 'handheld: ' : ''}${words.join(', then ')}`;
-  return { start, end, move, parts: parts.map(({ ms, ...p }) => p), handheld, shake, ...speeds, read, pairs: mine.length };
+  return { start, end, move, parts: parts.map(({ ms, ...p }) => p), handheld, shake, ...speeds, read, pairs: mine.length, squeezes };
 }
 
 /**
@@ -304,7 +400,7 @@ export function cameraRead({ track, shots, from = 0, end }) {
   const rate = track?.rate ?? 1;
   const per = list.map(s => ({ n: s.n, ...shotMove(track?.pairs ?? [], { start: s.start, end: s.end, rate }) }));
   const readShots = per.filter(s => s.move !== 'not read');
-  const movingShots = readShots.filter(s => s.parts.some(p => p.move !== 'still'));
+  const movingShots = readShots.filter(s => s.parts.some(p => p.move !== 'still' && !p.squeeze));
   const time = {};
   let readTime = 0;
   for (const s of readShots) for (const p of s.parts) {
@@ -312,7 +408,8 @@ export function cameraRead({ track, shots, from = 0, end }) {
     for (const w of p.move.split(' and ')) time[w] = (time[w] ?? 0) + len;
   }
   const share = Object.fromEntries(Object.entries(time).map(([k, v]) => [k, readTime ? v / readTime : 0]).sort((a, b) => b[1] - a[1]));
-  const res = { shots: per, read: readShots.length, moving: movingShots.length, handheld: readShots.filter(s => s.handheld).length, share, span: (end ?? from) - from, from };
+  const squeezes = per.flatMap(s => (s.squeezes ?? []).map(q => ({ shot: s.n, ...q })));
+  const res = { shots: per, read: readShots.length, moving: movingShots.length, handheld: readShots.filter(s => s.handheld).length, share, squeezes, span: (end ?? from) - from, from };
   res.lines = cameraLines(res);
   return res;
 }
@@ -336,7 +433,7 @@ export function cameraLines(c) {
   if (!c.shots.length) return [];
   if (!c.read) return ['- camera: no shot had texture enough to follow its motion'];
   const out = [];
-  const moves = Object.entries(c.share).filter(([k]) => k !== 'still').map(([k, v]) => `${k} ${pc(v)}`);
+  const moves = Object.entries(c.share).filter(([k]) => k !== 'still' && !k.startsWith('squeeze')).map(([k, v]) => `${k} ${pc(v)}`);
   out.push(`- camera: ${c.moving} of ${c.read} shots move (${pc(c.moving / c.read)}; in Hollywood films 16% of shots in 1959, 6% in 1999)${c.handheld ? `, ${c.handheld} handheld` : ''}; still ${pc(c.share.still ?? 0)} of the runtime${moves.length ? `, ${moves.join(', ')}` : ''} (pans and tilts may be trucks and cranes, pushes may be zooms or dollies: one viewpoint cannot tell them apart)`);
   const shown = c.shots.filter(s => s.move !== 'static' && s.move !== 'not read');
   const say = s => {
@@ -347,6 +444,7 @@ export function cameraLines(c) {
     return `shot ${s.n} at ${stamp(s.start)} ${what}${fast ? ` (${fast})` : ''}`;
   };
   if (shown.length) out.push(`- camera moves: ${shown.slice(0, 12).map(say).join('; ')}${shown.length > 12 ? `; ${shown.length - 12} more in the report` : ''}`);
+  if (c.squeezes?.length) out.push(`- squeezes: ${c.squeezes.map(q => `${stamp(q.from)}–${stamp(q.to)} ${q.move.replace(/^squeeze /, 'the picture squeezed ')}`).join('; ')} (an editor's picture-in-picture move, not the camera's)`);
   return out;
 }
 

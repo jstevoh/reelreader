@@ -79,7 +79,7 @@ import { defineWeights } from './watchweights.mjs';
  * exported names are the defaults, the package's API.
  */
 export const modeWeights = defineWeights('mode', {
-  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1, maxFaceShare: 0.25,
+  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
 }, 'liquid or general: the three cues from the footage (watchmode.mjs)');
 const MD = modeWeights.defaults;
 export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;
@@ -150,10 +150,24 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
   // cues and the page. A face in one frame of eight (a reflection, a
   // detector's false find in a blob) does not.
   const faces = num(m.faces), people = faces != null && faces >= modeWeights().maxFaceShare;
-  const peopleText = people ? `a face on screen in ${Math.round(faces * (m.faceFrames ?? 1))} of ${m.faceFrames ?? 1} frames looked at (a light show has no people in it)` : '';
+  // Words up most of the time say a page, a card or a lyric video, not a
+  // light show (PLAN R-185). The stand-by card of a show (a drawn "PLEASE
+  // STAND BY" with glitch bars, text up 100% of it) read general only from
+  // its cuts; a still card would have passed every cue. `m.text` is the
+  // on-screen text read's share of the time with words up (marks, a
+  // channel's logo in a corner, not counted); at `maxTextShare` or more it
+  // overrules the cues and the page, as faces do. A title over the first
+  // seconds of a show does not.
+  const text = num(m.text), words = text != null && text >= modeWeights().maxTextShare;
+  const reasons = [
+    ...(people ? [`a face on screen in ${Math.round(faces * (m.faceFrames ?? 1))} of ${m.faceFrames ?? 1} frames looked at (a light show has no people in it)`] : []),
+    ...(words ? [`words on screen ${Math.round(text * 100)}% of the time (a light show is pictures, not a page)`] : []),
+  ];
+  const peopleText = reasons.join(', and ');
+  const vetoed = people || words;
   let liquid, by;
   if (forced === true || forced === false) { liquid = forced; by = how ?? 'flag'; }
-  else if (people) { liquid = false; by = 'footage'; }
+  else if (vetoed) { liquid = false; by = 'footage'; }
   else if (passed === cues.length) { liquid = true; by = 'footage'; }
   else if (page.length && passed >= cues.length - modeWeights().pageCovers) { liquid = true; by = 'page'; }
   else { liquid = false; by = 'footage'; }
@@ -166,12 +180,12 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
       : `Read as general footage, as asked (${by}): no physics read, report card, technique guesses or liquid words.`;
   } else if (liquid) {
     line = `Read as liquid footage: ${[...(by === 'page' ? [pageText] : []), ...yes].join('; ')}${no.length ? `; though ${no.join('; ')}` : ''}. \`--general\` reads it as general footage.`;
-  } else if (people) {
+  } else if (vetoed) {
     line = `Read as general footage, not a liquid light show: ${peopleText}${yes.length ? `, though ${yes.join('; ')}` : ''}${no.length ? `; ${no.join('; ')}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   } else {
     line = `Read as general footage, not a liquid light show: ${no.join('; ')}${pageText ? `, though ${pageText}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   }
-  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, ...(faces != null ? { faces: Math.round(faces * 100) / 100 } : {}), line };
+  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, ...(faces != null ? { faces: Math.round(faces * 100) / 100 } : {}), ...(text != null ? { text: Math.round(text * 100) / 100 } : {}), line };
 }
 
 /** The cue numbers from watch()'s reads. */

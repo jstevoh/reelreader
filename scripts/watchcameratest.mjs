@@ -28,6 +28,9 @@
  *   (e) a subject (a fifth of the frame) crossing a tripod shot at 30% of the
  *       width a second leaves it static;
  *   (f) a flat grey shot is not read (no texture to follow), not static;
+ *   (h) a picture shrunk into a box at the bottom right over a still
+ *       second picture reads still, squeeze, still (no pull out, no pan),
+ *       and a crash zoom about the centre is still a push in (R-182);
  *   (g) end to end, a 41 s film made here at 30 frames a second, eight shots
  *       (static, pan right, tilt up, push in, roll, handheld, still then pan
  *       left then still, pull out), watched at four samples a second: every
@@ -165,6 +168,46 @@ for (const rate of [2, 4, 10]) {
   const flat = new Float32Array(TW * TH).fill(128);
   const f = readMade(flat, PATHS['pan right'], { rate: 4 });
   check('(f) a flat grey shot is not read', f.move === 'not read', f.move);
+}
+
+// ─── (h) a squeeze into a box (PLAN R-182) ──────────────────────────────────
+// A lecture's camera picture shrank into a box at the bottom right over its
+// slides and read "pan left and tilt up and pull out and roll". Made here: a
+// tripod view of one texture, from 2 to 3.5 s shrunk into a box pinned to
+// the bottom right corner (to 40% of the frame), over a still second texture
+// that it uncovers. It reads still, then a squeeze into a box at the bottom
+// right, then still, with no pull out or pan; and a crash zoom about the
+// centre, growing 30% a second, is still a push in.
+{
+  const back = texture(31);
+  const box = t => 1 - 0.6 * Math.min(1, Math.max(0, (t - 2) / 1.5));
+  const F = [], times = [], rate = 4, secs = 6;
+  for (let k = 0; k < rate * secs; k++) {
+    const t = k / rate, b = box(t), w = W / 2, h = H / 2;
+    const fg = view(tex, C0, w, h, 2), bg = view(back, C0, w, h, 2), d = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      // Inside the box (its bottom right corner at the frame's), the whole
+      // camera picture shrunk by b; outside, the still second texture.
+      const bx = w - (w - x) / b, by = h - (h - y) / b;
+      let v = bg[y * w + x];
+      if (bx >= 0 && by >= 0) {
+        const x0 = Math.min(w - 2, Math.floor(bx)), y0 = Math.min(h - 2, Math.floor(by)), fx = bx - x0, fy = by - y0;
+        v = fg[y0 * w + x0] * (1 - fx) * (1 - fy) + fg[y0 * w + x0 + 1] * fx * (1 - fy) + fg[(y0 + 1) * w + x0] * (1 - fx) * fy + fg[(y0 + 1) * w + x0 + 1] * fx * fy;
+      }
+      d[y * w + x] = Math.round(Math.max(0, Math.min(255, v)));
+    }
+    F.push({ w, h, d }); times.push(t);
+  }
+  const m = shotMove(cameraTrack(F, { times, rate }).pairs, { start: 0, end: secs, rate });
+  const sq = m.parts.find(p => p.squeeze);
+  // Its start within half a second; its end inside the shrinking, as the
+  // box gets small the still picture it uncovers holds the fit, and the read
+  // ends the squeeze early (2.75 of 3.5 s here; PLAN says so).
+  check('(h) a picture shrunk into a box at the bottom right reads still, squeeze, still: no pull out, no pan',
+    m.parts.map(p => p.move).join(',') === 'still,squeeze into a box at the bottom right,still' && sq && near(sq.from, 2, 0.5) && sq.to > 2.5 && sq.to <= 4,
+    m.parts.map(p => `${p.from.toFixed(2)}–${p.to.toFixed(2)} ${p.move}`).join('; '));
+  const crash = readMade(tex, t => ({ ...C0, z: Math.exp(0.3 * t) }), { rate: 4, secs: 3 });
+  check('(h) a crash zoom about the centre, growing 30% a second, is still a push in', crash.move === 'push in' && !crash.squeezes.length, crash.move);
 }
 
 // ─── (g) end to end ─────────────────────────────────────────────────────────
