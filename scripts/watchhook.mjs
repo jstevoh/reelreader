@@ -11,7 +11,7 @@
  *
  *   face    a person on screen at once, and how big. Read from the shot
  *           scale read's opening (watchscale.mjs openingFrom, R-119): faces
- *           at 0.5, 1.5 and 2.5 s. Any face scores half; the rest grows with
+ *           every half second from 0.25 s (R-172). Any face scores half; the rest grows with
  *           its height until a face a quarter of the frame tall (a close-up
  *           on a phone held upright) scores full. A face, not a body: the
  *           detector reads faces, and a face is what the guides mean.
@@ -110,7 +110,7 @@ export function hookRead({ rows = [], from = 0, cutTimes = [], opening = null, a
     const cuts = cutTimes.filter(t => t > from && t < end).length;
     const s = r2(clamp01(mean / o.motionFull + cuts * o.cutBonus));
     c.motion = { score: s, mean: r2(mean), cuts, why: `mean change ${mean.toFixed(1)}% a sample${cuts ? `, ${cuts} cut${cuts > 1 ? 's' : ''}` : ', no cut'}` };
-  } else c.motion = { score: null, why: 'not read (fewer than two samples in the opening)' };
+  } else c.motion = { score: null, why: open.length >= 2 ? 'not read (the opening is a title card, which carries no motion of its own)' : 'not read (fewer than two samples in the opening)' };
 
   // `text` is either finds ([{ t }]) or the on-screen text read itself
   // (watchtext.mjs: its `opening.firstAt`, seconds from the window's

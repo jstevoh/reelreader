@@ -54,6 +54,9 @@ const parts = h => Object.entries(h.components).map(([k, v]) => `${k} ${v.score}
   check('(a) no text reader and no sound track: two parts left out, the rest weighted 0.5 and 0.5',
     small.used.join() === 'face,motion' && small.components.face.weight === 0.5 && small.components.motion.weight === 0.5 && small.components.text.score === null && small.components.sound.score === null && small.score === 30 && /from 2 of 4/.test(small.lines[0]),
     `${small.score}; ${small.lines[0]}`);
+  // An opening that is all title card (R-183): not "fewer than two samples".
+  const card = hookRead({ rows: rows(0).map(r => ({ ...r, title: true })) });
+  check('(a) a title-card opening: motion not read, and it says why', card.components.motion.score === null && /title card/.test(card.components.motion.why), card.components.motion.why);
   const cut = hookRead({ rows: rows(0), cutTimes: [1, 2, 5] });
   check('(a) a still opening with two cuts inside it (the third after): motion 0.5', cut.components.motion.score === 0.5 && cut.components.motion.cuts === 2, cut.components.motion.why);
   const late = hookRead({ rows: rows(0), text: [{ t: 2.2 }, { t: 4 }] }), none = hookRead({ rows: rows(0), text: [{ t: 3.5 }] });

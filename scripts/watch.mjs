@@ -93,16 +93,16 @@ import { describe } from './watchwords.mjs';
 import { detectAutocrop, analyseFootage, footageLines, footageOut } from './watchfootage.mjs';
 import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs';
 import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
-import { readMode, cueNumbers, generalMotionLines } from './watchmode.mjs';
+import { readMode, cueNumbers, generalMotionLines, liquidCues, liquidPageWords, modeWeights } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
-import { scaleRead, scaleOut } from './watchscale.mjs';
+import { scaleRead, scaleOut, faceShareOver } from './watchscale.mjs';
 import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
-import { qualityRead, qualityLines } from './watchquality.mjs';
+import { qualityRead, qualityLines, qualityWeights } from './watchquality.mjs';
 import { audioRead, audioLines } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
@@ -816,7 +816,7 @@ async function watch() {
       }
       cuts.sort((x, y) => x - y);
       cutReader = { model: tn.model, frames: tn.frames, fps: tn.fps, seconds: tn.seconds, own, torn: tn.torn ?? [],
-        line: `- cuts read by ${tn.model} (--cuts transnet): ${cuts.length - dissolves.length} hard cuts and ${dissolves.length} gradual transitions in ${tn.frames} frames (${tn.fps ? `${(tn.frames / tn.fps).toFixed(1)} s of video, ` : ''}read in ${tn.seconds.toFixed(0)} s); the rules alone found ${own.cuts} and ${own.dissolves}${tn.torn?.length ? `; ${tn.torn.length} firings on torn tape were folded into the cuts beside them (at ${tn.torn.map(d => d.t.toFixed(1)).join(', ')} s)` : ''}` };
+        line: `- cuts read by ${tn.model} (--cuts transnet): ${cuts.length - dissolves.length} hard cuts and ${dissolves.length} gradual transitions in ${tn.frames} frames (${tn.fps ? `${(tn.frames / tn.fps).toFixed(1)} s of video, ` : ''}read in ${tn.seconds.toFixed(0)} s); the rules alone found ${own.cuts} and ${own.dissolves}${tn.torn?.length ? `; ${tn.torn.length} firings on torn tape were folded into the cuts beside them (at ${tn.torn.map(d => d.t.toFixed(1)).join(', ')} s)` : ''}${tn.levels ? `; dark footage (levels ${tn.levels.lo} to ${tn.levels.hi} of 255) stretched ${tn.levels.gain}× for the model` : ''}` };
     } catch (e) {
       cutReader = { error: e.message, line: `- TransNet V2 was asked for but did not run (${e.message}); the cuts are reelreader's own` };
     }
@@ -959,6 +959,9 @@ async function watch() {
   const sh = shape({ rows: useRows, rate, span: activeSpan, cuts: activeCuts });
   const f1 = x => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(1));
   const shapeLines = [
+    // A still has no swells, calm or half-life (shape() refuses them): said
+    // so, not "NaN swells a minute, calm NaN%" (PLAN R-183).
+    sh.still || !Number.isFinite(sh.swells.perMin) ? '- shape: the picture is still, so no swells, calm or motion half-life are read' :
     `- shape: ${sh.swells.perMin.toFixed(1)} swells a minute (median gap ${f1(sh.swells.gap)} s, rise ${f1(sh.swells.rise)} s, decay ${f1(sh.swells.decay)} s, peak ${f1(sh.swells.peakOverMedian)}× the median); calm ${pct(sh.calm)} of the time; motion half-life ${f1(sh.halfLife)} s`,
     `- near black ${pct(sh.black.p5)} to ${pct(sh.black.p95)} (5th to 95th percentile); ${sh.hues} hues a frame; ${sh.reorgPerMin.toFixed(1)} composition changes and ${cutRateWords(sh.cutsPerMin, activeCuts.filter(k => useRows[k].dissolve).length, activeCuts.length)}`,
     ...(sh.sections ? [`- motion vs loudness by window: ${[1, 5, 10, 20].map(w => `${w} s ${sh.sections[w].r == null ? '–' : sh.sections[w].r.toFixed(2)}`).join(', ')}`] : []),
@@ -1012,7 +1015,17 @@ async function watch() {
   const cfgMode = loadConfig().mode;
   const [forced, how] = opt.liquid === true || opt.liquid === false ? [opt.liquid, opt.liquid ? '--liquid' : '--general']
     : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
-  const mode = readMode({ forced, how, info, m: cueNumbers({ rows: useRows, cuts: activeCuts, span: activeSpan, shape: sh, design: ds, physics: ps }) });
+  const cueM = cueNumbers({ rows: useRows, cuts: activeCuts, span: activeSpan, shape: sh, design: ds, physics: ps });
+  // Faces vote against liquid (R-171): looked for in eight frames, only
+  // when the footage's cues (or the page and all but one of them) would
+  // read it as liquid, since a general read needs no veto. A failure costs
+  // the veto, never the watch.
+  const passedCues = liquidCues(cueM).filter(c => c.ok).length;
+  if (forced == null && opt.faces && (passedCues === 3 || (passedCues >= 3 - modeWeights().pageCovers && liquidPageWords(info).length))) {
+    try { const fs_ = await faceShareOver({ ff: ff(), seek: seekArgs(), pre, from: opt.from, span }); if (fs_) { cueM.faces = fs_.share; cueM.faceFrames = fs_.frames; } }
+    catch { /* no veto */ }
+  }
+  const mode = readMode({ forced, how, info, m: cueM });
   const liquid = mode.liquid;
   const designOut = [...designLines(ds, { liquid }), '', ...stLines, '', ...qualityLines(qual, footage), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
@@ -1187,7 +1200,7 @@ async function watch() {
     ...(info ? [`${info.uploader ?? ''} · ${info.url}`, info.description ? `> ${info.description}` : '', ''] : []),
     ...numbers,
     '',
-    ...footageLines(footage),
+    ...footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }),
     '',
     ...(platform ? [...platformLines(platform), ''] : []),
     '## Read as',
@@ -1223,7 +1236,7 @@ async function watch() {
   fs.writeFileSync(path.join(out, 'summary.md'), lines.join('\n') + '\n');
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
-      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
+      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
       refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera)].filter(Boolean),
         sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }
@@ -1838,9 +1851,21 @@ export async function watchVideo(input, options = {}) {
   Object.assign(opt, DEFAULTS, options, { input });
   // A call names its own config or gets the usual search (watchconfig.mjs),
   // never the one an earlier call named.
-  useConfig(options.config || null);
-  useWeights(options.weights || null);
-  return watch();
+  try {
+    useConfig(options.config || null);
+    useWeights(options.weights || null);
+    return await watch();
+  } catch (e) {
+    // A run that fails leaves no config or weights of its own behind. Before
+    // this, a config whose weights were wrong (or a program's own) failed the
+    // run and then failed every later read of weights in the same program, a
+    // compareReads or a reportCard with no config of its own included: the
+    // bad file stayed the named config (watchweightstest (k), found by
+    // ChromaGlass on 0.3.5). The usual search, as the next call would start.
+    useWeights(null);
+    try { useConfig(null); } catch { /* a bad config in the folder: the next run says so */ }
+    throw e;
+  }
 }
 
 /**

@@ -106,6 +106,23 @@ const shuffle = x => { const y = [...x]; for (let i = y.length - 1; i > 0; i--) 
 }
 
 // Rows made by hand: rate 4, motion and loudness by time, cuts flagged.
+// ─── (g) the Overall's wording (R-183, R-180) ───────────────────────────────
+// Where the peak falls is said by time: rows that leave a title out (5 to 25
+// s of a 50 s film) put the peak at 30 s a third of the way through the
+// samples and three fifths of the way through the film. And a rest ends at
+// a cut: calm from 10 to 22 s with a cut at 16 is two rests of 6 s, not one
+// of 12.
+async function overallChecks() {
+  const { overall } = await import('./watchoverall.mjs');
+  const rows = [];
+  for (let k = 0; k < 200; k++) { const t = k / 4; if (t >= 5 && t < 25) continue; rows.push({ t, motion: Math.abs(t - 30) < 0.6 ? 12 : 1 + 0.2 * Math.sin(t), lum: 0.5, colour: 0.5 }); }
+  const o = overall({ rows, rate: 4 });
+  check('(g) a peak at 0:30 of a 50 s film with a title left out comes "about two thirds through"', near(o.arc.peakShare, 0.6, 0.02) && /about two thirds through, at 0:30/.test(o.lines.join(' ')), `${o.arc.peakShare?.toFixed(2)}: ${o.lines.find(l => /strongest/.test(l))}`);
+  const r2 = Array.from({ length: 120 }, (_, k) => { const t = k / 4; return { t, motion: t >= 10 && t < 22 ? 0.2 : 2 + Math.sin(t), lum: 0.5, colour: 0.5, cut: Math.abs(t - 16) < 1e-9 }; });
+  const o2 = overall({ rows: r2, rate: 4 });
+  check('(g) a rest ends at a cut', o2.arc.rest != null && o2.arc.rest <= 7, `rest ${o2.arc.rest} s at ${o2.arc.restAt}`);
+}
+
 function rowsFor(span, { cuts, motion, loud }) {
   const rows = [];
   for (let k = 0; k < span * 4; k++) {
@@ -124,6 +141,10 @@ function rowsFor(span, { cuts, motion, loud }) {
   check('(d) first cut at 0.5 s, three in the first 3 s', h.firstCut === 0.5 && h.cuts === 3, `${h.firstCut} ${h.cuts}`);
   check('(d) against 1/3 in an average 3 s after (one cut every 9 s)', near(h.restPerHook, 1 / 3, 1e-9), h.restPerHook.toFixed(2));
   check('(d) motion twice the rest\'s (cut samples left out), +10 dB, sound from 0.0 s', near(h.motionRatio, 2, 1e-9) && near(h.loudDiff, 10, 1e-9) && h.soundAt === 0, `${h.motionRatio} ${h.loudDiff} ${h.soundAt}`);
+  // A still clip: the rest's motion is codec noise (0.002%), no motion to
+  // hold the opening against; it printed "170.6× the rest's" (R-183).
+  const st = hookRead({ rows: rowsFor(30, { cuts: [], motion: t => (t < 3 ? 0.34 : 0.002) }), boundaries: [], from: 0, end: 30, hasSound: false });
+  check('(d) a still rest gives no motion ratio, and the line does not print one', st.motionRatio === null && !/motion in the opening/.test(paceLines({ hook: st, rhythm: { n: 1 }, sections: [] }).join('\n')), `${st.motionRatio}`);
   check('(d) under 12 s, no opening read', hookRead({ rows: rows.slice(0, 40), boundaries: cuts.slice(0, 3), from: 0, end: 10, hasSound: true }) === null);
 }
 
@@ -183,6 +204,7 @@ const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
 const ids = [...page.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 check('(f) report.html has it after the shot list, with its curve', ids[ids.indexOf('shots') + 1] === 'pace' && /aria-label="intensity over the runtime"/.test(page), ids.join(', '));
 
+await overallChecks();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
 process.exit(failed ? 1 : 0);

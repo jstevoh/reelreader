@@ -1,6 +1,55 @@
 # Changelog
 
-## Unreleased
+## 0.3.8 (2026-12-06)
+
+Fixes for the misses a test on 23 varied clips found in 0.3.5 (PLAN R-170 to R-184). Nothing
+removed; new weights keys have the old behaviour's neighbours as defaults. #75, #76 and #77 first
+shipped in 0.3.7 without notes; they are written up here.
+
+### Speed and wording (#75, first shipped in 0.3.7)
+
+- Tesseract runs one thread a call (`OMP_THREAD_LIMIT=1`, PLAN R-184): eight text crops under
+  load went from 53 s to 0.8 s, and a 20 s clip's text read from about 4 minutes to under 1.
+- The TransNet line says "X s of video, read in Y s"; a 4:3 frame is named 4:3 (part of R-183).
+
+### Freezes (#76, first shipped in 0.3.7)
+
+- A freeze needs the whole picture held (R-170): each sample's `changed`, the share of pixels
+  that moved more than 8 grey levels, must be under `freeze.read.changedBelow` (0.0001), so a
+  small figure moving on a still background is no longer a freeze. Held black is not a freeze
+  (`freeze.read.blackBelow`, R-175); a fade into held black is found as the ending's fade.
+- A clip that holds one picture from start to end is "still", not a freeze (R-176):
+  design.json `held`, a summary line, and new export `splitHeld`.
+
+### Faces, liquid, text, flicker (#77, first shipped in 0.3.7)
+
+- Faces are looked for one frame a second (at least three a shot, at most 300; `scale.every`,
+  `scale.maxFrames`) and every half second in the opening (R-172): a television clip's faces
+  0% to 25%, its hook's face score 0 to 72. A shot with a face in under half its frames says so.
+- A face in a quarter or more of the frames looked at vetoes the liquid read
+  (`mode.maxFaceShare`, R-171): a phone selfie read liquid, now general. New export
+  `faceShareOver`.
+- On-screen text: a title that grows letter by letter is one piece, and stacked caption lines
+  are one block read together (`text.sameCell`, `sameOverlap`, `sameCellW`; R-173): a lyric
+  video's text share 15% to 68%. Tesseract reads every installed language, or
+  `REELREADER_OCR_LANGS`.
+- Footage names a pumping brightness as flicker past `quality.flickerFault` (15 grey levels,
+  R-179). A still rest gives no motion ratio; the peak's place is said by time; a rest ends at a
+  cut or a fade (R-180). A title-card opening gives no hook motion score and says why; a still
+  picture says no swells are read (R-183).
+
+### Dark footage for TransNet (#78)
+
+- Dark, low-contrast footage is stretched to full range before TransNet V2 (`stretchLevels`,
+  only when the 1st to 99th percentile spans under 192 levels, gain at most 3; R-181): five
+  made 1 s dissolves on a dark animated film, before 2 of 5 and a false cut, after 5 of 5 and
+  no false cut. The summary line says when it stretched.
+
+## 0.3.7 (2026-12-06)
+
+A frame-cadence read for jitter, and two weights bugs ChromaGlass hit bumping to 0.3.5.
+
+### Frame cadence
 
 A frame-cadence read (PLAN R-166). Additive.
 
@@ -11,6 +60,19 @@ A frame-cadence read (PLAN R-166). Additive.
   `cadence: false`) skips it; its bars are the config's `weights.cadence`.
 - New module `scripts/watchcadence.mjs` (`cadenceRead`, `cadenceFromFrames`, `cadenceLines`,
   `cadenceWeights`, `CADENCE`), and its known answers in `scripts/watchcadencetest.mjs`.
+
+### Weights fixes
+
+Two weights bugs ChromaGlass hit bumping to 0.3.5 (PLAN R-168, R-169). No default changes.
+
+- A failed config no longer sticks. `useConfig(file)` that throws (missing, not JSON, a mode that
+  is not auto, liquid or general) keeps the config before it, and a `watchVideo` that throws
+  resets the config and the program's weights to the usual search. Before, a later
+  `compareReads` or `reportCard` with no config read the bad file again and threw.
+- A module loaded twice (a `?q` cache-buster beside the plain import) no longer throws
+  `weights section "…" is defined twice`: the same defaults under the same name are one section.
+  Different defaults under one name still throw.
+- watchweightstest (k) and (l) check both.
 
 ## 0.3.6 (2026-12-06)
 

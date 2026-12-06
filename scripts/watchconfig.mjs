@@ -189,8 +189,20 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
   return cfg;
 }
 
-/** Point every later `loadConfig()` at `file` (watch.mjs's `--config`). */
-export function useConfig(file) { chosen = file || null; cached = null; return loadConfig(); }
+/**
+ * Point every later `loadConfig()` at `file` (watch.mjs's `--config`). A file
+ * that fails to load (missing, not JSON, a mode that is not one) throws and is
+ * not kept: the config before it stays in force. Kept, it stuck. ChromaGlass,
+ * on 0.3.5, named a config whose mode was "wet" in one watchVideo call, which
+ * threw as it should; then a compareReads with no config at all threw the same
+ * error from inside the words' weights, because every later loadConfig() went
+ * back to the bad file (watchweightstest (k)).
+ */
+export function useConfig(file) {
+  const was = chosen;
+  chosen = file || null; cached = null;
+  try { return loadConfig(); } catch (e) { chosen = was; cached = null; throw e; }
+}
 
 /** The reference folders to try, in order, before checking which exist. */
 export function referenceTries(env = process.env, cfg = loadConfig({ env })) {

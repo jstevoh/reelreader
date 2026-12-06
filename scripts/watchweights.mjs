@@ -90,9 +90,15 @@ function deepFreeze(x) {
  */
 export function defineWeights(name, defaults, about = '', check = null) {
   if (!/^[a-z][A-Za-z0-9]*$/.test(name)) throw new Error(`weights section "${name}" is not camelCase`);
-  if (SECTIONS.has(name)) throw new Error(`weights section "${name}" is defined twice`);
   if (!isObj(defaults)) throw new Error(`weights section "${name}": defaults must be an object`);
-  SECTIONS.set(name, { defaults: deepFreeze(defaults), about, check });
+  // The same module loaded twice (a test's `?q` cache-buster beside the plain
+  // import, as ChromaGlass's mutant check does with watchcard.mjs) runs its
+  // defineWeights twice with the same defaults. That is one section, not two:
+  // the second gets a getter on the first's. Different defaults under a name
+  // already taken are two reads claiming one name, and stay an error.
+  const had = SECTIONS.get(name);
+  if (had && (JSON.stringify(had.defaults) !== JSON.stringify(defaults) || had.about !== about)) throw new Error(`weights section "${name}" is defined twice`);
+  if (!had) SECTIONS.set(name, { defaults: deepFreeze(defaults), about, check });
   const get = () => weightsFor(name);
   get.defaults = SECTIONS.get(name).defaults;
   get.section = name;
