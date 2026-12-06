@@ -310,6 +310,104 @@ misreads on liquid footage. In order within each group, groups in order.
   the camera moving; a check against the shot's own parts (does the background agree?) needs
   real footage to calibrate.
 
+### Misses on varied footage (0.3.5, 2026-12-06)
+
+Twenty-three clips run with every read on (`--cuts transnet --expressions`, Tesseract for words)
+and checked frame by frame against what is on screen: fifteen YouTube-UGC clips (CC-BY, no sound:
+lyric cards, a lyric sheet, a terminal and a phone screen recording, a lecture, news, a church
+stage with captions, a studio interview, hockey, a POV bike ride, a music video, two cartoons,
+Minecraft, a phone selfie), Blender open-movie excerpts with sound (the Sintel trailer, Spring,
+Big Buck Bunny), the ChromaGlass stand-by card, and four edits made with known answers (Tears of
+Steel with six burnt-in captions at known times, the same cropped to 9:16, five 1 s dissolves
+between Spring shots, twenty 1 s Big Buck Bunny shots cut on a 120 bpm kick). How they were made
+and every result: `docs/varied-footage.md`. Ranked by how far each would mislead a user acting on
+the report. Right on the same clips: hard cuts (Big Buck Bunny 13 of 13 within 0.1 s, Spring 15
+of 15, the cartoon sketch 3 of 3), beat sync (120 bpm, 19 of 19 made cuts on the kick, p < 0.001),
+platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-white, "no sound".
+
+- **R-170** a still, dark shot with a small figure moving in it reads as a frozen picture. Sintel
+  trailer 1:27.2–1:30.6: a locked cave-mouth shot, Sintel climbing into view at the centre (the
+  largest frame-to-frame difference 25 to 80 levels throughout, never a held frame). The summary
+  calls it "a frozen picture, the fault an audience sees first", dead stretches repeat it and
+  Overall says "the picture stops dead". A freeze needs the whole frame held, not a mean motion
+  under a floor.
+- **R-171** a face on screen does not stop the liquid read. A vertical phone selfie
+  (VerticalVideo_720P-456c: faces 67% of the running time, a medium close-up, one handheld take)
+  reads "liquid footage: coloured light on a dark ground (colourfulness 59)" and gets liquid words
+  ("lobes"). The ChromaGlass stand-by card (a drawn "PLEASE STAND BY" card with VHS glitch bars
+  and a scrolling ticker, no liquid in it) reads liquid too, from the bars and the ticker. Faces,
+  and words over most of the frame, should vote against liquid.
+- **R-172** faces are looked for in 3 frames a shot (25, 50 and 75% of it,
+  `scripts/watchscale.mjs`), so a one-shot clip is a 3-frame sample. TelevisionClip_720P-3f4c:
+  all three land on dark strobe moments, faces read 0% while a lit speaker faces the camera at
+  1.1 s and 3.1–3.4 s. NewsClip_720P-4e87: the anchor is up from 13.5 s (32%), read 18%. And the
+  scale and hook lines drop faces the detector did find: Big Buck Bunny's shot 2 (0:00.7–3.8, a
+  close-up of the rabbit) has a face in `scale.faces.perShot`, yet the summary says "14 of the
+  wide have no face found" and the hook "face 0". Sample by time (one a second), not by shot.
+- **R-173** on-screen text that moves, fades or is large is missed, and the hook scores text 0
+  over it. Lyric cards fading in and out (LyricVideo_720P-1c89): read "up 15%", all within 0–3 s;
+  cards are up about 85%. A cartoon's big "$100" and centred "Cycle Commission" box
+  (Animation_720P-13b7, 0–3.7 s and 7–13 s) missed. 3D title words "Accurate Fast" at 0.4–2.0 s
+  (NewsClip_720P-4e87) and the music video's "RETTI / BRAND NU START" at 0.0–2.3 s
+  (MusicVideo_720P-44c1) missed: both hooks say "text 0 (no words on screen)". The made caption
+  clip: 5 of 6 captions found, "Some things cannot be undone" (22–27 s, plain white on a dark
+  wall) missed, "I came back..." found for 1.5 of 5 s; up 40% against the true 57%. A logo up from
+  0.4 s read from 2.8 s (TelevisionClip_720P-1b61). Chinese (the news clip's lower third and
+  headline) is never read: Tesseract runs English only.
+- **R-174** motion that is not a camera is read as a camera move. Game mouse-look
+  (Gaming_720P-2dbe) "2 handheld, shake 1.58%"; a phone screen recording's scrolling feed
+  (VerticalVideo_720P-0f61) "handheld, push in, tilt down, shake 2.32%"; a motion-graphics wipe
+  (Animation_720P-13b7, 18.1 s) "pan left and push in and roll anticlockwise"; lyric text growing
+  on a card "push in 89%" of the runtime; a POV ride forward (Sports_720P-00a1) "pull out 60%";
+  the same Tears of Steel footage cropped to 9:16 "10 of 11 shots move" against "3 of 10" uncropped,
+  with the background still. Large text, a screen or a game, and an actor filling a narrow frame
+  should each lower the trust in a camera call.
+- **R-175** a held picture is a fault on one line and "clean" on the next. A terminal screenshot
+  and a lyric sheet (HowTo_720P-06eb, LyricVideo_720P-068d, both meant to be still) read "the
+  picture stands still 0:00.0 to 0:20.0: a frozen picture, the fault an audience sees first",
+  while "## Footage" says "clean". A whole clip held from the first frame is a still, not a
+  freeze, and the two sections must agree.
+- **R-176** a fade to black that holds black under the sound reads as a freeze and an end card.
+  Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
+  on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
+- **R-177** game and app pictures read as edits and captions. Minecraft's inventory screen
+  opening and closing over one continuous take (9.6, 14.6, 19.8 s) read as 3 cuts by both TransNet
+  and the rules (9 a minute); a mod's block tooltips read as "burned-in captions, 5 of them"; tweets
+  in a screen recording as "captions, 3"; a terminal line as a "title"; the stand-by card's
+  ticker as "captions, 14" with 54 of its 85 text pieces unread (`words: null`); two-line
+  captions on the 9:16 clip split into a "caption" and a "text" (10 captions for 6).
+- **R-178** speech under an orchestral score reads as "no voice". Sintel trailer: speech share
+  0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
+  trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
+- **R-179** "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
+  tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
+  against 0.19 on a studio clip), but "## Footage" says "clean".
+- **R-180** the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
+  near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
+  (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
+  23 s" runs across real cuts at 0:17 and 0:31.
+- **R-181** dissolves on dark animation: TransNet finds 2 of 5 made 1 s dissolves between Spring
+  shots (4.5 and 20.5 s found; 8.5, 12.5 and 16.5 missed, the 8.5 one plainly visible as the girl
+  fading into the trees). The made reels (R-84) had TransNet at 0.98; dark, low-contrast footage
+  is where it fails. The Sintel trailer's 0:20–0:38 dissolve montage reads as one 18 s handheld
+  shot, so the camera read measures crossfades. A fade to black and back (MusicVideo_720P-44c1,
+  2.6–3.1 s) reads as two dissolves.
+- **R-182** a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
+  shrinking into a box over slides) reads as no cut and a camera "pan left and tilt up and pull
+  out and roll". R-10's transitions do not list a squeeze.
+- **R-183** small wording faults. TransNet's "in 237 frames (14 s)" reads as the clip's length;
+  it is the time the model took (the clip is 7.9 s). A 4:3 frame (1280x960) is called "wide" in
+  platform fit. A clip with no motion prints "motion in the opening 170.6× the rest's",
+  "NaN swells a minute, calm NaN%". A title-card opening gives the hook "motion not read (fewer
+  than two samples in the opening)" from 30 samples (they are all marked title). "The strongest
+  moment comes about halfway, at 0:18" of 50 s. A jump cut inside one framing (the made beat reel
+  at 19.0 s) is not counted. Expression "mostly disgust, 0.61" on a man talking calmly
+  (TelevisionClip_720P-1b61), a case for R-140d.
+- **R-184** Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
+  spin against each other when other work shares the cores. Eight crops took 53 s with two other
+  reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it
+  when spawning Tesseract.
+
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
 - **R-166** ~~shipped~~ frame cadence (the owner's ChromaGlass report on 0.3.5, 2026-12-05: no
