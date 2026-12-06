@@ -237,6 +237,21 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Shots and story misreads
 
+- **R-159** the report page leaves out the platform-fit read. On the omnibrains.org Apollo 11
+  sample (0.3.5, 2026-12-06) the terminal summary has a full "Platform fit" section (4 things to
+  fix for Shorts, 3 for TikTok, 4 for Reels, 2 for YouTube) and design.json has `platform`, but
+  report.html has no such section and no word of it (grep for "Shorts" or "TikTok": 0 hits).
+  A person reading the page never sees it. It needs a report section with a source label (R-79).
+- **R-160** people seen from behind read as "no one in it". The same sample's shot 13
+  (2:26.6–2:38.8) is a crowd and a man with a film camera, backs to the lens, filling the
+  foreground. Shot scale reads it "wide, no face found" and faces read 0% of the running time,
+  which is right for faces but wrong for people. A person (body) detector beside the face
+  detector would let shot scale and screen time count people whose faces are not shown.
+- **R-161** a mounted camera shaken by what it films reads as handheld. The same sample's
+  remote cameras on the launch tower (shots 1 to 12) are bolted down and shaken by the launch.
+  reelreader calls 6 of 15 shots handheld. Shake that rises and falls with the picture's own
+  loudness or motion, with no drift between shakes, is a mount, not a hand.
+
 - **R-46** shot scale counts a shot with no face found as wide. On the testset's
   `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
   74%), roughly the reverse of the clip: shot 2 (0:00.7, a medium close-up, face plain) reads "no
@@ -941,6 +956,13 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   14 days past their first commit (here 2026-12-12) or with 100 stars, through its web issue
   form, filed by a person, not a tool: the owner files it from the drafted text after that
   date. Others (Show HN, r/ClaudeAI) only with the owner's OK. Agensi.io: declined.
+- **R-162** omnibrains.org's sample report rebuilt on 0.3.5 (2026-12-06): the same Apollo 11
+  launch (NASA, public domain) with `--cuts transnet --expressions` and a critique (61 cited
+  moments, every check passed), and the tool page names the new reads (faces and words, sound
+  and beat, opening and ending, platform fit, story and critique). ~~shipped~~ (deployed by hand
+  from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
+  and face reads come back empty on it; a NASA clip with mission audio and people would show
+  them better. Misses found on the way: R-159, R-160, R-161.
 - **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
   point at `releases/latest`, so they follow each release, but its version line does not. A
   release step that redeploys it (or a card that reads the version from npm) would close that.
