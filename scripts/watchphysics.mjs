@@ -637,8 +637,11 @@ const TURN_D = Object.freeze({ ratio: 0.75, pairs: 0.6, sense: 0.8 });
  * gap steps between two clips. The block match's own bars (SEED_SLACK,
  * APERTURE, MIN_ROWS) are how the flow is measured and stay constants; the
  * real shows are measurements, not settings (the card's bands take their place
- * in a config: `weights.card.bands`). The technique guesses' bars move with
- * the words' vocabulary (PLAN R-150d).
+ * in a config: `weights.card.bands`). `techniques` holds the bars at which
+ * guessTechniques names a way the footage was made (PLAN R-150d): each is the
+ * literal it replaced, so a run with no config guesses exactly as before. The
+ * carried bar is not here: it is the lowest real show (REAL_SHOWS), a
+ * measurement.
  */
 export const physicsWeights = defineWeights('physics', {
   turn: { ...TURN_D },
@@ -646,7 +649,8 @@ export const physicsWeights = defineWeights('physics', {
   curlMin: 0.01, turnPeriodMax: 120, driftMin: 0.3,
   steps: { carried: 0.15, spectrum: 0.4, wholeShare: 0.2, curl: 0.05 },
   ratioStep: 1.5,
-}, 'the physics read: the rigid turn, the flow words, the gap steps (watchphysics.mjs)', (v, where) => {
+  techniques: { turnWhole: 0.5, turnPeriod: 90, panWhole: 0.5, panSpeed: 2, spread: 0.03, gravity: 0.5, viscousOwn: 1.5, viscousLife: 8, fastOwn: 12, filamentEl: 0.35, filamentCoh: 0.5, cellsEl: 0.75, cellsForms: 8, mirror: 0.85, softEdge: 2.5, sharpEdge: 0.5, sharpSlope: -2.2, darkP5: 0.05, darkColour: 45, montageCuts: 6 },
+}, 'the physics read: the rigid turn, the flow words, the gap steps, the technique guesses (watchphysics.mjs)', (v, where) => {
   for (const [k, list] of Object.entries(v.words)) {
     if (list.length !== physicsWeights.defaults.words[k].length || list.some((x, i) => i && x <= list[i - 1])) throw new Error(`${where}.words.${k} should be ${physicsWeights.defaults.words[k].length} rising numbers, got ${JSON.stringify(list)}`);
   }
@@ -1102,29 +1106,30 @@ export function guessTechniques(d, p, cutsPerMin = 0) {
   const own = p?.own?.med, curl = p?.curl?.med, div = p?.div?.med, car = p?.carried?.med, sl = p?.spectrum?.med;
   const period = curl && Math.abs(curl) > 0.01 ? (4 * Math.PI) / Math.abs(curl) : null;
   const say = (w, text, why) => g.push({ w, text, why });
-  if (p?.wholeShare > 0.5 && period != null && period < 90) say(3, 'the glass or dish is turned (or the camera rotates)', `whole-field motion explains ${(p.wholeShare * 100).toFixed(0)}% of the motion, one turn in ${period.toFixed(0)} s`);
-  else if (p?.wholeShare > 0.5 && p?.whole?.med > 2) say(2.5, 'the camera pans or the plate is slid: the picture moves as one', `whole-field share ${(p.wholeShare * 100).toFixed(0)}%, ${p.whole.med.toFixed(1)}% of the width a second`);
-  if (div != null && div > 0.03) say(2, 'pours or presses: material spreading out from where it is added', `divergence ${div.toFixed(3)}/s`);
+  const T = physicsWeights().techniques;
+  if (p?.wholeShare > T.turnWhole && period != null && period < T.turnPeriod) say(3, 'the glass or dish is turned (or the camera rotates)', `whole-field motion explains ${(p.wholeShare * 100).toFixed(0)}% of the motion, one turn in ${period.toFixed(0)} s`);
+  else if (p?.wholeShare > T.panWhole && p?.whole?.med > T.panSpeed) say(2.5, 'the camera pans or the plate is slid: the picture moves as one', `whole-field share ${(p.wholeShare * 100).toFixed(0)}%, ${p.whole.med.toFixed(1)}% of the width a second`);
+  if (div != null && div > T.spread) say(2, 'pours or presses: material spreading out from where it is added', `divergence ${div.toFixed(3)}/s`);
   // Real shows read carried 0.13 to 0.23 (REAL_SHOWS): noise, the lamp and
   // superimposition pull it down. So only a clip under every real show is
   // guessed to change in place rather than flow; the old bar, 0.3, called
   // both real films digital.
   const realLow = realRange('carried')?.[0] ?? 0.3;
   if (car != null && car < realLow) say(2.5, 'the picture changes in place more than it flows, more than any real show: crossfades between layers, a colour wheel or lights cycling, dye diffusing, or a digital effect rather than transport', `carried ${car.toFixed(2)}, under the real shows' ${realLow.toFixed(2)}`);
-  if (p?.vertical != null && p.vertical > 0.5) say(1.5, 'gravity: pouring, dripping, or a plate tilted toward the bottom of the frame', `drift down ${p.vertical.toFixed(1)}% of the width a second`);
-  if (p?.vertical != null && p.vertical < -0.5) say(1.5, 'buoyancy: warm wax or oil rising, or bubbles', `drift up ${(-p.vertical).toFixed(1)}% of the width a second`);
-  if (own != null && own < 1.5 && (p.lifetime ?? Infinity) > 8) say(2, 'viscous oils (mineral oil, glycerin) moved gently, by slow heat or tilting; or footage slowed down', `own flow ${own.toFixed(2)}% a second, a picture lives ${p.lifetime != null ? `${p.lifetime.toFixed(0)} s` : 'longer than the shot'}`);
-  if (own != null && own > 12) say(1.5, 'thin, fast liquids (water-based dyes, alcohol inks) stirred or blown; or time-lapse', `own flow ${own.toFixed(1)}% a second`);
+  if (p?.vertical != null && p.vertical > T.gravity) say(1.5, 'gravity: pouring, dripping, or a plate tilted toward the bottom of the frame', `drift down ${p.vertical.toFixed(1)}% of the width a second`);
+  if (p?.vertical != null && p.vertical < -T.gravity) say(1.5, 'buoyancy: warm wax or oil rising, or bubbles', `drift up ${(-p.vertical).toFixed(1)}% of the width a second`);
+  if (own != null && own < T.viscousOwn && (p.lifetime ?? Infinity) > T.viscousLife) say(2, 'viscous oils (mineral oil, glycerin) moved gently, by slow heat or tilting; or footage slowed down', `own flow ${own.toFixed(2)}% a second, a picture lives ${p.lifetime != null ? `${p.lifetime.toFixed(0)} s` : 'longer than the shot'}`);
+  if (own != null && own > T.fastOwn) say(1.5, 'thin, fast liquids (water-based dyes, alcohol inks) stirred or blown; or time-lapse', `own flow ${own.toFixed(1)}% a second`);
   const el = med(d, 'elongation'), coh = med(d, 'coherence'), forms = med(d, 'forms');
-  if (el != null && el < 0.35 && coh != null && coh > 0.5) say(2, 'dye stretched into filaments by shear: stirring, tilting or a drawn tool through layered liquids', `elongation ${el.toFixed(2)}, flow-line coherence ${coh.toFixed(2)}`);
-  if (el != null && el > 0.75 && forms != null && forms >= 8) say(2, 'cells and droplets: immiscible oil and water broken into drops, or bubbles', `${forms.toFixed(0)} forms a frame, elongation ${el.toFixed(2)}`);
-  if (Math.max(med(d, 'mirror') ?? -1, med(d, 'halfTurn') ?? -1) > 0.85) say(2.5, 'a kaleidoscope or mirror (optical, or a digital mirror effect)', `mirror ${f(med(d, 'mirror'), 2)}, half-turn ${f(med(d, 'halfTurn'), 2)}`);
+  if (el != null && el < T.filamentEl && coh != null && coh > T.filamentCoh) say(2, 'dye stretched into filaments by shear: stirring, tilting or a drawn tool through layered liquids', `elongation ${el.toFixed(2)}, flow-line coherence ${coh.toFixed(2)}`);
+  if (el != null && el > T.cellsEl && forms != null && forms >= T.cellsForms) say(2, 'cells and droplets: immiscible oil and water broken into drops, or bubbles', `${forms.toFixed(0)} forms a frame, elongation ${el.toFixed(2)}`);
+  if (Math.max(med(d, 'mirror') ?? -1, med(d, 'halfTurn') ?? -1) > T.mirror) say(2.5, 'a kaleidoscope or mirror (optical, or a digital mirror effect)', `mirror ${f(med(d, 'mirror'), 2)}, half-turn ${f(med(d, 'halfTurn'), 2)}`);
   const ew = med(d, 'edgeWidth');
-  if (ew != null && ew > 2.5) say(1.5, 'soft focus: a projection out of focus, a soft lens, or a coarse simulation scaled up', `edge width ${ew.toFixed(1)}% of the width${sl != null ? `, spectrum ${sl.toFixed(2)}` : ''}`);
-  if (ew != null && ew < 0.5 && sl != null && sl > -2.2) say(1.5, 'sharp, in-focus macro or a high-resolution render: detail all the way down', `edge width ${ew.toFixed(2)}%, spectrum ${sl.toFixed(2)}`);
+  if (ew != null && ew > T.softEdge) say(1.5, 'soft focus: a projection out of focus, a soft lens, or a coarse simulation scaled up', `edge width ${ew.toFixed(1)}% of the width${sl != null ? `, spectrum ${sl.toFixed(2)}` : ''}`);
+  if (ew != null && ew < T.sharpEdge && sl != null && sl > T.sharpSlope) say(1.5, 'sharp, in-focus macro or a high-resolution render: detail all the way down', `edge width ${ew.toFixed(2)}%, spectrum ${sl.toFixed(2)}`);
   const dark = med(d, 'p5'), M = med(d, 'colourfulness');
-  if (dark != null && dark < 0.05 && M != null && M > 45) say(1, 'saturated colour on a dark ground: dyes lit by transmitted light (a projector) or fluorescing under UV', `5th percentile luminance ${dark.toFixed(2)}, colourfulness ${M.toFixed(0)}`);
-  if (cutsPerMin > 6) say(1, 'an edited montage: many shots, not one continuous performance', `${cutsPerMin.toFixed(1)} cuts a minute`);
+  if (dark != null && dark < T.darkP5 && M != null && M > T.darkColour) say(1, 'saturated colour on a dark ground: dyes lit by transmitted light (a projector) or fluorescing under UV', `5th percentile luminance ${dark.toFixed(2)}, colourfulness ${M.toFixed(0)}`);
+  if (cutsPerMin > T.montageCuts) say(1, 'an edited montage: many shots, not one continuous performance', `${cutsPerMin.toFixed(1)} cuts a minute`);
   return g.sort((a, b) => b.w - a.w);
 }
 
