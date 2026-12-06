@@ -6,6 +6,11 @@ government are in the public domain; this copy comes from the test images scikit
 (`skimage.data`). `scripts/watchscaletest.mjs` uses it to hold the face detector to known
 places and sizes. It is not packed: nothing in `scripts/testdata/` ships.
 
+`profile.jpg` is one frame (11.5 s) of YouTube-UGC `VerticalVideo_720P-456c`, an audio-removed
+excerpt from '💖vlog part 2💖' by 'Chaz&Finn Advice4All', licensed under CC BY 4.0 (the
+dataset's ATTRIBUTION file), scaled to 400 px high. A face in profile, which YuNet scores under
+its bar; `scripts/watchprofiletest.mjs` holds the profile model to it.
+
 `text/*.png` are lines of words for `scripts/watchtexttest.mjs`, each white with a black
 outline on a transparent strip 640 px wide, drawn once with ffmpeg's drawtext in DejaVu Sans
 Bold (the DejaVu fonts' licence lets their glyphs be rendered and shared freely). They are laid

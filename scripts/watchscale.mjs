@@ -68,7 +68,10 @@
  * What it cannot see. A shot with no face reads "wide, or no one in it":
  * a landscape, a hand at work, an animal, a product on a table and an empty
  * room are all faceless, and the detector does not say which. A face turned
- * away, in profile past about 60 degrees or under a mask is often missed. A
+ * away, in profile past about 60 degrees or under a mask is often missed by
+ * YuNet; where it finds none, a second model looks for a profile
+ * (watchprofile.mjs, R-186), and a face seen only from behind is still
+ * missed. A
  * painted, drawn or animated face is found when it is drawn like a face and
  * missed when it is not. An extreme close-up whose frame cuts off the chin or
  * brow is often missed too, and then reads "no face": the summary says so when
@@ -96,6 +99,7 @@ import path from 'node:path';
 import { anyOf } from './watchffmpeg.mjs';
 import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -275,10 +279,12 @@ const T = (shape, data = new Float32Array(shape.reduce((a, b) => a * b, 1))) => 
 function conv(x, w, b, at) {
   const [, C, H, W] = x.shape, [M, Cg, KH, KW] = w.dims;
   const g = at.group ?? 1, [sh, sw] = at.strides ?? [1, 1], [pt, pl] = at.pads ?? [0, 0, 0, 0];
+  // Dilation (a kernel spread over every dh-th row, dw-th column) is the
+  // profile model's (watchprofile.mjs: its receptive-field block has three
+  // branches at 2, 3 and 5); YuNet's and the expression model's are all 1.
   const [dh, dw] = at.dilations ?? [1, 1];
-  if (dh !== 1 || dw !== 1) throw new Error('dilated Conv not run here');
   const pb = (at.pads ?? [0, 0, 0, 0])[2], pr = (at.pads ?? [0, 0, 0, 0])[3];
-  const OH = Math.floor((H + pt + pb - KH) / sh) + 1, OW = Math.floor((W + pl + pr - KW) / sw) + 1;
+  const OH = Math.floor((H + pt + pb - (KH - 1) * dh - 1) / sh) + 1, OW = Math.floor((W + pl + pr - (KW - 1) * dw - 1) / sw) + 1;
   const y = T([1, M, OH, OW]), X = x.data, Y = y.data, Wt = w.data, Mg = M / g, plane = OH * OW;
   if (C !== Cg * g) throw new Error('Conv channels do not match');
   if (KH === 1 && KW === 1 && sh === 1 && sw === 1 && pt === 0 && pl === 0 && g === 1) {
@@ -315,11 +321,12 @@ function conv(x, w, b, at) {
         const k = Wt[((m * Cg + c) * KH + ky) * KW + kx];
         if (k === 0) continue;
         // The output columns whose input column lands inside the picture.
-        const ox0 = Math.max(0, Math.ceil((pl - kx) / sw)), ox1 = Math.min(OW, Math.floor((W - 1 + pl - kx) / sw) + 1);
+        const kxd = kx * dw, kyd = ky * dh;
+        const ox0 = Math.max(0, Math.ceil((pl - kxd) / sw)), ox1 = Math.min(OW, Math.floor((W - 1 + pl - kxd) / sw) + 1);
         for (let oy = 0; oy < OH; oy++) {
-          const iy = oy * sh - pt + ky;
+          const iy = oy * sh - pt + kyd;
           if (iy < 0 || iy >= H) continue;
-          const row = xin + iy * W - pl + kx, orow = base + oy * OW;
+          const row = xin + iy * W - pl + kxd, orow = base + oy * OW;
           for (let ox = ox0; ox < ox1; ox++) Y[orow + ox] += k * X[row + ox * sw];
         }
       }
@@ -364,10 +371,57 @@ function transpose(x, perm) {
   return y;
 }
 
+/** A weight or constant as read from the file ({ dims, data }) as a tensor ({ shape, data }). */
+const asTensor = t => (t.shape ? t : { shape: t.dims, dims: t.dims, data: t.data });
+
+/** Two same-sized tensors, or one and a single number, element by element. */
+function binary(a, b, op) {
+  const big = a.data.length >= b.data.length ? a : b, y = T(big.shape), A = a.data, B = b.data, Y = y.data;
+  if (A.length === B.length) for (let i = 0; i < Y.length; i++) Y[i] = op(A[i], B[i]);
+  else if (B.length === 1) { const q = B[0]; for (let i = 0; i < Y.length; i++) Y[i] = op(A[i], q); }
+  else if (A.length === 1) { const p = A[0]; for (let i = 0; i < Y.length; i++) Y[i] = op(p, B[i]); }
+  else throw new Error('broadcast other than of one number not run here');
+  return y;
+}
+
+/** Tensors joined along `axis`; lists of whole numbers (shapes) stay plain lists. */
+function concat(xs, axis) {
+  const s0 = xs[0].shape, ax = axis < 0 ? axis + s0.length : axis;
+  const outer = s0.slice(0, ax).reduce((p, d) => p * d, 1), inner = s0.slice(ax + 1).reduce((p, d) => p * d, 1);
+  const shape = [...s0]; shape[ax] = xs.reduce((p, x) => p + x.shape[ax], 0);
+  const ints = !(xs[0].data instanceof Float32Array), y = ints ? { shape, data: [] } : T(shape);
+  let o = 0;
+  for (let i = 0; i < outer; i++) for (const x of xs) {
+    const n = x.shape[ax] * inner, src = i * n;
+    for (let j = 0; j < n; j++) y.data[o++] = x.data[src + j];
+  }
+  return y;
+}
+
+/** Slice by attributes (opset 9): starts, ends and axes. */
+function slice(x, at) {
+  const s = x.shape, lo = s.map(() => 0), hi = [...s];
+  (at.axes ?? s.map((_, i) => i)).forEach((ax, k) => {
+    const d = s[ax], cl = v => Math.max(0, Math.min(d, v < 0 ? v + d : v));
+    // "To the end" is written as INT64_MAX, which a double reads as 2^63
+    // and the varint reader turns to -2^63: either way, past 2^62 is the end.
+    lo[ax] = cl(at.starts[k]); hi[ax] = Math.abs(at.ends[k]) >= 2 ** 62 ? d : cl(at.ends[k]);
+  });
+  const shape = s.map((_, i) => hi[i] - lo[i]), y = T(shape), n = s.length;
+  const st = new Array(n); st[n - 1] = 1; for (let i = n - 2; i >= 0; i--) st[i] = st[i + 1] * s[i + 1];
+  const idx = new Array(n).fill(0);
+  for (let o = 0; o < y.data.length; o++) {
+    let src = 0; for (let i = 0; i < n; i++) src += (lo[i] + idx[i]) * st[i];
+    y.data[o] = x.data[src];
+    for (let i = n - 1; i >= 0; i--) { if (++idx[i] < shape[i]) break; idx[i] = 0; }
+  }
+  return y;
+}
+
 /** Run a graph read by readOnnx on one input tensor. Returns every output by name. */
 export function runOnnx(g, input) {
   const env = new Map([[g.inputs.find(n => !g.init.has(n)), input]]);
-  const get = n => env.get(n) ?? g.init.get(n);
+  const get = n => env.get(n) ?? (g.init.has(n) ? asTensor(g.init.get(n)) : undefined);
   for (const nd of g.nodes) {
     const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
     let y;
@@ -375,10 +429,12 @@ export function runOnnx(g, input) {
       case 'Conv': y = conv(a, b, c, at); break;
       case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
       case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
-      case 'Add': {
-        if (a.data.length !== b.data.length) throw new Error('broadcast Add not run here');
-        y = T(a.shape); const A = a.data, Bd = b.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] + Bd[i]; break;
-      }
+      // Add, Sub, Mul and Div of two tensors the same size, or of a tensor
+      // and one number (the profile model's box decoding ends in these).
+      case 'Add': y = binary(a, b, (p, q) => p + q); break;
+      case 'Sub': y = binary(a, b, (p, q) => p - q); break;
+      case 'Mul': y = binary(a, b, (p, q) => p * q); break;
+      case 'Div': y = binary(a, b, (p, q) => p / q); break;
       case 'MaxPool': y = maxPool(a, at); break;
       case 'Resize': y = resize(a, Array.from(c.data), at); break;
       case 'Transpose': y = transpose(a, at.perm); break;
@@ -406,6 +462,44 @@ export function runOnnx(g, input) {
         const want = Array.from(b.data), total = a.data.length;
         const known = want.reduce((p, d, i) => p * (d === -1 ? 1 : d === 0 ? a.shape[i] : d), 1);
         y = T(want.map((d, i) => (d === -1 ? total / known : d === 0 ? a.shape[i] : d)), a.data); break;
+      }
+      // The rest are the profile model's (watchprofile.mjs, a PyTorch export
+      // of opset 9): batch norm left unfolded, and the arithmetic on shapes
+      // that its Reshapes are built from (Shape, Gather, Unsqueeze, Concat of
+      // whole numbers), then Softmax, Exp and Slice in the box decoding.
+      case 'BatchNormalization': {
+        const [, , , mean, vr] = nd.inputs.map(get), eps = at.epsilon ?? 1e-5, C = a.shape[1], plane = a.data.length / C;
+        y = T(a.shape);
+        for (let ch = 0; ch < C; ch++) {
+          const k = b.data[ch] / Math.sqrt(vr.data[ch] + eps), o = c.data[ch] - mean.data[ch] * k;
+          for (let i = ch * plane, e = i + plane; i < e; i++) y.data[i] = a.data[i] * k + o;
+        }
+        break;
+      }
+      case 'Constant': y = asTensor(at.value); break;
+      case 'Shape': y = { shape: [a.shape.length], data: [...a.shape] }; break;
+      case 'Gather': {
+        if ((at.axis ?? 0) !== 0 || a.shape.length !== 1) throw new Error('Gather other than of one list not run here');
+        const ix = Array.from(b.data, i => a.data[i < 0 ? i + a.data.length : i]);
+        y = { shape: b.shape.length ? [ix.length] : [], data: ix }; break;
+      }
+      case 'Unsqueeze': {
+        const shape = [...a.shape]; for (const ax of [...at.axes].sort((p, q) => p - q)) shape.splice(ax, 0, 1);
+        y = { shape, data: a.data }; break;
+      }
+      case 'Concat': y = concat(nd.inputs.map(get), at.axis); break;
+      case 'Slice': y = slice(a, at); break;
+      case 'Exp': { y = T(a.shape); for (let i = 0; i < a.data.length; i++) y.data[i] = Math.exp(a.data[i]); break; }
+      case 'Softmax': {
+        const n = a.shape[a.shape.length - 1];
+        if ((at.axis ?? -1) !== -1 && at.axis !== a.shape.length - 1) throw new Error('Softmax over another axis than the last not run here');
+        y = T(a.shape);
+        for (let i = 0; i < a.data.length; i += n) {
+          let m = -Infinity; for (let j = 0; j < n; j++) m = Math.max(m, a.data[i + j]);
+          let sum = 0; for (let j = 0; j < n; j++) sum += (y.data[i + j] = Math.exp(a.data[i + j] - m));
+          for (let j = 0; j < n; j++) y.data[i + j] /= sum;
+        }
+        break;
       }
       default: throw new Error(`operator ${nd.op} not run here`);
     }
@@ -552,7 +646,7 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
  * decode the picture again. Returns the summary { counts, closest, widest,
  * lines } or, with no detector to be had, { error, lines }.
  */
-export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, expressions = false, exprModel = null }) {
+export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, profile = null, expressions = false, exprModel = null }) {
   const t0 = Date.now();
   let g = detector;
   if (!g) {
@@ -568,15 +662,18 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // The opening's frames ride in the same decode (openingTimes).
   const open = openingTimes(from, end);
   const frames = await framesAt({ ff, seek, pre, from, times: [...times, ...open] });
+  // The second model, for faces turned away (watchprofile.mjs, R-186): run
+  // only where YuNet finds none. Without it (no network, or turned off in
+  // the config) the read goes on with YuNet alone and says so.
+  let prof = null, profError = null;
+  if (profileWeights().on) { try { prof = profile ?? await loadProfile({ env }); } catch (e) { profError = e.message; } }
+  const shotAt = t => list.findIndex(s => t >= s.start - 1e-6 && t < s.start + s.length);
   let k = 0;
   const perShot = [];
   for (let s = 0; s < list.length; s++) {
     const ff_ = picks[s].map(() => frames[k++]).filter(Boolean);
     perShot.push(ff_);
-    if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
-    const found = ff_.map(f => (f.faces = detectFaces(g, f.px, f.W, f.H)));
-    const r = shotScaleFrom(found, ff_[0].H);
-    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
+    for (const f of ff_) { f.faces ??= detectFaces(g, f.px, f.W, f.H); f.shot ??= s; }
   }
   // The opening is read from its own three frames and from every shot
   // frame inside its three seconds: Big Buck Bunny's close-up of the rabbit
@@ -584,7 +681,21 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // 2.5 s, and the hook scored "face 0" over it (PLAN R-172).
   const shotOpen = times.map((t, i) => ({ t, f: frames[i] })).filter(x => x.f && x.t < from + 3).map(x => x.f);
   const of = [...new Set([...frames.slice(times.length).filter(Boolean), ...shotOpen])];
-  const openFaces = of.map(f => f.faces ?? detectFaces(g, f.px, f.W, f.H));
+  for (const f of of) { f.faces ??= detectFaces(g, f.px, f.W, f.H); f.shot ??= shotAt(from + f.t); }
+  // Then the profile model where YuNet found none, in shots that can hold a
+  // person (profilePass), and a find with no face beside it is dropped
+  // (confirmProfiles).
+  const all = [...new Set(frames.filter(Boolean))];
+  const profRuns = prof ? profilePass(prof, all) : 0;
+  const unconfirmed = prof ? confirmProfiles(all, { share: scaleWeights().faceShare }) : 0;
+  for (let s = 0; s < list.length; s++) {
+    const ff_ = perShot[s];
+    if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
+    const found = ff_.map(f => f.faces);
+    const r = shotScaleFrom(found, ff_[0].H);
+    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
+  }
+  const openFaces = of.map(f => f.faces);
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
@@ -594,6 +705,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   let expr = exprModel, exprError = null;
   if (expressions && !expr) { try { expr = await loadExpressions({ env }); } catch (e) { exprError = e.message; } }
   const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
+  faces.profile = prof ? { runs: profRuns, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
   const sum = scaleSummary(list, opening);
   return { ...sum, faces, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
 }

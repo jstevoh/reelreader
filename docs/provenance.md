@@ -23,7 +23,7 @@ Firmest first. Each report section opens with the kinds in it and, for each, wha
 | measured | counted or computed from the pixels or sound; the same file gives the same number | timeline, numbers, sheets, shot cuts and lengths, camera flow fit, pace statistics |
 | published | a band, scale or term from a paper or book, applied to our measure | colourfulness bands (Hasler and Süsstrunk), the words' terms (Itten, Ching, Greenberg), feature-film shot figures (Cutting) |
 | fitted | bands or weights fitted to clips people rated, with the leave-one-out agreement | the report card, after `--refit` and only when the fit is used |
-| model | a trained model's output | shot scale (YuNet; a find counts at score 0.75, a shot needs faces in half its frames) |
+| model | a trained model's output | shot scale (YuNet; a find counts at score 0.75, a shot needs faces in half its frames; where it finds none, the Ultra-Light profile model at 0.7, kept only beside another face in a shot with a person) |
 | rule of thumb | a threshold, weight or name we chose, checked on made clips and a small test set | best-moment weights, "read as", the overall read, camera move names, pace sections, the card against real shows |
 | agent | written by the agent running the skill | the critique, with the check's result |
 
