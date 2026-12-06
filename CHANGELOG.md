@@ -1,7 +1,41 @@
 # Changelog
 
+## 0.3.3 (2026-12-05)
+
+Loops and endings, and weights anyone can change across the reads. Additive, with one narrowing:
+weights are read only from a config named with `--config` (or `$REELREADER_CONFIG`, or the
+library's `config`/`weights` options); a `reelreader.config.json` merely found in the folder no
+longer sets them, as it no longer sets a settings map since 0.3.0.
+
+- Weights everywhere (PLAN R-150a): `scripts/watchweights.mjs`, one `weights` block per read in a
+  named config or `watchVideo(input, { weights })` / `useWeights()`; deep merge, kinds held, an
+  unknown key stops the run with its path; a changed run says so in design.json and the summary.
+  `reelreader weights` prints every default as a config; every key is in `docs/weights.md`.
+  Sections so far: `audio`, `card`, `cuts`, `freeze`, `pace`, `repetition` and the hook. Defaults
+  byte for byte: 61 output files over four runs, 0 differ. New exports `defineWeights`,
+  `mergeWeights`, `weightsFor`, `useWeights`, `allWeights`, `checkWeights`, `defaultWeights`,
+  `WEIGHTED`; the hook's `hookWeights`.
+- Loops and endings (PLAN R-156): design.json gains `ending` { seam { jump, step, ratio,
+  seamless, crossfade, audioJumpDb, audioStepDb, audioSeamless }, ending { kind (loop, end card,
+  fade, cut to black, still, abrupt), audio (fade, silent, cut off, settles, runs on), fadeTo,
+  card, energy { tailSeconds, endsAt, motionRatio, loudnessDeltaDb, cutRatio, verdict (builds,
+  holds, trails off) } } }: whether the end runs back into the start without a jump in picture
+  or sound, how the clip ends, and whether its last stretch keeps up. Made clips of each kind
+  read as that kind (`scripts/watchendingtest.mjs`). New module `scripts/watchending.mjs`,
+  exports `endingRead`, `endingLine` and `ENDING`; `watchVideo`'s result gains `ending`.
+
 ## 0.3.2 (2026-12-05)
 
+- Every read's weights and thresholds can be changed by whoever runs reelreader (PLAN R-150a):
+  a `weights` section in a config named with `--config` or `$REELREADER_CONFIG`, or
+  `watchVideo(input, { weights })` and `useWeights()` in a program. `reelreader weights` prints
+  every default as a config to edit; `docs/weights.md` lists every key. First sections: `audio`,
+  `card`, `cuts`, `freeze`, `pace`, `repetition`. With nothing changed every output is byte for
+  byte as before; a run with changed weights adds `weights` to design.json and a line to the
+  summary. New exports: watchweights.mjs (`defineWeights`, `weightsFor`, `useWeights`,
+  `checkWeights`, `defaultWeights`, `mergeWeights`, `WEIGHTED`), `cutWeights`, `cardWeights`,
+  `paceWeights`, `repeatWeights`, `audioWeights`; `REPEAT` gains `loopScoreMin`; `paceBreaks`
+  takes `sigmaFloor`; `audioRead` takes `w` and `audioLines` a second argument.
 The new reads, part two. Every change adds fields or options; nothing was renamed or dropped.
 
 - The hook (PLAN R-141): one score out of 100 for the first 3 s from face, motion and cuts,

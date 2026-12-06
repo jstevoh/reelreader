@@ -42,6 +42,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.0 | the batch-scale release: R-111..R-118 (a user's first review) and R-119..R-123 (the same user's batch spec: ffmpeg 7.1 select depth, windowed cut refinement and `--metrics-only`, rate-invariant cuts and `motionPerSec`, voice and music from the sound, repetition and loops) | ~~shipped~~ 2026-12-05 |
 | 0.3.1 | TransNet V2 as an optional cut reader (R-89, R-124..R-126), faces on screen and beat sync (R-129, R-140) | ~~shipped~~ 2026-12-05 |
 | 0.3.2 | the new reads, part two: the hook (R-141, its text part fed by the on-screen text read), dead stretches (R-151), on-screen text (R-64, first half), platform fit (R-135), niche benchmarks (R-130), weights for the hook (R-150's start) | ~~shipped~~ 2026-12-05 |
+| 0.3.3 | loops and endings (R-156), weights anyone can change (R-150a), and the release's `reuse_ci` option (R-7c) | ~~shipped~~ 2026-12-05 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -388,6 +389,11 @@ misreads on liquid footage. In order within each group, groups in order.
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
+  default). The release ran the whole suite again, in a row, on a commit main's CI had just
+  passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
+  it waits for test.yml's push run on the same commit and publishes only if that run passed;
+  untick it, or push a tag, and the tests run in the release as before.
 - **47x-6b** half shipped (2026-12-05): every test passes on macOS with Homebrew's default ffmpeg
   (9.0.2, which has no libvorbis), 21 of 21 on the owner's M4, and now on every same-repo run
   there. Still open: ffmpeg-full.
@@ -763,6 +769,31 @@ spec of five bottlenecks, each checked against the code before it was taken:
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
 
+### Weights anyone can change (the owner, 2026-12-05)
+
+"Let's make the weights adaptable by whomever runs reelreader code. That way companies with
+internal secret data can adjust things as needed", "throughout the entire code base". One
+mechanism, `scripts/watchweights.mjs`: a `weights` section in a named config (`--config`,
+`$REELREADER_CONFIG`, `watchVideo(input, { config })`) or `watchVideo(input, { weights })` /
+`useWeights()`, one camelCase block per read; deep merge, kinds held, an unknown key fails with
+its path; a found config's weights are skipped; a changed run says so in design.json and the
+summary. `reelreader weights` prints every default as a config. Every key in `docs/weights.md`.
+
+- ~~**R-150a**~~ shipped: the mechanism, and the sections `audio`, `card` (steps, real-show
+  bands, scores), `cuts` (hard and dissolve), `freeze`, `pace`, `repetition`. Defaults byte for
+  byte: four runs (a made clip with a dissolve and sound, a silent made clip read as liquid, the
+  README's demo, the made clip read liquid at 6/s), 61 output files, 0 differ from main.
+  `node scripts/watchweightstest.mjs` (24 checks).
+- **R-150b** open: the remaining modules' numbers: physics, design, structure, footage, camera,
+  shot scale (MIN_SCORE, NMS_IOU, SCALES), shots (beat sync BEAT_TOL, ACCENT_*, the 0.375-period
+  off-beat bar and p < 0.05; lurch LURCH_*), overall, mode, quality, story, words' compare steps,
+  and watch.mjs's shape() bars.
+- **R-150c** open: the reads in flight, each with its object of defaults already taking an
+  override: `hook` (HOOK, #56, whose `tuned()` in watchconfig.mjs this replaces with the same
+  config shape), `deadStretches` (DEAD, #55), `compare` (minRef, low, high, #57), `platform`
+  (#61), `ending` (ENDING, #62), `text` (TEXT, textOptions, #59), `faces` (YAW, PITCH_FRONT,
+  PITCH, EXPR_MIN_PX, EXPR_MAX, #58). Each becomes `defineWeights('<name>', <object>)`, listed
+  in WEIGHTED, documented in docs/weights.md (watchweightstest (e) fails until it is).
 - ~~**R-140**~~ shipped: faces on screen, turned to the camera, and expression (the owner's
   2026-12-05 list, item 6). `scripts/watchfaces.mjs` reads the frames the shot scale read already
   decoded: screen time (each shot's share of frames with a face, weighted by its length),
@@ -805,6 +836,24 @@ spec of five bottlenecks, each checked against the code before it was taken:
 - **R-132** the measures the sibling reads add (hook score, dead stretches, on-screen text, faces
   to camera, platform fit) join `MEASURES` in watchcompare.mjs as they land, one line each; and
   the comparison as a section of the clip's report.html, not only compare.md.
+- ~~**R-156**~~ shipped: loops and endings (the 2026-12-05 audience list, item 7). The
+  repetition read finds a loop inside a clip; nothing asked whether the clip itself is one turn
+  of a loop, or how it ends. `scripts/watchending.mjs` reads, from the same thumbnails, rows and
+  8 kHz sound, design.json `ending`: the seam (last sample against the first, in the clip's own
+  steps near its ends; seamless at 2 steps or under; the sound's level jump against its own
+  50 ms steps), the kind of ending (loop, end card, fade, cut to black, still, abrupt), the
+  sound's ending, and the last 15% (1 to 3 s) of motion against the clip's, read before any fade
+  or card. Made 6 s clips at 4/s: a sine out-and-back loop 1.21 steps (1.03 at 10/s), a trimmed
+  drift 13.2 with a 32 dB level jump, a fade to black, a held card, a drift that slows to a stop
+  0.49 "trails off". On ChromaGlass's own films: the landing hero (wide and tall) mix their
+  last second into the first picture; judged against the drift's step they read 2.7 steps and
+  "end card" (every dissolve sample read as held), now crossfade loops at 1.08 and 1.12. The
+  landing films machina and undertow loop at 1.12 and 1.13. Every threshold is a key of `ENDING`, endingRead's second argument, for the shared weights config to override. watchendingtest, 16 new.
+  Gaps: **R-157** the live stand-by card (`public/live/standby.mp4`, looped on the stream) jumps
+  4.8 steps at its seam: a ChromaGlass fix (re-cut it as a crossfade loop), not reelreader's;
+  **R-158** the seam hears level, not a waveform click (needs the full-rate sound); not yet in
+  summary.md or the report; a fade that is also the loop's way back (fade out, fade in) reads as
+  a loop through black, which is what it is but is not named.
 
 ### Platforms
 

@@ -41,16 +41,9 @@
  * - `mode`: `auto` (the footage decides, scripts/watchmode.mjs), `liquid` or
  *   `general`: which read a film gets when no `--liquid` or `--general` is
  *   given (PLAN 47p-3). No config: `auto`.
- * - `weights`: the weights and thresholds behind a score, by the score's
- *   name, over the defaults in its module: `{ "hook": { "weights": { "face":
- *   0.5, "motion": 0.2 }, "motionFull": 4 } }`. The owner asked (2026-12-05)
- *   that whoever runs reelreader can set these, so a company that has its own
- *   audience data, which it will not publish, can fit the weights to it and
- *   run the same reads. Only names the defaults already have, and only
- *   numbers: a misspelt key would otherwise leave the default in force and
- *   say nothing (see `tuned`). A library call's `weights` option goes over
- *   the config's. No config: every score's own defaults. Which scores read
- *   it: `TUNABLE` below.
+ * - `weights`: every read's weights and thresholds, one block per read
+ *   (scripts/watchweights.mjs, docs/weights.md, R-150). No config: the
+ *   defaults in the code.
  *
  * Which file. `--config <file>` (watch.mjs), else `$REELREADER_CONFIG`, else
  * `reelreader.config.json` in the folder the command runs in, else
@@ -84,6 +77,11 @@ export const GENERAL = Object.freeze({
 });
 
 /**
+ * Kept for callers of 0.3.2: `tuned` and TUNABLE were the hook's first way in
+ * (#56). Since R-150 every read's weights go through scripts/watchweights.mjs
+ * (`defineWeights`, `weightsFor`), with the same config shape; a run no longer
+ * calls these.
+ *
  * The scores whose weights `weights` can set, with the module each one's
  * defaults live in. A name not here is an error in a config, so a config
  * written for a later version fails loudly rather than doing nothing.
@@ -180,9 +178,12 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
     settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
-    weights: raw.weights && typeof raw.weights === 'object' ? raw.weights : GENERAL.weights,
+    // Every read's weights and thresholds (scripts/watchweights.mjs, R-150). Like the settings
+    // map, only from a config the owner named: a found one must not rescore a clip unasked.
+    weights: trusted && raw.weights != null ? raw.weights : null,
+    weightsSkipped: !trusted && raw.weights != null,
   };
-  for (const n of Object.keys(cfg.weights)) if (!(n in TUNABLE)) throw new Error(`watch config ${f}: weights has no score "${n}" (the scores that take weights: ${Object.keys(TUNABLE).join(', ')})`);
+  if (cfg.weights != null && (typeof cfg.weights !== 'object' || Array.isArray(cfg.weights))) throw new Error(`watch config ${f}: weights should be an object of sections`);
   if (!['auto', 'liquid', 'general'].includes(cfg.mode)) throw new Error(`watch config ${f}: mode is "${cfg.mode}", not auto, liquid or general`);
   if (!fresh) cached = cfg;
   return cfg;

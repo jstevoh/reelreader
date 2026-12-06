@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { libraryDirs, refName } from './watchrefs.mjs';
+import { defineWeights } from './watchweights.mjs';
 
 // ─── Calibration: real moving liquid light shows ─────────────────────────────
 // Watched with this version of `reelreader` (after 47x-11 footage checks)
@@ -102,9 +103,7 @@ export const REAL_SHOW_CARDS = [
 
 // Score sits high inside the calibrated real-show band [lo, hi] and drops
 // with each just-noticeable step outside the nearer edge.
-const BAND_SCORE = 9.0;
-const STEP_DROP = 2.2;
-const SCORE_ON_HOLD_MAX = 6.5;
+// (bandScore 9.0, stepDrop 2.2, holdMax 6.5 in the card's weights below.)
 
 const round1 = x => Math.round(x * 10) / 10;
 const clamp10 = x => Math.max(0, Math.min(10, round1(x)));
@@ -116,14 +115,14 @@ function bandOf(cal, key) {
   return [Math.min(...vals), Math.max(...vals)];
 }
 
-function stepDistance(value, band, step, kind = 'linear', dir = 'both') {
+function stepDistance(value, band, step, kind = 'linear', dir = 'both', pastHigh = 0.35) {
   if (value == null || !Number.isFinite(value) || !band) return null;
   const [lo, hi] = band;
   if (value >= lo && value <= hi) return 0;
   if (dir === 'lowBad' && value > hi) {
     // Past the high end of dark space or rests only gently loses credit.
     const d = (value - hi) / step;
-    return d * 0.35;
+    return d * pastHigh;
   }
   if (dir === 'lowOnly' && value >= lo) return 0;
   if (dir === 'highBad' && value < lo) return 0;
@@ -201,13 +200,13 @@ export function cardMetrics(read) {
   };
 }
 
-function evalMeasures(m, cal, specs) {
+function evalMeasures(m, bandFor, specs, steps, pastHigh) {
   const measures = [];
   const dists = [];
   for (const s of specs) {
     const val = m[s.key];
-    const band = bandOf(cal, s.key);
-    const d = stepDistance(val, band, s.step, s.kind ?? 'linear', s.dir ?? 'both');
+    const band = bandFor(s.key);
+    const d = stepDistance(val, band, steps[s.key], s.kind ?? 'linear', s.dir ?? 'both', pastHigh);
     measures.push({ measure: s.label, value: val ?? null, band, dist: d, key: s.key });
     if (d != null) dists.push(d);
   }
@@ -229,53 +228,82 @@ function bandStr(b, d = 2) {
 // - lag: 0.5 (half-second audio-to-motion tolerance, matching bill-ham-lights |lag| = 0.50 s)
 // - longestRest: 3.0 (one short rest beyond the 2.0 s minimum rest bar in overall.mjs)
 const UNITY_SPECS = [
-  { key: 'hues', label: 'hues a frame', step: 1.0, d: 0 },
-  { key: 'hueSpread', label: 'hue spread', step: 0.2, d: 2 },
-  { key: 'hueGap', label: 'hue gap', step: 45, d: 0 },
-  { key: 'lifetime', label: 'lifetime (s)', step: 1.5, kind: 'ratio', d: 2 },
-  { key: 'reorgPerMin', label: 'reorgs/min', step: 1.5, d: 1 },
+  { key: 'hues', label: 'hues a frame', d: 0 },
+  { key: 'hueSpread', label: 'hue spread', d: 2 },
+  { key: 'hueGap', label: 'hue gap', d: 0 },
+  { key: 'lifetime', label: 'lifetime (s)', kind: 'ratio', d: 2 },
+  { key: 'reorgPerMin', label: 'reorgs/min', d: 1 },
 ];
 
 const COMPLEXITY_SPECS = [
-  { key: 'spectrum', label: 'spectrum slope', step: 0.4, d: 2 },
-  { key: 'forms', label: 'forms a frame', step: 1.5, kind: 'ratio', d: 1 },
-  { key: 'scaleX', label: 'form scale (% w)', step: 1.5, kind: 'ratio', d: 1 },
+  { key: 'spectrum', label: 'spectrum slope', d: 2 },
+  { key: 'forms', label: 'forms a frame', kind: 'ratio', d: 1 },
+  { key: 'scaleX', label: 'form scale (% w)', kind: 'ratio', d: 1 },
 ];
 
 const INTENSITY_SPECS = [
-  { key: 'rms', label: 'RMS contrast', step: 0.05, d: 2 },
-  { key: 'colourfulness', label: 'colourfulness', step: 15, d: 0 },
-  { key: 'blackMean', label: 'near-black share', step: 0.15, dir: 'lowBad', d: 2 },
+  { key: 'rms', label: 'RMS contrast', d: 2 },
+  { key: 'colourfulness', label: 'colourfulness', d: 0 },
+  { key: 'blackMean', label: 'near-black share', dir: 'lowBad', d: 2 },
   { key: 'p5', label: 'p5 luminance', step: 0.1, dir: 'highBad', d: 2 },
 ];
 
 const ARC_SPECS = [
-  { key: 'thirdsSpread', label: 'thirds spread', step: 0.25, dir: 'lowOnly', d: 2 },
-  { key: 'peakOver', label: 'peak over median', step: 1.0, dir: 'lowOnly', d: 2 },
-  { key: 'surge', label: 'surge spread', step: 0.2, d: 2 },
+  { key: 'thirdsSpread', label: 'thirds spread', dir: 'lowOnly', d: 2 },
+  { key: 'peakOver', label: 'peak over median', dir: 'lowOnly', d: 2 },
+  { key: 'surge', label: 'surge spread', d: 2 },
 ];
 
 const SURPRISE_SPECS = [
-  { key: 'reorgPerMin', label: 'reorgs/min', step: 1.5, d: 1 },
-  { key: 'swellsPerMin', label: 'swells/min', step: 1.0, d: 1 },
+  { key: 'reorgPerMin', label: 'reorgs/min', d: 1 },
+  { key: 'swellsPerMin', label: 'swells/min', d: 1 },
 ];
 
 const MUSIC_SPECS = [
-  { key: 'sync', label: 'motion-sound r', step: 0.2, dir: 'lowOnly', d: 2 },
-  { key: 'lag', label: 'sound lag (s)', step: 0.5, dir: 'both', d: 2 },
+  { key: 'sync', label: 'motion-sound r', dir: 'lowOnly', d: 2 },
+  { key: 'lag', label: 'sound lag (s)', dir: 'both', d: 2 },
 ];
 
 const RESTRAINT_SPECS = [
-  { key: 'blackMean', label: 'near-black share', step: 0.15, dir: 'lowBad', d: 2 },
-  { key: 'longestRest', label: 'longest rest (s)', step: 3.0, dir: 'lowBad', d: 1 },
-  { key: 'calm', label: 'calm share', step: 0.15, dir: 'lowBad', d: 2 },
+  { key: 'blackMean', label: 'near-black share', dir: 'lowBad', d: 2 },
+  { key: 'longestRest', label: 'longest rest (s)', dir: 'lowBad', d: 1 },
+  { key: 'calm', label: 'calm share', dir: 'lowBad', d: 2 },
 ];
 
-function scoreFromDists(dists) {
+function scoreFromDists(dists, w = cardWeights()) {
   if (!dists.length) return null;
   const meanD = dists.reduce((s, x) => s + x, 0) / dists.length;
-  return clamp10(BAND_SCORE - STEP_DROP * meanD);
+  return clamp10(w.bandScore - w.stepDrop * meanD);
 }
+
+const SPEC_KEYS = { unity: UNITY_SPECS, complexity: COMPLEXITY_SPECS, intensity: INTENSITY_SPECS, arc: ARC_SPECS, surprise: SURPRISE_SPECS, musicFit: MUSIC_SPECS, restraint: RESTRAINT_SPECS };
+const STEP_DEFAULTS = {
+  unity: { hues: 1.0, hueSpread: 0.2, hueGap: 45, lifetime: 1.5, reorgPerMin: 1.5 },
+  complexity: { spectrum: 0.4, forms: 1.5, scaleX: 1.5 },
+  intensity: { rms: 0.05, colourfulness: 15, blackMean: 0.15, p5: 0.1 },
+  arc: { thirdsSpread: 0.25, peakOver: 1.0, surge: 0.2 },
+  surprise: { reorgPerMin: 1.5, swellsPerMin: 1.0 },
+  musicFit: { sync: 0.2, lag: 0.5 },
+  restraint: { blackMean: 0.15, longestRest: 3.0, calm: 0.15 },
+};
+
+/**
+ * The card's numbers, adjustable through the config's `weights.card`
+ * (scripts/watchweights.mjs, docs/weights.md). `steps` are the just-noticeable
+ * steps above, one per canon and measure; `bands` the real-show bands each
+ * measure is scored against (each measure's range over REAL_SHOW_CARDS, null
+ * where no real show has it). A company with its own rated footage can put
+ * its own bands here, the same thing `reelreader --refit` does from a
+ * ratings.json; a fit in use (card-fit.json) still takes the bands' place.
+ */
+export const cardWeights = defineWeights('card', {
+  bandScore: 9.0, stepDrop: 2.2, holdMax: 6.5, pastHighShare: 0.35, stillScore: 0.5,
+  steps: STEP_DEFAULTS,
+  bands: Object.fromEntries([...new Set(Object.values(SPEC_KEYS).flat().map(x => x.key))].map(k => [k, bandOf(REAL_SHOW_CARDS, k)])),
+  mud: { minHues: 4, colourfulness: 30, step: 15, drop: 1.5 },
+  music: { lagFloor: 0.5, strongSync: 0.4, strongBase: 8.8, strongSlope: 1.2, strongMax: 9.5, weakBase: 8.5, weakDrop: 2.2, lagDrop: 1.5 },
+  weakTie: 0.6,
+}, 'the report card: steps, bands and scores (watchcard.mjs)');
 
 /** Spearman's rank correlation with average tie handling over finite numeric pairs. */
 export function spearman(xs, ys) {
@@ -380,16 +408,21 @@ function resolveFilmRead(filmKey, ratings, dirs) {
  */
 export function reportCard(read, { cal = REAL_SHOW_CARDS, ratings = null, libDirs = null, fitNote = null } = {}) {
   const m = cardMetrics(read);
+  const w = cardWeights();
+  // The real-show bands come from the weights (so a config can move them); a fit's rows are its own.
+  const band = key => (cal === REAL_SHOW_CARDS ? w.bands[key] ?? null : bandOf(cal, key));
+  const ev = (canon, specs) => evalMeasures(m, band, specs, w.steps[canon], w.pastHighShare);
+  const fromDists = d => scoreFromDists(d, w);
 
   // 1. Unity (Monroe Beardsley)
-  const uEval = evalMeasures(m, cal, UNITY_SPECS);
-  const uScore = scoreFromDists(uEval.dists);
+  const uEval = ev('unity', UNITY_SPECS);
+  const uScore = fromDists(uEval.dists);
   const uWhy = uScore == null
     ? 'not graded (palette and hold measures missing)'
-    : `${m.hues ?? '–'} hues (band ${bandStr(bandOf(cal, 'hues'), 0)}), spread ${fmt(m.hueSpread, 2)} (${bandStr(bandOf(cal, 'hueSpread'), 2)}), gap ${fmt(m.hueGap, 0)}°, reorgs ${fmt(m.reorgPerMin, 1)}/min${m.lifetime != null ? `, lifetime ${fmt(m.lifetime, 1)} s` : ''}`;
+    : `${m.hues ?? '–'} hues (band ${bandStr(band('hues'), 0)}), spread ${fmt(m.hueSpread, 2)} (${bandStr(band('hueSpread'), 2)}), gap ${fmt(m.hueGap, 0)}°, reorgs ${fmt(m.reorgPerMin, 1)}/min${m.lifetime != null ? `, lifetime ${fmt(m.lifetime, 1)} s` : ''}`;
 
   // 2. Complexity (Beardsley, Birkhoff, Berlyne's inverted U)
-  let cEval = evalMeasures(m, cal, COMPLEXITY_SPECS);
+  let cEval = ev('complexity', COMPLEXITY_SPECS);
   let cScore;
   let cWhy;
   if (m.reliability?.detail === false) {
@@ -397,76 +430,77 @@ export function reportCard(read, { cal = REAL_SHOW_CARDS, ratings = null, libDir
     cWhy = `not graded (compression softness: ${m.reliability.reason ?? 'detail measures unreliable'})`;
   } else if (m.forms === 0 && (m.scaleX == null || m.spectrum == null)) {
     cScore = 0.0;
-    cWhy = `0 forms a frame, no spectral or scale structure (flat ground; real shows ${bandStr(bandOf(cal, 'forms'), 0)} forms, spectrum ${bandStr(bandOf(cal, 'spectrum'), 2)})`;
+    cWhy = `0 forms a frame, no spectral or scale structure (flat ground; real shows ${bandStr(band('forms'), 0)} forms, spectrum ${bandStr(band('spectrum'), 2)})`;
   } else if (!cEval.dists.length) {
     cScore = null;
     cWhy = 'not graded (form and spectrum measures missing)';
   } else {
     // Mud penalty: greyed low colourfulness across many hues.
-    const mudSteps = (m.hues ?? 0) >= 4 && m.colourfulness != null && m.colourfulness < 30
-      ? (30 - m.colourfulness) / 15 : 0;
-    cScore = clamp10(scoreFromDists(cEval.dists) - mudSteps * 1.5);
-    cWhy = `spectrum ${fmt(m.spectrum, 2)} (${bandStr(bandOf(cal, 'spectrum'), 2)}), ${fmt(m.forms, 0)} forms (${bandStr(bandOf(cal, 'forms'), 0)}), scale ${fmt(m.scaleX, 1)}% (${bandStr(bandOf(cal, 'scaleX'), 1)}%)${mudSteps > 0 ? `; muted mud (${fmt(m.colourfulness, 0)} across ${m.hues} hues)` : ''}`;
+    const mudSteps = (m.hues ?? 0) >= w.mud.minHues && m.colourfulness != null && m.colourfulness < w.mud.colourfulness
+      ? (w.mud.colourfulness - m.colourfulness) / w.mud.step : 0;
+    cScore = clamp10(fromDists(cEval.dists) - mudSteps * w.mud.drop);
+    cWhy = `spectrum ${fmt(m.spectrum, 2)} (${bandStr(band('spectrum'), 2)}), ${fmt(m.forms, 0)} forms (${bandStr(band('forms'), 0)}), scale ${fmt(m.scaleX, 1)}% (${bandStr(band('scaleX'), 1)}%)${mudSteps > 0 ? `; muted mud (${fmt(m.colourfulness, 0)} across ${m.hues} hues)` : ''}`;
   }
 
   // 3. Intensity (Monroe Beardsley)
-  const iEval = evalMeasures(m, cal, INTENSITY_SPECS);
-  const iScore = scoreFromDists(iEval.dists);
+  const iEval = ev('intensity', INTENSITY_SPECS);
+  const iScore = fromDists(iEval.dists);
   const iWhy = iScore == null
     ? 'not graded (light and colour measures missing)'
-    : `RMS ${fmt(m.rms, 2)} (${bandStr(bandOf(cal, 'rms'), 2)}), colourfulness ${fmt(m.colourfulness, 0)} (${bandStr(bandOf(cal, 'colourfulness'), 0)}), near-black ${m.blackMean != null ? `${(m.blackMean * 100).toFixed(0)}%` : '–'}, p5 ${fmt(m.p5, 2)}`;
+    : `RMS ${fmt(m.rms, 2)} (${bandStr(band('rms'), 2)}), colourfulness ${fmt(m.colourfulness, 0)} (${bandStr(band('colourfulness'), 0)}), near-black ${m.blackMean != null ? `${(m.blackMean * 100).toFixed(0)}%` : '–'}, p5 ${fmt(m.p5, 2)}`;
 
   // 4. Arc (Leonard Meyer, David Huron)
-  const aEval = evalMeasures(m, cal, ARC_SPECS);
+  const aEval = ev('arc', ARC_SPECS);
   let aScore = null;
   let aWhy;
   if (m.arcShape === 'still' || m.still) {
-    aScore = 0.5;
+    aScore = w.stillScore;
     aWhy = 'still picture with no build, peak or release';
   } else if (!aEval.dists.length) {
     aScore = null;
     aWhy = 'not graded (motion arc measures missing)';
   } else {
-    const raw = scoreFromDists(aEval.dists);
-    const capped = m.arcShape === 'holds' ? Math.min(raw, SCORE_ON_HOLD_MAX) : raw;
+    const raw = fromDists(aEval.dists);
+    const capped = m.arcShape === 'holds' ? Math.min(raw, w.holdMax) : raw;
     aScore = round1(capped);
     aWhy = `${m.arcShape ?? 'arc'} (thirds spread ${fmt(m.thirdsSpread, 2)}, peak ${fmt(m.peakOver, 1)}× median, surge ${fmt(m.surge, 2)})`;
   }
 
   // 5. Surprise (David Huron, Daniel Berlyne's inverted U)
-  const sEval = evalMeasures(m, cal, SURPRISE_SPECS);
-  const sScore = m.still ? 0.5 : scoreFromDists(sEval.dists);
+  const sEval = ev('surprise', SURPRISE_SPECS);
+  const sScore = m.still ? w.stillScore : fromDists(sEval.dists);
   const sWhy = m.still
     ? 'still picture with no pattern breaks'
     : sScore == null
       ? 'not graded (reorganisation and swell measures missing)'
-      : `${fmt(m.reorgPerMin, 1)} reorgs/min (band ${bandStr(bandOf(cal, 'reorgPerMin'), 1)}), ${fmt(m.swellsPerMin, 1)} swells/min (${bandStr(bandOf(cal, 'swellsPerMin'), 1)})`;
+      : `${fmt(m.reorgPerMin, 1)} reorgs/min (band ${bandStr(band('reorgPerMin'), 1)}), ${fmt(m.swellsPerMin, 1)} swells/min (${bandStr(band('swellsPerMin'), 1)})`;
 
   // 6. Music fit (David Huron): "not graded" (score null) when no audio track
-  const mEval = evalMeasures(m, cal, MUSIC_SPECS);
+  const mEval = ev('musicFit', MUSIC_SPECS);
   let mScore = null;
   let mWhy;
   if (m.sync == null || !Number.isFinite(m.sync)) {
     mScore = null;
     mWhy = 'not graded (no audio track or flat sound)';
   } else {
-    const lagBand = bandOf(cal, 'lag');
+    const lagBand = band('lag');
     const lagAbs = m.lag != null ? Math.abs(m.lag) : 0;
-    const calLagMax = lagBand ? Math.max(Math.abs(lagBand[0]), Math.abs(lagBand[1]), 0.5) : 0.5;
-    const syncDist = stepDistance(m.sync, bandOf(cal, 'sync'), 0.2, 'linear', 'lowOnly') ?? 0;
-    const lagDist = Math.max(0, lagAbs - calLagMax) / 0.5;
+    const mw = w.music;
+    const calLagMax = lagBand ? Math.max(Math.abs(lagBand[0]), Math.abs(lagBand[1]), mw.lagFloor) : mw.lagFloor;
+    const syncDist = stepDistance(m.sync, band('sync'), w.steps.musicFit.sync, 'linear', 'lowOnly') ?? 0;
+    const lagDist = Math.max(0, lagAbs - calLagMax) / w.steps.musicFit.lag;
     // Reward higher correlation monotonically inside/above the single real audio reference.
-    const base = m.sync >= 0.4 ? Math.min(9.5, 8.8 + (m.sync - 0.4) * 1.2) : 8.5 - syncDist * 2.2;
-    mScore = clamp10(base - lagDist * 1.5);
-    mWhy = `motion-sound r ${fmt(m.sync, 2)} (band >= ${bandStr(bandOf(cal, 'sync'), 2)}), lag ${fmt(m.lag ?? 0, 2)} s`;
+    const base = m.sync >= mw.strongSync ? Math.min(mw.strongMax, mw.strongBase + (m.sync - mw.strongSync) * mw.strongSlope) : mw.weakBase - syncDist * mw.weakDrop;
+    mScore = clamp10(base - lagDist * mw.lagDrop);
+    mWhy = `motion-sound r ${fmt(m.sync, 2)} (band >= ${bandStr(band('sync'), 2)}), lag ${fmt(m.lag ?? 0, 2)} s`;
   }
 
   // 7. Restraint (the wet show)
-  const rEval = evalMeasures(m, cal, RESTRAINT_SPECS);
-  const rScore = scoreFromDists(rEval.dists);
+  const rEval = ev('restraint', RESTRAINT_SPECS);
+  const rScore = fromDists(rEval.dists);
   const rWhy = rScore == null
     ? 'not graded (dark space and calm measures missing)'
-    : `near-black ${m.blackMean != null ? `${(m.blackMean * 100).toFixed(0)}%` : '–'} (${m.blackMean != null ? `${(bandOf(cal, 'blackMean')[0] * 100).toFixed(0)}–${(bandOf(cal, 'blackMean')[1] * 100).toFixed(0)}%` : '–'}), rest ${fmt(m.longestRest, 1)} s, calm ${m.calm != null ? `${(m.calm * 100).toFixed(0)}%` : '–'}`;
+    : `near-black ${m.blackMean != null ? `${(m.blackMean * 100).toFixed(0)}%` : '–'} (${m.blackMean != null ? `${(band('blackMean')[0] * 100).toFixed(0)}–${(band('blackMean')[1] * 100).toFixed(0)}%` : '–'}), rest ${fmt(m.longestRest, 1)} s, calm ${m.calm != null ? `${(m.calm * 100).toFixed(0)}%` : '–'}`;
 
   const cleanMeasures = ms => ms.map(({ measure, value, band }) => ({ measure, value, band }));
   const evalsByName = new Map([
@@ -493,7 +527,7 @@ export function reportCard(read, { cal = REAL_SHOW_CARDS, ratings = null, libDir
   } else {
     const strongest = graded.slice(0, 2).map(c => `${c.name} (${c.score.toFixed(1)})`).join(' and ');
     const weakest = graded.at(-1);
-    const secondWeak = graded.length > 2 && graded.at(-2).score < weakest.score + 0.6 ? ` and ${graded.at(-2).name} (${graded.at(-2).score.toFixed(1)})` : '';
+    const secondWeak = graded.length > 2 && graded.at(-2).score < weakest.score + w.weakTie ? ` and ${graded.at(-2).name} (${graded.at(-2).score.toFixed(1)})` : '';
     const wMeasures = evalsByName.get(weakest.name)?.measures ?? [];
     const worst = [...wMeasures].filter(x => x.dist != null).sort((a, b) => b.dist - a.dist)[0];
     let lift;

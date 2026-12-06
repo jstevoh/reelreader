@@ -37,7 +37,8 @@
  *           not marked down for a sound it never had.
  *
  * Everything in HOOK can be set by whoever runs reelreader, in the config's
- * `weights.hook` or a library call's `weights` (watchconfig.mjs `tuned`), so
+ * `weights.hook` or a library call's `weights` (scripts/watchweights.mjs,
+ * docs/weights.md; every number 0 or more, the four weights not all 0), so
  * someone with their own audience data can fit them to it; the summary and
  * the report then name the keys that were set. The defaults (weights) are a rule of thumb: face and motion carry most,
  * since every viewer sees them, text and sound less, since some viewers have
@@ -50,9 +51,11 @@
  * weak.
  */
 
-export const HOOK = Object.freeze({
+import { defineWeights } from './watchweights.mjs';
+
+export const hookWeights = defineWeights('hook', {
   seconds: 3,
-  weights: Object.freeze({ face: 0.3, motion: 0.3, text: 0.2, sound: 0.2 }),
+  weights: { face: 0.3, motion: 0.3, text: 0.2, sound: 0.2 },
   motionFull: 3, // mean % change between samples that scores full
   cutBonus: 0.25, // each cut inside the opening
   faceFull: 0.25, // face height, share of the frame, that scores full
@@ -60,7 +63,14 @@ export const HOOK = Object.freeze({
   onsetFull: 0.5, // seconds: an onset by then scores full, at `seconds` nothing
   textFull: 1.5, // seconds: text by then scores full
   textLate: 0.6, // text after textFull but inside the opening
+}, 'the hook: one score for the opening (watchhook.mjs)', (v, where) => {
+  // soundFloor is a level in dB, below 0 by nature; every other number is a time, a share or a weight.
+  const nums = [...Object.entries(v).filter(([k, x]) => typeof x === 'number' && k !== 'soundFloor'), ...Object.entries(v.weights).map(([k, x]) => [`weights.${k}`, x])];
+  for (const [k, x] of nums) if (x < 0) throw new Error(`${where}.${k} wants a number of 0 or more, not ${x}`);
+  if (!(Object.values(v.weights).reduce((a, b) => a + b, 0) > 0)) throw new Error(`${where}.weights add to 0`);
 });
+/** The defaults, the package's API since 0.3.2; a run reads hookWeights(). */
+export const HOOK = hookWeights.defaults;
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const r2 = v => Math.round(v * 100) / 100;
