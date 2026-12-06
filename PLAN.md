@@ -981,6 +981,23 @@ spec of five bottlenecks, each checked against the code before it was taken:
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
 
+- ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
+  0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
+  three windows (0-25 s, 15 s from 48%, 15 s from 85%) each one ffmpeg run of `scdet`,
+  `signalstats`, `ebur128` and `silencedetect` at 1.5 frames a second, run side by side;
+  design.json `arcProbe` (per-window LUFS, LRA, true peak, silence share, cuts a minute, motion,
+  median luma, dark share; the ten drift ratios the review named; flags) and a summary line.
+  By itself past 150 s or when the watch stops short of the end; `--probe-arc`,
+  `--no-probe-arc`, `watchVideo({ probeArc })`; bars in `weights.arc`. Wall time 0.56 to 1.7 s
+  on four real films of 3:30 to 12:14 (Tears of Steel 1080p the longest). Before: a watch to
+  2:00 of Tears of Steel said nothing of its last ten minutes; after: middle 11.6 dB quieter,
+  late stretch 8 dB quieter, no cuts, a third as bright. watcharctest, 31 checks (a made 200 s
+  clip in three acts: 12.0 dB quieter against a known 12, 28.8 cuts a minute against 28.8).
+- **R-199** the arc's late window lands in long end credits. At 85% of Tears of Steel (10:24)
+  the picture is a credit roll, so "dark, no cuts" is true and is not a sag. The ending read and
+  the text read can see a roll (scrolling text over a still or dark ground); when one is known,
+  the late window could move before it. Needs the roll found without watching the whole end.
+
 ### Weights anyone can change (the owner, 2026-12-05)
 
 "Let's make the weights adaptable by whomever runs reelreader code. That way companies with

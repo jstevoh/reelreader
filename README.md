@@ -148,6 +148,7 @@ reelreader <file> --no-faces                # no shot scale read (and no model f
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --no-text                 # no on-screen text read
+reelreader <file> --no-probe-arc            # no arc probe (3 short windows across a long file, on by itself past 150 s or a --to)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report

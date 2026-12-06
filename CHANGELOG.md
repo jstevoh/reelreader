@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- The arc probe (PLAN R-198): three short windows across the whole file (0-25 s, 15 s from 48%,
+  15 s from 85%), run side by side in about a second, so a long video watched only to `--to`
+  still reports how its middle and late stretch differ from the opening. Additive
+  design.json `arcProbe` (per-window LUFS, LRA, true peak, silence, cuts a minute, motion,
+  median luma, dark share, ten drift ratios, flags) and an "arc" summary line. On by itself past
+  150 s or when the watch stops short of the end; `--probe-arc`, `--no-probe-arc`,
+  `watchVideo({ probeArc })`; new weights section `arc`; new module `scripts/watcharc.mjs`.
+
 ## 0.3.11 (2026-12-06)
 
 Faces turned away are found (PLAN R-186). Additive; a new weights section, no default read removed.

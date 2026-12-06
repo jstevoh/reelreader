@@ -88,6 +88,21 @@ changes what a number means, so they stay in the code.
 Every key, its default and what it does. Defaults are as of this release;
 `reelreader weights` is always current.
 
+### `arc`: the sparse three-window probe of a long file (`watcharc.mjs`)
+
+Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 1.5 frames a second; see [arc.md](arc.md).
+
+| Key | Default | What it does |
+|---|---|---|
+| `arc.autoSec` | 150 | A file longer than this (seconds) is probed by itself, even when watched whole. |
+| `arc.cutScore` | 12 | ffmpeg's `scdet` score (0 to 100) over which a frame is a cut. |
+| `arc.silenceDb`, `arc.silenceSec` | -35, 0.6 | `silencedetect`: quieter than this level for at least this long is silence. |
+| `arc.darkLuma` | 35 | A frame whose mean luma (0-255 code values) is under this counts toward `darkCrushShare`. |
+| `arc.dropDb` | 6 | A window this many dB quieter than the opening is named in the summary. |
+| `arc.motionDrop`, `arc.cutsDrop` | 0.5, 0.5 | A window with this share of the opening's motion, or of its cut rate, or less, is named. |
+| `arc.silenceRise` | 0.3 | A window whose silent share is this much (0 to 1) above the opening's is named. |
+| `arc.darker` | 0.6 | A window with this share of the opening's median brightness, or less, is named. |
+
 ### `audio`: voice and music from the sound alone (`watchaudio.mjs`)
 
 A frame of sound (32 ms) is voiced when it passes every gate below; voiced

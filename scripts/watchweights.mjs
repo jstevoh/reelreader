@@ -66,7 +66,7 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watchaudio.mjs', './watchcadence.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
+  './watch.mjs', './watcharc.mjs', './watchaudio.mjs', './watchcadence.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
   './watchdesign.mjs', './watchending.mjs', './watchfaces.mjs', './watchfootage.mjs', './watchhook.mjs', './watchmode.mjs', './watchoverall.mjs', './watchpace.mjs', './watchphysics.mjs', './watchplatform.mjs', './watchprofile.mjs',
   './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchshots.mjs', './watchstory.mjs', './watchstructure.mjs', './watchtext.mjs', './watchtransnet.mjs', './watchwords.mjs',
 ]);
