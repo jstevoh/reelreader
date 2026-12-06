@@ -46,7 +46,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.4 | weights everywhere, the rest (R-150b, R-150c) | ~~shipped~~ 2026-12-06 |
 | 0.3.5 | weights everywhere, finished: the words' edges and the technique guesses (R-150d) | ~~shipped~~ 2026-12-06 |
 | 0.3.6 | two misses on the omnibrains.org NASA countdown sample: TransNet on torn tape, the report's Hook table (R-164, R-165) | releasing 2026-12-06 |
-| 0.3.7 | two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
+| 0.3.7 | the frame-cadence read for jitter (R-166), and two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -313,6 +313,23 @@ misreads on liquid footage. In order within each group, groups in order.
   real footage to calibrate.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
+
+- **R-166** ~~shipped~~ frame cadence (the owner's ChromaGlass report on 0.3.5, 2026-12-05: no
+  jitter is ChromaGlass's first need before launch). `scripts/watchcadence.mjs` decodes every frame
+  at 64×36 and finds repeated frames, skipped frames (a change two frames' worth along the same
+  path, told from a splat or flash by its direction and by calm steps either side), stutters,
+  timestamp gaps, interval jitter, and the step curve's second difference. Known answers in
+  `watchcadencetest.mjs` (23, x264 and VP9). Before: 0.3.5's reads found nothing on any of these
+  (no freeze, lurch null). After, on ChromaGlass's own footage: the testset's good take (a Record
+  button take) holds the picture about 100 ms roughly every half second (32 hitches in 16 s); the
+  60 fps press clips skip a frame 84 and 213 times a minute; the landing films 0 to 1.
+- **R-167** cadence gaps found on the way. (a) A take converted to constant rate (the testset's
+  takes are re-encoded at 30 fps) makes its own repeats and skips, so the read cannot say whether
+  the app or the conversion dropped a frame: read the Record button's own WebM. (b) Motion
+  slower than about 0.1% a frame through x264 is coded in uneven pieces and is not judged at all
+  (the made clip at 0.15 speed); a slow plate's hitches there are invisible to the read. (c) The
+  hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
+  (d) No report.html section yet; the hitch list is in design.json only.
 
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s

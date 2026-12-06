@@ -1,0 +1,165 @@
+/**
+ * Known answers for the frame-cadence read (scripts/watchcadence.mjs, R-166).
+ *
+ *   (a) on frames made here, no codec (64×36 grey, a drifting pattern and a
+ *       moving blob, 60 a second): under 8 frames is null; a steady film has
+ *       no hitch; one frame shown twice and the content then catching up is
+ *       one stutter, at its time; one frame never shown is one skip; a bright
+ *       patch that appears in one frame and stays (a dye splat, a beat flash)
+ *       is no skip, though its step is three times the others; a cut from a
+ *       fast look to a slow one is no repeat; a still picture has nothing
+ *       judged; uneven timestamps are counted, and a 50 ms hole in them is a
+ *       gap of 3 frames.
+ *   (b) end to end on 6 s clips at 60 fps made here and encoded with x264
+ *       (and VP9 where the ffmpeg has libvpx-vp9), each with its known hitch:
+ *         smooth     none;
+ *         dup        frame 120 shows 119 again, then 121: one stutter at
+ *                    2.00 s;
+ *         drop       content frame 200 never shown: one skip at 3.33 s;
+ *         stutter2   frame 150 held, then two frames' jump: one stutter at
+ *                    2.50 s of at least 30 ms;
+ *         half       a 30 fps picture in a 60 fps file: the pattern (about
+ *                    2 frames a picture, 30 pictures a second), no hitch;
+ *         half+hold  the same with one picture held three frames: one repeat
+ *                    at about 3.02 s;
+ *         gap        frames after 4 s moved 50 ms on in a variable-rate
+ *                    file: one gap of 3 frames at about 3.98 s;
+ *         slow       the smooth film at 0.15 the speed, where x264 updates
+ *                    the picture in uneven pieces: nothing judged, no hitch
+ *                    (the line says the picture barely moves);
+ *         vp9 dup    the dup clip through libvpx: one stutter at 2.00 s.
+ *   (c) watchVideo on the dup clip: design.json carries `cadence` with the
+ *       stutter, and summary.md its "frame cadence" line; --no-cadence
+ *       (cadence: false) leaves both out.
+ *   (d) weights: `cadence.skipRatio` at 5 through useWeights hides the drop
+ *       clip's skip, and the default finds it again.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } from './watchcadence.mjs';
+import { useWeights } from './watchweights.mjs';
+import { watchVideo, findFfmpeg } from './watch.mjs';
+
+let failed = 0, total = 0;
+const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
+const show = c => (c ? `${c.hitchCount} hitches [${c.hitches.map(h => `${h.kind} ${h.t}s ${h.ms}ms`).join(', ')}], judged ${c.movingShare}${c.pattern ? `, pattern ${c.pattern.framesPerPicture}/${c.pattern.picturesPerSec}` : ''}` : 'null');
+const one = (c, kind, t, tol = 0.02) => c && c.hitchCount === 1 && c.hitches[0].kind === kind && Math.abs(c.hitches[0].t - t) <= tol;
+
+// ─── (a) made frames ────────────────────────────────────────────────────────
+const FPS = 60;
+// The content at time t (in content frames): a drifting pattern and a blob.
+function small(ci, speed = 1, extra = null) {
+  const f = new Uint8Array(CW * CH), t = ci / FPS;
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+    let v = 0.5 + 0.25 * Math.sin((x + speed * 12 * t) / 4.6) + 0.2 * Math.sin((y * 0.7 + x * 0.3 - speed * 8 * t) / 6.2);
+    const bx = 32 + 20 * Math.sin(t * speed * 0.9), by = 18 + 10 * Math.cos(t * speed * 1.3);
+    v += 0.4 * Math.exp(-((x - bx) ** 2 + (y - by) ** 2) / 32);
+    if (extra) v = extra(x, y, v);
+    f[y * CW + x] = Math.max(0, Math.min(255, Math.round(v * 200)));
+  }
+  return f;
+}
+const N = 360, seq = [...Array(N).keys()];
+const times = seq.map(k => k / FPS);
+const read = (idx, o = {}) => cadenceFromFrames({ times: o.times ?? times, frames: idx.map(i => (o.frame ?? small)(i)) });
+
+check('(a) under 8 frames is null', cadenceFromFrames({ times: times.slice(0, 7), frames: seq.slice(0, 7).map(i => small(i)) }) === null);
+let c = read(seq);
+check('(a) a steady film has no hitch, all judged', c.hitchCount === 0 && c.movingShare > 0.95 && c.smooth, show(c));
+c = read(seq.map(i => (i === 120 ? 119 : i)));
+check('(a) a frame shown twice then a catch-up is one stutter at 2.00 s', one(c, 'stutter', 2.0), show(c));
+c = read(seq.map(i => (i >= 200 ? i + 1 : i)));
+check('(a) a frame never shown is one skip at 3.33 s', one(c, 'skip', 3.333), show(c));
+const patch = (x, y, v) => (x > 40 && x < 56 && y > 6 && y < 20 ? v + 0.35 : v);
+c = read(seq, { frame: i => small(i, 1, i >= 180 ? patch : null) });
+check('(a) a patch that appears and stays (a splat, a flash) is no skip', c.hitchCount === 0, show(c));
+c = read(seq, { frame: i => (i < 180 ? small(i, 1) : small(i, 0.05)) });
+check('(a) a cut from a fast look to a slow one is no repeat', c.repeats === 0 && c.stutters === 0, show(c));
+c = read(seq, { frame: () => small(0) });
+check('(a) a still picture has nothing judged and no hitch', c.hitchCount === 0 && c.movingShare === 0, show(c));
+const jt = times.map((t, k) => t + (k % 2 ? 0.006 : 0));
+c = read(seq, { times: jt });
+check('(a) intervals 10.7 and 22.7 ms in turn are uneven', c.unevenIntervals > 300 && c.intervalCV > 0.3 && !c.smooth, `CV ${c.intervalCV}, uneven ${c.unevenIntervals}`);
+const gt = times.map(t => (t >= 4 ? t + 0.05 : t));
+c = read(seq, { times: gt });
+check('(a) a 50 ms hole in the timestamps is one gap of 3 frames at 3.98 s', one(c, 'gap', 3.983) && c.hitches[0].frames === 3 && Math.abs(c.hitches[0].ms - 50) < 1, show(c));
+
+// ─── (b) made clips through codecs ──────────────────────────────────────────
+const ff = findFfmpeg();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-cadence-'));
+const W = 320, H = 180;
+function big(ci, speed) {
+  const b = Buffer.alloc(W * H * 3), t = ci / FPS;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0.5 + 0.25 * Math.sin((x + speed * 60 * t) / 23) + 0.2 * Math.sin((y * 0.7 + x * 0.3 - speed * 40 * t) / 31);
+    const bx = 160 + 100 * Math.sin(t * speed * 0.9), by = 90 + 50 * Math.cos(t * speed * 1.3);
+    v += 0.4 * Math.exp(-((x - bx) ** 2 + (y - by) ** 2) / 800);
+    const g = Math.max(0, Math.min(255, Math.round(v * 200))), i = (y * W + x) * 3;
+    b[i] = g; b[i + 1] = (g * 0.7) | 0; b[i + 2] = 255 - g;
+  }
+  return b;
+}
+const X264 = ['-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p'];
+function make(name, idx, { speed = 1, codec = X264, vf = null } = {}) {
+  const file = path.join(dir, name);
+  const raw = Buffer.concat(idx.map(i => big(i, speed)));
+  const r = spawnSync(ff, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-',
+    ...(vf ? ['-vf', vf, '-fps_mode', 'passthrough'] : []), ...codec, file], { input: raw, maxBuffer: 1 << 30 });
+  if (r.status) throw new Error(`could not make ${name}: ${r.stderr}`);
+  return file;
+}
+const readFile = f => cadenceRead({ ff, seek: ['-i', f] });
+const dupIdx = seq.map(i => (i === 120 ? 119 : i));
+const dropIdx = seq.map(i => (i >= 200 ? i + 1 : i));
+const half = seq.map(i => (i >> 1) << 1);
+const halfHold = half.map((v, i) => (i === 182 ? 180 : v));
+
+c = await readFile(make('smooth.mp4', seq));
+check('(b) smooth: no hitch', c.hitchCount === 0 && c.fps === 60, show(c));
+const dupFile = make('dup.mp4', dupIdx);
+c = await readFile(dupFile);
+check('(b) dup: one stutter at 2.00 s', one(c, 'stutter', 2.0), show(c));
+const dropFile = make('drop.mp4', dropIdx);
+c = await readFile(dropFile);
+check('(b) drop: one skip at 3.33 s', one(c, 'skip', 3.333), show(c));
+c = await readFile(make('stutter2.mp4', seq.map(i => (i === 150 ? 149 : i >= 151 ? i + 1 : i))));
+check('(b) stutter2: one stutter at 2.50 s of at least 30 ms', one(c, 'stutter', 2.5) && c.hitches[0].ms >= 30, show(c));
+c = await readFile(make('half.mp4', half));
+check('(b) half: the 30-in-60 pattern, no hitch', c.hitchCount === 0 && c.pattern && Math.abs(c.pattern.framesPerPicture - 2) < 0.1 && Math.abs(c.pattern.picturesPerSec - 30) < 1.5, show(c));
+c = await readFile(make('halfhold.mp4', halfHold));
+check('(b) half+hold: one repeat at about 3.02 s', one(c, 'repeat', 3.017), show(c));
+c = await readFile(make('gap.mkv', seq, { vf: "setpts='if(gte(N,240),PTS+3/60/TB,PTS)'" }));
+check('(b) gap: one gap of 3 frames at about 3.98 s', one(c, 'gap', 3.983) && c.hitches[0].frames === 3, show(c));
+c = await readFile(make('slow.mp4', seq, { speed: 0.15 }));
+check('(b) slow: nothing judged, no hitch, and the line says why', c.hitchCount === 0 && c.movingShare < 0.2 && /barely moves/.test(cadenceLines(c)[0]), `${show(c)}; ${cadenceLines(c)[0]}`);
+const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
+if (/libvpx-vp9/.test(enc)) {
+  c = await readFile(make('dup.webm', dupIdx, { codec: ['-c:v', 'libvpx-vp9', '-b:v', '4M', '-g', '120'] }));
+  check('(b) vp9 dup: one stutter at 2.00 s', one(c, 'stutter', 2.0), show(c));
+} else console.log('skip (b) vp9 dup: this ffmpeg has no libvpx-vp9');
+
+// ─── (c) through watchVideo ─────────────────────────────────────────────────
+const out = path.join(dir, 'out');
+await watchVideo(dupFile, { out, quiet: true, report: false, faces: false, text: false });
+const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
+const md = fs.readFileSync(path.join(out, 'summary.md'), 'utf8');
+check('(c) design.json carries the cadence read with the stutter', one(dj.cadence, 'stutter', 2.0), show(dj.cadence));
+check('(c) summary.md has the "frame cadence" line', /- frame cadence: 60 fps, 360 frames: 1 hitch/.test(md), (md.match(/- frame cadence.*/) ?? ['none'])[0]);
+const out2 = path.join(dir, 'out2');
+await watchVideo(dupFile, { out: out2, quiet: true, report: false, faces: false, text: false, cadence: false });
+const dj2 = JSON.parse(fs.readFileSync(path.join(out2, 'design.json'), 'utf8'));
+check('(c) cadence: false leaves it out', dj2.cadence == null && !/frame cadence/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
+
+// ─── (d) weights ────────────────────────────────────────────────────────────
+useWeights({ cadence: { skipRatio: 5 } });
+c = await cadenceRead({ ff, seek: ['-i', dropFile] }, cadenceWeights());
+check('(d) cadence.skipRatio 5 hides the drop', c.hitchCount === 0, show(c));
+useWeights(null);
+c = await cadenceRead({ ff, seek: ['-i', dropFile] }, cadenceWeights());
+check('(d) the default finds it again', one(c, 'skip', 3.333), show(c));
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(`\n${total - failed}/${total} passed`);
+process.exit(failed ? 1 : 0);
