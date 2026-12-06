@@ -412,6 +412,52 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it
   when spawning Tesseract.
 
+### Misses on a narrative film (Tears of Steel, 0.3.6, 2026-12-06)
+
+Blender's "Tears of Steel" (CC-BY 3.0, 1920x800, 24 fps), the story without the credits (0:00 to
+9:48), run for omnibrains.org's second sample report with `--general --cuts transnet
+--expressions` and a sidecar transcript from whisper.cpp (large-v3-turbo with `-mc 0 -ml 70
+-sow`; without `-mc 0` it looped "I heard you" fifteen times over 2:27 to 3:18, where nobody
+speaks), then checked against all 27 story sheets (133 shots, every first, middle and last
+frame). Right on it: the two pace sections split on the press of PLAYBACK (4:55.2), the
+intensity peak (7:50.4) inside the battle, 133 TransNet shots against the film's cutting, faces
+on screen 59%. Also seen again here: the voice read (R-178: "a voice in about 5%", while the
+transcript's lines cover about 36%, 213 of 588 s), on-screen text (R-173: two found; "40 YEARS
+LATER" at 0:42.5, the title at 1:07, "SIMULATION READY", "MEMORY OVERWRITE", "PLAYBACK",
+"ERROR!!!" and the pink lines written across the houses at 5:14 and 5:53 missed), "rests longest
+at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title cards 0:00 to
+0:08 called frozen pictures (R-176, shipped on main after 0.3.6: recheck on the next release).
+
+- **R-185** story sheets: grey cells and the next shot's frame. Every shot under about 1.5 s gets
+  a blank grey middle frame (shots 49, 72, 76, 77, 86, 107, 111 and 115), shot 108 (0.5 s, 8:03.5)
+  grey first and last frames, and the same shots read camera "not read". The last frame of a shot
+  is often the next shot's first (shots 4, 48, 70, 75, 85, 90, 123: e.g. shot 70 ends 6:04.5 on
+  the woman soldier, who is shot 71). The brief's reader sees the wrong picture for the shot's
+  end. Take the last frame a frame before the cut, and the middle of a short shot from its own
+  frames.
+- **R-186** shot scale reads one step too close on a 2.39:1 frame. Over-the-shoulder close-ups
+  on the bridge (shots 56 to 60, 68 and 70, a sharp face over a blurred shoulder) read "extreme
+  close-up"; shot 130 (9:12.9), a close-up with the hair and chin inside the frame, reads "face
+  99% of the frame's height". Face height over frame
+  height was set on 16:9 frames: a scope frame is 25% shorter for the same framing. Measure
+  against the width too, or the frame's 16:9 equivalent.
+- **R-187** platform fit calls a scope film's own frame a fault: "resolution (1920x800; want
+  1920x1080; under 1080 on the short side: upscaled by the app)" for YouTube. YouTube plays
+  1920x800 letterboxed at full width; nothing is upscaled. Say "letterboxed, plays at full width"
+  for a frame 1920 wide at a cinema ratio.
+- **R-188** visual-effect transitions read as one shot. Shot 40 (3:34.0 to 3:42.5: a man in a
+  room, a dome of light, a sunny street) and shot 125 (8:47.5 to 8:51.3: three different
+  pictures) each hold three pictures, and the camera read turns them into "pull out and roll
+  clockwise, then push in". Like R-181's dark dissolves, but in bright footage with flares and
+  particles over the change.
+- **R-189** a sidecar transcript is taken as it is. Whisper's known loop (one line repeated
+  over a stretch with no speech: "I heard you" fifteen times, 2:27 to 3:18) went straight into
+  the brief. Flag a run of the same line three or more times, and a line held over 15 s, as "the
+  transcript may be wrong here".
+- **R-190** small wording faults: "camera: 68 of 124 shots move" in a run of 133 shots (the
+  camera read's own shot count, not said); "cuts read by TransNet V2 ... in 14113 frames (434 s)"
+  for a 588 s clip (R-183's line, recheck on the next release).
+
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
 - **R-166** ~~shipped~~ frame cadence (the owner's ChromaGlass report on 0.3.5, 2026-12-05: no
@@ -1110,6 +1156,11 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
+- **R-191** a second sample report on omnibrains.org, from a narrative film with dialogue,
+  faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
+  whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~
+  on 0.3.6 (deployed by hand from the owner's Mac); rebuild on the next release. Misses found on
+  the way: R-185 to R-190.
 - **R-32** omnibrains.org's card is deployed by hand from the owner's Mac; its download links
   point at `releases/latest`, so they follow each release, but its version line does not. A
   release step that redeploys it (or a card that reads the version from npm) would close that.
