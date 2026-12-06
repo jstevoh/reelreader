@@ -23,6 +23,13 @@
  *   pulse) and lights pulsing at 2 Hz sampled 10 a second, whose answer is
  *   arithmetic: amplitude 10 grey levels gives an RMS second difference of
  *   10 / sqrt 2 times 4 sin^2(pi / 5), 9.77; and a cut left out.
+ * - comfort (v0.4.0 item 3): a flat grey frame has no spread whatever its
+ *   level; a ramp from 64 to 191 spreads 125 with 1% cut from each end (127
+ *   end to end); one white and one black pixel on flat grey do not move it
+ *   (the bare max less min would read 255); of four samples at 20, 34, 36
+ *   and 240 of 255, two are crushed (under 35) and one blown (over 235).
+ *   Through watchVideo, a clip half at 20 and half at 245 reads about half
+ *   crushed and half blown.
  * - the watch itself: a drifting texture encoded clean, blurred and noisy
  *   through `watchVideo`, each read in design.json and summary.md, the soft
  *   one softer and the noisy one noisier, and cardMetrics carrying them.
@@ -34,7 +41,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead } from './watchquality.mjs';
+import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead, comfortRead, lumaSpread } from './watchquality.mjs';
 import { toWork, blur } from './watchimage.mjs';
 import { cardMetrics } from './watchcard.mjs';
 
@@ -110,6 +117,18 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
   ok(q.stills === 3 && Math.abs(q.blur.med - blurs[2]) < 0.02 && q.blur.p10 <= q.blur.med && q.blur.p90 >= q.blur.med, `three stills: the median blur is the middle one's (${f2(q.blur.med)}), with ${f2(q.blur.p10)} to ${f2(q.blur.p90)} round it`);
 }
 
+// ─── comfort on a big screen ─────────────────────────────────────────────────
+{
+  const n = 10000, flat = new Float32Array(n).fill(0.5), ramp = Float32Array.from({ length: n }, (_, i) => (64 + (127 * (i % 128)) / 127) / 255);
+  const hot = Float32Array.from(flat); hot[0] = 1; hot[1] = 0;
+  ok(lumaSpread(flat) === 0 && lumaSpread(Float32Array.from(flat).fill(0.1)) === 0, 'a flat frame has no spread of luminance, light or dark');
+  ok(Math.abs(lumaSpread(ramp) - 125) <= 1 && lumaSpread(ramp, 0) === 127, `a ramp 64 to 191 spreads ${lumaSpread(ramp)} with 1% cut each end, ${lumaSpread(ramp, 0)} end to end`);
+  ok(lumaSpread(hot) === 0, `one white and one black pixel on grey do not make it contrasty (${lumaSpread(hot)})`);
+  const c = comfortRead([20, 34, 36, 240].map(v => v / 255), [0, 100, 200, 50]);
+  ok(c.darkCrushShare === 0.5 && c.highlightBlowoutShare === 0.25 && c.contrastRangeMed === 75, `20, 34, 36, 240: half crushed, a quarter blown, spread median 75 (${JSON.stringify(c)})`);
+  ok(comfortRead([], []).darkCrushShare === null, 'no samples: null');
+}
+
 // ─── through watchVideo ───────────────────────────────────────────────────────
 {
   const ff = process.env.FFMPEG || 'ffmpeg';
@@ -149,6 +168,12 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
       const fl = md => md.split('## Footage')[1]?.split('\n## ')[0] ?? '';
       ok(reads.pumping.q.flicker > 15 && /- flicker: the brightness pumps/.test(fl(reads.pumping.md)) && !/flicker/.test(fl(reads.clean.md)),
         `pumping light (flicker ${f2(reads.pumping.q.flicker)}) is a fault in ## Footage, the steady drift is not`);
+      const dark = Buffer.alloc(W * H * 3, 20), light = Buffer.alloc(W * H * 3, 245);
+      frames.splice(0, frames.length, ...Array.from({ length: 40 }, (_, k) => (k < 20 ? dark : light)));
+      const dl = make('darklight.mp4');
+      const dq = (await watchVideo(dl, { out: path.join(dir, 'dl'), rate: 10, frames: 6, quiet: true, report: false, liquid: false })).design.quality;
+      ok(Math.abs(dq.darkCrushShare - 0.5) <= 0.1 && Math.abs(dq.highlightBlowoutShare - 0.5) <= 0.1 && dq.contrastRangeMed <= 4 && c.contrastRangeMed >= 60,
+        `half at 20, half at 245: ${dq.darkCrushShare} crushed, ${dq.highlightBlowoutShare} blown, spread ${dq.contrastRangeMed}; the texture spreads ${c.contrastRangeMed}`);
       const m = cardMetrics(reads.noisy.dj);
       ok(m.noise === n.noise.med && m.blur === n.blur.med && Number.isFinite(m.blockiness), `cardMetrics carries blur, noise and blockiness for the refit (noise ${f2(m.noise)}, blockiness ${f2(m.blockiness)})`);
     }

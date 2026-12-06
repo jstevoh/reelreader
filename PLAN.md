@@ -981,6 +981,31 @@ spec of five bottlenecks, each checked against the code before it was taken:
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
 
+### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
+
+- ~~**R-210**~~ shipped: loudness and picture comfort on a big screen. `audio` gains
+  `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs` (ffmpeg's EBU R128 meter, from the ebur128 pass
+  the platform read already made; measureLoudness now also returns `lra`), `audioShockRatePm`
+  (rises of 10 dB or more from one whole second to the next, a minute) and `rmsStdDb`;
+  `quality` gains `darkCrushShare` and `highlightBlowoutShare` (samples with mean luma under
+  35 or over 235 of 255, every sample, not only the stills) and `contrastRangeMed` (each
+  frame's spread of luminance 1% in from each end: the brief's bare YMAX - YMIN reads 255 on a
+  flat grey frame with one hot pixel). Weights `audio.shockDb`, `quality.darkMean`,
+  `quality.blowMean`, `quality.contrastTail`. A 997 Hz sine at 1/8 reads -21.1 LUFS, true peak
+  -18.1, LRA under 1 (watchaudiotest (l)); 20/34/36/240 reads half crushed and a quarter blown
+  (watchqualitytest). design.json only: summary.md is unchanged.
+- ~~**R-211**~~ shipped: the hook's raw numbers beside its score (not in it): `first2sDbVsBody`,
+  `first2sDbVs2To10s`, `audioOnsetSec35` (first 100 ms over `hook.sharpOnsetDb`, -35 dBFS),
+  `first3sCuts`, `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat`
+  (watchhooktest (d)). Four made clips through main and this branch: only new keys differ,
+  every existing value and summary.md byte-identical.
+- **R-212** the comfort numbers are not on the summary or the report yet (kept off so every
+  existing file stayed byte-identical); a line under "voice and music" and "Picture quality"
+  is the next step, with a bar for when a shock rate or a crushed share is worth naming.
+- **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
+  mid-second is split across two and can read under 10 dB; a sliding one-second window would
+  catch it. Hold it to a real clip with a known jolt first.
+
 ### Weights anyone can change (the owner, 2026-12-05)
 
 "Let's make the weights adaptable by whomever runs reelreader code. That way companies with
