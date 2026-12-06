@@ -981,7 +981,7 @@ spec of five bottlenecks, each checked against the code before it was taken:
   checks. Every other score follows in its own thread ("make all weights configurable").
 
 - ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
-  0.3.9, 2026-12-06): shipped, PR #NN. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
+  0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
   three windows (0-25 s, 15 s from 48%, 15 s from 85%) each one ffmpeg run of `scdet`,
   `signalstats`, `ebur128` and `silencedetect` at 1.5 frames a second, run side by side;
   design.json `arcProbe` (per-window LUFS, LRA, true peak, silence share, cuts a minute, motion,
