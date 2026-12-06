@@ -1,0 +1,321 @@
+/**
+ * Frame cadence: repeated, skipped and missing frames at the file's own frame
+ * rate, for the watch tool (scripts/watch.mjs, PLAN R-166).
+ *
+ * What was asked (the owner's ChromaGlass report on 0.3.5, 2026-12-05): no
+ * jitter is ChromaGlass's first need before launch, and nothing in reelreader
+ * could see it. Every other read samples the clip at 4 to 10 pictures a second
+ * (watch.mjs's rate), so a single 16 ms hitch, one frame shown twice or one
+ * frame never shown in a 60 fps film, falls between two samples and is gone;
+ * `lurch` and motionPerSec's p90 and max only catch jumps big enough to show
+ * across a quarter of a second. This read decodes every frame, small, once.
+ *
+ * What it measures, from two things ffmpeg gives for each decoded frame:
+ *
+ *   the timestamp   (showinfo's pts_time). The median interval is the file's
+ *                   frame period. An interval of `gapRatio` (1.5) periods or
+ *                   more is a gap: frames missing from the timeline itself,
+ *                   which is what a recorder that falls behind writes in a
+ *                   variable-rate file (MediaRecorder's WebM, a screen
+ *                   recording). The spread of the intervals is
+ *                   intervalJitterMs and intervalCV; an interval more than
+ *                   `uneven` (25%) off the period is counted as uneven. A
+ *                   WebM's millisecond clock alternates 16 and 17 ms at
+ *                   60 fps, 6% off: even, as it should be.
+ *
+ *   the picture     a 64×36 grey box average of the frame (ffmpeg's area
+ *                   scale), and its step from the frame before, the mean
+ *                   absolute difference in % of full brightness, as the
+ *                   cuts read's thumbnails are measured. A smooth film moves
+ *                   by about the same step frame to frame; a hitch breaks
+ *                   that rhythm for one frame, and that is what is looked for:
+ *
+ *       repeat  a step under max(`repeatPct`, `repeatFrac` × the local
+ *               step) while the picture around it moves (local step at least
+ *               `movePct`). The frame on screen was shown again: the renderer
+ *               missed its frame and the recorder kept the last one. A
+ *               repeated frame through x264 decodes identical (step 0) and
+ *               through libvpx at about 0.01%; the slowest motion this read
+ *               can judge (movePct, 0.05%) is five times that.
+ *
+ *       skip    a step over `skipRatio` (1.6) times the local step AND over
+ *               `skipRatio` times both its neighbours' steps: the content
+ *               jumped ahead by about a frame, one frame never shown though
+ *               the clock ran on. One step of two frames' motion reads 2.0.
+ *               The neighbours rule is what keeps a real change of speed out
+ *               (a beat that pushes the dye harder speeds up the steps after
+ *               it too, so it is never one step alone), and a step over
+ *               `cutRatio` (6) times the local one and over `cutPct` (8%) is a
+ *               cut, not a skip. A codec's key frame is not judged for a skip:
+ *               it re-sends the whole picture, and its change of grain alone
+ *               steps up for one frame (watch.mjs's freezes found the same
+ *               blip from MediaRecorder's VP9, 0.15% on a still plate).
+ *
+ *       stutter a repeat straight followed by a skip: the frame shown twice,
+ *               then the content catching up. One hitch, not two.
+ *
+ * The local step is the median of the steps within `window` (7) frames either
+ * side, leaving out the frame itself and the steps that are themselves under
+ * repeatPct, so a run of repeats or a film made of held pictures does not drag
+ * it to nothing. The obvious bar, a fixed step for "moved", fails because a
+ * slow liquid plate steps a fifth as far as a pan does: half the pan's step is
+ * more than the plate's whole one.
+ *
+ * Held pictures as a pattern. A 30 fps picture in a 60 fps file shows each
+ * picture for two frames: half the frames repeat, by design, and none of them
+ * is a hitch. When repeats are `patternShare` (20%) or more of the moving
+ * frames, the read says so (framesPerPicture, picturesPerSec) and counts as
+ * hitches only the runs of repeats longer than the pattern's own (its 90th
+ * percentile run: 1 for 2:1, 2 for 3:2 pulldown).
+ *
+ * Each hitch has a time (seconds on the clip's clock), a kind and a size in
+ * milliseconds: how much longer a picture stayed up than it should have
+ * (a repeat run of L frames, L periods; L less the pattern's run under a
+ * pattern), how far the content jumped ahead (a skip of ratio r, (r − 1)
+ * periods), or how long the timeline's gap is past one period. The worst is
+ * the longest. secondDiff is the second difference of the step series, the
+ * motion curve's own roughness: the median over moving frames of
+ * |step[k+1] − step[k]| over the local step, with secondDiffP99 its 99th
+ * percentile; a smooth pan reads near 0, uneven pacing that never quite
+ * repeats or skips reads high. smooth is no hitch, intervalCV under
+ * `unevenCV` (5%), and no gap.
+ *
+ * Cost: one more decode of the watched span, every frame, scaled to 64×36
+ * before it leaves ffmpeg (about the cost of the watch's own decode). Capped
+ * at MAX_FRAMES (10 minutes at 60 fps); a longer span is read to the cap and
+ * says so. `--no-cadence` skips it.
+ */
+import { spawn } from 'node:child_process';
+import { defineWeights } from './watchweights.mjs';
+
+export const CW = 64, CH = 36;
+/** Frames read at most: 10 minutes at 60 fps. How the read is bounded, not a judgement, so not a weight. */
+export const MAX_FRAMES = 36000;
+
+/**
+ * The read's bars, adjustable through the config's `weights.cadence`
+ * (scripts/watchweights.mjs, docs/weights.md). CADENCE is the defaults.
+ */
+export const cadenceWeights = defineWeights('cadence', {
+  gapRatio: 1.5, uneven: 0.25, unevenCV: 0.05,
+  repeatPct: 0.02, repeatFrac: 0.2, movePct: 0.05,
+  skipRatio: 1.6, calm: 0.4, coherence: 0.4, cutRatio: 6, cutPct: 8,
+  window: 7, patternShare: 0.2,
+}, 'repeated, skipped and missing frames at the full frame rate (watchcadence.mjs)');
+export const CADENCE = cadenceWeights.defaults;
+
+const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN);
+const quant = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+const r1 = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
+const r3 = v => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+const stepOf = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return (s / a.length) * (100 / 255); };
+
+/**
+ * The read itself, on frames already decoded. `times[k]` is frame k's time in
+ * seconds, `frames[k]` its CW×CH grey bytes (any equal length works), `keys[k]`
+ * true on a codec key frame (optional). `from` is added to every time given
+ * out. Returns the cadence object (see the header), or null under 8 frames.
+ */
+export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncated = false }, o = cadenceWeights()) {
+  const n = Math.min(times.length, frames.length);
+  if (n < 8) return null;
+  const dt = [];
+  for (let k = 1; k < n; k++) dt.push(times[k] - times[k - 1]);
+  // The period: the mean of the intervals that are not gaps, the gaps judged
+  // against the median first. The median alone is a poor period for a clock
+  // that alternates (11 and 23 ms in turn has a median of either).
+  const p0 = median(dt.filter(d => d > 0));
+  if (!(p0 > 0)) return null;
+  const even = dt.filter(d => d > 0 && d < o.gapRatio * p0);
+  const period = even.reduce((a, d) => a + d, 0) / even.length;
+
+  // The timeline: gaps and uneven intervals.
+  const hitches = [];
+  let uneven = 0, gaps = 0;
+  for (let k = 1; k < n; k++) {
+    const d = dt[k - 1];
+    if (d >= o.gapRatio * p0) {
+      gaps++;
+      hitches.push({ t: times[k - 1] + from, kind: 'gap', ms: (d - period) * 1000, frames: Math.round(d / period) - 1 });
+    } else if (Math.abs(d - period) > o.uneven * period) uneven++;
+  }
+  const mean = period;
+  const sd = Math.sqrt(even.reduce((a, d) => a + (d - mean) ** 2, 0) / even.length);
+
+  // The picture. First each frame's step from the one before and the local
+  // step around it, which finds the repeats; then the same on the distinct
+  // pictures alone (repeats taken out), where a skip is looked for by the
+  // direction of the change, not only its size (see the header).
+  const s = new Float64Array(n);
+  for (let k = 1; k < n; k++) s[k] = stepOf(frames[k], frames[k - 1]);
+  const W = Math.max(2, Math.round(o.window));
+  const localMedian = (vals, i, ok) => {
+    const near = [];
+    for (let j = Math.max(1, i - W); j <= Math.min(vals.length - 1, i + W); j++) if (j !== i && ok(j)) near.push(vals[j]);
+    return near.length >= 3 ? median(near) : NaN;
+  };
+  const ref = Float64Array.from({ length: n }, (_, k) => (k ? localMedian(s, k, j => s[j] >= o.repeatPct) : NaN));
+  const cand = Uint8Array.from({ length: n }, (_, k) => (k && ref[k] >= o.movePct && s[k] < Math.max(o.repeatPct, o.repeatFrac * ref[k]) ? 1 : 0));
+  // A repeat is a pause inside motion: the picture moves at its usual step on
+  // both sides of the run. Without that, the first frame after a cut from a
+  // fast look to a slow one (ChromaGlass's hero film, a step of 1.0 then
+  // 0.07 for good) reads as the fast look stopping.
+  for (let k = 1; k < n; k++) if (cand[k] && !cand[k - 1]) {
+    let L = 0; while (k + L < n && cand[k + L]) L++;
+    const bar = (1 - o.calm) * ref[k];
+    if (!(s[k - 1] >= bar && k + L < n && s[k + L] >= bar)) for (let j = k; j < k + L; j++) cand[j] = 0;
+  }
+
+  // The distinct pictures, their steps, and how each change lines up with
+  // its neighbours' (a: its projection on their mean, 1 for steady motion,
+  // 2 for a change two frames' worth along the same path, near 1 for a flash
+  // across a moving picture, near 0 for grain).
+  const U = [];
+  for (let k = 0; k < n; k++) if (!cand[k]) U.push(k);
+  const m = U.length;
+  const sU = new Float64Array(m), a = new Float64Array(m).fill(NaN);
+  for (let i = 1; i < m; i++) sU[i] = stepOf(frames[U[i]], frames[U[i - 1]]);
+  for (let i = 2; i < m - 1; i++) {
+    const f0 = frames[U[i - 2]], f1 = frames[U[i - 1]], f2 = frames[U[i]], f3 = frames[U[i + 1]];
+    let num = 0, den = 0;
+    for (let p = 0; p < f2.length; p++) { const r = (f1[p] - f0[p] + f3[p] - f2[p]) / 2; num += (f2[p] - f1[p]) * r; den += r * r; }
+    a[i] = den > 0 ? num / den : NaN;
+  }
+  const refU = Float64Array.from({ length: m }, (_, i) => (i ? localMedian(sU, i, j => j > 0) : NaN));
+  const coh = Float64Array.from({ length: m }, (_, i) => localMedian(a, i, j => Number.isFinite(a[j])));
+  const ui = new Int32Array(n).fill(-1);
+  U.forEach((k, i) => { ui[k] = i; });
+  // A frame is judged when the picture around it moves by at least movePct a
+  // frame and its changes follow one another (coherence): a slow drift under
+  // a codec's grain, or a codec updating blocks in turn, steps up and down at
+  // random, and every rule below would read that as hitches.
+  const judgedU = i => i > 0 && refU[i] >= o.movePct && coh[i] >= o.coherence;
+  const nextU = k => { while (k < n && ui[k] < 0) k++; return k < n ? ui[k] : m - 1; };
+  const judged = k => (ui[k] >= 0 ? judgedU(ui[k]) : judgedU(nextU(k)));
+  const isCut = i => sU[i] > o.cutPct && sU[i] > o.cutRatio * refU[i];
+
+  const rep = new Uint8Array(n);
+  let movingN = 0;
+  for (let k = 1; k < n; k++) if (judged(k)) { movingN++; if (cand[k]) rep[k] = 1; }
+  const skipU = new Float64Array(m);
+  for (let i = 2; i < m - 1; i++) {
+    if (!judgedU(i) || keys[U[i]] || isCut(i)) continue;
+    const rel = a[i] / coh[i], calm = (1 + o.calm) * refU[i];
+    if (rel >= o.skipRatio && sU[i] >= o.skipRatio * refU[i] && sU[i - 1] <= calm && sU[i + 1] <= calm) skipU[i] = rel;
+  }
+  const fpp = m > 1 ? median(Array.from({ length: m - 1 }, (_, i) => U[i + 1] - U[i])) : 1;
+
+  // Runs of repeats, and the pattern if held pictures are the film's own rhythm.
+  const runs = [];
+  for (let k = 1; k < n; k++) if (rep[k] && !rep[k - 1]) { let L = 0; while (k + L < n && rep[k + L]) L++; runs.push({ k, L }); }
+  const repeatN = runs.reduce((acc, r) => acc + r.L, 0);
+  const patterned = movingN > 0 && repeatN / movingN >= o.patternShare;
+  const allowed = patterned ? Math.round(quant(runs.map(r => r.L), 0.9)) : 0;
+  const pattern = patterned ? { framesPerPicture: r3(movingN / Math.max(1, movingN - repeatN)), picturesPerSec: r1((1 / period) * (1 - repeatN / movingN)), heldRun: allowed } : null;
+
+  let repeats = 0, skips = 0, stutters = 0;
+  const skipDone = new Set();
+  const skipMs = i => (skipU[i] - 1) * fpp * period * 1000;
+  for (const r of runs) {
+    if (r.L <= allowed) continue;
+    const after = r.k + r.L, iu = after < n ? ui[after] : -1;
+    const ms = (r.L - allowed) * period * 1000;
+    if (iu > 0 && skipU[iu]) {
+      stutters++; skipDone.add(iu);
+      hitches.push({ t: times[r.k] + from, kind: 'stutter', ms: Math.max(ms, skipMs(iu)), frames: r.L - allowed });
+    } else {
+      repeats++;
+      hitches.push({ t: times[r.k] + from, kind: 'repeat', ms, frames: r.L - allowed });
+    }
+  }
+  for (let i = 1; i < m; i++) if (skipU[i] && !skipDone.has(i)) {
+    skips++;
+    hitches.push({ t: times[U[i]] + from, kind: 'skip', ms: skipMs(i), frames: Math.max(1, Math.round((skipU[i] - 1) * fpp)) });
+  }
+  hitches.sort((x, y) => x.t - y.t);
+  for (const h of hitches) { h.t = r3(h.t); h.ms = r1(h.ms); }
+
+  // The motion curve's own roughness: second difference of the distinct pictures' steps.
+  const sd2 = [];
+  for (let i = 2; i < m; i++) if (judgedU(i) && judgedU(i - 1) && !isCut(i) && !isCut(i - 1)) sd2.push(Math.abs(sU[i] - sU[i - 1]) / refU[i]);
+
+
+  const worst = hitches.reduce((w, h) => (!w || h.ms > w.ms ? h : w), null);
+  const seconds = times[n - 1] - times[0] + period;
+  const intervalCV = mean > 0 ? sd / mean : null;
+  return {
+    fps: r1(1 / period),
+    frames: n,
+    seconds: r3(seconds),
+    truncated,
+    periodMs: r3(period * 1000),
+    intervalJitterMs: r3(sd * 1000),
+    intervalCV: r3(intervalCV),
+    unevenIntervals: uneven,
+    movingShare: r3(movingN / (n - 1)),
+    pattern,
+    hitchCount: hitches.length,
+    hitchesPerMin: r1((hitches.length / seconds) * 60),
+    repeats, skips, stutters, gaps,
+    worst: worst ? { ...worst } : null,
+    hitches: hitches.slice(0, 50),
+    secondDiff: r3(median(sd2)),
+    secondDiffP99: r3(quant(sd2, 0.99)),
+    smooth: hitches.length === 0 && (intervalCV ?? 0) < o.unevenCV,
+  };
+}
+
+const KIND = { repeat: 'a repeated frame', skip: 'a skipped frame', stutter: 'a frame shown twice, then a skip', gap: 'frames missing from the timeline' };
+
+/** The summary line(s) for a cadence read (null, an error, or the object above). */
+export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
+  if (!c) return [];
+  if (c.error) return [`- frame cadence: not read, ${c.error}`];
+  const head = `${c.fps} fps, ${c.frames} frames${c.truncated ? ' (the first, to the read\'s cap)' : ''}`;
+  const timing = c.intervalCV < CADENCE.unevenCV ? `intervals even (jitter ${c.intervalJitterMs} ms)` : `intervals uneven (jitter ${c.intervalJitterMs} ms, ${c.unevenIntervals} off by over a quarter)`;
+  const pat = c.pattern ? `; each picture held about ${c.pattern.framesPerPicture} frames (${c.pattern.picturesPerSec} pictures/s), counted as the film's rhythm` : '';
+  const still = c.movingShare < 0.2 ? `; the picture barely moves frame to frame (${Math.round(c.movingShare * 100)}% of frames), so a repeat there cannot be told from stillness` : '';
+  if (!c.hitchCount) return [`- frame cadence: ${head}: no hitch, ${timing}${pat}${still}`];
+  const parts = [['repeated', c.repeats], ['skipped', c.skips], ['stutter', c.stutters], ['gap', c.gaps]].filter(([, v]) => v).map(([k, v]) => `${v} ${k}${v > 1 && (k === 'stutter' || k === 'gap') ? 's' : ''}`).join(', ');
+  const w = c.worst;
+  return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${pat}${still}`];
+}
+
+/**
+ * Decode every frame of the watched span at CW×CH grey, with its timestamp
+ * and key-frame flag from ffmpeg's showinfo, and read it. `seek` is
+ * watch.mjs's seekArgs() (the input and its span), `pre` its crop filter.
+ */
+export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAMES }, o = cadenceWeights()) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
+      '-vf', `${pre}showinfo,scale=${CW}:${CH}:flags=area,format=gray`,
+      '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), '-f', 'rawvideo', 'pipe:1']);
+    const size = CW * CH;
+    const frames = [], times = [], keys = [];
+    let buf = Buffer.alloc(0), line = '', tail = '';
+    p.stdout.on('data', d => {
+      buf = buf.length ? Buffer.concat([buf, d]) : d;
+      while (buf.length >= size) { frames.push(Uint8Array.from(buf.subarray(0, size))); buf = buf.subarray(size); }
+    });
+    // showinfo writes a line a frame; read them as they come rather than keep
+    // the whole log (an hour at 60 fps is tens of megabytes of it).
+    p.stderr.on('data', d => {
+      line += d;
+      const parts = line.split('\n');
+      line = parts.pop();
+      for (const l of parts) {
+        const m = /pts_time:\s*(-?[\d.e+-]+)/.exec(l);
+        if (m && /\bn:\s*\d+/.test(l)) { times.push(Number(m[1])); keys.push(/iskey:\s*1/.test(l)); }
+        else tail = (tail + l + '\n').slice(-800);
+      }
+    });
+    p.on('error', reject);
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${tail}`));
+      const truncated = frames.length > maxFrames;
+      const k = Math.min(frames.length, times.length, maxFrames);
+      resolve(cadenceFromFrames({ times: times.slice(0, k), frames: frames.slice(0, k), keys: keys.slice(0, k), from, truncated }, o));
+    });
+  });
+}
