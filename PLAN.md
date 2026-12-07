@@ -1025,6 +1025,11 @@ spec of five bottlenecks, each checked against the code before it was taken:
   170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
   file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
   Linux, and (b) still holds the window arithmetic exact on an exact length.)
+- **R-251** the profile model's probes in a shot with no frontal face went from two of three to
+  two of two (3bdf099, for CI's timing on watchscaletest (g)). YuNet's own sampling (R-172, a
+  frame a second) is untouched, and the selfie, music video and cartoon read the same faces
+  (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
+  its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 
