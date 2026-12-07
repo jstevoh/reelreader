@@ -1019,6 +1019,10 @@ spec of five bottlenecks, each checked against the code before it was taken:
   `--no-cadence` and `--no-structure`, which it had not passed (watchbatchtest (j)). Gap
   (R-222): the report's best-clip encode, the still grabs and the agree tool's decodes do not
   take the thread bound yet.
+  (In the 0.4.0 release PR, watcharctest (c) was loosened from a late window at exactly
+  170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
+  file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
+  Linux, and (b) still holds the window arithmetic exact on an exact length.)
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 

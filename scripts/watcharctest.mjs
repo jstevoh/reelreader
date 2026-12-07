@@ -105,7 +105,10 @@ const run = async (name, options, src = file) => {
   return { dj: JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8')), summary: fs.readFileSync(path.join(out, 'summary.md'), 'utf8') };
 };
 const W20 = await run('to20', { to: 20 });
-check('(c) watched to 20 s: design.json has arcProbe, with the same middle drift', near(W20.dj.arcProbe?.drift?.midVsOpenLufsDb, -12, 1) && W20.dj.arcProbe.windows.late.from === 170, JSON.stringify(W20.dj.arcProbe?.drift));
+// The late window starts at 85% of the file's length as the header gives it;
+// the made clip's libopus sound runs it a few ms past 200 s on the owner's Mac,
+// so 170.00x there. (b) holds the arithmetic exact on an exact length.
+check('(c) watched to 20 s: design.json has arcProbe, with the same middle drift', near(W20.dj.arcProbe?.drift?.midVsOpenLufsDb, -12, 1) && Math.abs(W20.dj.arcProbe.windows.late.from - 170) < 0.5, `late from ${W20.dj.arcProbe?.windows?.late?.from}; ${JSON.stringify(W20.dj.arcProbe?.drift)}`);
 check('(c) ...and the summary its line', /- arc \(three windows across the whole/.test(W20.summary));
 const off = await run('off', { to: 20, probeArc: false });
 check('(c) probeArc false: no arcProbe, no arc line', !('arcProbe' in off.dj) && !/- arc/.test(off.summary));
