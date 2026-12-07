@@ -1035,11 +1035,25 @@ spec of five bottlenecks, each checked against the code before it was taken:
   frame a second) is untouched, and the selfie, music video and cartoon read the same faces
   (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
   its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
-- **R-252** the owner's Mac runs all eight Mac test parts (two Node versions × four) at once,
-  so a timed check there reads its machine's load: watchscaletest (g) read 9.1 s for 15 frames
-  (0.61 s a frame, over the 0.6 limit) on main's push run for 0.4.0, and 3.2 s (0.21) when the
-  one part was re-run alone. The check is unchanged; the runner wants one Mac part at a time
-  (a concurrency group, or fewer runner instances), or timed checks scaled by a calibration loop.
+- **R-252** (shipped) a timed check on the owner's Mac read the machine's load: watchscaletest
+  (g) read 9.1 s for 15 frames (0.61 s a frame, over the 0.6 limit) on main's push run for
+  0.4.0 (run 47746140735, the file 373 s against 70 alone), and 3.2 s (0.21) re-run alone. The
+  Mac runs three parts at once (three runner instances; the jobs' runner names), each written
+  for a whole machine. Fixed with a calibration clock (`scripts/loadclock.mjs`, a repository
+  tool): a fixed loop run just before and after each timed section, against its own CPU time
+  (the wait for a core) and against this machine's fastest run kept in the runner's tool cache
+  (an efficiency core, a hot fanless Air). The time read is divided by the larger, never under
+  1, so a quiet machine's checks read exactly as before and every limit is unchanged. On the
+  four timed checks: watchscaletest (g), watchfacestest (e), watchstructuretest's 15,000
+  specks, watcharctest (b). Under made load (twelve busy loops on four cloud cores): specks
+  592 ms FAIL before, 387 ms as read and 126 ms scaled after (109 to 182 quiet); a face 874 ms
+  FAIL before, 1133 ms as read and 330 ms scaled after (286 to 295 quiet). Its own known
+  answers in loadclocktest.mjs (c): a three times heavier read under load still reads 2.95 to
+  3.17 times the light one's quiet time. Running the Mac's parts one at a time was not chosen:
+  eight parts in a row is about forty minutes against fourteen.
+  Open: **R-253** each Mac part still sizes itself for the whole machine (ffmpeg's threads,
+  watchknowntest's lanes), so the Mac's parts take 13 to 20 minutes side by side against 4 to 6
+  alone; a part could read its share of the cores (three runners) and the Mac would finish sooner.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 

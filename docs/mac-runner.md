@@ -71,6 +71,14 @@ waits. It is read at every job, so putting one there or changing it needs no run
 A hold that fails is a warning and the job goes on. The self-test covers it: run after a
 take, never after a refusal, a failing hold still a take.
 
+Three parts run at once on the Mac, so a check that times itself would read the queue for a
+core as much as its own code. The four timed checks (watchscaletest (g), watchfacestest (e),
+watchstructuretest's specks, watcharctest (b)) carry a clock beside them
+(`scripts/loadclock.mjs`, PLAN R-252) that measures how much slower than quiet the machine runs
+during the section and scales the time back before it meets the limit; the limits are the
+quiet machine's and are unchanged. The Mac's quiet speed is kept in the runner's tool cache
+(`reelreader-loadclock.json`), learned from its fastest run.
+
 ## Setting it up (at the Mac, once)
 
 ```bash

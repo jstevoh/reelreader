@@ -26,6 +26,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { arcWindows, shouldProbe, parseArcWindow, arcDrift, arcFlags, arcProbe, arcLines, ARC_WEIGHTS } from './watcharc.mjs';
+// The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
+// so a time read on a loaded one is first brought back to quiet (loadclock.mjs).
+import { startClock, clockLine } from './loadclock.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
@@ -80,7 +83,9 @@ const made = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'l
   '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '300k', ...audio, '-shortest', file], { encoding: 'utf8' });
 if (made.status !== 0) { console.log(`FAIL could not make the clip: ${made.stderr}`); process.exit(1); }
 
+const clock = startClock();
 const A = await arcProbe({ ff, file, duration: 200, hasAudio: true });
+const load = clock.stop();
 const { open, mid, late } = A.windows;
 console.log(`  probe: ${A.seconds} s\n  ${arcLines(A).join('\n  ')}\n  ${JSON.stringify(A.drift)}`);
 check('(b) the windows: 0-25, 96-111, 170-185', open.from === 0 && open.len === 25 && mid.from === 96 && late.from === 170, `${open.from} ${mid.from} ${late.from}`);
@@ -96,7 +101,7 @@ check('(b) every drift the review named is present', ['midVsOpenLufsDb', 'lateVs
   'midVsOpenSilenceDelta', 'lateVsOpenSilenceDelta', 'midVsOpenLumaRatio', 'lateVsOpenLumaRatio'].every(k => k in A.drift), Object.keys(A.drift).join(','));
 check('(b) the summary names the middle (quieter, no cuts) and the late stretch (silence, brightness)', /the middle against the opening: 12(\.\d)? dB quieter.*no cuts/.test(arcLines(A).join('\n'))
   && /the late stretch against the opening: .*points more silence.*of the brightness/.test(arcLines(A).join('\n')), arcLines(A).slice(1).join(' | '));
-check('(b) the probe took under 20 s', A.seconds < 20, `${A.seconds} s`);
+check('(b) the probe took under 20 s (on this machine quiet)', load.scale(A.seconds) < 20, clockLine(A.seconds, ' s', load));
 
 // ─── (c) through watchVideo ─────────────────────────────────────────────────
 const run = async (name, options, src = file) => {
