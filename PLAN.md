@@ -604,6 +604,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-7d** shipped (2026-12-07): the job-started hook runs the host's own hold
+  (`~/.reelreader-runner/hold.sh`, when there and executable) after it takes a job, so work
+  that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part
+  wait and tell the rest of the Mac it runs; `docs/mac-runner.md`, "Sharing the Mac".
+  Self-test 22 → 26 lines.
   **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
   default). The release ran the whole suite again, in a row, on a commit main's CI had just
   passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
