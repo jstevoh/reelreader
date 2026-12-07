@@ -50,7 +50,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.10 | words vote against liquid (R-185), the picture-in-picture squeeze (R-182), a voice under a score (R-178 part) | releasing 2026-12-06 |
 | 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
-| 0.4.0 | the 0.4.0 brief from a user's stress test of 0.3.9: structure read on grids and `--no-structure` (R-220), `--cadence-max-sec` and `--ffmpeg-threads` (R-221), loudness and picture comfort and the hook's opening numbers (R-210, R-211), the arc probe (R-198), the script's arc from subtitles (R-210, a second use of the id) | releasing 2026-12-06 |
+| 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | releasing 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -579,6 +579,8 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   read with R-54.
 
 ### Our own tooling
+
+- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against

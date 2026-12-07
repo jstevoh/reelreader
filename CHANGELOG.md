@@ -2,28 +2,8 @@
 
 ## 0.4.0 (2026-12-06)
 
-The 0.4.0 brief from a user's stress test of 0.3.9 (hundreds of short vertical clips, multi-shot
-clips and 5-25 minute videos). Everything is additive: no design.json or TSV key changed, the
-default hook and overall scores are unchanged, no new dependency.
-
-- The structure read is fast on dense footage (PLAN R-220): its speck suppression and Clark-Evans
-  nearest-neighbour loops held every speck against every other (n²); on crisp 720p/1080p frames
-  that was minutes of CPU. Both now run on grids and give the same answer speck for speck:
-  15,000 specks 2.9 s → 0.11 s. `--no-structure`; skipped by default under `--general
-  --metrics-only` (`--structure` reads it), said in design.json `structure.skipped`. New exports
-  `suppressSpecks`, `speckNeighbours`; `structureRead` takes `skip`.
-- Batch bounds (R-221): `--cadence-max-sec S` stops the cadence read's full-rate decode at S
-  seconds (`cadence.truncated`, `cadence.maxSec`); `--ffmpeg-threads N` puts `-threads N
-  -filter_threads N` before every decode (`threadArgs` in watchffmpeg.mjs; `cadenceRead` takes
-  `maxSec`/`span`, `transnetRead` `ffThreads`). `--batch` now passes these and `--no-cadence`,
-  `--no-structure` to every clip.
-- Loudness and picture comfort, and the hook's raw opening numbers (R-210, R-211): design.json
-  `audio` gains `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs`, `audioShockRatePm`, `rmsStdDb`;
-  `quality` gains `darkCrushShare`, `highlightBlowoutShare`, `contrastRangeMed`; `hook` gains
-  `first2sDbVsBody`, `first2sDbVs2To10s`, `audioOnsetSec35`, `first3sCuts`, `first3sMotion`,
-  `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat` (not in the score). New weights
-  `audio.shockDb`, `quality.darkMean`, `quality.blowMean`, `quality.contrastTail`,
-  `hook.sharpOnsetDb`.
+The arc probe, the last piece of the 0.4.0 brief from a user's stress test of 0.3.9 (the rest
+went out in 0.3.11, below). Additive: no design.json key changed, no new dependency.
 
 - The arc probe (PLAN R-198): three short windows across the whole file (0-25 s, 15 s from 48%,
   15 s from 85%), run side by side in about a second, so a long video watched only to `--to`
@@ -32,17 +12,6 @@ default hook and overall scores are unchanged, no new dependency.
   median luma, dark share, ten drift ratios, flags) and an "arc" summary line. On by itself past
   150 s or when the watch stops short of the end; `--probe-arc`, `--no-probe-arc`,
   `watchVideo({ probeArc })`; new weights section `arc`; new module `scripts/watcharc.mjs`.
-
-- The script's arc from subtitles (PLAN R-210): design.json `subtitles` (`source`, `arc`) and a summary line "script" when `--subs` is given or
-  an .srt/.vtt sits beside the clip: `totalWpm`, `q1Ttr`..`q4Ttr`, `midVsEarlyTtrRatio`,
-  `lateVsEarlyTtrRatio`, `q2NewVocabRate`, `lateNewVocabRate`, `q1Q4CallbackRate`,
-  `signpostRatePer1k`, `fillerRatePer1k`, `introFluffHits` (and `introFluff`, `words`, `cues`,
-  `firstWordSec`, `wordsPerQuarter`, `quarterStartSec`, `droppedRepeats`, `durationSec`). Read
-  over the whole subtitle file, not only the watched span. Plain JavaScript, no dependency.
-  Without subtitles nothing is added. Its bars are the config's `weights.script`.
-- New module `scripts/watchscript.mjs` (`scriptArc`, `subtitlesRead`, `scriptLines`,
-  `scriptWeights`, `spokenText`, `wordsOf`, `contentKey`, `dropRepeats`, `STOP`), and its known
-  answers in `scripts/watchscripttest.mjs`. The library's result carries `subtitles`.
 
 ## 0.3.11 (2026-12-06)
 
@@ -60,6 +29,31 @@ Faces turned away are found (PLAN R-186). Additive; a new weights section, no de
   Concat, Slice, Softmax, Exp and Add/Sub/Mul/Div with one number. New module
   `scripts/watchprofile.mjs` (`detectProfiles`, `anchors`, `confirmProfiles`, `profilePass`,
   `loadProfile`, `PROFILE_MODEL`); `scaleRead` takes `profile`.
+
+Also in this release, merged to main while it waited for CI (PRs #85, #86, #88). All additive.
+
+- The script's arc from subtitles (PLAN R-240, #86):
+  - design.json `subtitles` (`source`, `arc`) and a summary line "script" when `--subs` is given or
+    an .srt/.vtt sits beside the clip: `totalWpm`, `q1Ttr`..`q4Ttr`, `midVsEarlyTtrRatio`,
+    `lateVsEarlyTtrRatio`, `q2NewVocabRate`, `lateNewVocabRate`, `q1Q4CallbackRate`,
+    `signpostRatePer1k`, `fillerRatePer1k`, `introFluffHits` (and `introFluff`, `words`, `cues`,
+    `firstWordSec`, `wordsPerQuarter`, `quarterStartSec`, `droppedRepeats`, `durationSec`). Read
+    over the whole subtitle file, not only the watched span. Plain JavaScript, no dependency.
+    Without subtitles nothing is added. Its bars are the config's `weights.script`.
+  - New module `scripts/watchscript.mjs` (`scriptArc`, `subtitlesRead`, `scriptLines`,
+    `scriptWeights`, `spokenText`, `wordsOf`, `contentKey`, `dropRepeats`, `STOP`), and its known
+    answers in `scripts/watchscripttest.mjs`. The library's result carries `subtitles`.
+- Comfort on a big screen and the opening's raw numbers (PLAN R-210, R-211, #85), design.json
+  only: `audio` gains `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs`, `audioShockRatePm`,
+  `rmsStdDb`; `quality` gains `darkCrushShare`, `highlightBlowoutShare`, `contrastRangeMed`;
+  `hook` gains `first2sDbVsBody`, `first2sDbVs2To10s`, `audioOnsetSec35`, `first3sCuts`,
+  `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat` (not in the score).
+  New weights `audio.shockDb`, `quality.darkMean`, `quality.blowMean`, `quality.contrastTail`,
+  `hook.sharpOnsetDb`.
+- The structure read about 25 times faster on dense specks (PLAN R-220, #88): 15,000 specks
+  2.9 s to 0.11 s, the same answer speck for speck. `--no-structure` (and skipped by default
+  under `--general --metrics-only`), `--cadence-max-sec S`, `--ffmpeg-threads N`; the batch
+  passes them on. New exports `suppressSpecks`, `speckNeighbours`, `threadArgs`.
 
 ## 0.3.10 (2026-12-06)
 
