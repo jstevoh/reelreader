@@ -432,6 +432,11 @@ LATER" at 0:42.5, the title at 1:07, "SIMULATION READY", "MEMORY OVERWRITE", "PL
 "ERROR!!!" and the pink lines written across the houses at 5:14 and 5:53 missed), "rests longest
 at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title cards 0:00 to
 0:08 called frozen pictures (R-176, shipped on main after 0.3.6: recheck on the next release).
+Rechecked on 0.3.8 (same clip and transcript, 2026-12-06): the title "TEARS OF STEEL" at 1:07.5
+is now read (three pieces of text, not two), and the TransNet line now says "588.0 s of video,
+read in 931 s" (R-183 fixed). Still wrong: the 2 s of pure black before the first title card,
+0:00.0 to 0:02.0, is "a frozen picture, the fault an audience sees first" (R-176 says black is
+not a freeze, so the opening black escapes it), and every other miss below is unchanged.
 
 - **R-187** story sheets: grey cells and the next shot's frame. Every shot under about 1.5 s gets
   a blank grey middle frame (shots 49, 72, 76, 77, 86, 107, 111 and 115), shot 108 (0.5 s, 8:03.5)
@@ -461,7 +466,7 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   transcript may be wrong here".
 - **R-192** small wording faults: "camera: 68 of 124 shots move" in a run of 133 shots (the
   camera read's own shot count, not said); "cuts read by TransNet V2 ... in 14113 frames (434 s)"
-  for a 588 s clip (R-183's line, recheck on the next release).
+  for a 588 s clip (fixed in 0.3.8: "588.0 s of video, read in 931 s").
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
