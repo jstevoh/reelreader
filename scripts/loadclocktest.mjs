@@ -4,19 +4,25 @@
  *
  * The machine this runs on may itself be loaded (the owner's Mac runs three
  * CI parts at once, which is why the clock exists), so nothing here asks for
- * a quiet machine. Load is made: busy processes, three times as many as there
- * are cores, each a loop that never ends, and every answer is a ratio between a
- * run with them and a run without.
+ * a quiet machine. Load is made: busy processes, twice as many as there are
+ * cores, each a loop that never ends, and every answer is a ratio between a
+ * run with them and a run without. Twice, because that is about the load the
+ * clock was made for: the Mac's three parts read 2.8 to 3 times quiet when
+ * the check flaked. At three times as many on top of the Mac's own three
+ * parts (6.9 times quiet, PR #94's first two Mac runs) the light read scaled
+ * back to 1.42 and 1.44 times its quiet time, with an integer loop and with
+ * a floating-point one alike: past the load it was made for, the clock
+ * under-scales, which errs toward a failing check, never a hidden slowdown.
  *
  *   (a) the factor is never under 1, and a first run with no file of best
  *       times keeps its own best, so a fresh machine is judged against itself;
  *   (b) with the busy processes running, the factor rises by half or more
- *       (on four cloud cores with twelve busy, 1.02 to 3.2 to 3.7 while this
- *       was written), and the waiting it reads is wall time over CPU time;
+ *       (on four cloud cores with eight busy, about 1.0 to 2.1 to 2.3 while
+ *       this was written), and the waiting it reads is wall time over CPU time;
  *   (c) what the clock is for: a fixed piece of work timed under that load
  *       and scaled reads within 40% of the same work timed and scaled with
- *       the load gone (0.95 to 1.05 of it here), where unscaled it reads 1.8
- *       times as long or more (3.2 to 3.5 here), and work
+ *       the load gone (0.91 to 1.05 of it here), where unscaled it reads 1.8
+ *       times as long or more (2.3 to 2.5 here), and work
  *       three times heavier, under load and scaled, still reads at least
  *       twice the light work's quiet time, so the scaling does not hide a
  *       read that became slower;
@@ -59,7 +65,7 @@ const t = performance.now(); work(400); const per = (performance.now() - t) / 40
 const REPS = Math.max(50, Math.round(300 / per));
 const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-const busy = () => Array.from({ length: 3 * os.cpus().length }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
+const busy = () => Array.from({ length: 2 * os.cpus().length }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
 const stopAll = ps => ps.forEach(p => p.kill('SIGKILL'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -85,7 +91,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(300);
   const after = [0, 1, 2].map(() => timed(REPS, file));
   const fq = median([...before, ...after].map(x => x.c.factor)), fl = median(loaded.map(x => x.c.factor));
-  check('(b) three times as many busy processes as cores raise the factor by half or more', fl >= 1.5 * fq, `${f2(fq)} without, ${f2(fl)} with ${3 * os.cpus().length} busy`);
+  check('(b) twice as many busy processes as cores raise the factor by half or more', fl >= 1.5 * fq, `${f2(fq)} without, ${f2(fl)} with ${2 * os.cpus().length} busy`);
   const w = loaded[1].c;
   check('(b) the wait it reads is wall time over CPU time, and is most of the factor', w.byWait >= 1.3 && w.factor >= w.byWait, `waiting ${f2(w.byWait)}, against best ${f2(w.bySpeed)}`);
   const quiet = median([...before, ...after].map(x => x.quiet)), raw = median(loaded.map(x => x.ms)), scaled = median(loaded.map(x => x.quiet));

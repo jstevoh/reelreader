@@ -1052,7 +1052,9 @@ spec of five bottlenecks, each checked against the code before it was taken:
   3.17 times the light one's quiet time. The face read on a film under eight busy loops: 0.903 s a
   frame as read (over 0.6), 0.319 scaled, against 0.45 quiet on that machine: for a section
   that is mostly ffmpeg on several cores, the one-thread clock over-scales by about 1.4x
-  (**R-254**: a clock that runs on as many threads as the section, or a tighter limit for
+  (**R-254**; and the other way on the Mac at 6.9 times quiet, three busy loops a core on top of
+  its own three parts: a light read scaled back to 1.42 and 1.44 of quiet, erring toward a
+  failing check, so loadclocktest makes two a core, about the Mac's own load; wants: a clock that runs on as many threads as the section, or a tighter limit for
   scaled reads, if a regression ever hides under load; Linux and Windows still hold it quiet).
   Running the Mac's parts one at a time was not chosen:
   eight parts in a row is about forty minutes against fourteen.
