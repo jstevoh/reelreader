@@ -68,7 +68,7 @@ import { loadConfig } from './watchconfig.mjs';
 export const WEIGHTED = Object.freeze([
   './watch.mjs', './watchaudio.mjs', './watchcadence.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
   './watchdesign.mjs', './watchending.mjs', './watchfaces.mjs', './watchfootage.mjs', './watchhook.mjs', './watchmode.mjs', './watchoverall.mjs', './watchpace.mjs', './watchphysics.mjs', './watchplatform.mjs', './watchprofile.mjs',
-  './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchshots.mjs', './watchstory.mjs', './watchstructure.mjs', './watchtext.mjs', './watchtransnet.mjs', './watchwords.mjs',
+  './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchscript.mjs', './watchshots.mjs', './watchstory.mjs', './watchstructure.mjs', './watchtext.mjs', './watchtransnet.mjs', './watchwords.mjs',
 ]);
 
 const SECTIONS = new Map(); // name -> { defaults, about }

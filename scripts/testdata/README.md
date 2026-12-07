@@ -16,3 +16,11 @@ outline on a transparent strip 640 px wide, drawn once with ffmpeg's drawtext in
 Bold (the DejaVu fonts' licence lets their glyphs be rendered and shared freely). They are laid
 on made grounds with overlay, because not every ffmpeg has drawtext (Homebrew's ffmpeg 8 has
 no freetype).
+
+`script/tears-of-steel.srt` and `script/tears-of-steel-loop.srt` are transcripts of the
+dialogue of Blender Foundation's short film "Tears of Steel" (2012, mango.blender.org), licensed
+CC-BY 3.0, from its first title to the last shot before the credits (0:00 to 9:48). Both were
+made by whisper.cpp for the omnibrains.org sample (PLAN R-193): the first with its loop stopped
+(`-mc 0`) and one name corrected by hand, the second its first try, which repeats "I heard you."
+eleven times over a stretch with no speech (PLAN R-191). `scripts/watchscripttest.mjs` reads the
+script arc from both.
