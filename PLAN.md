@@ -579,6 +579,8 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 
 ### Our own tooling
 
+- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
   wide shot, and the others proposed with them) and ship them with reelreader, even though they
