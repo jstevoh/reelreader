@@ -1049,7 +1049,12 @@ spec of five bottlenecks, each checked against the code before it was taken:
   592 ms FAIL before, 387 ms as read and 126 ms scaled after (109 to 182 quiet); a face 874 ms
   FAIL before, 1133 ms as read and 330 ms scaled after (286 to 295 quiet). Its own known
   answers in loadclocktest.mjs (c): a three times heavier read under load still reads 2.95 to
-  3.17 times the light one's quiet time. Running the Mac's parts one at a time was not chosen:
+  3.17 times the light one's quiet time. The face read on a film under eight busy loops: 0.903 s a
+  frame as read (over 0.6), 0.319 scaled, against 0.45 quiet on that machine: for a section
+  that is mostly ffmpeg on several cores, the one-thread clock over-scales by about 1.4x
+  (**R-254**: a clock that runs on as many threads as the section, or a tighter limit for
+  scaled reads, if a regression ever hides under load; Linux and Windows still hold it quiet).
+  Running the Mac's parts one at a time was not chosen:
   eight parts in a row is about forty minutes against fourteen.
   Open: **R-253** each Mac part still sizes itself for the whole machine (ffmpeg's threads,
   watchknowntest's lanes), so the Mac's parts take 13 to 20 minutes side by side against 4 to 6
