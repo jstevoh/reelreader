@@ -126,7 +126,50 @@ function trunk(g) {
     const n = g.nodes[i];
     if (n.outputs.some(o => need.has(o))) { keep.push(n); for (const x of n.inputs) if (x) need.add(x); }
   }
-  return { ...g, nodes: keep.reverse(), outputs: [logits, offsets] };
+  return fold({ ...g, nodes: keep.reverse(), outputs: [logits, offsets] });
+}
+
+/**
+ * BatchNormalization folded into the Conv before it, and a Relu after that
+ * Conv done inside it (Conv attribute `_relu`, runOnnx). The export left all
+ * 35 batch norms unfolded; with their Relus they were 123 of 530 ms on a
+ * 568x320 frame (each a full pass over a new tensor). Folding is exact up to
+ * float rounding: w' = w * k, b' = (b - mean) * k + beta, k = gamma / sqrt(var + eps).
+ */
+function fold(g0) {
+  // Copies of the nodes: the uncut graph (`full`, run by the tests) keeps its own.
+  const g = { ...g0, nodes: g0.nodes.map(n => ({ ...n, inputs: [...n.inputs], outputs: [...n.outputs], attrs: { ...n.attrs } })) };
+  const uses = new Map();
+  for (const n of g.nodes) for (const x of n.inputs) uses.set(x, (uses.get(x) ?? 0) + 1);
+  for (const o of g.outputs) uses.set(o, (uses.get(o) ?? 0) + 1);
+  const init = new Map(g.init), byOut = new Map(g.nodes.map(n => [n.outputs[0], n])), gone = new Set();
+  for (const bn of g.nodes) {
+    if (bn.op !== 'BatchNormalization') continue;
+    const cv = byOut.get(bn.inputs[0]);
+    if (!cv || cv.op !== 'Conv' || uses.get(cv.outputs[0]) !== 1) continue;
+    const [gm, bt, mu, vr] = bn.inputs.slice(1).map(n => init.get(n).data), eps = bn.attrs.epsilon ?? 1e-5;
+    const w = init.get(cv.inputs[1]), M = w.dims[0], per = w.data.length / M;
+    const nw = new Float32Array(w.data.length), nb = new Float32Array(M), b0 = cv.inputs[2] ? init.get(cv.inputs[2]).data : null;
+    for (let m = 0; m < M; m++) {
+      const k = gm[m] / Math.sqrt(vr[m] + eps);
+      for (let i = m * per; i < (m + 1) * per; i++) nw[i] = w.data[i] * k;
+      nb[m] = ((b0 ? b0[m] : 0) - mu[m]) * k + bt[m];
+    }
+    const wn = `${cv.outputs[0]}__w`, bn_ = `${cv.outputs[0]}__b`;
+    init.set(wn, { name: wn, dims: w.dims, data: nw }); init.set(bn_, { name: bn_, dims: [M], data: nb });
+    cv.inputs = [cv.inputs[0], wn, bn_]; cv.outputs = [bn.outputs[0]]; gone.add(bn);
+  }
+  let nodes = g.nodes.filter(n => !gone.has(n));
+  const by2 = new Map(nodes.map(n => [n.outputs[0], n])), uses2 = new Map();
+  for (const n of nodes) for (const x of n.inputs) uses2.set(x, (uses2.get(x) ?? 0) + 1);
+  for (const r of nodes) {
+    if (r.op !== 'Relu') continue;
+    const cv = by2.get(r.inputs[0]);
+    if (!cv || cv.op !== 'Conv' || uses2.get(cv.outputs[0]) !== 1 || g.outputs.includes(cv.outputs[0])) continue;
+    cv.attrs = { ...cv.attrs, _relu: true }; cv.outputs = [r.outputs[0]]; gone.add(r);
+  }
+  nodes = nodes.filter(n => !gone.has(n));
+  return { ...g, nodes, init };
 }
 
 let loaded = null;
