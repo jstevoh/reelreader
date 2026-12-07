@@ -50,7 +50,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.10 | words vote against liquid (R-185), the picture-in-picture squeeze (R-182), a voice under a score (R-178 part) | releasing 2026-12-06 |
 | 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
-| 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | releasing 2026-12-06 |
+| 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -1030,6 +1030,11 @@ spec of five bottlenecks, each checked against the code before it was taken:
   frame a second) is untouched, and the selfie, music video and cartoon read the same faces
   (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
   its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
+- **R-252** the owner's Mac runs all eight Mac test parts (two Node versions × four) at once,
+  so a timed check there reads its machine's load: watchscaletest (g) read 9.1 s for 15 frames
+  (0.61 s a frame, over the 0.6 limit) on main's push run for 0.4.0, and 3.2 s (0.21) when the
+  one part was re-run alone. The check is unchanged; the runner wants one Mac part at a time
+  (a concurrency group, or fewer runner instances), or timed checks scaled by a calibration loop.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 
