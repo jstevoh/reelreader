@@ -26,8 +26,8 @@
  *       or far away goes, a pair in a shot with no frontal face and under
  *       half its frames goes, and a frame YuNet saw is never touched; and
  *       profilePass runs the model on every faceless frame of a shot with a
- *       frontal face, three probes of a shot without one, and the rest of
- *       that shot only when two probes hold a profile;
+ *       frontal face, two probes of a shot without one, and the rest of
+ *       that shot only when both hold a profile;
  *   (f) end to end: a one-shot film of the frontal test portrait for 3 s,
  *       then the profile frame for 3 s: the face read counts a face in every
  *       frame (YuNet alone: half), the profile frames as turned away, and
@@ -153,9 +153,9 @@ for (const take of ['good-take', 'turned-take', 'frozen-take']) {
   const frames = [...[0, 1, 2, 3, 4, 5].map(t => fr(t, 0, side)), ...[6, 7, 8, 9, 10, 11, 12, 13].map(t => fr(t, 1, grey)),
     fr(14, 2, grey, [{ x: 0, y: 0, w: 10, h: 10, kps: [] }]), fr(15, 2, grey), fr(16, 2, grey)];
   const runs = profilePass(m, frames);
-  check('(e) a shot of profiles: three probes find them, then the rest run (6)', frames.slice(0, 6).every(f => f.faces.length === 1 && f.faces[0].profile));
-  check('(e) a faceless shot: three probes, nothing more (3 of 8)', frames.slice(6, 14).every(f => f.faces.length === 0));
-  check('(e) a shot with a frontal face: every faceless frame looked at (2)', runs === 6 + 3 + 2, `${runs} detections`);
+  check('(e) a shot of profiles: two probes find them, then the rest run (6)', frames.slice(0, 6).every(f => f.faces.length === 1 && f.faces[0].profile));
+  check('(e) a faceless shot: two probes, nothing more (2 of 8)', frames.slice(6, 14).every(f => f.faces.length === 0));
+  check('(e) a shot with a frontal face: every faceless frame looked at (2)', runs === 6 + 2 + 2, `${runs} detections`);
 }
 
 // ─── (f) end to end ─────────────────────────────────────────────────────────

@@ -311,6 +311,29 @@ function conv(x, w, b, at) {
     }
     return y;
   }
+  if (g === C && M === C && Cg === 1 && KH === 3 && KW === 3 && dh === 1 && dw === 1 && pt === 1 && pl === 1 && pb === 1 && pr === 1) {
+    // A depthwise 3x3 (every channel its own kernel): each plane copied once
+    // into a frame one pixel wider all round, so the nine taps need no edge
+    // tests. Both face models are mostly this and the pointwise Conv above;
+    // on YuNet's 576x320 these went from 56 to about 25 ms a frame (R-186,
+    // when the second face model made the read's cost matter again).
+    const PW = W + 2, pad = new Float32Array((H + 2) * PW);
+    for (let c = 0; c < C; c++) {
+      for (let yy = 0; yy < H; yy++) pad.set(X.subarray((c * H + yy) * W, (c * H + yy + 1) * W), (yy + 1) * PW + 1);
+      const k = Wt.subarray(c * 9, c * 9 + 9), bias = b ? b.data[c] : 0, base = c * plane;
+      const [k0, k1, k2, k3, k4, k5, k6, k7, k8] = k;
+      for (let oy = 0; oy < OH; oy++) {
+        const r0 = oy * sh * PW, r1 = r0 + PW, r2 = r1 + PW, orow = base + oy * OW;
+        for (let ox = 0; ox < OW; ox++) {
+          const i = ox * sw;
+          Y[orow + ox] = bias + k0 * pad[r0 + i] + k1 * pad[r0 + i + 1] + k2 * pad[r0 + i + 2]
+            + k3 * pad[r1 + i] + k4 * pad[r1 + i + 1] + k5 * pad[r1 + i + 2]
+            + k6 * pad[r2 + i] + k7 * pad[r2 + i + 1] + k8 * pad[r2 + i + 2];
+        }
+      }
+    }
+    return y;
+  }
   for (let m = 0; m < M; m++) {
     const base = m * plane, bias = b ? b.data[m] : 0;
     Y.fill(bias, base, base + plane);
@@ -426,7 +449,12 @@ export function runOnnx(g, input) {
     const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
     let y;
     switch (nd.op) {
-      case 'Conv': y = conv(a, b, c, at); break;
+      case 'Conv': {
+        y = conv(a, b, c, at);
+        // A Relu folded into the Conv before it (watchprofile.mjs fold).
+        if (at._relu) { const Y = y.data; for (let i = 0; i < Y.length; i++) if (Y[i] < 0) Y[i] = 0; }
+        break;
+      }
       case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
       case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
       // Add, Sub, Mul and Div of two tensors the same size, or of a tensor
@@ -686,7 +714,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // person (profilePass), and a find with no face beside it is dropped
   // (confirmProfiles).
   const all = [...new Set(frames.filter(Boolean))];
-  const profRuns = prof ? profilePass(prof, all) : 0;
+  const tp = Date.now(), profRuns = prof ? profilePass(prof, all) : 0, profSec = (Date.now() - tp) / 1000;
   const unconfirmed = prof ? confirmProfiles(all, { share: scaleWeights().faceShare }) : 0;
   for (let s = 0; s < list.length; s++) {
     const ff_ = perShot[s];
@@ -705,7 +733,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   let expr = exprModel, exprError = null;
   if (expressions && !expr) { try { expr = await loadExpressions({ env }); } catch (e) { exprError = e.message; } }
   const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
-  faces.profile = prof ? { runs: profRuns, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
+  faces.profile = prof ? { runs: profRuns, seconds: profSec, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
   const sum = scaleSummary(list, opening);
   return { ...sum, faces, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
 }

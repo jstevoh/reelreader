@@ -49,6 +49,7 @@ import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
 import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
+import { loadProfile } from './watchprofile.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -76,6 +77,11 @@ const rgb = (args, W, H, graph = null) => {
 };
 
 const g = await loadDetector();
+// The profile model (watchprofile.mjs, R-186) is loaded here too, as YuNet
+// is, so (g) times the read and not a first-run download: on a fresh CI
+// machine its 1.6 MB fetch fell inside the read's clock, and (g) read 0.65 s
+// a frame on Windows (main's runs before R-186: 0.20 to 0.39).
+await loadProfile();
 
 // ─── (a) the .onnx reader ───────────────────────────────────────────────────
 {

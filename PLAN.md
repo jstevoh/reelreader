@@ -50,6 +50,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.10 | words vote against liquid (R-185), the picture-in-picture squeeze (R-182), a voice under a score (R-178 part) | releasing 2026-12-06 |
 | 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
+| 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | releasing 2026-12-06 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -579,6 +580,8 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 
 ### Our own tooling
 
+- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
   wide shot, and the others proposed with them) and ship them with reelreader, even though they
@@ -1018,6 +1021,15 @@ spec of five bottlenecks, each checked against the code before it was taken:
   `--no-cadence` and `--no-structure`, which it had not passed (watchbatchtest (j)). Gap
   (R-222): the report's best-clip encode, the still grabs and the agree tool's decodes do not
   take the thread bound yet.
+  (In the 0.4.0 release PR, watcharctest (c) was loosened from a late window at exactly
+  170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
+  file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
+  Linux, and (b) still holds the window arithmetic exact on an exact length.)
+- **R-251** the profile model's probes in a shot with no frontal face went from two of three to
+  two of two (3bdf099, for CI's timing on watchscaletest (g)). YuNet's own sampling (R-172, a
+  frame a second) is untouched, and the selfie, music video and cartoon read the same faces
+  (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
+  its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 
@@ -1043,6 +1055,23 @@ spec of five bottlenecks, each checked against the code before it was taken:
 - **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
   mid-second is split across two and can read under 10 dB; a sliding one-second window would
   catch it. Hold it to a real clip with a known jolt first.
+
+- ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
+  0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
+  three windows (0-25 s, 15 s from 48%, 15 s from 85%) each one ffmpeg run of `scdet`,
+  `signalstats`, `ebur128` and `silencedetect` at 1.5 frames a second, run side by side;
+  design.json `arcProbe` (per-window LUFS, LRA, true peak, silence share, cuts a minute, motion,
+  median luma, dark share; the ten drift ratios the review named; flags) and a summary line.
+  By itself past 150 s or when the watch stops short of the end; `--probe-arc`,
+  `--no-probe-arc`, `watchVideo({ probeArc })`; bars in `weights.arc`. Wall time 0.56 to 1.7 s
+  on four real films of 3:30 to 12:14 (Tears of Steel 1080p the longest). Before: a watch to
+  2:00 of Tears of Steel said nothing of its last ten minutes; after: middle 11.6 dB quieter,
+  late stretch 8 dB quieter, no cuts, a third as bright. watcharctest, 31 checks (a made 200 s
+  clip in three acts: 12.0 dB quieter against a known 12, 28.8 cuts a minute against 28.8).
+- **R-199** the arc's late window lands in long end credits. At 85% of Tears of Steel (10:24)
+  the picture is a credit roll, so "dark, no cuts" is true and is not a sag. The ending read and
+  the text read can see a roll (scrolling text over a still or dark ground); when one is known,
+  the late window could move before it. Needs the roll found without watching the whole end.
 
 ### Weights anyone can change (the owner, 2026-12-05)
 
