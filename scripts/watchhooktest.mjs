@@ -28,13 +28,24 @@
  *       sound alone weighted and its onset counted full up to 3 s through
  *       the call's `weights` (half: its tone is no voice); the summary line and the report say which keys
  *       were set.
+ *   (d) the opening's raw numbers beside the score (hookTelemetry, v0.4.0
+ *       item 4): made sound at -20 dBFS for 2 s then -40 to 12 s reads +20
+ *       dB against the body and against 2 to 10 s; hum at -50 dBFS until
+ *       1.5 s then a -20 sound has its -35 dB onset at 1.5 s, where the
+ *       score's -45 floor would have heard nothing until then either but
+ *       hum at -42 would fire at 0; cuts at 1, 2.5 and 3.5 s are 2 in the
+ *       first three seconds; the first sample's level, spread and
+ *       saturation are passed through; no sound gives nulls. End to end:
+ *       the late clip's tone onset reads 2.5 s and its opening far quieter
+ *       than its body, busy's cut is counted, and the score is the one
+ *       hookRead gave.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { hookRead, onsetScore, HOOK } from './watchhook.mjs';
+import { hookRead, onsetScore, HOOK, hookTelemetry } from './watchhook.mjs';
 import { tuned } from './watchconfig.mjs';
 import { blobTake } from './watchreadtest.mjs';
 
@@ -157,6 +168,23 @@ check('(c) a call\'s weights, sound alone and full up to 3 s: the late clip 50 (
   try { await read('late-bad', lateFile, { weights: { hook: { weights: { faces: 1 } } } }); bad = 'accepted'; } catch (e) { bad = e.message; }
   // Since R-150 the run checks every section through scripts/watchweights.mjs, whose message names the path.
   check('(c) a run with a misspelt weight stops and says so, not a quiet default', /weights\.hook \(useWeights\)\.weights\.faces is not a weight/.test(bad), bad);
+}
+
+// ─── (d) the opening's raw numbers ─────────────────────────────────────────
+{
+  const SR = 8000, sq = (sec, dbAt) => Int16Array.from({ length: sec * SR }, (_, i) => Math.round((i % 2 ? 1 : -1) * 32767 * 10 ** (dbAt(i / SR) / 20)));
+  const t1 = hookTelemetry({ pcm: sq(12, t => (t < 2 ? -20 : -40)) });
+  check('(d) -20 dBFS for 2 s, then -40: +20 dB against the body and against 2 to 10 s', Math.abs(t1.first2sDbVsBody - 20) <= 0.1 && Math.abs(t1.first2sDbVs2To10s - 20) <= 0.1 && t1.audioOnsetSec35 === 0, JSON.stringify(t1));
+  const t2 = hookTelemetry({ pcm: sq(6, t => (t < 1.5 ? -42 : -20)) });
+  check('(d) hum at -42 dBFS, a sound from 1.5 s: the -35 dB onset at 1.5 s (the -45 floor hears the hum at 0)', t2.audioOnsetSec35 === 1.5, t2.audioOnsetSec35);
+  const rows = Array.from({ length: 24 }, (_, k) => ({ t: k / 4, motion: k < 4 ? 0 : 2, lum: k ? 0.9 : 0.25, sat: k ? 0.1 : 0.6, title: k === 1 }));
+  const t3 = hookTelemetry({ rows, cutTimes: [1, 2.5, 3.5], spread: [140, 10] });
+  // Samples 1 to 11 are in [0, 3) after the first; 1 is a title card: 2..3 at 0, 4..11 at 2, a mean of 1.6.
+  check('(d) 2 cuts in the first 3 s, mean motion 1.6 (title left out), the first sample\'s 0.25 luma, 140 spread, 0.6 saturation, no sound nulls',
+    t3.first3sCuts === 2 && t3.first3sMotion === 1.6 && t3.firstFrameLuma === 0.25 && t3.firstFrameContrast === 140 && t3.firstFrameSat === 0.6 && t3.first2sDbVsBody === null && t3.audioOnsetSec35 === null, JSON.stringify(t3));
+  check('(d) end to end: late\'s tone onset at 2.5 s, its opening 20 dB and more under its body; busy\'s cut counted; the score is hookRead\'s',
+    Math.abs(late.dj?.audioOnsetSec35 - 2.5) <= 0.15 && late.dj.first2sDbVsBody <= -20 && busy.dj?.first3sCuts >= 1 && busy.dj.score === busy.h.score && Number.isFinite(busy.dj.firstFrameLuma) && Number.isFinite(busy.dj.firstFrameContrast),
+    `late ${late.dj?.audioOnsetSec35} s, ${late.dj?.first2sDbVsBody} dB; busy ${busy.dj?.first3sCuts} cuts`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

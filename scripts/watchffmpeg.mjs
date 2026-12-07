@@ -94,3 +94,17 @@ export function exprDepth(expr) {
   const expr_ = () => chain(term, '+-');
   return expr_();
 }
+
+/**
+ * `--ffmpeg-threads N` as ffmpeg arguments, for before the `-i` of a decode:
+ * `-threads` (the decoder's own threads, as an input option) and
+ * `-filter_threads` (the scale and select filters). Without them each ffmpeg
+ * takes a thread a core, and a batch running three or four watches side by
+ * side on a 4 to 8 core machine starts several times as many threads as it
+ * has cores, each decode then slower than it would be alone (from the same
+ * emailed review of 0.3.9 as the structure fix). Nothing (ffmpeg's own
+ * choice) when N is not a whole number above 0.
+ */
+export function threadArgs(n) {
+  return Number.isInteger(n) && n > 0 ? ['-threads', String(n), '-filter_threads', String(n)] : [];
+}

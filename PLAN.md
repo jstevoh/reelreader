@@ -642,6 +642,18 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
   hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
   shapes. The skill's rule that reelreader never reads speech changes with it.
+- ~~**R-210**~~ shipped: the script's arc from a subtitle file (the user's 0.4.0 brief, item 6):
+  design.json `subtitles.arc` and a "script" summary line whenever `--subs` or a sidecar
+  .srt/.vtt is there. Words a minute over the whole file, quarter type-token ratios (quarters of
+  equal words, so the ratios compare), new content words in Q2 and in Q3-Q4 against Q1, Q1's
+  words back in Q4, signposts, fillers and intro housekeeping per the word lists in
+  `scripts/watchscript.mjs`; a run of three or more identical lines (whisper's loop, R-191) is
+  dropped and counted. Tears of Steel's transcript: 340 words, 34.7 a minute, 95% new words in
+  Q2, 4% callback, no signposts. Open: **R-211** the arc over the watched span too (a run that
+  watches 0:00 to 2:00 gets the whole file's arc, by design, and nothing for the span alone);
+  **R-212** a real captioned talk or tutorial (signposts, fillers, housekeeping) as a known
+  answer, since a short film has none of them; **R-213** content words for other languages
+  (the function-word list is English, so a French transcript's new-word rates count its "les").
 - **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
   shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
   lengths; whether the end matches the start (a loop).
@@ -980,6 +992,57 @@ spec of five bottlenecks, each checked against the code before it was taken:
   negative or a string stops the run). The late clip, 4 on the defaults, scores 0 with the sound
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
+- ~~**R-220**~~ shipped (0.4.0 brief item 1, from the same user's stress test of 0.3.9): the
+  structure read's two speck loops held every speck against every other (suppression of a
+  weaker extremum inside a stronger one, and each dot's two nearest for Clark and Evans), n²
+  each. Confirmed before fixing: on a made frame of 6,000 dots the two loops took 1.4 s of the
+  still's 4 s and grew as the square (1,455 specks 71 ms); 15,000 specks through the old loops
+  2.9 s, through the grids now 0.11 s. Both are grids (cells the largest speck radius wide for
+  the suppression, about two dots a cell with widening rings for the neighbours; the junction
+  test went on a grid too) and give the same answer speck for speck, not an approximation:
+  watchstructuretest holds them equal to the old loops on 15,000 made specks (clusters and
+  ties included) and on sparse lattices, and four made clips read identical design.json
+  structure before and after. Not taken from the brief: the top-2,000 cap, because specks.n is
+  in design.json and a cap would change it on exactly the footage that has the most. Also
+  `--no-structure`, and the read is skipped by default under `--general --metrics-only`
+  (`--structure` reads it); a skipped read says so in design.json (`structure.skipped`) and
+  the summary. The motion layers still run, cheap, for the physics read's motionKind.
+  watchstructuretest 5 new, watchcadencetest (e) 2 of 6.
+- ~~**R-221**~~ shipped (0.4.0 brief item 5): `--cadence-max-sec S` stops the cadence read's
+  full-rate decode after S seconds (a span shorter than S is read whole; a longer one is cut
+  and says so: `cadence.truncated`, `cadence.maxSec`); `--ffmpeg-threads N` puts `-threads N
+  -filter_threads N` before the input of every decode that goes through watch.mjs's seek
+  (samples, stills, shots, text, cadence, sound) and TransNet's. On the 6 s drop clip maxSec 3
+  reads 180 frames and never reaches the skip at 3.33 s, maxSec 10 reads 360 and finds it;
+  two threads read the same skip (watchcadencetest (e)). The batch passes both, and
+  `--no-cadence` and `--no-structure`, which it had not passed (watchbatchtest (j)). Gap
+  (R-222): the report's best-clip encode, the still grabs and the agree tool's decodes do not
+  take the thread bound yet.
+
+### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
+
+- ~~**R-210**~~ shipped: loudness and picture comfort on a big screen. `audio` gains
+  `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs` (ffmpeg's EBU R128 meter, from the ebur128 pass
+  the platform read already made; measureLoudness now also returns `lra`), `audioShockRatePm`
+  (rises of 10 dB or more from one whole second to the next, a minute) and `rmsStdDb`;
+  `quality` gains `darkCrushShare` and `highlightBlowoutShare` (samples with mean luma under
+  35 or over 235 of 255, every sample, not only the stills) and `contrastRangeMed` (each
+  frame's spread of luminance 1% in from each end: the brief's bare YMAX - YMIN reads 255 on a
+  flat grey frame with one hot pixel). Weights `audio.shockDb`, `quality.darkMean`,
+  `quality.blowMean`, `quality.contrastTail`. A 997 Hz sine at 1/8 reads -21.1 LUFS, true peak
+  -18.1, LRA under 1 (watchaudiotest (l)); 20/34/36/240 reads half crushed and a quarter blown
+  (watchqualitytest). design.json only: summary.md is unchanged.
+- ~~**R-211**~~ shipped: the hook's raw numbers beside its score (not in it): `first2sDbVsBody`,
+  `first2sDbVs2To10s`, `audioOnsetSec35` (first 100 ms over `hook.sharpOnsetDb`, -35 dBFS),
+  `first3sCuts`, `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat`
+  (watchhooktest (d)). Four made clips through main and this branch: only new keys differ,
+  every existing value and summary.md byte-identical.
+- **R-212** the comfort numbers are not on the summary or the report yet (kept off so every
+  existing file stayed byte-identical); a line under "voice and music" and "Picture quality"
+  is the next step, with a bar for when a shock rate or a crushed share is worth naming.
+- **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
+  mid-second is split across two and can read under 10 dB; a sliding one-second window would
+  catch it. Hold it to a real clip with a known jolt first.
 
 - ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
   0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
