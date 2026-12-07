@@ -25,9 +25,15 @@
  * brought back to what it would have been on this machine with nothing else
  * running, by a factor this clock measures.
  *
- * How. A fixed piece of work (`SPIN`: a xorshift loop, integers only, so no
- * allocation, no garbage collector and nothing for the JIT to remove, since
- * its result is kept) is run just before and just after the timed section.
+ * How. A fixed piece of work (`SPIN`: a xorshift loop with a square root and
+ * a store into a small array every fourth step; no allocation, no garbage
+ * collector and nothing for the JIT to remove, since its result is kept) is
+ * run just before and just after the timed section. The floating point is
+ * there because the reads it stands for are floating point (the face model's
+ * convolutions, the specks' distances), and an efficiency core falls further
+ * behind a performance core on that than on integers: with integers only, on
+ * the owner's Mac under thirty busy loops, a floating-point read scaled back
+ * to 1.42 times its quiet time (loadclocktest (c), PR #94's first Mac run).
  * Its time is held against two references, and the larger ratio is the
  * factor:
  *
@@ -60,18 +66,24 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// About 40 ms on the owner's M4, 90 ms on four cloud cores: long enough that a
-// scheduler's time slice (10 ms) is a small part of it, short enough that two
-// per check cost under a quarter of a second.
+// About 80 ms on four cloud cores (the integer-only first version: 67 there,
+// 79 on the owner's Mac under CI): long enough that a scheduler's time slice
+// (10 ms) is a small part of it, short enough that two per check cost under a
+// fifth of a second.
 export const SPIN = 4e7;
 let sink = 0;
+const SPIN_ROW = new Float64Array(1024);
 
 /** One run of the fixed work: { wall, cpu } in milliseconds. */
 export function spinOnce(n = SPIN) {
   const c0 = process.cpuUsage(), t0 = performance.now();
-  let x = 2463534242 | 0;
-  for (let i = 0; i < n; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; }
-  sink ^= x;
+  let x = 2463534242 | 0, y = 1;
+  const a = SPIN_ROW;
+  for (let i = 0; i < n; i++) {
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    if ((i & 3) === 0) { y = Math.sqrt(y + (x & 1023)); a[i & 1023] += y; }
+  }
+  sink ^= x ^ (a[x & 1023] | 0);
   const wall = performance.now() - t0, c = process.cpuUsage(c0);
   return { wall, cpu: (c.user + c.system) / 1000 };
 }
