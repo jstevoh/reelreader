@@ -21,6 +21,18 @@
 # started by a fork, which is why the event is named and not only the ref.
 # Anything missing or unreadable is a refusal.
 #
+# Then the host's hold, if the Mac has one. The Mac is the owner's, and other
+# work runs there that times itself on the same GPU and cores (another
+# project's films and timed checks, under that project's own lock). A test
+# part beside one spoils both: the part's timing lines and the other work's
+# frame rate. So a job that is taken runs ~/.reelreader-runner/hold.sh when
+# that file is there and executable, and the host decides there what a job
+# waits for and what it tells the rest of the Mac while it runs. reelreader
+# knows nothing of it: no hold, nothing waits. The hold lives beside this
+# hook, outside every runner's folder, for the same reason this does. A hold
+# that fails is a warning and the job goes on: it is the host's courtesy, not
+# a fence. (Its exit code is the hold's own; a refusal above never reaches it.)
+#
 #   bash scripts/macrunner-hook.sh --selftest
 set -uo pipefail
 REPO=jstevoh/reelreader
@@ -57,7 +69,14 @@ check() {
   echo "test.yml ($GITHUB_EVENT_NAME, run ${GITHUB_RUN_ID:-?}): taken"
 }
 
-if [ "${1:-}" != --selftest ]; then check; exit 0; fi
+hold() {
+  local h="${HOME:-}/.reelreader-runner/hold.sh"
+  [ -n "${HOME:-}" ] && [ -x "$h" ] || return 0
+  "$h" || echo "::warning title=The host's hold failed::$h exited $?; the job goes on (docs/mac-runner.md)"
+  return 0
+}
+
+if [ "${1:-}" != --selftest ]; then check; hold; exit 0; fi
 
 # Every way a job can arrive, and what the guard must say. Each case runs the
 # guard in a clean environment holding only the variables given.
@@ -93,5 +112,22 @@ expect refuse  $R GITHUB_EVENT_NAME=schedule GITHUB_REF=refs/heads/main "$M"
 expect refuse  GITHUB_REPOSITORY=someone/reelreader GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_WORKFLOW_REF=someone/reelreader/$WF@refs/heads/main
 expect refuse  GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main "$M"
 expect refuse
+
+# The host's hold: run after a take, never after a refusal; a failing hold
+# leaves the job taken; no hold file, or one not executable, is no hold.
+H="$tmp/home"; mkdir -p "$H/.reelreader-runner"
+TAKE="$R GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main $M"
+printf '#!/usr/bin/env bash\necho held >> "%s/held"\n' "$tmp" > "$H/.reelreader-runner/hold.sh"; chmod +x "$H/.reelreader-runner/hold.sh"
+heldif() {
+  local want="$1" what="$2"; shift 2
+  local n; n=$(cat "$tmp/held" 2>/dev/null | wc -l | tr -d ' ')
+  if [ "$n" = "$want" ]; then pass=$((pass + 1)); echo " ok   $what"; else fail=$((fail + 1)); echo " FAIL $what (the hold ran $n times, wanted $want)"; fi
+}
+rm -f "$tmp/held"; expect take    HOME="$H" $TAKE; heldif 1 "a taken job runs the host's hold"
+rm -f "$tmp/held"; expect refuse  HOME="$H" $R GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/claude/x; heldif 0 "a refused job never reaches it"
+printf '#!/usr/bin/env bash\necho held >> "%s/held"; exit 3\n' "$tmp" > "$H/.reelreader-runner/hold.sh"
+rm -f "$tmp/held"; expect take    HOME="$H" $TAKE; heldif 1 "a failing hold leaves the job taken"
+chmod -x "$H/.reelreader-runner/hold.sh"
+rm -f "$tmp/held"; expect take    HOME="$H" $TAKE; heldif 0 "a hold that is not executable is no hold"
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ] && [ "$pass" -gt 0 ]

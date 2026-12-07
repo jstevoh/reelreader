@@ -58,6 +58,19 @@ A job on the Mac runs as the owner's user (as ChromaGlass's Mac runner does), so
 read what that user can. What runs there is only this repository's own branches, which only
 the owner and the owner's sessions push. A separate macOS user is PLAN R-7a.
 
+## Sharing the Mac
+
+The Mac is the owner's, and other work runs there that times itself on the same GPU and
+cores: another project's films and timed checks, under that project's own lock. A test part
+beside one spoils both, its timing lines and the other work's frame rate (on 2026-12-06 the
+three runners ran through every timed run of the day there). So a job that the hook takes
+then runs `~/.reelreader-runner/hold.sh`, when the host has put one there and made it
+executable: the host decides in it what a job waits for and what it tells the rest of the Mac
+while it runs. Nothing in this repository writes it or knows what it does; with none, nothing
+waits. It is read at every job, so putting one there or changing it needs no runner restart.
+A hold that fails is a warning and the job goes on. The self-test covers it: run after a
+take, never after a refusal, a failing hold still a take.
+
 ## Setting it up (at the Mac, once)
 
 ```bash
