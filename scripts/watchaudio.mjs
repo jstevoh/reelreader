@@ -88,6 +88,7 @@ export const audioWeights = defineWeights('audio', {
   modMinDepth: 6, modMinRatio: 0.5, syllableLoHz: 3, syllableHiHz: 8, modTopHz: 15, periodicMax: 0.6,
   fillGapSec: 0.2, minSpeechSec: 0.25, holdSec: 1.5,
   voiceShareMin: 0.02, clippedShareMin: 0.001,
+  shockDb: 10,
 }, 'voice and music from the sound alone (watchaudio.mjs)');
 
 const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
@@ -269,4 +270,63 @@ export function audioLines(a, w = audioWeights()) {
   if (a.loudnessRangeDb != null) parts.push(`loudness range ${a.loudnessRangeDb.toFixed(0)} dB`);
   if (a.clippingShare >= w.clippedShareMin) parts.push(`clipped on ${(a.clippingShare * 100).toFixed(1)}% of samples`);
   return [`- voice and music (from the sound alone, a rule of thumb): ${parts.join('; ')}; speech band ${pct(a.speechBandRatio ?? 0)} of the energy, flatness ${a.spectralFlatness?.toFixed(2) ?? '?'}`];
+}
+
+/**
+ * Loudness comfort on a big screen (item 3 of a user's v0.4.0 brief,
+ * 2026-12-06): what a living-room viewer reaches for the remote over.
+ *
+ * What was reported: loudnessRangeDb above is the spread of unweighted 8 kHz
+ * levels, which is not what a television, a broadcaster or a platform's
+ * levelling measures, and nothing said whether the sound jumps. Two kinds of
+ * number here:
+ *
+ *   ebur128Lufs, ebur128LraLu, truePeakDbfs  ffmpeg's own EBU R128 meter
+ *                    (the K-weighted, gated loudness every broadcaster and
+ *                    platform levels by; LRA, its loudness range in LU; the
+ *                    4x oversampled true peak), from the one ebur128 pass
+ *                    the platform read already made (watchplatform.mjs
+ *                    measureLoudness), over the watched span. Not computed
+ *                    here from the 8 kHz samples: K-weighting is defined at
+ *                    48 kHz and the true peak needs the samples between the
+ *                    stored ones, which 8 kHz has thrown away.
+ *   audioShockRatePm, rmsStdDb  from the 8 kHz samples, one RMS level a
+ *                    whole second, each floored at silentDb so a pause is a
+ *                    level and not minus infinity. A shock is a second
+ *                    louder than the one before by shockDb (10 dB, about
+ *                    twice as loud to the ear) or more: a cut from a quiet
+ *                    line to a stinger, a clip that opens silent and slams
+ *                    in. Rises only: a drop by 10 dB is a scene going quiet,
+ *                    which no one jumps at. Per minute of the watched span.
+ *                    rmsStdDb is the standard deviation of the seconds'
+ *                    levels over the seconds louder than silentDb: a
+ *                    levelled master a dB or two, a talk with music stings
+ *                    several. Whole seconds because the brief asks for
+ *                    second-to-second jumps, and because a syllable's own
+ *                    rise and fall in 32 ms frames swings 20 dB in every
+ *                    voice. Null under two whole seconds.
+ *
+ * `ebu` is measureLoudness's answer ({ integrated, truePeak, lra }) or null.
+ * Checked on made sound in watchaudiotest.mjs (j).
+ */
+export function audioComfort(pcm, ebu = null, w = audioWeights()) {
+  const secs = pcm ? Math.floor(pcm.length / SR) : 0;
+  const lv = [];
+  for (let s = 0; s < secs; s++) {
+    let e = 0; for (let i = s * SR; i < (s + 1) * SR; i++) e += pcm[i] * pcm[i];
+    lv.push(Math.max(w.silentDb, 20 * Math.log10(Math.sqrt(e / SR) / 32768 + 1e-9)));
+  }
+  let shocks = 0;
+  for (let s = 1; s < lv.length; s++) if (lv[s] - lv[s - 1] >= w.shockDb) shocks++;
+  const loudS = lv.filter(x => x > w.silentDb);
+  const m = loudS.reduce((a, b) => a + b, 0) / (loudS.length || 1);
+  const sd = loudS.length >= 2 ? Math.sqrt(loudS.reduce((a, b) => a + (b - m) ** 2, 0) / loudS.length) : null;
+  const r1 = x => (x == null ? null : Math.round(x * 10) / 10);
+  return {
+    ebur128Lufs: r1(ebu?.integrated ?? null),
+    ebur128LraLu: r1(ebu?.lra ?? null),
+    truePeakDbfs: r1(ebu?.truePeak ?? null),
+    audioShockRatePm: secs >= 2 ? Math.round((shocks / (pcm.length / SR / 60)) * 100) / 100 : null,
+    rmsStdDb: secs >= 2 ? r1(sd) : null,
+  };
 }
