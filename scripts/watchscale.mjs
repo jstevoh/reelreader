@@ -426,7 +426,12 @@ export function runOnnx(g, input) {
     const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
     let y;
     switch (nd.op) {
-      case 'Conv': y = conv(a, b, c, at); break;
+      case 'Conv': {
+        y = conv(a, b, c, at);
+        // A Relu folded into the Conv before it (watchprofile.mjs fold).
+        if (at._relu) { const Y = y.data; for (let i = 0; i < Y.length; i++) if (Y[i] < 0) Y[i] = 0; }
+        break;
+      }
       case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
       case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
       // Add, Sub, Mul and Div of two tensors the same size, or of a tensor
