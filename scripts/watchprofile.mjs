@@ -289,12 +289,14 @@ export function confirmProfiles(frames, { gap = 1.5, share = 0.5 } = {}) {
  * 0.69 s a frame). confirmProfiles keeps a find only in a shot with a
  * person, so only such shots need it: every faceless frame of a shot where
  * YuNet found a face, and in a shot where it found none, three frames spread
- * through it first, the rest only when two of those three hold a profile
- * (an estimate of "half the shot", the other way a shot shows a person).
- * A liquid show of one long shot costs three detections more, not three
+ * through it first, the rest only when both hold a profile (an estimate of
+ * "half the shot", the other way a shot shows a person). It was three probes
+ * with two to hit; on CI's slower runners the three cost the read up to 3 s
+ * on watchscaletest (g)'s film, and two decide the same on every clip here.
+ * A liquid show of one long shot costs two detections more, not three
  * hundred. Returns the count of detections run.
  */
-export function profilePass(m, frames, { probes = 3 } = {}) {
+export function profilePass(m, frames, { probes = 2 } = {}) {
   const byShot = new Map();
   for (const f of frames) if (f) { const l = byShot.get(f.shot) ?? []; l.push(f); byShot.set(f.shot, l); }
   let runs = 0;
@@ -305,7 +307,7 @@ export function profilePass(m, frames, { probes = 3 } = {}) {
     if (list.length > empty.length) { empty.forEach(run); continue; }
     const pick = empty.length <= probes ? empty : Array.from({ length: probes }, (_, i) => empty[Math.floor((i + 0.5) * empty.length / probes)]);
     const hits = pick.filter(run).length;
-    if (empty.length > probes && hits >= Math.ceil(probes / 2) + (probes % 2 ? 0 : 1)) empty.filter(f => !pick.includes(f)).forEach(run);
+    if (empty.length > probes && hits === probes) empty.filter(f => !pick.includes(f)).forEach(run);
   }
   return runs;
 }
