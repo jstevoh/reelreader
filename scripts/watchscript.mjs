@@ -1,5 +1,5 @@
 /**
- * The script's arc, read from a subtitle file (scripts/watch.mjs, PLAN R-210).
+ * The script's arc, read from a subtitle file (scripts/watch.mjs, PLAN R-240).
  *
  * What was asked: a user's review of 0.3.9 (December 2026, the 0.4.0 brief's
  * item 6) found that with captions beside a clip (`--subs`, or an .srt or

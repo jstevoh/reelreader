@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The script's arc from subtitles (PLAN R-210). Additive.
+The script's arc from subtitles (PLAN R-240). Additive.
 
 - design.json `subtitles` (`source`, `arc`) and a summary line "script" when `--subs` is given or
   an .srt/.vtt sits beside the clip: `totalWpm`, `q1Ttr`..`q4Ttr`, `midVsEarlyTtrRatio`,

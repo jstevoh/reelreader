@@ -1146,7 +1146,7 @@ async function watch() {
     subs = { source: path.basename(subsFile), cues: parseSubtitles(fs.readFileSync(subsFile, 'utf8')) };
   }
   // The script's arc from the same cues, over the whole file, not only the
-  // watched span: words cost nothing to read (R-210, scripts/watchscript.mjs).
+  // watched span: words cost nothing to read (R-240, scripts/watchscript.mjs).
   const subtitles = subtitlesRead(subs, { duration: pr.duration });
   // Story sheets: every shot's first, middle and last frame (R-72).
   const sPicks = storyPicks(rows, shots);

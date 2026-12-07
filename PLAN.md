@@ -642,17 +642,17 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
   hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
   shapes. The skill's rule that reelreader never reads speech changes with it.
-- ~~**R-210**~~ shipped: the script's arc from a subtitle file (the user's 0.4.0 brief, item 6):
+- ~~**R-240**~~ shipped: the script's arc from a subtitle file (the user's 0.4.0 brief, item 6):
   design.json `subtitles.arc` and a "script" summary line whenever `--subs` or a sidecar
   .srt/.vtt is there. Words a minute over the whole file, quarter type-token ratios (quarters of
   equal words, so the ratios compare), new content words in Q2 and in Q3-Q4 against Q1, Q1's
   words back in Q4, signposts, fillers and intro housekeeping per the word lists in
   `scripts/watchscript.mjs`; a run of three or more identical lines (whisper's loop, R-191) is
   dropped and counted. Tears of Steel's transcript: 340 words, 34.7 a minute, 95% new words in
-  Q2, 4% callback, no signposts. Open: **R-211** the arc over the watched span too (a run that
+  Q2, 4% callback, no signposts. Open: **R-241** the arc over the watched span too (a run that
   watches 0:00 to 2:00 gets the whole file's arc, by design, and nothing for the span alone);
-  **R-212** a real captioned talk or tutorial (signposts, fillers, housekeeping) as a known
-  answer, since a short film has none of them; **R-213** content words for other languages
+  **R-242** a real captioned talk or tutorial (signposts, fillers, housekeeping) as a known
+  answer, since a short film has none of them; **R-243** content words for other languages
   (the function-word list is English, so a French transcript's new-word rates count its "les").
 - **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
   shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene

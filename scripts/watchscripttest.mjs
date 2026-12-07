@@ -1,5 +1,5 @@
 /**
- * Known answers for the script-arc read (scripts/watchscript.mjs, R-210).
+ * Known answers for the script-arc read (scripts/watchscript.mjs, R-240).
  *
  *   (a) the words: sound descriptions, music notes, speaker labels and
  *       dialogue dashes are not words; "don't" is one word; letters in any
