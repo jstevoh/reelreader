@@ -504,11 +504,25 @@ export function structureFrame(img, { keep = false } = {}) {
   // polarity (the same dot found at two scales a pixel apart, or two dots
   // touching) is dropped. Without this 60 dots at random read as 66, and the
   // pairs pulled Clark and Evans' ratio to 0.74 as if they were clumped.
-  specks.sort((a, b) => b.v - a.v);
-  for (let i = 0; i < specks.length; i++) {
-    const a = specks[i], ra = (a.d / 100) * w / 2;
-    for (let j = 0; j < i; j++) { const b = specks[j]; if (b.drop || b.bright !== a.bright) continue; if (Math.hypot(a.x - b.x, a.y - b.y) < Math.max(ra, (b.d / 100) * w / 2)) { a.drop = true; break; } }
-  }
+  //
+  // Done through a grid, not over every pair. Each speck was once held
+  // against every stronger one before it, which is n²/2 tests: nothing on a
+  // drawn picture's few hundred, but crisp 720p and 1080p footage (and the
+  // generated kind) holds thousands of extrema across the seven octaves, and
+  // an emailed review of 0.3.9 found Node at full CPU for one to three
+  // minutes on ten-second clips. Measured here on a frame of 6,000 dots: the
+  // two pair loops took 1.4 s of the frame's 4 s, growing as the square, so
+  // 15,000 would be some 8 s a still and 50,000 a minute and a half. A
+  // speck can only be inside one within the larger of the two radii, and no
+  // radius is over the largest octave's, so with cells that wide only the
+  // 3×3 cells round a speck can hold the one that drops it. The specks kept
+  // so far go in the grid as they are kept, strongest first, which is the
+  // same set the pair loop looked through (stronger, not dropped), so the
+  // result is the same speck for speck, not an approximation; the test
+  // holds the two equal on a dense frame. No cap on the count: specks.n is
+  // in design.json, and a cap would change it on the very footage that has
+  // the most.
+  suppressSpecks(specks, w);
   // Nor is the knot where three walls meet a speck: at the walls' own width a
   // Y of lines is as round to the Laplacian as a dot, and a drawn honeycomb
   // of 76 cells counted some two hundred "specks", one at every junction.
@@ -520,13 +534,24 @@ export function structureFrame(img, { keep = false } = {}) {
   // round, six to a hexagon. All three are dropped, unless the extremum is a
   // "cell" of its own size: in a field of dots the dots segment as cells, and
   // the knots of the ground between them are not on the dots.
+  // (The junctions go in a grid of cells a junction radius wide for the
+  // same reason as the specks above: thousands of specks against hundreds of
+  // knots is millions of tests a still.)
   const jr = Math.max(rj, tSp) + 2, em = 1.5 * tSp + 2;
+  const jGrid = new Map(), jgw = Math.ceil(w / jr) + 1;
+  for (const j of juncs) { const key = Math.floor(j.y / jr) * jgw + Math.floor(j.x / jr), c = jGrid.get(key); if (c) c.push(j); else jGrid.set(key, [j]); }
+  const nearJunction = sp => {
+    const gx = Math.floor(sp.x / jr), gy = Math.floor(sp.y / jr);
+    for (let yy = gy - 1; yy <= gy + 1; yy++) for (let xx = gx - 1; xx <= gx + 1; xx++) for (const j of jGrid.get(yy * jgw + xx) ?? []) if ((j.x - sp.x) ** 2 + (j.y - sp.y) ** 2 < jr * jr) return true;
+    return false;
+  };
   for (const sp of specks) {
     const c = lab[sp.y * w + sp.x], ownCell = c && cells[c - 1].diam < 3 * sp.d;
     if (sp.drop || ownCell || (sp.d / 100) * w >= 3 * tSp + 2) continue;
-    if (sp.x < em || sp.y < em || sp.x > w - 1 - em || sp.y > h - 1 - em || juncs.some(j => (j.x - sp.x) ** 2 + (j.y - sp.y) ** 2 < jr * jr)) sp.drop = true;
+    if (sp.x < em || sp.y < em || sp.x > w - 1 - em || sp.y > h - 1 - em || nearJunction(sp)) sp.drop = true;
   }
-  for (let i = specks.length - 1; i >= 0; i--) if (specks[i].drop) specks.splice(i, 1);
+  // (A filter, not a splice from the end: each splice moves the tail, n² again.)
+  { let k = 0; for (const sp of specks) if (!sp.drop) specks[k++] = sp; specks.length = k; }
   const BANDS = [0.5, 1, 2, 4, 8, Infinity], bandName = ['under 0.5%', '0.5–1%', '1–2%', '2–4%', '4–8%', 'over 8%'];
   const bands = BANDS.map(() => 0);
   for (const s of specks) bands[BANDS.findIndex(b => s.d < b)]++;
@@ -534,25 +559,7 @@ export function structureFrame(img, { keep = false } = {}) {
   const satellites = specks.filter(s => s.d < (cellD ? 0.2 * cellD : 1)).length;
   const small = specks.filter(s => s.d < 2);
   let ce = null, chain = null;
-  if (small.length >= 8) {
-    const nn = [];
-    let chained = 0;
-    for (const a of small) {
-      let d1 = Infinity, d2 = Infinity, b1 = null, b2 = null;
-      for (const b of small) {
-        if (a === b) continue;
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = b; } else if (d < d2) { d2 = d; b2 = b; }
-      }
-      nn.push(d1);
-      if (b2 && d2 < 1.5 * d1) {
-        const ang = Math.acos(Math.max(-1, Math.min(1, ((b1.x - a.x) * (b2.x - a.x) + (b1.y - a.y) * (b2.y - a.y)) / (d1 * d2))));
-        if (ang > (140 * Math.PI) / 180) chained++;
-      }
-    }
-    ce = mean(nn) / (0.5 / Math.sqrt(small.length / n));
-    chain = chained / small.length;
-  }
+  if (small.length >= 8) ({ clarkEvans: ce, chain } = speckNeighbours(small, w, h));
 
   // Illustrated: flat lit fills, one width of line, one size of form, few octaves.
   const mL = blur(L, w, h, 2 * base), mL2 = blur(L.map(v => v * v), w, h, 2 * base);
@@ -592,6 +599,80 @@ export function structureFrame(img, { keep = false } = {}) {
   };
   if (keep) out.maps = { border, lab, juncs, specks, cells };
   return out;
+}
+
+/**
+ * One speck, one count (see structureFrame): sorts `specks` strongest first
+ * and marks `drop` on each extremum inside a stronger kept one of the same
+ * polarity, within the larger of the two radii. Through a grid of cells as
+ * wide as the largest radius, so the cost grows with the count, not its
+ * square; the same specks are dropped as by holding each against every
+ * stronger one (watchstructuretest.mjs holds the two equal).
+ */
+export function suppressSpecks(specks, w) {
+  specks.sort((a, b) => b.v - a.v);
+  const rMax = specks.reduce((m, s) => Math.max(m, (s.d / 100) * w / 2), 1), cs = rMax, gw = Math.ceil(w / cs) + 1;
+  const grid = new Map();
+  for (const a of specks) {
+    const ra = (a.d / 100) * w / 2, gx = Math.floor(a.x / cs), gy = Math.floor(a.y / cs);
+    for (let yy = gy - 1; yy <= gy + 1 && !a.drop; yy++) for (let xx = gx - 1; xx <= gx + 1 && !a.drop; xx++) {
+      for (const b of grid.get(yy * gw + xx) ?? []) { if (b.bright !== a.bright) continue; if (Math.hypot(a.x - b.x, a.y - b.y) < Math.max(ra, (b.d / 100) * w / 2)) { a.drop = true; break; } }
+    }
+    if (!a.drop) { const key = gy * gw + gx, c = grid.get(key); if (c) c.push(a); else grid.set(key, [a]); }
+  }
+  return specks;
+}
+
+/**
+ * Clark and Evans' ratio and the share in chains for small specks
+ * ({ x, y } in pixels of a w×h frame, eight or more): each dot's nearest and
+ * second nearest, found by rings of grid cells. Equal to the all-pairs loop
+ * it replaced, ties included (watchstructuretest.mjs).
+ */
+export function speckNeighbours(small, w, h) {
+  const n = w * h;
+  const nn = [];
+  let chained = 0;
+  // Each dot's two nearest, found by rings of grid cells rather than
+  // against every other dot (the second of the two n² loops; see the
+  // suppression above). Cells are sized so about two dots fall in one; the
+  // rings widen until two neighbours are found, and then once more to the
+  // ring that covers the second's distance, so nothing nearer is missed.
+  // The candidates are then taken in the list's own order, as the full
+  // loop took them, so even a tie between two equally near dots picks the
+  // same one and the chain angle comes out the same.
+  const cs = Math.max(1, Math.sqrt((2 * n) / small.length)), gw = Math.ceil(w / cs) + 1, gh = Math.ceil(h / cs) + 1;
+  const grid = new Map();
+  small.forEach((s, i) => { const key = Math.floor(s.y / cs) * gw + Math.floor(s.x / cs), c = grid.get(key); if (c) c.push(i); else grid.set(key, [i]); });
+  const within = (a, R) => {
+    const gx = Math.floor(a.x / cs), gy = Math.floor(a.y / cs), got = [];
+    for (let yy = Math.max(0, gy - R); yy <= Math.min(gh, gy + R); yy++) for (let xx = Math.max(0, gx - R); xx <= Math.min(gw - 1, gx + R); xx++) for (const i of grid.get(yy * gw + xx) ?? []) got.push(i);
+    return got;
+  };
+  const maxR = Math.max(gw, gh);
+  for (const a of small) {
+    let R = 1, cand = within(a, R);
+    while (cand.length < 3 && R < maxR) cand = within(a, ++R);
+    const ds = cand.map(i => Math.hypot(a.x - small[i].x, a.y - small[i].y)).sort((p, q) => p - q);
+    // The second nearest among these (the first is the dot itself, at 0):
+    // the true second nearest is no farther, and every dot that near lies
+    // within ceil(reach / cs) rings.
+    const reach = ds[Math.min(2, ds.length - 1)] ?? 0;
+    cand = within(a, Math.ceil(reach / cs) + 1).sort((p, q) => p - q);
+    let d1 = Infinity, d2 = Infinity, b1 = null, b2 = null;
+    for (const i of cand) {
+      const b = small[i];
+      if (a === b) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = b; } else if (d < d2) { d2 = d; b2 = b; }
+    }
+    nn.push(d1);
+    if (b2 && d2 < 1.5 * d1) {
+      const ang = Math.acos(Math.max(-1, Math.min(1, ((b1.x - a.x) * (b2.x - a.x) + (b1.y - a.y) * (b2.y - a.y)) / (d1 * d2))));
+      if (ang > (140 * Math.PI) / 180) chained++;
+    }
+  }
+  return { clarkEvans: mean(nn) / (0.5 / Math.sqrt(small.length / n)), chain: chained / small.length };
 }
 
 /**
@@ -745,14 +826,18 @@ export function overlayPng(file, img, maps) {
  * physics read's summary) it marks the motion's kind there, so the physics
  * read's rotation line can say a glide is not a turn.
  */
-export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null } = {}) {
+export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null } = {}) {
   const frames = [], imgs = [];
-  for (const s of stills ?? []) { const img = toWork(s.px, s.W, s.H); imgs.push(img); frames.push(structureFrame(img, { keep: !frames.length && !!out })); }
+  // `skip` (why, in words): the stills are not read, and the line says so
+  // rather than "no still at a size the read needs". The motion layers still
+  // run, cheap, from the samples: the physics read's motionKind needs them.
+  for (const s of skip ? [] : stills ?? []) { const img = toWork(s.px, s.W, s.H); imgs.push(img); frames.push(structureFrame(img, { keep: !frames.length && !!out })); }
   const layers = imgs.length ? sharpnessLayers(imgs) : null;
   const motion = lum?.length > 2 ? motionLayers(lum, { rate, cut }) : null;
   if (physics && motion) physics.motionKind = motion.kind;
   const sum = frames.length ? structureSummary(frames, { layers, motion }) : null;
   if (out && frames[0]?.maps) { overlayPng(path.join(out, 'structure.png'), imgs[0], frames[0].maps); delete frames[0].maps; }
+  if (skip) return { stills: 0, motion, skipped: skip, lines: ['## Structure and light', '', `- not read: ${skip}`] };
   return { ...(sum ?? { stills: 0, motion }), lines: structureLines(sum && { ...sum, motion }) };
 }
 

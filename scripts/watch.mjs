@@ -4,7 +4,8 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--probe-arc | --no-probe-arc] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-structure] [--probe-arc | --no-probe-arc] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
+ *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
@@ -79,10 +80,10 @@ import { fileURLToPath } from 'node:url';
 import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
-import { clipAudio, ffmpegVersion, anyOf } from './watchffmpeg.mjs';
+import { clipAudio, ffmpegVersion, anyOf, threadArgs } from './watchffmpeg.mjs';
 import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
-import { hookRead, hookLines, hookOut, hookSection, hookWeights } from './watchhook.mjs';
+import { hookRead, hookLines, hookOut, hookSection, hookWeights, hookTelemetry } from './watchhook.mjs';
 import { deadStretchRead, deadLines } from './watchdead.mjs';
 import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
 import { endingRead } from './watchending.mjs';
@@ -103,15 +104,15 @@ import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
-import { qualityRead, qualityLines, qualityWeights } from './watchquality.mjs';
-import { audioRead, audioLines } from './watchaudio.mjs';
+import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
+import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: 'own', weights: null };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: 'own', weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -165,6 +166,15 @@ function parseArgs(argv) {
     // R-198); by itself on a long file or one watched short of its end.
     else if (a === '--probe-arc') opt.probeArc = true;
     else if (a === '--no-probe-arc') opt.probeArc = false;
+    // The structure read (cells, edges, specks: scripts/watchstructure.mjs).
+    // On by default, off for a --general --metrics-only batch, where foam and
+    // cell morphology is seldom what is asked; --structure turns it back on.
+    else if (a === '--no-structure') opt.structure = false;
+    else if (a === '--structure') opt.structure = true;
+    // Batch bounds (from an emailed review of 0.3.9): the cadence read's decode
+    // to the first S seconds, and each ffmpeg to N threads.
+    else if (a === '--cadence-max-sec') { opt.cadenceMaxSec = Number(v()); if (!(opt.cadenceMaxSec > 0)) fail('--cadence-max-sec wants seconds above 0', 2); }
+    else if (a === '--ffmpeg-threads') { opt.ffmpegThreads = Number(v()); if (!Number.isInteger(opt.ffmpegThreads) || opt.ffmpegThreads < 1) fail('--ffmpeg-threads wants a whole number above 0', 2); }
     // Cut times to the sample, not the frame: no second decode for them (R-120).
     else if (a === '--no-frame-exact') opt.frameExact = false;
     // The numbers and nothing to look at, for a batch where only the data is
@@ -419,7 +429,9 @@ function probe(file) {
 }
 
 function seekArgs() {
-  const a = [];
+  // --ffmpeg-threads goes before the input, so every decode that seeks
+  // through here (samples, stills, shots, text, cadence, sound) is bounded.
+  const a = [...threadArgs(opt.ffmpegThreads)];
   if (opt.from > 0) a.push('-ss', String(opt.from));
   a.push('-i', opt.file);
   if (opt.to > opt.from) a.push('-t', String(opt.to - opt.from));
@@ -572,6 +584,7 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 async function watch() {
   if (opt.metricsOnly) { opt.report = false; opt.frameExact = false; }
+  if (opt.structure == null) opt.structure = !(opt.metricsOnly && opt.liquid === false);
   // Every read's weights (scripts/watchweights.mjs, R-150): checked here, before any work, so a
   // typo in a config fails at once; a run with changed weights says so in design.json and the summary.
   if (loadConfig().weightsSkipped) console.error(`watch config ${loadConfig().file}: its weights were not used, because the config was found in this folder rather than named. Run with --config ${loadConfig().file} (or set REELREADER_CONFIG) to use them.`);
@@ -632,6 +645,10 @@ async function watch() {
   const isTitle = footage.isTitle;
 
   let prev = null;
+  // Each sample's spread of luminance, for the comfort read and the hook's
+  // first frame (watchquality.mjs lumaSpread; the tail bound once, not a
+  // weights getter a frame).
+  const spread = [], spreadTail = qualityWeights().contrastTail;
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
   for (let k = 0; k < sampled.length; k++) {
@@ -672,6 +689,7 @@ async function watch() {
       }
     }
     const den = Math.max(1, mCount);
+    spread.push(lumaSpread(cur, spreadTail));
     const sameShot = prev && !isTitle[k] && !isTitle[k - 1];
     // `changed`: the share of the frame's pixels whose brightness changed
     // by more than CHANGED_LEVEL (8 levels of 255) since the last sample.
@@ -727,7 +745,10 @@ async function watch() {
   }
   // Voice, music and silence from the same samples (watchaudio.mjs): no
   // second decode. Null with no sound.
-  const audio = pcm ? audioRead(pcm, { loud }) : null;
+  // EBU R128 loudness, range and true peak: one ebur128 pass, for the
+  // platform read and the audio read's comfort numbers (audioComfort).
+  const ebu = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
+  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu) } : null;
 
   // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
   // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
@@ -739,7 +760,7 @@ async function watch() {
     const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
     let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
     if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
-    const ln = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
+    const ln = ebu && { integrated: ebu.integrated, truePeak: ebu.truePeak };
     return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [] });
   })();
 
@@ -800,7 +821,7 @@ async function watch() {
   const cutAt = new Map();
   if (opt.cuts === 'transnet') {
     try {
-      const tn = await transnetRead({ file: opt.file, ff: ff(), from: opt.from, to: opt.to > opt.from ? opt.to : 0 });
+      const tn = await transnetRead({ file: opt.file, ff: ff(), from: opt.from, to: opt.to > opt.from ? opt.to : 0, ffThreads: opt.ffmpegThreads });
       const own = { cuts: cuts.length - dissolves.length, dissolves: dissolves.length };
       for (const r of rows) r.cut = r.dissolve = r.fade = false;
       cuts.length = 0; dissolves.length = 0;
@@ -998,7 +1019,7 @@ async function watch() {
   // freezes(), and with them left out the made test's tripod shot read
   // "not read").
   const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]) });
-  const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out });
+  const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;
@@ -1013,7 +1034,7 @@ async function watch() {
   }
   ds.physics = ps;
   ds.structure = st;
-  ds.quality = qual;
+  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread) };
   // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
@@ -1126,7 +1147,7 @@ async function watch() {
   // text read, a failure costs this line and never the watch.
   let cadence = null;
   if (opt.cadence) {
-    try { cadence = await cadenceRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from }); }
+    try { cadence = await cadenceRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from, maxSec: opt.cadenceMaxSec, span }); }
     catch (e) { cadence = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The arc: three short windows across the whole file, so a watch cut short
@@ -1135,7 +1156,7 @@ async function watch() {
   // this line and never the watch.
   let arc = null;
   if (shouldProbe({ duration: pr.duration, from: opt.from, end: opt.from + span, flag: opt.probeArc })) {
-    try { arc = await arcProbe({ ff: ff(), file: opt.file, duration: pr.duration, hasAudio: !!pr.audio, pre }); }
+    try { arc = await arcProbe({ ff: ff(), file: opt.file, duration: pr.duration, hasAudio: !!pr.audio, pre, threads: opt.ffmpegThreads }); }
     catch (e) { arc = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The hook: one number for the first three seconds, from the face, motion,
@@ -1148,6 +1169,8 @@ async function watch() {
     audio, hasAudio: !!loud, text }, hookWeights());
   const hookSet = weightsChanged.filter(c => c.path.startsWith('hook.')).map(c => c.path.slice(5));
   if (hookSet.length) { hook.tuned = hookSet; hook.lines = hookLines(hook); }
+  // The opening's raw numbers beside the score, not in it (hookTelemetry).
+  Object.assign(hook, hookTelemetry({ pcm, rows, from: opt.from, cutTimes: cuts.map(k => rows[k].t), spread }, hookWeights()));
   const pace = paceRead({ shots, rows, from: opt.from, end: opt.from + span, hasSound: !!loud });
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });

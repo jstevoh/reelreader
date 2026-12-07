@@ -33,6 +33,14 @@
  *       (cadence: false) leaves both out.
  *   (d) weights: `cadence.skipRatio` at 5 through useWeights hides the drop
  *       clip's skip, and the default finds it again.
+ *   (e) the batch bounds from an emailed review of 0.3.9: maxSec 3 on the
+ *       6 s drop clip reads about 180 frames, says it was cut there and so
+ *       never reaches the skip at 3.33 s; maxSec 10 reads it whole and finds
+ *       it; `-threads 2 -filter_threads 2` before the input (threadArgs)
+ *       changes nothing read. Through watchVideo, cadenceMaxSec 3 and
+ *       ffmpegThreads 2 still find the dup clip's stutter at 2.00 s, and
+ *       structure: false (and a --general --metrics-only run, unless
+ *       structure: true) leaves the structure read out, saying why.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -41,6 +49,7 @@ import path from 'node:path';
 import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } from './watchcadence.mjs';
 import { useWeights } from './watchweights.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
+import { threadArgs } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -159,6 +168,25 @@ check('(d) cadence.skipRatio 5 hides the drop', c.hitchCount === 0, show(c));
 useWeights(null);
 c = await cadenceRead({ ff, seek: ['-i', dropFile] }, cadenceWeights());
 check('(d) the default finds it again', one(c, 'skip', 3.333), show(c));
+
+// ─── (e) --cadence-max-sec and --ffmpeg-threads; --no-structure ─────────────
+c = await cadenceRead({ ff, seek: ['-i', dropFile], maxSec: 3, span: 6 });
+check('(e) maxSec 3 on 6 s: about 180 frames, cut there and saying so, the skip at 3.33 s not reached', c.frames >= 175 && c.frames <= 182 && c.truncated === true && c.maxSec === 3 && c.hitchCount === 0, `${c.frames} frames, truncated ${c.truncated}, maxSec ${c.maxSec}; ${show(c)}`);
+c = await cadenceRead({ ff, seek: ['-i', dropFile], maxSec: 10, span: 6 });
+check('(e) maxSec 10 on 6 s: read whole, not cut, the skip found', c.truncated === false && c.maxSec == null && one(c, 'skip', 3.333), `${c.frames} frames, truncated ${c.truncated}; ${show(c)}`);
+c = await cadenceRead({ ff, seek: [...threadArgs(2), '-i', dropFile] });
+check('(e) two ffmpeg threads: the same skip', threadArgs(2).join(' ') === '-threads 2 -filter_threads 2' && threadArgs(0).length === 0 && one(c, 'skip', 3.333), show(c));
+const out3 = path.join(dir, 'out3');
+await watchVideo(dupFile, { out: out3, quiet: true, report: false, faces: false, text: false, cadenceMaxSec: 3, ffmpegThreads: 2, structure: false });
+const dj3 = JSON.parse(fs.readFileSync(path.join(out3, 'design.json'), 'utf8'));
+const md3 = fs.readFileSync(path.join(out3, 'summary.md'), 'utf8');
+check('(e) watchVideo with cadenceMaxSec 3 and ffmpegThreads 2: the stutter at 2.00 s, about 180 frames, cut at 3 s', one(dj3.cadence, 'stutter', 2.0) && dj3.cadence.frames <= 182 && dj3.cadence.maxSec === 3, `${dj3.cadence?.frames} frames; ${show(dj3.cadence)}`);
+check('(e) structure: false: design.json says it was skipped, summary.md says why', !!dj3.structure?.skipped && dj3.structure.stills === 0 && /Structure and light[\s\S]*not read: skipped/.test(md3), JSON.stringify(dj3.structure?.skipped ?? null));
+const out4 = path.join(dir, 'out4'), out5 = path.join(dir, 'out5');
+await watchVideo(dupFile, { out: out4, quiet: true, faces: false, text: false, cadence: false, metricsOnly: true, liquid: false });
+await watchVideo(dupFile, { out: out5, quiet: true, faces: false, text: false, cadence: false, metricsOnly: true, liquid: false, structure: true });
+const dj4 = JSON.parse(fs.readFileSync(path.join(out4, 'design.json'), 'utf8')), dj5 = JSON.parse(fs.readFileSync(path.join(out5, 'design.json'), 'utf8'));
+check('(e) --general --metrics-only skips the structure read; --structure reads it again', !!dj4.structure?.skipped && dj5.structure && !dj5.structure.skipped, `${JSON.stringify(dj4.structure?.skipped ?? null)} / ${JSON.stringify(dj5.structure?.skipped ?? null)}`);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} passed`);

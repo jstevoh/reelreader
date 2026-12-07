@@ -60,6 +60,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { threadArgs } from './watchffmpeg.mjs';
 
 /** Where the windows sit and how they are pictured: how the probe is made, not a judgement, so not weights. */
 export const ARC = Object.freeze({ openSec: 25, windowSec: 15, midAt: 0.48, lateAt: 0.85, fps: 1.5, width: 320 });
@@ -100,7 +101,7 @@ export function shouldProbe({ duration, from = 0, end, flag = null }, o = arcWei
 /** One window's ffmpeg arguments (after the ffmpeg path). `pre` is a crop already in the watch, ending in a comma, or ''. */
 export function arcArgs({ file, from, len, hasAudio = true, pre = '', threads = 0 }, o = arcWeights()) {
   const vf = `${pre}fps=${ARC.fps},scale=${ARC.width}:-2,format=yuv420p,scdet=t=${o.cutScore},signalstats,metadata=mode=print:file=-`;
-  return ['-hide_banner', '-nostats', ...(threads > 0 ? ['-threads', String(threads)] : []), '-ss', String(from), '-t', String(len), '-i', file,
+  return ['-hide_banner', '-nostats', ...threadArgs(threads), '-ss', String(from), '-t', String(len), '-i', file,
     '-vf', vf, ...(hasAudio ? ['-af', `ebur128=peak=true,silencedetect=noise=${o.silenceDb}dB:d=${o.silenceSec}`] : ['-an']),
     '-sn', '-dn', '-f', 'null', '-'];
 }

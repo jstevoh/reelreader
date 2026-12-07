@@ -83,7 +83,12 @@
  * Cost: one more decode of the watched span, every frame, scaled to 64×36
  * before it leaves ffmpeg (about the cost of the watch's own decode). Capped
  * at MAX_FRAMES (10 minutes at 60 fps); a longer span is read to the cap and
- * says so. `--no-cadence` skips it.
+ * says so. `--no-cadence` skips it. `--cadence-max-sec S` reads only the
+ * first S seconds of the span (`maxSec`): a batch over fifteen-minute videos
+ * where the first minute says enough about how the file was made need not
+ * decode all fifteen at full rate. A span shorter than S is read whole; one
+ * longer is cut there and says so, as the frame cap does (`truncated`, and
+ * `maxSec` in design.json).
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
@@ -286,11 +291,13 @@ export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
  * and key-frame flag from ffmpeg's showinfo, and read it. `seek` is
  * watch.mjs's seekArgs() (the input and its span), `pre` its crop filter.
  */
-export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAMES }, o = cadenceWeights()) {
+export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAMES, maxSec = 0, span = null }, o = cadenceWeights()) {
+  // An output -t, after the input's own span: the decode stops there.
+  const capSec = maxSec > 0 ? ['-t', String(maxSec)] : [];
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
       '-vf', `${pre}showinfo,scale=${CW}:${CH}:flags=area,format=gray`,
-      '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), '-f', 'rawvideo', 'pipe:1']);
+      '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), ...capSec, '-f', 'rawvideo', 'pipe:1']);
     const size = CW * CH;
     const frames = [], times = [], keys = [];
     let buf = Buffer.alloc(0), line = '', tail = '';
@@ -313,9 +320,12 @@ export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAM
     p.on('error', reject);
     p.on('close', code => {
       if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${tail}`));
-      const truncated = frames.length > maxFrames;
+      // (Half a second of slack: the span is counted in samples.)
+      const capped = maxSec > 0 && span != null && span > maxSec + 0.5;
+      const truncated = frames.length > maxFrames || capped;
       const k = Math.min(frames.length, times.length, maxFrames);
-      resolve(cadenceFromFrames({ times: times.slice(0, k), frames: frames.slice(0, k), keys: keys.slice(0, k), from, truncated }, o));
+      const c = cadenceFromFrames({ times: times.slice(0, k), frames: frames.slice(0, k), keys: keys.slice(0, k), from, truncated }, o);
+      resolve(capped && c ? { ...c, maxSec } : c);
     });
   });
 }

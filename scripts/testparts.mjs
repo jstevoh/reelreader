@@ -42,7 +42,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SECONDS = {
   'watch.mjs --selftest': 66, 'watchwordstest.mjs': 81, 'watchreporttest.mjs': 24, 'watchshotstest.mjs': 29,
   'watchpacetest.mjs': 17, 'watchscaletest.mjs': 70, 'watchcameratest.mjs': 13, 'watchbatchtest.mjs': 14,
-  'watchfaulttest.mjs': 51, 'watchfittest.mjs': 1, 'watchstructuretest.mjs': 79, 'watchqualitytest.mjs': 31,
+  'watchfaulttest.mjs': 51, 'watchfittest.mjs': 1, 'watchstructuretest.mjs': 84, 'watchqualitytest.mjs': 31,
   'watchstorytest.mjs': 5, 'reelsettest.mjs': 55, 'watchknowntest.mjs': 122, 'watchinstalltest.mjs': 1,
   'watchagreetest.mjs': 3, 'watchcomparetest.mjs': 50, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1,
   'repotest.mjs': 19,
