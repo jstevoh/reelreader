@@ -28,43 +28,32 @@
  * How. A fixed piece of work (`SPIN`: a xorshift loop with a square root and
  * a store into a small array every fourth step; no allocation, no garbage
  * collector and nothing for the JIT to remove, since its result is kept) is
- * run just before and just after the timed section. The floating point is
- * there because the reads it stands for are floating point (the face model's
- * convolutions, the specks' distances), and an efficiency core falls further
- * behind a performance core on that than on integers: with integers only, on
- * the owner's Mac under thirty busy loops, a floating-point read scaled back
- * to 1.42 times its quiet time (loadclocktest (c), PR #94's first Mac run).
- * Its time is held against two references, and the larger ratio is the
- * factor:
+ * run just before and just after the timed section, and its wall time is held
+ * against its own CPU time. Their ratio is the share of the time the thread
+ * spent waiting for a core: three parts' worth of threads on one machine's
+ * cores reads near 3, a quiet machine 1.00 to 1.05. It needs no reference
+ * kept anywhere and no figure from another machine.
  *
- *   - its own CPU time. Wall time over CPU time is the share of the section
- *     the thread spent waiting for a core: three parts' worth of threads on
- *     one machine's cores reads near 3. This needs no reference kept
- *     anywhere, and on a quiet machine reads 1.00 to 1.05;
- *   - the fastest this machine has ever run it (`best`, kept in a small file,
- *     below). Wall over CPU cannot see a thread that is never kept waiting
- *     but runs slowly: Apple's chips move work to their efficiency cores
- *     when the performance cores are busy, and a fanless MacBook Air lowers
- *     its clock when hot. Both make the CPU time itself longer. Against the
- *     fastest run seen, they show.
+ * What it cannot see, and why it is left so. A thread that is never kept
+ * waiting but runs slowly (an efficiency core on Apple's chips, a hot fanless
+ * laptop, a busy hyperthread sibling on GitHub's Windows machines) makes the
+ * CPU time itself longer, and this clock does not scale that away. The first
+ * version also held the loop against the fastest run this machine had kept
+ * (in a file in the runner's tool cache), to see those too. On PR #94's runs
+ * that over-scaled on Windows, where two vCPUs share a core: under two busy
+ * loops a core the loop slowed 3.7 times and the light read only 2.4, so the
+ * read scaled back to 0.66 of its quiet time and a three times heavier read to
+ * 1.78 times the light one's (loadclocktest (c) failed). How much a busy
+ * sibling or a slow core slows a piece of work depends on its instructions,
+ * so no one loop stands for every read. Waiting for a core does not: it is
+ * time, whatever the instructions. So the clock scales only that. What it
+ * leaves unscaled makes a timed check stricter, never laxer.
  *
  * The factor is never under 1, so on a quiet machine a check reads exactly
- * what it read before this clock; only a machine shown to be slower than its
- * own best gets its time scaled. A read that itself became three times slower
- * still reads three times slower after the scaling, loaded or not
- * (loadclocktest.mjs (c) holds that).
- *
- * The file of best times lives in the runner's tool cache when there is one
- * (`RUNNER_TOOL_CACHE`, which a self-hosted runner keeps between jobs, so the
- * Mac learns its quiet speed once and keeps it), else the system's temporary
- * folder, keyed by system, architecture and Node's version (the loop's speed
- * is the JIT's). A first run with no file, as on a fresh GitHub machine, uses
- * the better of its two runs as its best, so that machine is never judged
- * against another's.
+ * what it read before this clock, and no limit changed. A read that itself
+ * became three times slower still reads three times slower after the
+ * scaling, loaded or not (loadclocktest.mjs (c) holds that).
  */
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
 // About 80 ms on four cloud cores (the integer-only first version: 67 there,
 // 79 on the owner's Mac under CI): long enough that a scheduler's time slice
@@ -88,48 +77,25 @@ export function spinOnce(n = SPIN) {
   return { wall, cpu: (c.user + c.system) / 1000 };
 }
 
-const KEY = `${process.platform}-${process.arch}-node${process.versions.node.split('.')[0]}-${SPIN}`;
-export const bestFile = (env = process.env) => path.join(env.RUNNER_TOOL_CACHE || os.tmpdir(), 'reelreader-loadclock.json');
-
-function readBest(file) {
-  try { const v = JSON.parse(fs.readFileSync(file, 'utf8'))[KEY]; return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
-}
-function writeBest(file, ms) {
-  // Written whole to a file of its own and renamed over the old one, so a
-  // part reading it while another writes reads either the old or the new.
-  try {
-    let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
-    all[KEY] = ms;
-    const tmp = `${file}.${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(all));
-    fs.renameSync(tmp, file);
-  } catch { /* a read-only folder: no memory, only this run's own best */ }
-}
-
 /**
  * Start the clock before a timed section; `stop()` after it returns
- * { factor, byWait, bySpeed, spins } and `scale(seconds)` divides a time read
- * inside the section by the factor. `file` and `n` are for the test.
+ * { factor, spins } and `scale(x)` divides a time read inside the section by
+ * the factor. `n` is for the test.
  */
-export function startClock({ file = bestFile(), n = SPIN } = {}) {
+export function startClock({ n = SPIN } = {}) {
   spinOnce(n >> 3); // the JIT's first compile, outside the measure
   const before = spinOnce(n);
   return {
     stop() {
       const after = spinOnce(n);
       const wall = before.wall + after.wall, cpu = before.cpu + after.cpu;
-      const kept = readBest(file);
-      const mine = Math.min(before.wall, after.wall);
-      if (kept == null || mine < kept) writeBest(file, mine);
-      const best = Math.min(kept ?? Infinity, mine);
-      const byWait = cpu > 0 ? wall / cpu : 1, bySpeed = wall / 2 / best;
-      const factor = Math.max(1, byWait, bySpeed);
-      return { factor, byWait, bySpeed, best, spins: [before.wall, after.wall], scale: s => s / factor };
+      const factor = Math.max(1, cpu > 0 ? wall / cpu : 1);
+      return { factor, spins: [before.wall, after.wall], scale: x => x / factor };
     },
   };
 }
 
 /** One line for a check's detail: what was read, the factor, and what that is on a quiet machine. */
 export const clockLine = (raw, unit, c) => c.factor > 1.05
-  ? `${raw}${unit} as read, the machine at ${c.factor.toFixed(2)}x its quiet time (waiting ${c.byWait.toFixed(2)}x, against its best ${c.bySpeed.toFixed(2)}x): ${(raw / c.factor).toPrecision(3)}${unit} quiet`
+  ? `${raw}${unit} as read, waiting for a core ${c.factor.toFixed(2)}x: ${(raw / c.factor).toPrecision(3)}${unit} unloaded`
   : `${raw}${unit}, the machine quiet (${c.factor.toFixed(2)}x)`;
