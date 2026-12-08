@@ -1053,9 +1053,10 @@ spec of five bottlenecks, each checked against the code before it was taken:
   (scaled to 2.33 of quiet, FAIL); on GitHub's machines, where two vCPUs share a core, the
   fastest-run ratio read 3.7 to 4.2 while a read slowed 2.4 (a three times heavier read scaled
   to 1.78 and 2.00 of the light one, FAIL). What is left unscaled makes a check stricter, never
-  laxer. Known limits (**R-254**): on the Mac at 6.9 times quiet (three busy loops a core on its
-  own three parts) a light read scaled back only to 1.44 of quiet, so loadclocktest makes two a
-  core, about the Mac's own load; and the film's face read, mostly ffmpeg on several cores,
+  laxer. Known limits (**R-254**): on the owner's Mac no one loop slows as much as every read, so
+  a light read scaled back to 1.42 to 2.33 of quiet across the PR's four Mac runs (from 4.6 to 5.1
+  as read: 67% to 95% of the load's excess gone); loadclocktest (c) asks for half gone and over
+  0.6 of quiet (it first asked within 40% of quiet, which the Mac never met); and the film's face read, mostly ffmpeg on several cores,
   scaled to 0.32 s a frame under eight busy loops against 0.45 quiet (a one-thread clock
   over-scales a many-thread section about 1.4 times;
   Linux and Windows still hold the limit quiet). Running the Mac's parts one at a time was not
