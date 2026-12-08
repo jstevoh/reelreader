@@ -50,6 +50,9 @@ import { watchVideo, findFfmpeg } from './watch.mjs';
 import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
 import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
 import { loadProfile } from './watchprofile.mjs';
+// The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
+// so a time read on a loaded one is first brought back to quiet (loadclock.mjs).
+import { startClock, clockLine } from './loadclock.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -191,9 +194,11 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const film = path.join(tmp, 'scales.mp4');
   spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', film]);
   const out = path.join(tmp, 'out');
+  const clock = startClock();
   const t0 = Date.now();
   const r = await watchVideo(film, { out, rate: 4, frames: 12, quiet: true, liquid: false, report: false });
   const secs = (Date.now() - t0) / 1000;
+  const load = clock.stop();
   const sh = r.shots.shots;
   check('(g) five shots found', sh.length === 5, `${sh.length}`);
   check('(g) each shot graded what it was made as', sh.length === 5 && made.every(([, n], i) => sh[i].scale === n), sh.map(s => `${s.scale}${s.face ? ` ${(s.face * 100).toFixed(0)}%` : ''}`).join(', '));
@@ -211,8 +216,9 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   // Timed inside the read (decode and detection), not as the difference of two
   // whole watches: on CI two watches of this film differ by more than the read costs.
   const nFrames = sh.reduce((a, x) => a + shotPicks(x).length, 0);
-  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
-    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
+  const perFrame = r.scale?.seconds / nFrames;
+  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines; on this machine quiet)', load.scale(perFrame) < 0.6,
+    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames, ${clockLine(+perFrame.toFixed(3), ' s a frame', load)}; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
   const op = dj.scale?.opening;
   // The opening's three frames and every shot frame inside its first three
   // seconds (R-172), each frame once.

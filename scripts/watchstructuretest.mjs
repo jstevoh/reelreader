@@ -48,6 +48,9 @@ import { fileURLToPath } from 'node:url';
 import { structureFrame, structureSummary, structureLines, structureRead, readFile, classifyProfile, illustrated, hueSplit, suppressSpecks, speckNeighbours } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
 import { toWork, blur } from './watchimage.mjs';
+// The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
+// so a time read on a loaded one is first brought back to quiet (loadclock.mjs).
+import { startClock, clockLine } from './loadclock.mjs';
 
 let fails = 0, oks = 0;
 const ok = (cond, msg) => { if (cond) { oks++; console.log(`ok    ${msg}`); } else { fails++; console.log(`FAIL  ${msg}`); } };
@@ -250,11 +253,13 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
     }
     return { clarkEvans: nn.reduce((t, v) => t + v, 0) / nn.length / (0.5 / Math.sqrt(small.length / (w * h))), chain: chained / small.length };
   };
+  const clock = startClock();
   const t0 = performance.now();
   const kept = suppressSpecks(mk(), w).filter(s => !s.drop), small = kept.filter(s => s.d < 2);
   const nb = speckNeighbours(small, w, h);
   const ms = performance.now() - t0;
-  ok(ms < 500, `15,000 specks: suppression and Clark–Evans in ${ms.toFixed(0)} ms (under 500; the pair loops grow as the square)`);
+  const load = clock.stop();
+  ok(load.scale(ms) < 500, `15,000 specks: suppression and Clark–Evans in ${clockLine(Math.round(ms), ' ms', load)} (under 500 on this machine quiet; the pair loops grow as the square)`);
   const t1 = performance.now();
   const keptOld = oldSuppress(mk()).filter(s => !s.drop), smallOld = keptOld.filter(s => s.d < 2), nbOld = oldNeighbours(smallOld);
   const msOld = performance.now() - t1;

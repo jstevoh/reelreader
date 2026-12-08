@@ -39,6 +39,9 @@ import { loadDetector, detectFaces } from './watchscale.mjs';
 import { EXPR_MODEL, EXPRESSIONS, TEMPLATE, EXPR_MIN_PX, headTurn, similarity, alignedInput, expressionOf, loadExpressions, faceRead, faceLines } from './watchfaces.mjs';
 import { runOnnx } from './watchscale.mjs';
 import { readMode } from './watchmode.mjs';
+// The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
+// so a time read on a loaded one is first brought back to quiet (loadclock.mjs).
+import { startClock, clockLine } from './loadclock.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -114,13 +117,15 @@ const px = rgb('null', 260, 330), [face] = detectFaces(g, px, 260, 330);
 
 // ─── (e) expression on the portrait ─────────────────────────────────────────
 {
+  const clock = startClock();
   const t0 = Date.now(); const p = expressionOf(e, px, 260, 330, face); const ms = Date.now() - t0;
+  const load = clock.stop();
   check('(e) the portrait smiles: happy at 0.9 and over', p.happy >= 0.9, EXPRESSIONS.map(k => `${k} ${p[k].toFixed(3)}`).join(', '));
   check('(e) the probabilities sum to 1', near(Object.values(p).reduce((a, b) => a + b, 0), 1, 1e-6));
   const mpx = rgb('hflip', 260, 330), [mf] = detectFaces(g, mpx, 260, 330);
   const mp = mf ? expressionOf(e, mpx, 260, 330, mf) : null;
   check('(e) and in the mirror', mp?.happy >= 0.9, mp ? mp.happy.toFixed(3) : 'no face');
-  check('(e) under 0.5 s a face', ms < 500, `${ms} ms`);
+  check('(e) under 0.5 s a face (on this machine quiet)', load.scale(ms) < 500, clockLine(ms, ' ms', load));
 }
 
 // ─── (f) the sums ───────────────────────────────────────────────────────────

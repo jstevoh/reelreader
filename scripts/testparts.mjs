@@ -44,7 +44,7 @@ export const SECONDS = {
   'watchpacetest.mjs': 17, 'watchscaletest.mjs': 70, 'watchcameratest.mjs': 13, 'watchbatchtest.mjs': 14,
   'watchfaulttest.mjs': 51, 'watchfittest.mjs': 1, 'watchstructuretest.mjs': 84, 'watchqualitytest.mjs': 31,
   'watchstorytest.mjs': 5, 'reelsettest.mjs': 55, 'watchknowntest.mjs': 122, 'watchinstalltest.mjs': 1,
-  'watchagreetest.mjs': 3, 'watchcomparetest.mjs': 50, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1,
+  'watchagreetest.mjs': 3, 'watchcomparetest.mjs': 50, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1, 'loadclocktest.mjs': 6,
   'repotest.mjs': 19,
   // Not measured on the Mac yet: 455 s on four cloud cores, which run about
   // half as fast as the Mac's (PLAN R-124 asks for its Mac figure).
