@@ -75,8 +75,10 @@ Three parts run at once on the Mac, so a check that times itself would read the 
 core as much as its own code. The four timed checks (watchscaletest (g), watchfacestest (e),
 watchstructuretest's specks, watcharctest (b)) carry a clock beside them
 (`scripts/loadclock.mjs`, PLAN R-252) that measures how much slower than quiet the machine runs
-during the section (how long a thread waits for a core) and scales the time back before it
-meets the limit; the limits are the quiet machine's and are unchanged.
+during the section (how long a thread waits for a core, and on Apple's chips how much slower
+than its fastest kept run, which the runner's tool cache holds as `reelreader-loadclock.json`)
+and scales the time back before it meets the limit; the limits are the quiet machine's and are
+unchanged.
 
 ## Setting it up (at the Mac, once)
 

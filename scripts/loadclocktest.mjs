@@ -23,11 +23,19 @@
  *       the load gone, where unscaled it reads 1.8 times as long or more, and
  *       work three times heavier, under load and scaled, still reads at least
  *       twice the light work's quiet time, so the scaling does not hide a
- *       read that became slower.
+ *       read that became slower (on Apple's chips with the fastest-run ratio,
+ *       elsewhere the wait alone, as the clock runs there);
+ *   (d) the fastest-run ratio, asked for on any system: a best kept at half
+ *       this run's time reads a factor near 2 though the wait is near 1 (an
+ *       efficiency core); a slower best is replaced by a faster run; a folder
+ *       that cannot be written costs only the memory, not the check; the
+ *       runner's tool cache, when there is one, holds the file.
  */
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { startClock, clockLine } from './loadclock.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { startClock, spinOnce, bestFile, clockLine, APPLE } from './loadclock.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -85,6 +93,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('(c) work three times heavier, under load and scaled, still reads at least twice the light work\'s quiet time', hq >= 2 * quiet,
     `${hq.toFixed(0)} ms scaled against ${quiet.toFixed(0)} ms (${f2(hq / quiet)}x)`);
   console.log(`  e.g. ${clockLine(Math.round(loaded[1].ms), ' ms', loaded[1].c)}`);
+}
+
+// ─── (d) slow without waiting, and the file ─────────────────────────────────
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'loadclock-'));
+  const file = path.join(tmp, 'd.json');
+  startClock({ file, useBest: true }).stop();
+  const key = Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')))[0];
+  const own = median([0, 1, 2].map(() => spinOnce().wall));
+  fs.writeFileSync(file, JSON.stringify({ [key]: own / 2 }));
+  const c = startClock({ file, useBest: true }).stop();
+  check('(d) a best at half this run\'s time reads near 2 though the wait reads near 1', c.factor > 1.6 && c.factor < 2.5 && c.byWait < 1.3, `factor ${f2(c.factor)}, waiting ${f2(c.byWait)}, against best ${f2(c.bySpeed)}`);
+  fs.writeFileSync(file, JSON.stringify({ [key]: own * 5 }));
+  const c2 = startClock({ file, useBest: true }).stop();
+  const now = JSON.parse(fs.readFileSync(file, 'utf8'))[key];
+  check('(d) a slower best is replaced by a faster run', now < own * 5 && now === Math.min(...c2.spins), `${(own * 5).toFixed(1)} ms kept, ${now.toFixed(1)} ms now`);
+  const c3 = startClock({ file: path.join(tmp, 'no', 'such', 'folder', 'x.json'), useBest: true }).stop();
+  check('(d) a folder that cannot be written: the clock still reads', c3.factor >= 1 && Number.isFinite(c3.factor), f2(c3.factor));
+  check('(d) the runner\'s tool cache holds the file when there is one, else the temporary folder; used on Apple\'s chips only',
+    bestFile({ RUNNER_TOOL_CACHE: '/x/tools' }) === path.join('/x/tools', 'reelreader-loadclock.json') && bestFile({}) === path.join(os.tmpdir(), 'reelreader-loadclock.json')
+    && APPLE === (process.platform === 'darwin' && process.arch === 'arm64') && (startClock({ file }).stop().bySpeed === null) === !APPLE);
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 console.log(`\n${total - failed}/${total} checks passed`);
