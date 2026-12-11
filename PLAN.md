@@ -482,6 +482,18 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   (d) No report.html section yet; the hitch list is in design.json only.
 
+- **R-195** a missed frame on a variable-rate take is counted twice: when a renderer misses a
+  refresh and its clock catches up, the timestamps have a gap and the next frame carries two
+  frames of motion, so `cadenceFromFrames` reports a gap and then a skip on the frame that closes
+  it (the step is judged per frame, not per second of its interval). A made 60 fps travelling
+  wave with one frame left out of the clock and the motion kept to time reads a gap at 3.000 s
+  and a skip at 3.033 s; a Chromium MediaRecorder take with 3 planted undrawn refreshes reads 5
+  gaps and 3 skips. Normalise the step by its interval, or fold a skip that closes a gap into the
+  gap. Found by ChromaGlass adopting 0.3.7 (its jitter run, 2026-12-06), which folds them itself
+  until a release does.
+- **R-196** MediaRecorder's first interval reads as a gap at 0.000 s in every Chromium take tried,
+  clean or not (the encoder starting). Leave out a recording's first interval, or mark it as the
+  recorder's start rather than a gap.
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
@@ -502,6 +514,17 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
+- **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
+  320×180, so a 40 px bubble on a 1080p film is about 7 px and its meniscus is gone: on a
+  consumer's before/after films (Metal, 1080p, 2026-12-10) a plain change to the bubbles' rims
+  moved no read a step. On hand-cut native crops of one bubble it shows: rim roundness
+  (elongation) 0.66 to 0.96, symmetry −0.13 to 0.59, brightness 0.33 to 0.57, rim spectrum slope
+  −2.31 to −3.52. Find round discs, crop each at native size, and report rim width, the radial
+  brightness profile across the rim, the inside's darkness or see-through against the ground
+  around it, roundness, and stair-stepping (a faceted or polygonal rim). General: it must read
+  real bubble footage too. Known answers: the consumer's before (faceted, half see-through rims)
+  and after (round rims with a thin lit meniscus) pairs; a made clip of discs drawn as polygons
+  against true circles would hold the stair-step read here. Goes with R-51 (work width) and R-75.
 - **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
   are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
   bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
