@@ -514,6 +514,17 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
+- **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
+  320×180, so a 40 px bubble on a 1080p film is about 7 px and its meniscus is gone: on a
+  consumer's before/after films (Metal, 1080p, 2026-12-10) a plain change to the bubbles' rims
+  moved no read a step. On hand-cut native crops of one bubble it shows: rim roundness
+  (elongation) 0.66 to 0.96, symmetry −0.13 to 0.59, brightness 0.33 to 0.57, rim spectrum slope
+  −2.31 to −3.52. Find round discs, crop each at native size, and report rim width, the radial
+  brightness profile across the rim, the inside's darkness or see-through against the ground
+  around it, roundness, and stair-stepping (a faceted or polygonal rim). General: it must read
+  real bubble footage too. Known answers: the consumer's before (faceted, half see-through rims)
+  and after (round rims with a thin lit meniscus) pairs; a made clip of discs drawn as polygons
+  against true circles would hold the stair-step read here. Goes with R-51 (work width) and R-75.
 - **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
   are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
   bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
