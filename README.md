@@ -148,10 +148,14 @@ reelreader <file> --no-faces                # no shot scale read (and no model f
 reelreader <file> --cuts transnet           # cuts and dissolves read by TransNet V2 (a model, fetched once)
 reelreader <file> --expressions             # also what the largest face expresses (a second small model)
 reelreader <file> --no-text                 # no on-screen text read
+reelreader <file> --no-probe-arc            # no arc probe (3 short windows across a long file, on by itself past 150 s or a --to)
+reelreader <file> --no-structure            # no cells/edges/specks read (off by default with --general --metrics-only)
+reelreader <file> --cadence-max-sec 60      # the frame cadence read on the first 60 s only
+reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batches side by side)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
-reelreader <file> --subs clip.srt           # a transcript for the story brief (clip.srt beside it is found)
+reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
@@ -197,7 +201,11 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 (`~/Library/Caches/reelreader` on a Mac, `~/.cache/reelreader` elsewhere, or
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
-with no face reads "wide, or no one in it".
+with no face reads "wide, or no one in it". Where YuNet finds no face, a second small model
+(Ultra-Light-Fast-Generic-Face-Detector, MIT licence, 1.6 MB, fetched and checked the same way;
+offline, `REELREADER_PROFILE_MODEL`) looks for a face turned away, in profile; a find counts
+only when its shot holds a person and a face is beside it a moment before or after, and the faces
+line says how many were found turned away. `weights.profile.on: false` turns it off.
 
 **Cuts by TransNet V2.** `--cuts transnet` has TransNet V2 (Souček and Lokoč 2020, MIT licence,
 code and weights) read the cuts and dissolves instead of reelreader's own rules. It sees every

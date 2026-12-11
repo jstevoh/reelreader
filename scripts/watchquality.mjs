@@ -60,7 +60,7 @@ import { defineWeights } from './watchweights.mjs';
  * to a little soft to soft. The working width and the flattest-80% share of
  * the noise estimate are how the measures are taken, so they stay constants.
  */
-export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15 },
+export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15, darkMean: 35, blowMean: 235, contrastTail: 0.01 },
   'picture quality: clipped levels and the blur words (watchquality.mjs)');
 
 /** The working width the stills are read at. */
@@ -174,4 +174,58 @@ export function qualityLines(q, footage = null) {
     `- **flicker** ${f1(q.flicker)} grey levels (RMS of the mean's second difference, cuts and fades left out)`,
     ...(footage ? [`- **compression** blockiness ${f2(footage.blockiness)} on the 8 px grid (1 clean, over 1.25 blocky), spectral cutoff ${f2(footage.cutoff)}${footage.bpp != null ? `, ${footage.bpp.toFixed(3)} bits a pixel` : ''}`] : []),
   ];
+}
+
+/**
+ * Picture comfort on a big screen (item 3 of a user's v0.4.0 brief,
+ * 2026-12-06). clipHigh and clipLow above count pixels pinned at the ends of
+ * the range; a scene can be too dark to follow on a living-room television
+ * with nothing at 0, and flat and grey with nothing near either end. Three
+ * numbers over every sample the run takes (not only the quality stills, so a
+ * dark minute between two stills is not missed):
+ *
+ *   darkCrushShare        the share of samples whose mean luminance is under
+ *                         darkMean of 255 (35, about where a night scene
+ *                         graded for a dark cinema turns to mud on a lit
+ *                         living-room set)
+ *   highlightBlowoutShare the share whose mean is over blowMean (235): the
+ *                         whole picture near white, a flash or a washed-out
+ *                         sky shot
+ *   contrastRangeMed      the median over samples of each frame's spread of
+ *                         luminance, in 8-bit levels: the brightest less the
+ *                         darkest, each taken contrastTail (1%) in from its
+ *                         end. Not the bare minimum and maximum (signalstats'
+ *                         YMAX - YMIN): one hot pixel or a black letterbox
+ *                         line reads full range on every frame of a flat,
+ *                         foggy picture, and the measure would say nothing.
+ *
+ * `lum` the samples' mean luminance (0 to 1, watch.mjs's rows), `spread`
+ * each sample's lumaSpread (8-bit levels). Checked on made frames in
+ * watchqualitytest.mjs (k).
+ */
+export function comfortRead(lum, spread, w = qualityWeights()) {
+  const L = (lum ?? []).filter(Number.isFinite);
+  if (!L.length) return { darkCrushShare: null, highlightBlowoutShare: null, contrastRangeMed: null };
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const c = median(spread ?? []);
+  return {
+    darkCrushShare: r3(L.filter(v => v * 255 < w.darkMean).length / L.length),
+    highlightBlowoutShare: r3(L.filter(v => v * 255 > w.blowMean).length / L.length),
+    contrastRangeMed: c == null ? null : Math.round(c * 10) / 10,
+  };
+}
+
+/**
+ * One frame's spread of luminance for comfortRead: `Y` the plane (0 to 1),
+ * the level `tail` in from the top less the level `tail` in from the bottom,
+ * in 8-bit levels, from a 256-bin count (one pass, no sort).
+ */
+export function lumaSpread(Y, tail = qualityWeights().contrastTail) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < Y.length; i++) hist[Math.max(0, Math.min(255, Math.round(Y[i] * 255)))]++;
+  const k = Math.floor(tail * Y.length);
+  let lo = 0, hi = 255;
+  for (let a = 0; lo < 255 && (a += hist[lo]) <= k; lo++);
+  for (let a = 0; hi > 0 && (a += hist[hi]) <= k; hi--);
+  return Math.max(0, hi - lo);
 }

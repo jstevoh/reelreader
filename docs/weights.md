@@ -88,6 +88,21 @@ changes what a number means, so they stay in the code.
 Every key, its default and what it does. Defaults are as of this release;
 `reelreader weights` is always current.
 
+### `arc`: the sparse three-window probe of a long file (`watcharc.mjs`)
+
+Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 1.5 frames a second; see [arc.md](arc.md).
+
+| Key | Default | What it does |
+|---|---|---|
+| `arc.autoSec` | 150 | A file longer than this (seconds) is probed by itself, even when watched whole. |
+| `arc.cutScore` | 12 | ffmpeg's `scdet` score (0 to 100) over which a frame is a cut. |
+| `arc.silenceDb`, `arc.silenceSec` | -35, 0.6 | `silencedetect`: quieter than this level for at least this long is silence. |
+| `arc.darkLuma` | 35 | A frame whose mean luma (0-255 code values) is under this counts toward `darkCrushShare`. |
+| `arc.dropDb` | 6 | A window this many dB quieter than the opening is named in the summary. |
+| `arc.motionDrop`, `arc.cutsDrop` | 0.5, 0.5 | A window with this share of the opening's motion, or of its cut rate, or less, is named. |
+| `arc.silenceRise` | 0.3 | A window whose silent share is this much (0 to 1) above the opening's is named. |
+| `arc.darker` | 0.6 | A window with this share of the opening's median brightness, or less, is named. |
+
 ### `audio`: voice and music from the sound alone (`watchaudio.mjs`)
 
 A frame of sound (32 ms) is voiced when it passes every gate below; voiced
@@ -109,8 +124,10 @@ enough.
 | `audio.periodicMax` | 0.6 | Most self-similarity of the level over 3 s at lags of 0.2 to 1 s: above it the pulse is a beat, music, not speech. |
 | `audio.fillGapSec` | 0.2 | Gaps between voiced frames up to this long are filled. |
 | `audio.minSpeechSec` | 0.25 | The first voiced run at least this long is where speech starts (`firstSpeechSec`). |
+| `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
+| `audio.shockDb` | 10 | A second louder than the one before by this many dB or more is a shock (`audioShockRatePm`, rises only). |
 
 ### `cadence`: repeated, skipped and missing frames at the full frame rate (`watchcadence.mjs`)
 
@@ -145,6 +162,7 @@ the track is taken and stay in the code.
 | `camera.shakeWinSec` | 1 | The running median the wander is taken about, in seconds. |
 | `camera.residMax` | 0.6 | A tracked point whose block match left more than this residual is not used. |
 | `camera.readMin` | 0.5 | A shot is "not read" when under this share of its pairs gave a fit. |
+| `camera.squeezeMin`, `camera.squeezeOff`, `camera.squeezeShare` | 0.2, 0.6, 0.6 | A squeeze (a picture shrunk into a box or grown out of one, an editor's move, not the camera's): pairs growing or shrinking `squeezeMin` a second or more about a point `squeezeOff` of the way from the centre to the edge, fitted on `squeezeShare` of their blocks, barely turning; two in a row about the same place, or one at twice the growth and four fifths fitted. |
 
 ### `card`: the report card (`watchcard.mjs`)
 
@@ -296,7 +314,7 @@ length and rises (a config that breaks either is an error).
 
 Four parts, each scored 0 to 1, weighted and summed to a score out of 100.
 A part not read is left out and the others share its weight. Every number
-but `hook.soundFloor` must be 0 or more, and the four weights must not all be 0. A run with
+but `hook.soundFloor` and `hook.sharpOnsetDb` must be 0 or more, and the four weights must not all be 0. A run with
 changed hook weights also says so on the hook's own line and in its report
 section.
 
@@ -311,6 +329,7 @@ section.
 | `hook.onsetFull` | 0.5 | A sound or voice onset by this many seconds scores full, at `seconds` nothing. |
 | `hook.textFull` | 1.5 | Words on screen by this many seconds score full. |
 | `hook.textLate` | 0.6 | Words after `textFull` but inside the opening. |
+| `hook.sharpOnsetDb` | -35 | The telemetry's `audioOnsetSec35`: the first 100 ms louder than this (dBFS). Not in the score. |
 
 ### `mode`: liquid or general (`watchmode.mjs`)
 
@@ -323,6 +342,7 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
 | `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
+| `mode.maxTextShare` | 0.5 | Words on screen (marks not counted) this share of the time or more read the clip as general, whatever the cues and the page say: a card, a page or a lyric video, not a light show. |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
 
 ### `overall`: the arc and character in sentences (`watchoverall.mjs`)
@@ -410,6 +430,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
 | `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
+| `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
+| `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
 
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
@@ -422,6 +444,15 @@ targets) are not weights: they are facts with a source and a date, in
 | `repetition.loopWindow` | 1.0 | The window (s) compared for a return. |
 | `repetition.loopScoreMin` | 0.5 | From this loop score a loop's period and times are named. |
 
+### `profile`: faces turned away (`watchprofile.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `profile.on` | true | Look for faces turned away with the second model where YuNet finds none (R-186). `false` is YuNet alone, as before 0.3.11. |
+| `profile.minScore` | 0.7 | A find of the profile model counts as a face from this score (the model's own demo's bar). |
+| `profile.nmsIou` | 0.3 | Two of its finds overlapping more than this are one face. |
+| `profile.scale` | 1 | The 320-high frame is scaled by this before the model sees it (1.5 lost the selfie's profiles at 9.5 and 10.5 s). |
+
 ### `scale`: shot size from faces (`watchscale.mjs`)
 
 | Key | Default | What it does |
@@ -431,6 +462,18 @@ targets) are not weights: they are facts with a source and a date, in
 | `scale.faceShare` | 0.5 | A shot has a face when at least this share of its frames do. |
 | `scale.every`, `scale.maxFrames` | 1, 300 | Faces are looked for one frame every `every` seconds (at least three a shot), spread wider so a film never costs more than `maxFrames` detections (R-172). |
 | `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
+
+### `script`: the script's arc from subtitles (`watchscript.mjs`)
+
+Read only when there is a subtitle file (`--subs`, or an .srt or .vtt beside the clip). The word
+lists (function words, signposts, fillers, housekeeping phrases) are part of what each measure
+means and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `script.minWords` | 40 | Under this many words the quarters (type-token ratios, new words, callbacks) are null. |
+| `script.introShare` | 0.15 | Housekeeping phrases are counted in this first share of the words. |
+| `script.repeatRun` | 3 | A run of this many identical lines in a row (a transcript's loop) keeps its first. |
 
 ### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
 
@@ -494,9 +537,10 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.gap`, `text.run` | 2, 4 | Gaps up to `gap` cells are closed along a row; a run needs `run` cells. |
 | `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
 | `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
+| `text.coarse` | true | Look for lines again at half the size, for big letters: a line found there is kept where none was found, or where it holds the full-size lines it touches and is wider. |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
 | `text.sameCell`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column this alike: the same words grown or faded a little (R-173). |
-| `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples, and may be missed for `miss` and go on. |
+| `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples (or the run of pieces in its place, each following the last, does), and may be missed for `miss` and go on. |
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 

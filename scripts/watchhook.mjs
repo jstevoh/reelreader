@@ -63,9 +63,10 @@ export const hookWeights = defineWeights('hook', {
   onsetFull: 0.5, // seconds: an onset by then scores full, at `seconds` nothing
   textFull: 1.5, // seconds: text by then scores full
   textLate: 0.6, // text after textFull but inside the opening
+  sharpOnsetDb: -35, // dB, the telemetry's audioOnsetSec35: a real sound, not room hum (not in the score)
 }, 'the hook: one score for the opening (watchhook.mjs)', (v, where) => {
-  // soundFloor is a level in dB, below 0 by nature; every other number is a time, a share or a weight.
-  const nums = [...Object.entries(v).filter(([k, x]) => typeof x === 'number' && k !== 'soundFloor'), ...Object.entries(v.weights).map(([k, x]) => [`weights.${k}`, x])];
+  // soundFloor and sharpOnsetDb are levels in dB, below 0 by nature; every other number is a time, a share or a weight.
+  const nums = [...Object.entries(v).filter(([k, x]) => typeof x === 'number' && k !== 'soundFloor' && k !== 'sharpOnsetDb'), ...Object.entries(v.weights).map(([k, x]) => [`weights.${k}`, x])];
   for (const [k, x] of nums) if (x < 0) throw new Error(`${where}.${k} wants a number of 0 or more, not ${x}`);
   if (!(Object.values(v.weights).reduce((a, b) => a + b, 0) > 0)) throw new Error(`${where}.weights add to 0`);
 });
@@ -181,4 +182,68 @@ export function hookOut(h) {
   if (!h) return null;
   const { lines, ...rest } = h;
   return rest;
+}
+
+/**
+ * The opening's raw numbers, beside the score and not in it (item 4 of a
+ * user's v0.4.0 brief, 2026-12-06). What was reported: on short vertical
+ * clips the sound part's -45 dB onset fires at 0.0 s on room hum, so it
+ * says nothing, and a workflow downstream wants the numbers the score is
+ * a blend of rather than the blend. None of these change hook.score.
+ *
+ *   first2sDbVsBody     the level of 0 to 2 s less the level of the rest of
+ *                       the watched span, in dB; each level is the RMS of
+ *                       all its samples (the mean power, not the mean of dB,
+ *                       which a pause would drag to the floor)
+ *   first2sDbVs2To10s   the same against 2 to 10 s only, the stretch a
+ *                       viewer compares the opening with
+ *   audioOnsetSec35     the start of the first 100 ms whose RMS is over
+ *                       sharpOnsetDb (-35 dBFS): hum and hiss sit near -50 to
+ *                       -60, a voice or a beat at -30 to -12
+ *   first3sCuts, first3sMotion  the cuts in (0, 3) s and the mean motion
+ *                       (% change between samples, title cards left out)
+ *                       of the samples in [0, 3) s, after the first; three
+ *                       seconds whatever hook.seconds is set to
+ *   firstFrameLuma, firstFrameContrast, firstFrameSat  the first sample's
+ *                       mean luminance (0 to 1), its spread of luminance in
+ *                       8-bit levels (watchquality.mjs lumaSpread: the 99th
+ *                       less the 1st percentile) and its mean saturation (0
+ *                       to 1)
+ *
+ * `pcm` the mono 8 kHz samples from the watched start or null (then the
+ * sound's numbers are null), `rows` and `cutTimes` as hookRead takes them,
+ * `spread` the samples' lumaSpread. A level of a stretch with no samples,
+ * or quieter than -80 dB, reads -80. Checked in watchhooktest.mjs (k).
+ */
+export function hookTelemetry({ pcm = null, rows = [], from = 0, cutTimes = [], spread = null } = {}, o = HOOK) {
+  const SR = 8000;
+  const level = (a, b) => {
+    const s0 = Math.round(a * SR), s1 = Math.min(pcm.length, Math.round(b * SR));
+    if (s1 <= s0) return null;
+    let e = 0; for (let i = s0; i < s1; i++) e += pcm[i] * pcm[i];
+    return Math.max(-80, 20 * Math.log10(Math.sqrt(e / (s1 - s0)) / 32768 + 1e-9));
+  };
+  const r1 = x => (x == null ? null : Math.round(x * 10) / 10), r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
+  let vsBody = null, vs2to10 = null, onset = null;
+  if (pcm && pcm.length) {
+    const dur = pcm.length / SR, head = dur >= 2 ? level(0, 2) : null;
+    if (head != null && dur > 2.5) {
+      vsBody = r1(head - level(2, dur));
+      vs2to10 = r1(head - level(2, Math.min(10, dur)));
+    }
+    for (let t = 0; t + 0.1 <= dur + 1e-9; t = Math.round((t + 0.1) * 10) / 10) if (level(t, t + 0.1) > o.sharpOnsetDb) { onset = t; break; }
+  }
+  const open = rows.filter(r => r.t >= from && r.t < from + 3);
+  const moving = open.slice(1).filter(r => !r.title);
+  const f0 = rows[0];
+  return {
+    first2sDbVsBody: vsBody,
+    first2sDbVs2To10s: vs2to10,
+    audioOnsetSec35: onset,
+    first3sCuts: cutTimes.filter(t => t > from && t < from + 3).length,
+    first3sMotion: moving.length ? r2(moving.reduce((a, r) => a + r.motion, 0) / moving.length) : null,
+    firstFrameLuma: f0 ? r3(f0.lum) : null,
+    firstFrameContrast: spread?.length ? spread[0] : null,
+    firstFrameSat: f0 ? r3(f0.sat) : null,
+  };
 }

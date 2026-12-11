@@ -1,5 +1,96 @@
 # Changelog
 
+## 0.4.0 (2026-12-06)
+
+The arc probe, the last piece of the 0.4.0 brief from a user's stress test of 0.3.9 (the rest
+went out in 0.3.11, below). Additive: no design.json key changed, no new dependency.
+
+- The arc probe (PLAN R-198): three short windows across the whole file (0-25 s, 15 s from 48%,
+  15 s from 85%), run side by side in about a second, so a long video watched only to `--to`
+  still reports how its middle and late stretch differ from the opening. Additive
+  design.json `arcProbe` (per-window LUFS, LRA, true peak, silence, cuts a minute, motion,
+  median luma, dark share, ten drift ratios, flags) and an "arc" summary line. On by itself past
+  150 s or when the watch stops short of the end; `--probe-arc`, `--no-probe-arc`,
+  `watchVideo({ probeArc })`; new weights section `arc`; new module `scripts/watcharc.mjs`.
+
+## 0.3.11 (2026-12-06)
+
+Faces turned away are found (PLAN R-186). Additive; a new weights section, no default read removed.
+
+- Where YuNet finds no face, a second small face model (Ultra-Light-Fast-Generic-Face-Detector
+  RFB-640, MIT, 1.6 MB, fetched once and checked by SHA-256 like YuNet; offline,
+  `REELREADER_PROFILE_MODEL`) looks for a face in profile. It runs only in shots that can hold a
+  person, and a find counts only beside another face in such a shot, so a fold of dye on liquid
+  footage is not a face. A phone selfie that turns to a laptop read faces 36% of the time, now
+  57% (the true 55%); the faces line says how many were found turned away, and they count as not
+  turned to the camera. New weights section `profile` (`on`, `minScore`, `nmsIou`, `scale`);
+  `profile.on: false` is the old read. The liquid-or-general face veto stays YuNet's.
+- The in-repo ONNX runner runs dilated Conv, BatchNormalization, Shape, Gather, Unsqueeze,
+  Concat, Slice, Softmax, Exp and Add/Sub/Mul/Div with one number. New module
+  `scripts/watchprofile.mjs` (`detectProfiles`, `anchors`, `confirmProfiles`, `profilePass`,
+  `loadProfile`, `PROFILE_MODEL`); `scaleRead` takes `profile`.
+
+Also in this release, merged to main while it waited for CI (PRs #85, #86, #88). All additive.
+
+- The script's arc from subtitles (PLAN R-240, #86):
+  - design.json `subtitles` (`source`, `arc`) and a summary line "script" when `--subs` is given or
+    an .srt/.vtt sits beside the clip: `totalWpm`, `q1Ttr`..`q4Ttr`, `midVsEarlyTtrRatio`,
+    `lateVsEarlyTtrRatio`, `q2NewVocabRate`, `lateNewVocabRate`, `q1Q4CallbackRate`,
+    `signpostRatePer1k`, `fillerRatePer1k`, `introFluffHits` (and `introFluff`, `words`, `cues`,
+    `firstWordSec`, `wordsPerQuarter`, `quarterStartSec`, `droppedRepeats`, `durationSec`). Read
+    over the whole subtitle file, not only the watched span. Plain JavaScript, no dependency.
+    Without subtitles nothing is added. Its bars are the config's `weights.script`.
+  - New module `scripts/watchscript.mjs` (`scriptArc`, `subtitlesRead`, `scriptLines`,
+    `scriptWeights`, `spokenText`, `wordsOf`, `contentKey`, `dropRepeats`, `STOP`), and its known
+    answers in `scripts/watchscripttest.mjs`. The library's result carries `subtitles`.
+- Comfort on a big screen and the opening's raw numbers (PLAN R-210, R-211, #85), design.json
+  only: `audio` gains `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs`, `audioShockRatePm`,
+  `rmsStdDb`; `quality` gains `darkCrushShare`, `highlightBlowoutShare`, `contrastRangeMed`;
+  `hook` gains `first2sDbVsBody`, `first2sDbVs2To10s`, `audioOnsetSec35`, `first3sCuts`,
+  `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat` (not in the score).
+  New weights `audio.shockDb`, `quality.darkMean`, `quality.blowMean`, `quality.contrastTail`,
+  `hook.sharpOnsetDb`.
+- The structure read about 25 times faster on dense specks (PLAN R-220, #88): 15,000 specks
+  2.9 s to 0.11 s, the same answer speck for speck. `--no-structure` (and skipped by default
+  under `--general --metrics-only`), `--cadence-max-sec S`, `--ffmpeg-threads N`; the batch
+  passes them on. New exports `suppressSpecks`, `speckNeighbours`, `threadArgs`.
+
+## 0.3.10 (2026-12-06)
+
+Three more of the varied-clip misses. Additive; new weights keys, no default read removed.
+
+- Words on screen half the time or more read the clip as general footage, as faces do
+  (`mode.maxTextShare`, PLAN R-185): a card, a page or a lyric video is not a light show. The
+  on-screen text read now runs before the liquid-or-general read; the mode line says
+  "words on screen N% of the time" and design.json's mode carries `text`.
+- A squeeze, a picture shrinking into a box or growing out of one, is named and left out of the
+  camera's moves (`camera.squeezeMin`, `squeezeOff`, `squeezeShare`, PLAN R-182). A lecture's
+  camera picture squeezed into a box at the bottom right read "pan left and tilt up and pull out
+  and roll"; it now reads "squeeze into a box at the bottom right", with a "squeezes" summary
+  line and design.json `camera.squeezes`. Six other clips, handheld and game footage among them,
+  read none. New export `fixedPoint`.
+- A voice under a held score is heard (`audio.holdSec`, part of PLAN R-178): the speech band's
+  level above each bin's own floor over 1.5 s is tested for the syllable swing as well as the
+  band's own level. A made voice under a chord at its own level read 0% voice, now 79%; three
+  films without dialogue read about as before (3.5 to 3.7%, 2.6 to 3.0%, 0%).
+
+## 0.3.9 (2026-12-06)
+
+On-screen text holds a big growing title on every platform (part of PLAN R-173). No default
+read removed.
+
+- Lines of big bold letters are looked for again at half the size (`text.coarse`, on by
+  default). Six cells tall, such letters fail the per-cell edge test in patches: a made title
+  growing to 130% lost whole samples, read "up 58%" of its 67% with Linux's ffmpeg and 50% with
+  the Mac's, and failed main's Mac CI. A half-size line is kept only where it holds every
+  full-size line it touches and is wider, so captions keep their own boxes, and busy pictures
+  are not looked at again.
+- A new piece that follows another in the same place (over half the same box, a line 20 cells
+  wide or more, not cut by the frame's edge, at most one sample missed between) counts toward
+  `text.minSeen` with the run before it, and starts where it ended. The growing title, drawn
+  with five different ffmpeg scalers, read 37% to 67% before and 67% on all five after;
+  watchtexttest (j) checks it with the nearest-pixel scaler too.
+
 ## 0.3.8 (2026-12-06)
 
 Fixes for the misses a test on 23 varied clips found in 0.3.5 (PLAN R-170 to R-184). Nothing

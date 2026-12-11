@@ -188,7 +188,7 @@ const largest = fs => (fs.length ? fs.reduce((p, q) => (q.h > p.h ? q : p)) : nu
  * screenSeconds, mostFaces, toward, expressions, perShot }.
  */
 export function faceRead(shots, perShot, { expr = null, exprError = null } = {}) {
-  let total = 0, onScreen = 0, frames = 0, withFace = 0, mostFaces = 0;
+  let total = 0, onScreen = 0, frames = 0, withFace = 0, mostFaces = 0, profileFrames = 0;
   const judged = [], rows = [];
   for (let s = 0; s < shots.length; s++) {
     const fr = perShot[s] ?? [], len = shots[s].length;
@@ -198,7 +198,10 @@ export function faceRead(shots, perShot, { expr = null, exprError = null } = {})
     frames += fr.length; withFace += hit.length;
     onScreen += (hit.length / fr.length) * len;
     mostFaces = Math.max(mostFaces, ...fr.map(f => f.faces.length));
-    const turns = hit.map(f => headTurn(largest(f.faces).kps)).filter(Boolean);
+    // A face only the profile model found (watchprofile.mjs, R-186) has no
+    // landmarks, and is turned past what YuNet sees: not toward the camera.
+    const turns = hit.map(f => { const big = largest(f.faces); return big.profile ? { toward: false, margin: 1, profile: true } : headTurn(big.kps); }).filter(Boolean);
+    profileFrames += hit.filter(f => f.faces.every(x => x.profile)).length;
     judged.push(...turns);
     rows.push({ n: shots[s].n, face: hit.length / fr.length, toward: turns.length ? turns.filter(t => t.toward).length / turns.length : null, _hit: hit });
   }
@@ -229,7 +232,7 @@ export function faceRead(shots, perShot, { expr = null, exprError = null } = {})
     } else expressions = { faces: 0, of: 0 };
   }
   return {
-    frames, framesWithFace: withFace, screenTime: total ? onScreen / total : 0, screenSeconds: onScreen, mostFaces, toward, expressions,
+    frames, framesWithFace: withFace, profileFrames, screenTime: total ? onScreen / total : 0, screenSeconds: onScreen, mostFaces, toward, expressions,
     perShot: rows.map(({ _hit, ...r }) => r),
   };
 }
@@ -239,7 +242,9 @@ const pct = v => `${Math.round(v * 100)}%`;
 /** The summary's line for the face read. */
 export function faceLines(r) {
   if (!r || !r.frames) return [];
-  const bits = [`on screen ${pct(r.screenTime)} of the running time (${r.screenSeconds.toFixed(1)} s; ${r.framesWithFace} of ${r.frames} frames looked at have one${r.mostFaces > 1 ? `, up to ${r.mostFaces} in a frame` : ''})`];
+  const side = r.profileFrames ? `, ${r.profileFrames} of them turned away (found by the profile model only)` : '';
+  const bits = [`on screen ${pct(r.screenTime)} of the running time (${r.screenSeconds.toFixed(1)} s; ${r.framesWithFace} of ${r.frames} frames looked at have one${side}${r.mostFaces > 1 ? `, up to ${r.mostFaces} in a frame` : ''})`];
+  if (r.profile?.error) bits.push(`faces turned away not looked for, ${r.profile.error}`);
   if (r.toward) bits.push(`the largest face turned to the camera in ${pct(r.toward.share)} of ${r.toward.frames} frames (the head, not the eyes; mean margin ${r.toward.margin.toFixed(2)})`);
   const e = r.expressions;
   if (e?.error) bits.push(`expression not read, ${e.error}`);

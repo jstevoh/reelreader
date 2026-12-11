@@ -47,7 +47,10 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.5 | weights everywhere, finished: the words' edges and the technique guesses (R-150d) | ~~shipped~~ 2026-12-06 |
 | 0.3.6 | two misses on the omnibrains.org NASA countdown sample: TransNet on torn tape, the report's Hook table (R-164, R-165) | releasing 2026-12-06 |
 | 0.3.7 | the frame-cadence read for jitter (R-166), and two weights bugs ChromaGlass hit on its 0.3.5 bump: a failed config stuck, a module loaded twice threw (R-168, R-169) | releasing 2026-12-06 |
-| 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | releasing 2026-12-06 |
+| 0.3.10 | words vote against liquid (R-185), the picture-in-picture squeeze (R-182), a voice under a score (R-178 part) | releasing 2026-12-06 |
+| 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
+| 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
+| 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -347,7 +350,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   scale and hook lines drop faces the detector did find: Big Buck Bunny's shot 2 (0:00.7–3.8, a
   close-up of the rabbit) has a face in `scale.faces.perShot`, yet the summary says "14 of the
   wide have no face found" and the hook "face 0". Sample by time (one a second), not by shot.
-- **R-173** (part shipped: the same words grown or faded a little are tracked by cell columns (`text.sameCell`), stacked lines are read together, a big line's crop keeps its letters' tops and bottoms, and Tesseract reads every language installed: LyricVideo_720P-1c89 up 15% to 68% (true about 85%), the cartoon's "Cycle Commission" box read 7 to 13 s (was dropped), the music video's "RETTI" found at 0.5 s (first text was at 6.25 s), Chinese read when the pack is there; made check (j), a growing title, share 0 to 0.58. Open: low-contrast large text (the cartoon's green "$100" on pale grey, contrast under 100), the news clip's 3D "Accurate Fast", the made caption clip's plain white line on a dark wall, a logo up from 0.4 s read from 2.8 s) on-screen text that moves, fades or is large is missed, and the hook scores text 0
+- **R-173** (part shipped: big bold letters are looked for again at half the size (`text.coarse`) and a run of pieces in one place counts toward `minSeen` together, so a title growing on the screen reads up the whole time whatever scaler drew it: watchtexttest (j), five ffmpeg scalers, before 37% to 67% (58% on Linux's default, 50% on the Mac's, which failed main's Mac CI), after 67% on all five; the 12 UGC clips' text shares equal or a little higher (NewsClip 0.53 to 0.59, MusicVideo's RETTI title 0.18 to 0.20); the same words grown or faded a little are tracked by cell columns (`text.sameCell`), stacked lines are read together, a big line's crop keeps its letters' tops and bottoms, and Tesseract reads every language installed: LyricVideo_720P-1c89 up 15% to 68% (true about 85%), the cartoon's "Cycle Commission" box read 7 to 13 s (was dropped), the music video's "RETTI" found at 0.5 s (first text was at 6.25 s), Chinese read when the pack is there; made check (j), a growing title, share 0 to 0.58. Open: low-contrast large text (the cartoon's green "$100" on pale grey, contrast under 100), the news clip's 3D "Accurate Fast", the made caption clip's plain white line on a dark wall, a logo up from 0.4 s read from 2.8 s) on-screen text that moves, fades or is large is missed, and the hook scores text 0
   over it. Lyric cards fading in and out (LyricVideo_720P-1c89): read "up 15%", all within 0–3 s;
   cards are up about 85%. A cartoon's big "$100" and centred "Cycle Commission" box
   (Animation_720P-13b7, 0–3.7 s and 7–13 s) missed. 3D title words "Accurate Fast" at 0.4–2.0 s
@@ -373,13 +376,13 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
-- **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker) game and app pictures read as edits and captions. Minecraft's inventory screen
+- **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker. Tried and failed for the menus, 2026-12-06: how many of a 8×6 grid's textured cells keep their pattern across the cut (Pearson's r 0.7 or more, gain-free, so a dimmed world behind a menu would keep it): the Minecraft menu's three "cuts" 0.13, 0.29, 0.00, while real cuts on a news clip with its graphics up read 0.02 to 0.55; no bar between them) game and app pictures read as edits and captions. Minecraft's inventory screen
   opening and closing over one continuous take (9.6, 14.6, 19.8 s) read as 3 cuts by both TransNet
   and the rules (9 a minute); a mod's block tooltips read as "burned-in captions, 5 of them"; tweets
   in a screen recording as "captions, 3"; a terminal line as a "title"; the stand-by card's
   ticker as "captions, 14" with 54 of its 85 text pieces unread (`words: null`); two-line
   captions on the 9:16 clip split into a "caption" and a "text" (10 captions for 6).
-- **R-178** speech under an orchestral score reads as "no voice". Sintel trailer: speech share
+- **R-178** (part shipped: the speech band's level above each bin's own floor over 1.5 s (`audio.holdSec`) is tested for the syllable swing too, so a voice under a held score is heard: made check watchaudiotest (k), the made voice under the chord at its own level, before 0% voice, after 79%; Big Buck Bunny, Spring and the stand-by card, no dialogue, 3.5, 2.6 and 0% voice before, 3.7, 3.0 and 0% after. Open: the Sintel trailer still 0.3%: at its spoken line near 1:08 the band holds 0.2 of the energy under a bass-heavy score and the line stands 4 dB above the floor, under the 6 dB swing; untimed by ear, so not tuned to it) speech under an orchestral score reads as "no voice". Sintel trailer: speech share
   0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
   trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
 - **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
@@ -395,7 +398,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   is where it fails. The Sintel trailer's 0:20–0:38 dissolve montage reads as one 18 s handheld
   shot, so the camera read measures crossfades. A fade to black and back (MusicVideo_720P-44c1,
   2.6–3.1 s) reads as two dissolves.
-- **R-182** a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
+- ~~**R-182**~~ a squeeze (the picture shrinking into a box or growing out of one) is named, and left out of the camera's moves (`camera.squeeze*`, design.json `camera.squeezes`, a "squeezes" summary line): the lecture at 17.3 to 18.2 s, before "pan left and tilt up and pull out and roll", after "squeeze into a box at the bottom right" at 4, 8 and 10 samples a second (missed at 6); six other UGC clips none (a first, looser bar gave the bike ride and a game 7 each); made check watchcameratest (h). Open: its end is read early as the box gets small (2.75 of 3.5 s on the made one), and a squeeze is not yet a shot boundary in the shot list. Was: a lecture's picture-in-picture squeeze (Lecture_720P-07e0, 17.5–18.5 s, the camera
   shrinking into a box over slides) reads as no cut and a camera "pan left and tilt up and pull
   out and roll". R-10's transitions do not list a squeeze.
 - **R-183** (part shipped: a still clip prints no opening motion ratio and "the picture is still" for its shape (was 170.6× and NaN), a title-card opening says so in the hook, and where the strongest moment falls is by time, not by sample (made checks in watchpacetest (d), (g) and watchhooktest (a)). Open: the jump cut inside one framing, the calm man read as disgust (R-140d)) small wording faults (the TransNet line and the 4:3 name shipped with R-184; the rest open). TransNet's "in 237 frames (14 s)" reads as the clip's length;
@@ -406,8 +409,9 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   moment comes about halfway, at 0:18" of 50 s. A jump cut inside one framing (the made beat reel
   at 19.0 s) is not counted. Expression "mostly disgust, 0.61" on a man talking calmly
   (TelevisionClip_720P-1b61), a case for R-140d.
-- **R-185** words over most of the frame should vote against the liquid read, as faces now do (R-171); the stand-by card reads general only from its cuts.
-- **R-186** profile faces: YuNet misses a head turned away or down (the selfie at 8 to 12 s), so screen time counts frontal faces only. A body or head detector, or a profile model, would count the person.
+- ~~**R-185**~~ words up half the time or more (marks not counted) read the clip general, as faces do (`mode.maxTextShare`; the text read now runs before the mode): made check watchtexttest (k), words up 90% over three passed cues read general and say so, a title up 20% stays liquid. Was: words over most of the frame should vote against the liquid read, as faces now do (R-171); the stand-by card reads general only from its cuts.
+- ~~**R-186**~~ shipped (0.3.11): faces turned away found by a second model, Ultra-Light-Fast-Generic-Face-Detector RFB-640 (MIT, 1.6 MB, fetched on first use, `scripts/watchprofile.mjs`), run where YuNet finds none in a shot that can hold a person, a find kept only beside another face in a shot with a person. The selfie's faces 36% (7 of 20) to 57% (11 of 20, the 11 by eye), 4 marked turned away; of 19 varied and test-set clips only two others changed, each by one real face (a woman in profile in MusicVideo_720P-44c1, a drawn face in Animation_720P-13b7); the three liquid takes stay at 0 (a fold of dye scored 0.95 and was dropped). The runner gained dilated Conv, BatchNormalization and the shape arithmetic (onnxruntime within 1e-6). `node scripts/watchprofiletest.mjs`, 39 checks. Was: YuNet misses a head turned away or down (the selfie at 8 to 12 s), so screen time counts frontal faces only.
+- **R-197** faces still missed after R-186: a head seen from behind (the music video's walker at 0.5 s scores 0.72 as a "face" and is dropped only for want of a neighbour), a profile under about 30 px at 320 high (the model runs on the read's own frame, and scaled 1.5 times it lost the selfie's profiles), and a shot in profile throughout whose three probes find fewer than two. A person or head detector would count the walker. Tears of Steel (on the owner's Mac) not yet measured with it: the Mac was asleep (2026-12-06).
 - ~~**R-184**~~ shipped (Tesseract spawned with `OMP_THREAD_LIMIT=1`; under load 53.4 s -> 0.84 s for eight crops, idle 1.03 s -> 0.85 s). Tesseract ran about 60 times slower than it should on a busy machine: OpenMP threads
   spin against each other when other work shares the cores. Eight crops took 53 s with two other
   reads running and 0.8 s with `OMP_THREAD_LIMIT=1`; a 20 s clip took about 4 minutes. Fix: set it
@@ -588,6 +592,8 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 
 ### Our own tooling
 
+- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
   wide shot, and the others proposed with them) and ship them with reelreader, even though they
@@ -610,6 +616,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-7d** shipped (2026-12-07): the job-started hook runs the host's own hold
+  (`~/.reelreader-runner/hold.sh`, when there and executable) after it takes a job, so work
+  that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part
+  wait and tell the rest of the Mac it runs; `docs/mac-runner.md`, "Sharing the Mac".
+  Self-test 22 → 26 lines.
   **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
   default). The release ran the whole suite again, in a row, on a commit main's CI had just
   passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
@@ -651,6 +662,18 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   whisper filter or whisper.cpp). From the words: words a minute, the first spoken line (the
   hook's words), questions and promises in the opening, and a sentiment arc fitted to the six
   shapes. The skill's rule that reelreader never reads speech changes with it.
+- ~~**R-210**~~ shipped: the script's arc from a subtitle file (the user's 0.4.0 brief, item 6):
+  design.json `subtitles.arc` and a "script" summary line whenever `--subs` or a sidecar
+  .srt/.vtt is there. Words a minute over the whole file, quarter type-token ratios (quarters of
+  equal words, so the ratios compare), new content words in Q2 and in Q3-Q4 against Q1, Q1's
+  words back in Q4, signposts, fillers and intro housekeeping per the word lists in
+  `scripts/watchscript.mjs`; a run of three or more identical lines (whisper's loop, R-191) is
+  dropped and counted. Tears of Steel's transcript: 340 words, 34.7 a minute, 95% new words in
+  Q2, 4% callback, no signposts. Open: **R-211** the arc over the watched span too (a run that
+  watches 0:00 to 2:00 gets the whole file's arc, by design, and nothing for the span alone);
+  **R-212** a real captioned talk or tutorial (signposts, fillers, housekeeping) as a known
+  answer, since a short film has none of them; **R-213** content words for other languages
+  (the function-word list is English, so a French transcript's new-word rates count its "les").
 - **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
   shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
   lengths; whether the end matches the start (a loop).
@@ -989,6 +1012,88 @@ spec of five bottlenecks, each checked against the code before it was taken:
   negative or a string stops the run). The late clip, 4 on the defaults, scores 0 with the sound
   weighted 0 by a config file and 50 with the sound alone by a call (no voice in a tone); watchhooktest (c), 7
   checks. Every other score follows in its own thread ("make all weights configurable").
+- ~~**R-220**~~ shipped (0.4.0 brief item 1, from the same user's stress test of 0.3.9): the
+  structure read's two speck loops held every speck against every other (suppression of a
+  weaker extremum inside a stronger one, and each dot's two nearest for Clark and Evans), n²
+  each. Confirmed before fixing: on a made frame of 6,000 dots the two loops took 1.4 s of the
+  still's 4 s and grew as the square (1,455 specks 71 ms); 15,000 specks through the old loops
+  2.9 s, through the grids now 0.11 s. Both are grids (cells the largest speck radius wide for
+  the suppression, about two dots a cell with widening rings for the neighbours; the junction
+  test went on a grid too) and give the same answer speck for speck, not an approximation:
+  watchstructuretest holds them equal to the old loops on 15,000 made specks (clusters and
+  ties included) and on sparse lattices, and four made clips read identical design.json
+  structure before and after. Not taken from the brief: the top-2,000 cap, because specks.n is
+  in design.json and a cap would change it on exactly the footage that has the most. Also
+  `--no-structure`, and the read is skipped by default under `--general --metrics-only`
+  (`--structure` reads it); a skipped read says so in design.json (`structure.skipped`) and
+  the summary. The motion layers still run, cheap, for the physics read's motionKind.
+  watchstructuretest 5 new, watchcadencetest (e) 2 of 6.
+- ~~**R-221**~~ shipped (0.4.0 brief item 5): `--cadence-max-sec S` stops the cadence read's
+  full-rate decode after S seconds (a span shorter than S is read whole; a longer one is cut
+  and says so: `cadence.truncated`, `cadence.maxSec`); `--ffmpeg-threads N` puts `-threads N
+  -filter_threads N` before the input of every decode that goes through watch.mjs's seek
+  (samples, stills, shots, text, cadence, sound) and TransNet's. On the 6 s drop clip maxSec 3
+  reads 180 frames and never reaches the skip at 3.33 s, maxSec 10 reads 360 and finds it;
+  two threads read the same skip (watchcadencetest (e)). The batch passes both, and
+  `--no-cadence` and `--no-structure`, which it had not passed (watchbatchtest (j)). Gap
+  (R-222): the report's best-clip encode, the still grabs and the agree tool's decodes do not
+  take the thread bound yet.
+  (In the 0.4.0 release PR, watcharctest (c) was loosened from a late window at exactly
+  170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
+  file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
+  Linux, and (b) still holds the window arithmetic exact on an exact length.)
+- **R-251** the profile model's probes in a shot with no frontal face went from two of three to
+  two of two (3bdf099, for CI's timing on watchscaletest (g)). YuNet's own sampling (R-172, a
+  frame a second) is untouched, and the selfie, music video and cartoon read the same faces
+  (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
+  its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
+- **R-252** the owner's Mac runs all eight Mac test parts (two Node versions × four) at once,
+  so a timed check there reads its machine's load: watchscaletest (g) read 9.1 s for 15 frames
+  (0.61 s a frame, over the 0.6 limit) on main's push run for 0.4.0, and 3.2 s (0.21) when the
+  one part was re-run alone. The check is unchanged; the runner wants one Mac part at a time
+  (a concurrency group, or fewer runner instances), or timed checks scaled by a calibration loop.
+
+### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
+
+- ~~**R-210**~~ shipped: loudness and picture comfort on a big screen. `audio` gains
+  `ebur128Lufs`, `ebur128LraLu`, `truePeakDbfs` (ffmpeg's EBU R128 meter, from the ebur128 pass
+  the platform read already made; measureLoudness now also returns `lra`), `audioShockRatePm`
+  (rises of 10 dB or more from one whole second to the next, a minute) and `rmsStdDb`;
+  `quality` gains `darkCrushShare` and `highlightBlowoutShare` (samples with mean luma under
+  35 or over 235 of 255, every sample, not only the stills) and `contrastRangeMed` (each
+  frame's spread of luminance 1% in from each end: the brief's bare YMAX - YMIN reads 255 on a
+  flat grey frame with one hot pixel). Weights `audio.shockDb`, `quality.darkMean`,
+  `quality.blowMean`, `quality.contrastTail`. A 997 Hz sine at 1/8 reads -21.1 LUFS, true peak
+  -18.1, LRA under 1 (watchaudiotest (l)); 20/34/36/240 reads half crushed and a quarter blown
+  (watchqualitytest). design.json only: summary.md is unchanged.
+- ~~**R-211**~~ shipped: the hook's raw numbers beside its score (not in it): `first2sDbVsBody`,
+  `first2sDbVs2To10s`, `audioOnsetSec35` (first 100 ms over `hook.sharpOnsetDb`, -35 dBFS),
+  `first3sCuts`, `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat`
+  (watchhooktest (d)). Four made clips through main and this branch: only new keys differ,
+  every existing value and summary.md byte-identical.
+- **R-212** the comfort numbers are not on the summary or the report yet (kept off so every
+  existing file stayed byte-identical); a line under "voice and music" and "Picture quality"
+  is the next step, with a bar for when a shock rate or a crushed share is worth naming.
+- **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
+  mid-second is split across two and can read under 10 dB; a sliding one-second window would
+  catch it. Hold it to a real clip with a known jolt first.
+
+- ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
+  0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
+  three windows (0-25 s, 15 s from 48%, 15 s from 85%) each one ffmpeg run of `scdet`,
+  `signalstats`, `ebur128` and `silencedetect` at 1.5 frames a second, run side by side;
+  design.json `arcProbe` (per-window LUFS, LRA, true peak, silence share, cuts a minute, motion,
+  median luma, dark share; the ten drift ratios the review named; flags) and a summary line.
+  By itself past 150 s or when the watch stops short of the end; `--probe-arc`,
+  `--no-probe-arc`, `watchVideo({ probeArc })`; bars in `weights.arc`. Wall time 0.56 to 1.7 s
+  on four real films of 3:30 to 12:14 (Tears of Steel 1080p the longest). Before: a watch to
+  2:00 of Tears of Steel said nothing of its last ten minutes; after: middle 11.6 dB quieter,
+  late stretch 8 dB quieter, no cuts, a third as bright. watcharctest, 31 checks (a made 200 s
+  clip in three acts: 12.0 dB quieter against a known 12, 28.8 cuts a minute against 28.8).
+- **R-199** the arc's late window lands in long end credits. At 85% of Tears of Steel (10:24)
+  the picture is a credit roll, so "dark, no cuts" is true and is not a sag. The ending read and
+  the text read can see a roll (scrolling text over a still or dark ground); when one is known,
+  the late window could move before it. Needs the roll found without watching the whole end.
 
 ### Weights anyone can change (the owner, 2026-12-05)
 
@@ -1169,6 +1274,7 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
+- **R-194** a growing title is tracked as several pieces: it reads up the whole time (R-173) but as four to eight titles a quarter to a second each, because the half-size look's edge signature changes as it grows. One piece would want a signature that survives scaling (the ink's extent, not the box's cells).
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
   whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~

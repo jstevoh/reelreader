@@ -30,6 +30,10 @@
  *   a tilted scene (speed growing down the frame, the trap that read as a
  *   turn: its shear is half rotation by arithmetic), a true turn of known
  *   period and sense, and a still frame.
+ * - many specks: 15,000 made ones, as crisp 1080p footage gives across the
+ *   octaves, through the grid in under half a second and equal, speck for
+ *   speck and to the last digit of Clark and Evans' ratio, to the all-pairs
+ *   loops the grid replaced (which took seconds there, growing as the square).
  * - and the watch itself: a clip of foam through `watchVideo` carries the
  *   section in summary.md and the read in design.json.
  *
@@ -41,7 +45,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { structureFrame, structureSummary, structureLines, readFile, classifyProfile, illustrated, hueSplit } from './watchstructure.mjs';
+import { structureFrame, structureSummary, structureLines, structureRead, readFile, classifyProfile, illustrated, hueSplit, suppressSpecks, speckNeighbours } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
 import { toWork, blur } from './watchimage.mjs';
 
@@ -214,6 +218,55 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
   ok(ring.chain > 0.8, `24 dots on a ring: ${f2(ring.chain)} in chains (over 0.8)`);
   ok(random.chain < 0.35 && Math.abs(random.clarkEvans - truth) < 0.1, `60 dots at random: ${f2(random.chain)} in chains, Clark–Evans ${f2(random.clarkEvans)} (under 0.35; the draw's own ${f2(truth)})`);
   ok(lattice.clarkEvans > 1.6, `48 dots on a square lattice: Clark–Evans ${f2(lattice.clarkEvans)} (even: about 2 for a lattice this sparse)`);
+}
+
+// ─── many specks: the grid against the pair loops it replaced ────────────────
+// An emailed review of 0.3.9 found the read at full CPU for one to three
+// minutes on ten-second clips of crisp footage: the suppression and the
+// nearest-neighbour loops held every speck against every other, and such
+// footage holds thousands to tens of thousands of extrema across the octaves.
+// Here 15,000 made specks (some in clusters, so suppression has work, some
+// in ties, so the order matters) go through the grid; the old loops, kept
+// below as the reference, are run on a slice small enough to be quick and on
+// the whole set once, to show the answer is the same, not near.
+{
+  const w = 640, h = 360, r = rng(77), made = (() => {
+    const s = [];
+    for (let i = 0; i < 15000; i++) {
+      const cl = i % 5 === 0 && s.length, base = cl ? s[Math.floor(r() * s.length)] : null;
+      s.push({ x: Math.round(base ? base.x + (r() - 0.5) * 6 : r() * (w - 1)), y: Math.round(base ? base.y + (r() - 0.5) * 6 : r() * (h - 1)),
+        d: [0.31, 0.44, 0.62, 0.88, 1.25, 1.77, 2.5][Math.floor(r() * 7)], bright: r() < 0.7, v: Math.round(r() * 50) / 50 });
+    }
+    return s.map(p => ({ ...p, x: Math.max(0, Math.min(w - 1, p.x)), y: Math.max(0, Math.min(h - 1, p.y)) }));
+  })(), mk = () => made.map(p => ({ ...p }));
+  const oldSuppress = sp => { sp.sort((a, b) => b.v - a.v); for (let i = 0; i < sp.length; i++) { const a = sp[i], ra = (a.d / 100) * w / 2; for (let j = 0; j < i; j++) { const b = sp[j]; if (b.drop || b.bright !== a.bright) continue; if (Math.hypot(a.x - b.x, a.y - b.y) < Math.max(ra, (b.d / 100) * w / 2)) { a.drop = true; break; } } } return sp; };
+  const oldNeighbours = small => {
+    const nn = []; let chained = 0;
+    for (const a of small) {
+      let d1 = Infinity, d2 = Infinity, b1 = null, b2 = null;
+      for (const b of small) { if (a === b) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = b; } else if (d < d2) { d2 = d; b2 = b; } }
+      nn.push(d1);
+      if (b2 && d2 < 1.5 * d1) { const ang = Math.acos(Math.max(-1, Math.min(1, ((b1.x - a.x) * (b2.x - a.x) + (b1.y - a.y) * (b2.y - a.y)) / (d1 * d2)))); if (ang > (140 * Math.PI) / 180) chained++; }
+    }
+    return { clarkEvans: nn.reduce((t, v) => t + v, 0) / nn.length / (0.5 / Math.sqrt(small.length / (w * h))), chain: chained / small.length };
+  };
+  const t0 = performance.now();
+  const kept = suppressSpecks(mk(), w).filter(s => !s.drop), small = kept.filter(s => s.d < 2);
+  const nb = speckNeighbours(small, w, h);
+  const ms = performance.now() - t0;
+  ok(ms < 500, `15,000 specks: suppression and Clark–Evans in ${ms.toFixed(0)} ms (under 500; the pair loops grow as the square)`);
+  const t1 = performance.now();
+  const keptOld = oldSuppress(mk()).filter(s => !s.drop), smallOld = keptOld.filter(s => s.d < 2), nbOld = oldNeighbours(smallOld);
+  const msOld = performance.now() - t1;
+  const same = kept.length === keptOld.length && kept.every((s, i) => s.x === keptOld[i].x && s.y === keptOld[i].y && s.d === keptOld[i].d && s.bright === keptOld[i].bright);
+  ok(same && kept.length < 15000, `15,000 specks: the grid keeps the same ${kept.length} as the pair loop, in the same order (the pair loop took ${(msOld / 1000).toFixed(1)} s)`);
+  ok(nb.clarkEvans === nbOld.clarkEvans && nb.chain === nbOld.chain, `15,000 specks: Clark–Evans ${nb.clarkEvans.toFixed(4)} and chains ${nb.chain.toFixed(4)}, equal to the pair loop's ${nbOld.clarkEvans.toFixed(4)} and ${nbOld.chain.toFixed(4)}`);
+  // Sparse dots, where the rings must widen several times to find two
+  // neighbours: a lattice of 12 and three at random, against the pair loop.
+  for (const [name, pts] of [['12 on a lattice', Array.from({ length: 12 }, (_, i) => ({ x: 40 + (i % 4) * 180, y: 40 + Math.floor(i / 4) * 140 }))], ['9 at random', Array.from({ length: 9 }, () => ({ x: Math.floor(r() * w), y: Math.floor(r() * h) }))]]) {
+    const a = speckNeighbours(pts, w, h), b = oldNeighbours(pts);
+    ok(a.clarkEvans === b.clarkEvans && a.chain === b.chain, `${name}: Clark–Evans ${f2(a.clarkEvans)}, chains ${f2(a.chain)}, equal to the pair loop's`);
+  }
 }
 
 // ─── focus layers ────────────────────────────────────────────────────────────

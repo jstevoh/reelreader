@@ -22,6 +22,7 @@
  *   (h) the words, exactly, when a reader is on this machine (Tesseract or
  *       macOS Vision); CI on Linux installs Tesseract so this runs there
  *   (j) a title that grows and two stacked caption lines (R-173, R-177)
+ *   (k) words up most of the time vote against the liquid read (R-185)
  *   (i) end to end: watchVideo puts the read in design.json and summary.md,
  *       and --no-text leaves it out
  */
@@ -31,12 +32,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
+import { readMode } from './watchmode.mjs';
 import { textRead, textRate, sameWords, classify, otsuGrey, findReader, textOptions, tesseractEnv, TEXT } from './watchtext.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
 const near = (a, b, tol = 0.26) => a != null && Math.abs(a - b) <= tol;
 const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.words]));
+
+// ─── (k) words up most of the time vote against the liquid read (R-185) ────
+// A show's stand-by card (a drawn "PLEASE STAND BY", text up all of it) read
+// general only from its cuts; a still card passes the liquid cues. Words up
+// 90% of the time read general over three passed cues and say so; a title
+// over the first fifth, no text read, or --liquid leave the liquid read.
+{
+  const pass = { cutsPerMin: 0, wholeShare: 0.3, own: 2.7, black: 0.41, colourfulness: 40 };
+  const card = readMode({ m: { ...pass, text: 0.9 } }), title = readMode({ m: { ...pass, text: 0.2 } });
+  const none = readMode({ m: pass }), asked = readMode({ forced: true, how: '--liquid', m: { ...pass, text: 1 } });
+  check('(k) words up 90% of the time read general over three passed cues; a title up 20%, none read, or --liquid stay liquid',
+    card.liquid === false && /words on screen 90% of the time/.test(card.line) && card.text === 0.9
+      && title.liquid === true && none.liquid === true && asked.liquid === true,
+    `card: ${card.line}`);
+}
 
 // ─── (a) the parts ──────────────────────────────────────────────────────────
 {
@@ -160,6 +177,19 @@ else {
   if (g.status !== 0) throw new Error(`grow: ${g.stderr}`);
   const rg = await read(grow, 6, off);
   check('(j) a title growing to 130% over 1 to 5 s is text up for those four seconds', near(rg.share, 4 / 6, 0.09) && near(rg.firstAt, 1, 0.3), `share ${rg.share}, first ${rg.firstAt}; ${show(rg)}`);
+  // The same title scaled with the nearest pixel, not the default filter:
+  // the read must not hang on how the letters' edges were smoothed. Big bold
+  // letters failed the cell test in patches, and this one read "up 37%"
+  // before the half-size look (withCoarse) and the run of pieces in a place;
+  // the default scaler gave 58% here and 50% on the Mac's ffmpeg (main's Mac
+  // CI, 2026-12-06).
+  const growN = path.join(dir, 'grown.mp4');
+  const gn = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x3050a0:${S}`, '-loop', '1', '-i', path.join(TD, 'hello.png'),
+    '-filter_complex', `[1:v]scale=w='trunc(640*(1+0.3*min(max(t-1\\,0)\\,4)/4)/2)*2':h=-2:eval=frame:flags=neighbor[s];[0:v][s]overlay=x='(W-w)/2':y='(H-h)/2':enable='between(t,1,5)':shortest=1`,
+    '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', growN], { encoding: 'utf8' });
+  if (gn.status !== 0) throw new Error(`grown: ${gn.stderr}`);
+  const rn = await read(growN, 6, off);
+  check('(j) the same title scaled with the nearest pixel is up the same four seconds', near(rn.share, 4 / 6, 0.09) && near(rn.firstAt, 1, 0.3), `share ${rn.share}, first ${rn.firstAt}; ${show(rn)}`);
   const two = clip('two', `color=c=0x3050a0:${S}`, [lay('cap1', 262, 1, 4), lay('cap2', 297, 1, 4)], 5);
   const r2 = await read(two, 5, off);
   const n = Object.values(r2.counts).reduce((a, b) => a + b, 0);
