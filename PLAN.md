@@ -51,6 +51,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
 | 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
+| 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, leave-one-out passes on every row (47x-16, 47x-16b) | releasing 2026-12-20 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -194,7 +195,25 @@ misreads on liquid footage. In order within each group, groups in order.
   hue spread 0.58) are what the refit's leads now print; a takes-only round spread on purpose
   along them would test them, and a canon built on the ones that hold would rank takes.
 - **47x-16** calibrate the report card's real-show bands with more real optical liquid shows, so
-  leave-one-out scoring passes on at least five canons a row.
+  leave-one-out scoring passes on at least five canons a row. ~~shipped~~ (this PR, 0.4.1): ten
+  rows added (13 in all), watched 2026-12-19 with 0.4.0 at 4/s, up to 3 min, from 170 public
+  candidates judged in search order against rules set before any score was read: (a) a real
+  optical projection, not a screensaver, stock clip or digital effect; (b) a show, not a tutorial
+  or product demo; (c) moving footage; (d) at least 30 s where the projection fills the frame or
+  crops to a clean rectangle (no band, stage lights, people or screen edges); (e) one row per show
+  or artist. Ten were taken (stopping at candidate 53); leave-one-out passes on all thirteen rows
+  (each 5 to 7 canons graded, the lowest 6.5).
+- **47x-16b** ~~shipped~~ (this PR): one clip (YouTube HwQPPysrTTM) first scored Restraint 4.2,
+  because its 0:00-3:00 span opened with about two minutes of nearly still liquid (longest rest
+  120.5 s, calm 0.755): the operator not yet working, not the show. A rule was then fixed before
+  any re-watch was read, and applied to all ten: a span may not open with a near-still stretch
+  over 30 s; if it does, it starts where the frames show the liquid clearly flowing. Only that
+  clip broke it (flowing from 1:12); re-watched 1:12 to its end (128 s) it grades 5/7, lowest
+  8.3, and the other rows' spans were unchanged. Disclosed because the rule came after a score.
+- **47x-16c** four of the ten new rows are low-bitrate sources (0.026 to 0.044 bits a pixel,
+  blockiness 1.10 to 1.20) and carry no spectrum, forms or scale: Complexity's bands come from
+  nine rows of thirteen. Better copies of the same shows (or more rows) would widen it; the
+  re-watched row passes on five canons, the minimum, and is the weakest.
 - **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
   Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
   (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only
