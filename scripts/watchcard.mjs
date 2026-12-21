@@ -394,10 +394,34 @@ const round1 = x => Math.round(x * 10) / 10;
 const clamp10 = x => Math.max(0, Math.min(10, round1(x)));
 const fmt = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(d));
 
-function bandOf(cal, key) {
-  const vals = (cal ?? []).map(r => r[key]).filter(x => x != null && Number.isFinite(x));
+// A band is the 10th to 90th percentile of the calibration rows, not their
+// whole range (47x-16d). With the first three rows the range was the only
+// choice, and it left the bands too narrow. With thirteen rows the range is
+// set by the one most unusual show on each measure: a single faded clip
+// pulled the low end of Intensity's band so far down that a washed grey test
+// clip scored inside it, and one very slow show and one very fast one let
+// both a slow and a fast clip score the same on Restraint. Trimming the
+// outer tenth at each end keeps those shows in the calibration (they still
+// move the percentiles) while the band says where real shows usually sit.
+// Percentiles interpolate between neighbouring rows (the common
+// "linear" definition, R's type 7), so a band never reaches past the rows
+// and one row gives a band of just its own value. This rule was chosen after seeing which checks the
+// range failed; it is disclosed here and in the CHANGELOG for that reason.
+export const BAND_LOW_PCT = 0.10;
+export const BAND_HIGH_PCT = 0.90;
+
+export function quantile(sorted, p) {
+  if (!sorted.length) return null;
+  const at = (sorted.length - 1) * p;
+  const lo = Math.floor(at);
+  const hi = Math.ceil(at);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
+}
+
+export function bandOf(cal, key) {
+  const vals = (cal ?? []).map(r => r[key]).filter(x => x != null && Number.isFinite(x)).sort((a, b) => a - b);
   if (!vals.length) return null;
-  return [Math.min(...vals), Math.max(...vals)];
+  return [quantile(vals, BAND_LOW_PCT), quantile(vals, BAND_HIGH_PCT)];
 }
 
 function stepDistance(value, band, step, kind = 'linear', dir = 'both', pastHigh = 0.35) {

@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { useConfig, loadConfig } from './watchconfig.mjs';
 import { defineWeights, mergeWeights, weightsFor, useWeights, checkWeights, allWeights, WEIGHTED, defaultWeights } from './watchweights.mjs';
 import { hardCuts, cutWeights, WIN_S, SAME_S, BLEND } from './watchcuts.mjs';
-import { reportCard, REAL_SHOW_CARDS } from './watchcard.mjs';
+import { reportCard, REAL_SHOW_CARDS, bandOf, quantile, BAND_LOW_PCT, BAND_HIGH_PCT } from './watchcard.mjs';
 import { HOOK_S, MIN_SHOTS, PENALTY, SIGMA_FLOOR, SPLIT_RATIO } from './watchpace.mjs';
 import { REPEAT } from './watchrepeat.mjs';
 import { deadStretchRead, DEAD, deadWeights } from './watchdead.mjs';
@@ -400,6 +400,32 @@ const read = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'demo', 'd
   check('(l) different defaults under a name already taken are still an error', throws(() => defineWeights('twiceTest', { a: 2, deep: { b: [1, 2] } }), /defined twice/) && throws(() => defineWeights('twiceTest', { a: 1 }), /defined twice/));
 }
 
+// ─── (m) the card's band rule (47x-16d) ──────────────────────────────────────
+{
+  // Known answers for the 10th–90th percentile band (linear interpolation).
+  const rows = vals => vals.map(v => ({ k: v }));
+  const near = (a, b) => a != null && b != null && Math.abs(a - b) < 1e-9;
+  const b11 = bandOf(rows([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 'k');
+  check('(m) eleven rows 0..10 give the band [1, 9]', near(b11[0], 1) && near(b11[1], 9), JSON.stringify(b11));
+  const bOut = bandOf(rows([5, 1, 2, 3, 4, 100, 6, 7, 8, 9]), 'k');
+  check('(m) one far row moves the edge a tenth of the way, not all of it (hi 18.1, not 100)', near(bOut[0], 1.9) && near(bOut[1], 18.1), JSON.stringify(bOut));
+  const b2 = bandOf(rows([2, 4]), 'k');
+  check('(m) two rows give [2.2, 3.8], inside their range', near(b2[0], 2.2) && near(b2[1], 3.8), JSON.stringify(b2));
+  const b1 = bandOf([{ k: 3 }, { k: null }, { k: NaN }, {}], 'k');
+  check('(m) null and non-finite rows are left out; one row is a band of its own value', near(b1[0], 3) && near(b1[1], 3), JSON.stringify(b1));
+  check('(m) no rows, no band', bandOf([{ k: null }], 'k') === null && bandOf(null, 'k') === null && quantile([], 0.5) === null);
+  check('(m) the band is the 10th to 90th percentile', BAND_LOW_PCT === 0.1 && BAND_HIGH_PCT === 0.9);
+  // On the real calibration every band sits inside the rows' own range and
+  // is strictly narrower wherever the rows differ.
+  const keys = ['colourfulness', 'rms', 'blackMean', 'peakOver', 'surge', 'reorgPerMin'];
+  const inside = keys.every(k => {
+    const v = REAL_SHOW_CARDS.map(r => r[k]).filter(x => x != null && Number.isFinite(x));
+    const [lo, hi] = bandOf(REAL_SHOW_CARDS, k);
+    const mn = Math.min(...v), mx = Math.max(...v);
+    return lo >= mn && hi <= mx && (mn === mx || hi - lo < mx - mn);
+  });
+  check('(m) on REAL_SHOW_CARDS each band is inside, and narrower than, the rows\' range', inside);
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);

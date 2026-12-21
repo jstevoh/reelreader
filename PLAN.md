@@ -51,7 +51,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.9 | on-screen text: big letters looked for at half size, a growing title read up whole on every platform (R-173 part; main's Mac CI) | ~~shipped~~ 2026-12-06 |
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
 | 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
-| 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, leave-one-out passes on every row (47x-16, 47x-16b) | releasing 2026-12-20 |
+| 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, 10th-90th percentile bands, leave-one-out passes on every row (47x-16, 47x-16b, 47x-16d) | releasing 2026-12-20 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -214,6 +214,21 @@ misreads on liquid footage. In order within each group, groups in order.
   blockiness 1.10 to 1.20) and carry no spectrum, forms or scale: Complexity's bands come from
   nine rows of thirteen. Better copies of the same shows (or more rows) would widen it; the
   re-watched row passes on five canons, the minimum, and is the weakest.
+- **47x-16d** ~~shipped~~ (this PR, 0.4.1): a band is the 10th to 90th percentile of the rows, not
+  their range. With thirteen rows the range is set by the one most unusual show on each measure,
+  and a user of the package (ChromaGlass's own card check) went red on it: a washed grey test clip
+  scored Intensity 5.2 (inside the widened band; its bar is under 3) and a slow two-hue clip and a
+  fast dense one tied on Restraint (gap 0; bar 1). With 10th to 90th: grey 2.7, gap 1.5, and
+  leave-one-out still passes every row (5 to 7 canons, lowest 6.4). Chosen after those failures
+  were seen, and disclosed for that reason; known answers in watchweightstest (m).
+- **47x-16e** gap (found 2026-12-21): seven of the thirteen real shows sit under the mode read's
+  light cue (near black 0.004 to 0.098 against `minNearBlack` 0.1): projections cropped to fill
+  the frame have little dark ground. So `readMode` calls those real shows general unless a page
+  covers the cue, and ChromaGlass's mode check (every calibration row passes the light cue) goes
+  red on 0.4.1's rows. Lowering the floor alone does not work: the lowest row (0.004) is below
+  general films (an animated short 0.02, a city clip 0.00), which must still fail two cues. The
+  cue needs a different read of "light on a dark ground" (dark share of the frame's edges, or
+  the hue spread of the bright part), chosen and checked on the real rows and the general set.
 - **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
   Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
   (R-9), shot scale against MovieNet or CineScale (R-11), cuts against AutoShot. Research-only

@@ -13,6 +13,13 @@ The report card's real-show calibration (PLAN 47x-16). No API, flag or design.js
   every row grades 5 to 7 canons, the lowest at 6.5, so a real show scored against the others
   now reads as a real show. `reportCard` scores against the wider bands by default, so a film's
   card can move by a few tenths on any canon.
+- A band is now the 10th to 90th percentile of the calibration rows, not their whole range
+  (47x-16d). With thirteen rows the range was set by the one most unusual show on each measure:
+  a washed grey test clip scored Intensity 5.2 inside it, and a slow two-hue clip tied a fast
+  dense one on Restraint. With the percentile band the grey clip reads 2.7 and the two clips sit
+  1.5 apart, and leave-one-out still passes on every row (lowest 6.4). The rule was chosen after
+  those failures were seen. The same rule applies to a fit's own rows. New exports `bandOf`,
+  `quantile`, `BAND_LOW_PCT`, `BAND_HIGH_PCT`.
 
 ## 0.4.0 (2026-12-06)
 
