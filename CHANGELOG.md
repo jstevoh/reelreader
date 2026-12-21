@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.1 (2026-12-20)
+
+The report card's real-show calibration (PLAN 47x-16). No API, flag or design.json key changed.
+
+- `REAL_SHOW_CARDS` grows from three rows to thirteen: ten more real optical liquid light shows
+  (overhead oil and dye, a resin show, a bubble wheel, a clock glass on an overhead projector),
+  watched at 4 samples/s for up to 3 minutes and chosen in search order by rules fixed before
+  any card was read (a span may not open with more than 30 s of still liquid). With three rows a band was too narrow to hold its own members: scored
+  leave-one-out, Bill Ham's sample fell to Intensity 5.8 and Restraint 5.3, the 1968 Fillmore
+  East film to Intensity 5.6, and Liquid Loops to Unity 5.1 and Surprise 5.5. With thirteen,
+  every row grades 5 to 7 canons, the lowest at 6.5, so a real show scored against the others
+  now reads as a real show. `reportCard` scores against the wider bands by default, so a film's
+  card can move by a few tenths on any canon.
+- A band is now the 10th to 90th percentile of the calibration rows, not their whole range
+  (47x-16d). With thirteen rows the range was set by the one most unusual show on each measure:
+  a washed grey test clip scored Intensity 5.2 inside it, and a slow two-hue clip tied a fast
+  dense one on Restraint. With the percentile band the grey clip reads 2.7 and the two clips sit
+  1.5 apart, and leave-one-out still passes on every row (lowest 6.4). The rule was chosen after
+  those failures were seen. The same rule applies to a fit's own rows. New exports `bandOf`,
+  `quantile`, `BAND_LOW_PCT`, `BAND_HIGH_PCT`.
+
 ## 0.4.0 (2026-12-06)
 
 The arc probe, the last piece of the 0.4.0 brief from a user's stress test of 0.3.9 (the rest

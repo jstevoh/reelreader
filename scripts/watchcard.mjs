@@ -17,6 +17,21 @@ import { defineWeights } from './watchweights.mjs';
 // at 4 samples/s, max 3 min span, into ~/cg-scratch/watchcal/<name>. Only
 // moving footage of real optical liquid shows is included (not still photos,
 // slideshows or digital video-mirror colourisers).
+//
+// The first three rows (2026-11-22) left the bands so narrow that a row
+// scored against the other two fell below 6 on Intensity, Restraint, Unity
+// or Surprise: three shows are not a band. The ten after them (47x-16,
+// watched 2026-12-19 with 0.4.0) were taken in search order from 170
+// public candidates by rules fixed before any card was read: a real optical
+// projection (not a screensaver, stock clip or digital effect), a show and
+// not a tutorial or product demo, moving footage, at least 30 s where the
+// projection fills the frame or crops to a clean rectangle, and one row per
+// show or artist. A span may not open with more than 30 s of nearly still
+// liquid (the operator not yet working): one clip did, for two minutes, so
+// its span starts where its frames show the liquid flowing (47x-16b). Rows
+// whose source is too
+// compressed to read detail carry null spectrum, forms and scaleX, so
+// Complexity's band comes only from the rows that can measure it.
 export const REAL_SHOW_CARDS = [
   {
     name: 'bill-ham-lights',
@@ -99,6 +114,276 @@ export const REAL_SHOW_CARDS = [
     longestRest: 24.0,
     calm: 0.376,
   },
+  {
+    name: 'trippy-show-2',
+    title: 'Psychedelic Trippy Liquid Light Show #2',
+    // https://www.youtube.com/watch?v=WliCPOtIClg (0:00–3:00, 4/s, watched 2026-12-19)
+    what: 'Trippy liquid light show #2 (overhead oil/dye projection, purple/magenta with cyan cells, full frame, 180 s)',
+    hues: 4,
+    hueSpread: 0.21,
+    hueGap: 30,
+    lifetime: 0.943,
+    reorgPerMin: 11.7,
+    spectrum: -1.98,
+    forms: 29,
+    scaleX: 9.21,
+    colourfulness: 62.8,
+    rms: 0.12,
+    blackMean: 0.52,
+    p5: 0.0264,
+    arcShape: 'holds',
+    thirdsSpread: 0.195,
+    peakOver: 2.77,
+    surge: 0.403,
+    swellsPerMin: 1.67,
+    sync: 0.312,
+    lag: 0,
+    longestRest: 4,
+    calm: 0.138,
+  },
+  {
+    name: 'liquid-dot-lighting',
+    title: 'colorful 60\'s retro liquid light show visuals',
+    // https://www.youtube.com/watch?v=hVcU8704g10 (0:00–3:00, crop 0.3,0.15,0.4,0.6, 4/s, watched 2026-12-19)
+    what: 'LIQUID dot LIGHTING (60s-style oil projection in a round vignetted spot, many-coloured cells, cropped inside the spot, 180 s; source detail unreliable: low bitrate 0.026 bpp, blockiness 1.10)',
+    hues: 4,
+    hueSpread: 0.302,
+    hueGap: 30,
+    lifetime: 1.19,
+    reorgPerMin: 11.7,
+    spectrum: null,      // source detail unreliable (low bitrate): no spectrum/forms/scaleX
+    forms: null,
+    scaleX: null,
+    colourfulness: 79.3,
+    rms: 0.155,
+    blackMean: 0.0977,
+    p5: 0.145,
+    arcShape: 'holds',
+    thirdsSpread: 0.254,
+    peakOver: 2.5,
+    surge: 0.453,
+    swellsPerMin: 1,
+    sync: null,
+    lag: null,
+    longestRest: 12.5,
+    calm: 0.145,
+  },
+  {
+    name: 'eds-voyage-34',
+    title: 'Porcupine Tree - Voyage 34 Phase I & II - Ed\'s Amazing Liquid Light Show',
+    // https://www.youtube.com/watch?v=z0nO0dXXio4 (0:40–3:20, 4/s, watched 2026-12-19)
+    what: 'Ed\'s Amazing Liquid Light Show to Porcupine Tree Voyage 34 (overhead oil/dye, cream ground with orange/green blooms, exposure swings, title skipped, 160 s)',
+    hues: 2,
+    hueSpread: 0.275,
+    hueGap: 30,
+    lifetime: 9.17,
+    reorgPerMin: 5.63,
+    spectrum: -1.36,
+    forms: 13,
+    scaleX: 4.96,
+    colourfulness: 76.1,
+    rms: 0.279,
+    blackMean: 0.0726,
+    p5: 0.124,
+    arcShape: 'builds',
+    thirdsSpread: 1.74,
+    peakOver: 2.83,
+    surge: 0.881,
+    swellsPerMin: 3.75,
+    sync: 0.42,
+    lag: 0.75,
+    longestRest: 66.3,
+    calm: 0.466,
+  },
+  {
+    name: 'tendrel-noisia-2018',
+    title: 'NOISIA Live Visuals - Nightmare Fest 2018 - 4k Resin Liquid Light Show',
+    // https://www.youtube.com/watch?v=ky_2Q1pUcsQ (0:00–3:00, 4/s, watched 2026-12-19)
+    what: 'TENDREL resin liquid show, 2018 (UV green/blue resin on a dark field, small blob growing, full frame, 180 s)',
+    hues: 3,
+    hueSpread: 0.0727,
+    hueGap: 30,
+    lifetime: 13.6,
+    reorgPerMin: 0.333,
+    spectrum: -0.901,
+    forms: 11,
+    scaleX: 7.78,
+    colourfulness: 59.3,
+    rms: 0.131,
+    blackMean: 0.898,
+    p5: 0.00338,
+    arcShape: 'builds',
+    thirdsSpread: 1.44,
+    peakOver: 6.06,
+    surge: 0.957,
+    swellsPerMin: 4,
+    sync: null,
+    lag: null,
+    longestRest: 64.8,
+    calm: 0.652,
+  },
+  {
+    name: 'analog-visuals-hour',
+    title: 'Liquid Light Show Analog Visuals 1 Hour',
+    // https://www.youtube.com/watch?v=cFW0wruDkh4 (0:40–3:20, crop 0.12,0.08,0.76,0.84, 4/s, watched 2026-12-19)
+    what: 'analog liquid visuals (round dish projection, cyan oil/water on cream with red/black dye drops, cropped off the rim, dropper shadow late, 160 s; source detail unreliable: low bitrate 0.044 bpp, blockiness 1.20)',
+    hues: 3,
+    hueSpread: 0.342,
+    hueGap: 120,
+    lifetime: 2.92,
+    reorgPerMin: 2.25,
+    spectrum: null,      // source detail unreliable (low bitrate): no spectrum/forms/scaleX
+    forms: null,
+    scaleX: null,
+    colourfulness: 54,
+    rms: 0.108,
+    blackMean: 0.0201,
+    p5: 0.598,
+    arcShape: 'builds',
+    thirdsSpread: 0.939,
+    peakOver: 7.65,
+    surge: 0.781,
+    swellsPerMin: 3.38,
+    sync: -0.00224,
+    lag: 1,
+    longestRest: 28.8,
+    calm: 0.453,
+  },
+  {
+    name: 'optikinetics-bubble-wheel',
+    title: 'Optikinetics bubble wheel. Liquid light show. No sound.',
+    // https://www.youtube.com/watch?v=yfysgVd4Mk0 (0:12–3:12, crop 0,0.08,1,0.72, 4/s, watched 2026-12-19)
+    what: 'Optikinetics bubble wheel (rotating oil wheel projection, magenta/violet/teal bubbles, letterbox and watermark cropped out, no sound, 180 s)',
+    hues: 4,
+    hueSpread: 0.276,
+    hueGap: 30,
+    lifetime: 3.48,
+    reorgPerMin: 0.667,
+    spectrum: -1.89,
+    forms: 18,
+    scaleX: 7.18,
+    colourfulness: 112.8,
+    rms: 0.206,
+    blackMean: 0.00426,
+    p5: 0.202,
+    arcShape: 'holds',
+    thirdsSpread: 0.134,
+    peakOver: 2.28,
+    surge: 0.265,
+    swellsPerMin: 1,
+    sync: null,
+    lag: null,
+    longestRest: 0,
+    calm: 0,
+  },
+  {
+    name: 'mountaintop-thoughts',
+    title: 'Mountaintop Thoughts liquid lightshow',
+    // https://www.youtube.com/watch?v=M1CbT-qZ8Qg (0:00–3:00, 4/s, watched 2026-12-19)
+    what: 'Mountaintop Thoughts (overhead oil/dye, pale yellow ground with crimson and orange drops, full frame, 180 s; source detail unreliable: low bitrate 0.040 bpp, blockiness 1.22)',
+    hues: 2,
+    hueSpread: 0.0259,
+    hueGap: 30,
+    lifetime: 27,
+    reorgPerMin: 1.33,
+    spectrum: null,      // source detail unreliable (low bitrate): no spectrum/forms/scaleX
+    forms: null,
+    scaleX: null,
+    colourfulness: 70.9,
+    rms: 0.173,
+    blackMean: 0.0129,
+    p5: 0.339,
+    arcShape: 'builds',
+    thirdsSpread: 0.651,
+    peakOver: 3.87,
+    surge: 0.632,
+    swellsPerMin: 3,
+    sync: 0.0988,
+    lag: 1,
+    longestRest: 15.8,
+    calm: 0.346,
+  },
+  {
+    name: 'clock-glass-first-test',
+    title: 'Liquid Light Show, first test.',
+    // https://www.youtube.com/watch?v=7js6la2S8Ts (0:40–2:20, crop 0.28,0.12,0.44,0.76, 4/s, watched 2026-12-19)
+    what: 'first test (clock glass on an overhead projector filmed from above, cyan ground with dark dye ring, cropped inside the dish, 100 s)',
+    hues: 3,
+    hueSpread: 0.341,
+    hueGap: 30,
+    lifetime: 5.24,
+    reorgPerMin: 11.4,
+    spectrum: -1.98,
+    forms: 8,
+    scaleX: 12,
+    colourfulness: 107.7,
+    rms: 0.216,
+    blackMean: 0.145,
+    p5: 0.0425,
+    arcShape: 'holds',
+    thirdsSpread: 0.208,
+    peakOver: 6.34,
+    surge: 0.723,
+    swellsPerMin: 4.2,
+    sync: 0.0982,
+    lag: 0.25,
+    longestRest: 6.5,
+    calm: 0.337,
+  },
+  {
+    name: 'sixties-recreated',
+    title: '\'60\'s Psychedelic Light Show recreated.',
+    // https://www.youtube.com/watch?v=HwQPPysrTTM (1:12–3:20 to the clip's end, crop 0,0,1,0.82, 4/s, watched 2026-12-19)
+    what: '60s light show recreated (oil/water projection, orange-red ground with yellow/white/blue cells, screen\'s lower edge cropped, 128 s from where the liquid starts flowing; source detail unreliable: low bitrate 0.039 bpp, blockiness 1.14)',
+    hues: 3,
+    hueSpread: 0.26,
+    hueGap: 30,
+    lifetime: 53.1,
+    reorgPerMin: 0.469,
+    spectrum: null,      // source detail unreliable (low bitrate): no spectrum/forms/scaleX
+    forms: null,
+    scaleX: null,
+    colourfulness: 132.2,
+    rms: 0.18,
+    blackMean: 0.0821,
+    p5: 0.0885,
+    arcShape: 'builds',
+    thirdsSpread: 1.35,
+    peakOver: 13.5,
+    surge: 1.1,
+    swellsPerMin: 4.69,
+    sync: null,
+    lag: null,
+    longestRest: 54.5,
+    calm: 0.549,
+  },
+  {
+    name: 'uk-style-60s',
+    title: '60\'s psychedelic lightshow (UKstyle)',
+    // https://www.youtube.com/watch?v=Y83t2_gBx6U (0:00–3:00, crop 0.25,0.35,0.5,0.55, 4/s, watched 2026-12-19)
+    what: '60s UK-style lightshow (magnified oil/water, red/pink with bubble cells, dark surround cropped out, 180 s)',
+    hues: 2,
+    hueSpread: 0.048,
+    hueGap: 60,
+    lifetime: 0.472,
+    reorgPerMin: 7.67,
+    spectrum: -3.02,
+    forms: 5,
+    scaleX: 9.19,
+    colourfulness: 70.1,
+    rms: 0.194,
+    blackMean: 0.0692,
+    p5: 0.0662,
+    arcShape: 'builds',
+    thirdsSpread: 0.975,
+    peakOver: 2.2,
+    surge: 0.564,
+    swellsPerMin: 2.67,
+    sync: 0.134,
+    lag: -1,
+    longestRest: 26.8,
+    calm: 0.281,
+  },
 ];
 
 // Score sits high inside the calibrated real-show band [lo, hi] and drops
@@ -109,10 +394,34 @@ const round1 = x => Math.round(x * 10) / 10;
 const clamp10 = x => Math.max(0, Math.min(10, round1(x)));
 const fmt = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(d));
 
-function bandOf(cal, key) {
-  const vals = (cal ?? []).map(r => r[key]).filter(x => x != null && Number.isFinite(x));
+// A band is the 10th to 90th percentile of the calibration rows, not their
+// whole range (47x-16d). With the first three rows the range was the only
+// choice, and it left the bands too narrow. With thirteen rows the range is
+// set by the one most unusual show on each measure: a single faded clip
+// pulled the low end of Intensity's band so far down that a washed grey test
+// clip scored inside it, and one very slow show and one very fast one let
+// both a slow and a fast clip score the same on Restraint. Trimming the
+// outer tenth at each end keeps those shows in the calibration (they still
+// move the percentiles) while the band says where real shows usually sit.
+// Percentiles interpolate between neighbouring rows (the common
+// "linear" definition, R's type 7), so a band never reaches past the rows
+// and one row gives a band of just its own value. This rule was chosen after seeing which checks the
+// range failed; it is disclosed here and in the CHANGELOG for that reason.
+export const BAND_LOW_PCT = 0.10;
+export const BAND_HIGH_PCT = 0.90;
+
+export function quantile(sorted, p) {
+  if (!sorted.length) return null;
+  const at = (sorted.length - 1) * p;
+  const lo = Math.floor(at);
+  const hi = Math.ceil(at);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
+}
+
+export function bandOf(cal, key) {
+  const vals = (cal ?? []).map(r => r[key]).filter(x => x != null && Number.isFinite(x)).sort((a, b) => a - b);
   if (!vals.length) return null;
-  return [Math.min(...vals), Math.max(...vals)];
+  return [quantile(vals, BAND_LOW_PCT), quantile(vals, BAND_HIGH_PCT)];
 }
 
 function stepDistance(value, band, step, kind = 'linear', dir = 'both', pastHigh = 0.35) {
