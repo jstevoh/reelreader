@@ -341,6 +341,7 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `mode.maxCutsPerMin` | 2 | One take: at most this many hard cuts a minute. |
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
+| `mode.minFilledColourfulness` | 65 | The light cue's second way, for one take only: strongly coloured light filling the frame, at least this colourfulness whatever the share near black (a projection filmed close, 47x-16e). |
 | `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
 | `mode.maxTextShare` | 0.5 | Words on screen (marks not counted) this share of the time or more read the clip as general, whatever the cues and the page say: a card, a page or a lyric video, not a light show. |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
