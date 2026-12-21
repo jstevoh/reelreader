@@ -29,9 +29,12 @@
  *      half of it (a pan or a zoom moves the whole picture as one) and the
  *      picture's own flow is at least 0.3% of the width a second (a still
  *      frame, or a camera on a tripod over a quiet room, is not flowing).
- *   3. Light on a dark ground: at least 10% of the frame near black on
- *      average, and colourfulness at least 30. A show is coloured light
- *      projected in a dark room; daylight, a lit set or a cartoon sky is not.
+ *   3. Coloured light: at least 10% of the frame near black on average and
+ *      colourfulness at least 30 (light on a dark ground), or, in one take
+ *      only, colourfulness at least 68 whatever the black (strong colour
+ *      filling the frame). A show is coloured light projected in a dark room;
+ *      daylight, a lit set or a cartoon sky is not. The second way is
+ *      47x-16e's, below.
  *
  * All three, or a page naming a liquid technique (an overhead projector,
  * mineral oil, food dye, ferrofluid: `scanTechniques` in watchphysics.mjs)
@@ -63,6 +66,47 @@
  * general: it is a liquid, but not a light show, and the card's bands are a
  * light show's. `--liquid` reads it as one.
  *
+ * The second way into the light cue (PLAN 47x-16e, 2026-12-21). Read with
+ * 0.4.1, seven of the thirteen real shows on ChromaGlass's report card sit
+ * under 10% near black: a projection filmed close or a dish over the whole
+ * screen, where the dark room is out of shot. Their cue numbers:
+ *
+ *   dim real show        hard cuts/min  near black  colourfulness
+ *   liquid-dot lighting  0              .098        78
+ *   Ed's Voyage          0              .071        76
+ *   Optikinetics wheel   0              .004        112
+ *   Mountaintop          0              .013        71
+ *   sixties recreated    0              .084        132
+ *   UK-style 60s         0              .069        70
+ *   Analog Visuals       2.2            .020        54
+ *
+ * No floor on near black passes them and still fails Big Buck Bunny (.02,
+ * .07). Nothing else in a frame's colour told them apart either, tried on
+ * the same clips: the share of neutral or grey pixels, a tint, saturation
+ * gaps, hue spread, a joint hue-lightness histogram, and a chromatic-edge
+ * read after Beer-Lambert (log RGB, where a dye's absorption is a straight
+ * line): Ed's Voyage and Analog Visuals land inside Big Buck Bunny's range
+ * on every one. What does tell them apart is the take: every dim show but
+ * Analog Visuals is uncut, and Big Buck Bunny cuts 14 times a minute. So
+ * one take earns a second way in, on stronger colour than the dark-ground
+ * way asks for: 68 sits over Big Buck Bunny's 59 (so even an uncut cartoon
+ * at its colour fails) and under the dim shows' lowest, 70. A cut film
+ * never takes this way, however colourful; Analog Visuals still fails it
+ * (cut, and 54). `mode.minFilledColourfulness` moves the bar;
+ * scripts/watchmodetest.mjs holds all of
+ * these.
+ *
+ * Why 68 and not 65, the first bar tried: on 195 clips of everyday footage
+ * (YouTube UGC, 20 s each: animation, cover songs, gaming, how-to, news,
+ * vertical phone video, vlogs and more) the second way at 65 let six more
+ * clips pass light, and four of those passed all three cues. Three were
+ * still read as general footage by the vetoes (words on screen 61% and 53%
+ * of the time, a face in every frame); the fourth, hands making a bracelet
+ * at a table, filmed in one take at colourfulness 67.1 with 4% near black,
+ * read as liquid. The bar between that clip and the dim shows' lowest (70)
+ * is narrow; 68 sits in it, and no UGC clip reads liquid at 68 (the clips
+ * between 65 and 70 that pass the other two cues are 67.1 and none else).
+ *
  * What this does not do: tell a liquid show from any other continuous,
  * colourful, dark-ground footage with its own motion (a night street with
  * neon on a tripod, a VJ loop, a fish tank). Those read liquid. The summary
@@ -79,7 +123,7 @@ import { defineWeights } from './watchweights.mjs';
  * exported names are the defaults, the package's API.
  */
 export const modeWeights = defineWeights('mode', {
-  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
+  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, minFilledColourfulness: 68, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
 }, 'liquid or general: the three cues from the footage (watchmode.mjs)');
 const MD = modeWeights.defaults;
 export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;
@@ -87,6 +131,7 @@ export const MAX_WHOLE_SHARE = MD.maxWholeShare;
 export const MIN_OWN_FLOW = MD.minOwnFlow;
 export const MIN_NEAR_BLACK = MD.minNearBlack;
 export const MIN_COLOURFULNESS = MD.minColourfulness;
+export const MIN_FILLED_COLOURFULNESS = MD.minFilledColourfulness;
 /** The technique families in a page that say liquid (not "heat", "milk" or "bubbles": a cooking video). */
 export const LIQUID_FAMILIES = ['liquid light rig', 'oils and water', 'dyes and inks', 'magnetism'];
 
@@ -99,8 +144,17 @@ const pct = x => (x == null ? '–' : `${(x * 100).toFixed(0)}%`);
  * wholeShare, own, black, colourfulness }`, any of them null when not read.
  */
 export function liquidCues(m) {
-  const { maxCutsPerMin: MAX_CUTS_PER_MIN, maxWholeShare: MAX_WHOLE_SHARE, minOwnFlow: MIN_OWN_FLOW, minNearBlack: MIN_NEAR_BLACK, minColourfulness: MIN_COLOURFULNESS } = modeWeights();
+  const { maxCutsPerMin: MAX_CUTS_PER_MIN, maxWholeShare: MAX_WHOLE_SHARE, minOwnFlow: MIN_OWN_FLOW, minNearBlack: MIN_NEAR_BLACK, minColourfulness: MIN_COLOURFULNESS, minFilledColourfulness: MIN_FILLED_COLOURFULNESS } = modeWeights();
   const cuts = num(m.cutsPerMin), whole = num(m.wholeShare), own = num(m.own), black = num(m.black), colour = num(m.colourfulness);
+  // The light cue's two ways in (PLAN 47x-16e): coloured light on a dark
+  // ground, or, in one take only, strongly coloured light filling the frame.
+  // The second is for a projection filmed close or a dish over the whole
+  // screen, where the dark room is out of shot: seven of the thirteen real
+  // shows on ChromaGlass's card sit under 10% near black, and nothing else in
+  // the colour of a frame told them from Big Buck Bunny (see the header).
+  const oneTake = cuts != null && cuts <= MAX_CUTS_PER_MIN;
+  const onDark = black != null && colour != null && black >= MIN_NEAR_BLACK && colour >= MIN_COLOURFULNESS;
+  const filled = !onDark && oneTake && black != null && colour != null && colour >= MIN_FILLED_COLOURFULNESS;
   return [
     { key: 'take', ok: cuts != null && cuts <= MAX_CUTS_PER_MIN,
       yes: `one take (${f(cuts)} hard cuts a minute)`,
@@ -110,10 +164,12 @@ export function liquidCues(m) {
       no: whole == null || own == null ? 'no flow read'
         : whole >= MAX_WHOLE_SHARE ? `the whole picture moving as one (${pct(whole)} of the motion: a camera pan, zoom or roll)`
           : `little motion of its own (${f(own, 2)}% of the width a second, under ${MIN_OWN_FLOW})` },
-    { key: 'light', ok: black != null && colour != null && black >= MIN_NEAR_BLACK && colour >= MIN_COLOURFULNESS,
-      yes: `coloured light on a dark ground (${pct(black)} near black, colourfulness ${f(colour, 0)})`,
+    { key: 'light', ok: onDark || filled,
+      yes: filled ? `strongly coloured light filling one take (colourfulness ${f(colour, 0)}, ${pct(black)} near black)`
+        : `coloured light on a dark ground (${pct(black)} near black, colourfulness ${f(colour, 0)})`,
       no: black == null || colour == null ? 'no light read'
-        : black < MIN_NEAR_BLACK ? `${pct(black)} of the frame near black (a projected show sits on a dark ground, at least ${pct(MIN_NEAR_BLACK)})`
+        : black < MIN_NEAR_BLACK
+          ? `${pct(black)} of the frame near black and colourfulness ${f(colour, 0)} (a projected show sits on a dark ground, at least ${pct(MIN_NEAR_BLACK)}, or fills one take with colour, at least ${MIN_FILLED_COLOURFULNESS})`
           : `colourfulness ${f(colour, 0)} (a show is coloured light, at least ${MIN_COLOURFULNESS})` },
   ];
 }
