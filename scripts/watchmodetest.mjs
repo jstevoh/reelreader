@@ -90,6 +90,19 @@ const lightOk = m => liquidCues(m).find(c => c.key === 'light').ok;
     lightOk({ cutsPerMin: 9, black: 0.1, colourfulness: 30 }) && !lightOk({ cutsPerMin: 9, black: 0.099, colourfulness: 30 }) && !lightOk({ cutsPerMin: 0, black: 0.1, colourfulness: 29.9 }));
 }
 
+// ─── (c) everyday footage under the bar ─────────────────────────────────────
+// The clips of everyday footage (YouTube UGC) that pass take and own and sit
+// between Big Buck Bunny and the dim shows: hands making a bracelet at a table
+// (67.1) and a how-to clip (63.9). At the first bar tried, 65, the bracelet
+// read as liquid; the bar is 68 so that it does not.
+{
+  const bracelet = { cutsPerMin: 0, wholeShare: 0.18, own: 2.48, black: 0.037, colourfulness: 67.1 };
+  const howto = { cutsPerMin: 0, wholeShare: 0.14, own: 0.47, black: 0.0002, colourfulness: 63.9 };
+  check('(c) everyday one-take clips under the bar (67.1 bracelet, 63.9 how-to) fail light and do not read liquid',
+    !lightOk(bracelet) && !readMode({ m: bracelet }).liquid && !lightOk(howto) && !readMode({ m: howto }).liquid);
+  check('(c) the bar sits between the bracelet (67.1) and the dim shows\' lowest (70)', MIN_FILLED_COLOURFULNESS > 67.1 && MIN_FILLED_COLOURFULNESS <= 70, String(MIN_FILLED_COLOURFULNESS));
+}
+
 // ─── (d) the words ──────────────────────────────────────────────────────────
 {
   const filled = liquidCues({ cutsPerMin: 0, black: 0.013, colourfulness: 71 }).find(c => c.key === 'light');

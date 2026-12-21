@@ -31,7 +31,7 @@
  *      frame, or a camera on a tripod over a quiet room, is not flowing).
  *   3. Coloured light: at least 10% of the frame near black on average and
  *      colourfulness at least 30 (light on a dark ground), or, in one take
- *      only, colourfulness at least 65 whatever the black (strong colour
+ *      only, colourfulness at least 68 whatever the black (strong colour
  *      filling the frame). A show is coloured light projected in a dark room;
  *      daylight, a lit set or a cartoon sky is not. The second way is
  *      47x-16e's, below.
@@ -89,14 +89,23 @@
  * on every one. What does tell them apart is the take: every dim show but
  * Analog Visuals is uncut, and Big Buck Bunny cuts 14 times a minute. So
  * one take earns a second way in, on stronger colour than the dark-ground
- * way asks for: 65 sits over Big Buck Bunny's 59 (so even an uncut cartoon
+ * way asks for: 68 sits over Big Buck Bunny's 59 (so even an uncut cartoon
  * at its colour fails) and under the dim shows' lowest, 70. A cut film
  * never takes this way, however colourful; Analog Visuals still fails it
  * (cut, and 54). `mode.minFilledColourfulness` moves the bar;
  * scripts/watchmodetest.mjs holds all of
- * these. Checked on clips of everyday footage (YouTube UGC: animation,
- * cover songs, gaming, vlogs and more, 20 s each) for footage it newly
- * reads as liquid: see PLAN 47x-16e.
+ * these.
+ *
+ * Why 68 and not 65, the first bar tried: on 195 clips of everyday footage
+ * (YouTube UGC, 20 s each: animation, cover songs, gaming, how-to, news,
+ * vertical phone video, vlogs and more) the second way at 65 let six more
+ * clips pass light, and four of those passed all three cues. Three were
+ * still read as general footage by the vetoes (words on screen 61% and 53%
+ * of the time, a face in every frame); the fourth, hands making a bracelet
+ * at a table, filmed in one take at colourfulness 67.1 with 4% near black,
+ * read as liquid. The bar between that clip and the dim shows' lowest (70)
+ * is narrow; 68 sits in it, and no UGC clip reads liquid at 68 (the clips
+ * between 65 and 70 that pass the other two cues are 67.1 and none else).
  *
  * What this does not do: tell a liquid show from any other continuous,
  * colourful, dark-ground footage with its own motion (a night street with
@@ -114,7 +123,7 @@ import { defineWeights } from './watchweights.mjs';
  * exported names are the defaults, the package's API.
  */
 export const modeWeights = defineWeights('mode', {
-  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, minFilledColourfulness: 65, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
+  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, minFilledColourfulness: 68, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
 }, 'liquid or general: the three cues from the footage (watchmode.mjs)');
 const MD = modeWeights.defaults;
 export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;

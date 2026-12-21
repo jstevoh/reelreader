@@ -3,7 +3,7 @@
 ## 0.4.2 (2026-12-21)
 
 The mode read's light cue gets a second way through, for one take only (PLAN 47x-16e). New
-weight `mode.minFilledColourfulness` (default 65) and export `MIN_FILLED_COLOURFULNESS`; no
+weight `mode.minFilledColourfulness` (default 68) and export `MIN_FILLED_COLOURFULNESS`; no
 design.json key changed.
 
 - Seven of the thirteen real shows in the calibration failed the light cue: filmed close, the
@@ -11,7 +11,9 @@ design.json key changed.
   ground. Colour statistics and a chromatic-edge read did not separate those shows from Big Buck
   Bunny (black .02/.07, colourfulness 59); only the cut rate did. So light now also passes when
   the clip is one take (at most 2 cuts a minute, the take cue's own bar) and its colourfulness is
-  at least 65, above Big Buck Bunny's 59 and below the dim shows' lowest, 70.
+  at least 68, above Big Buck Bunny's 59 and below the dim shows' lowest, 70. At 65, the first
+  bar tried, one of 195 clips of everyday footage (hands making a bracelet, one take,
+  colourfulness 67.1) read as liquid; at 68 none does.
 - On the thirteen real shows, light now passes on 12 (was 6) and liquid reads on 6 (was 3).
   The one still failing, a one-hour analog visuals film, cuts 2.2 times a minute at colourfulness 54.
 - General films keep failing at least two cues. New test `scripts/watchmodetest.mjs`.

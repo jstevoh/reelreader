@@ -229,9 +229,9 @@ misreads on liquid footage. In order within each group, groups in order.
   Big Buck Bunny's 0.02). Tried and failed to separate them from Big Buck Bunny: colour statistics
   (hue spread, saturation of the bright part, chroma percentiles) and a Beer-Lambert chromatic-edge
   read; only the cut rate does. So light now also passes for one take (at most 2 cuts a minute)
-  whose colourfulness is at least `mode.minFilledColourfulness` 65 (Big Buck Bunny 59, dim shows'
+  whose colourfulness is at least `mode.minFilledColourfulness` 68 (Big Buck Bunny 59, dim shows'
   lowest 70). Light passes on 12 of 13 real shows (was 6), liquid on 6 (was 3); Analog Visuals
-  still fails (2.2 cuts a minute, colourfulness 54). General footage (YouTube UGC, 20 s clips: animation, cover songs, gaming, vlogs and more): the second way passes light on none of the first 51 of 195 clips, so none newly reads liquid (run continuing).
+  still fails (2.2 cuts a minute, colourfulness 54). General footage (YouTube UGC, 20 s clips: animation, cover songs, gaming, vlogs and more): at the first bar tried, 65, the second way passed light on 6 more of 195 clips and 4 of those passed all three cues; the vetoes caught 3 (words on screen, a face), and the fourth, hands making a bracelet in one take at colourfulness 67.1, read as liquid. At 68 none of the 195 newly reads liquid (2 pass light alone, failing own or vetoed). The gap between that clip and the dim shows' lowest (70) is narrow: a new real show between 67 and 68, or everyday footage above 68 that passes take and own with no face or text, would cross it.
   `scripts/watchmodetest.mjs` holds the rows.
 - **R-43** per-dimension checks: colour, lighting, composition and camera trajectory against
   Maxwell or VADB (once their authors allow it), camera moves against CameraBench's CC BY labels
