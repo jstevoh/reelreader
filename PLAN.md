@@ -200,13 +200,27 @@ misreads on liquid footage. In order within each group, groups in order.
   - **R-305** the test that was promised: its guesses and the autorater's, both written down before
     the person opens round two, scored on the same picks. If it is no better, it stops there.
   - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
-    14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of.
+    14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of. A
+    second page of 31: 9 of 24 decided. No more are asked for until R-305 is answered.
     Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
   - ~~**R-307**~~ shipped (this PR): a repeat answered "no preference" was reported as "no pair was
     answered twice"; the standing now says how many repeats moved to or from no preference.
   - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several, or "other" in the person's words.
     On made people, 40 graded answers taught the taste model 91.0% of 3600 unseen pairs, plain wins
-    88.7%. Open: whether real graded picks do the same, checked when 30 are in.
+    88.7%. On 63 real duels they did not:
+    27 of 53 graded, 28 of 53 as plain wins. Strong answers came back the same when repeated.
+  - ~~**R-309**~~ shipped (this PR): views (`--views`, `viewsApart`). 19 of the first 70 pairs set a
+    macro close-up against a whole plate and the macro film won 87% of them; without those the model
+    guesses 26 of 37 held-out pairs, 0.95 bits, where with them it guessed 27 of 53, 1.01.
+  - **R-310** what the lens and the film do to a picture. The person finds worn lenses, old film and
+    very sharp close-ups more interesting. On 63 duels sharpness as a number adds nothing once macro
+    is apart (14 of 28), and films from the 1960s won 47% of 16. Clips that differ in everything
+    cannot answer it, so the same clips are shown clean and through a worn lens or old film. If the
+    worn ones win, reelreader gets a read of it: edge softness, fringing, grain, glow, dark corners.
+  - **R-311** splits worth watching, from 51 pairs of one view, small groups: nearly colourless clips
+    won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
+    drops or ribbons were level. Label them in the next rounds. Perhaps apart like macro: a band or a
+    room in the shot, and edited films against single takes.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

@@ -14,6 +14,10 @@ B by a lot, with 3 for no preference, in place of "A wins", "B wins" and "Can't 
 takes one reason, not several, or "other" and a line in the person's own words (`note`). The standing says how strong the picks were, and how far a pair shown
 twice moved, a move to no preference included (R-307).
 
+**Views** (PLAN R-309, docs/duels.md): `duel` and `taste` take `--views views.json`, a word for each
+clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
+and the taste model does not learn from picks across them. Without the file nothing changes.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

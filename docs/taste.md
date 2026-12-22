@@ -43,6 +43,24 @@ a coin, and it means it.** Three warnings from the first person it was tried on:
   given, so this is a floor and not a fair test, but it is still a coin's score. It gave the one
   film that won every pair, with a wow each time, less than even odds each time.
 
+- A page of 31 more pairs made it no better: 9 of the 24 decided, guessed beforehand, and 27 of 53
+  over all three pages with each pair's entries held out.
+
+## Clips that should not be compared
+
+Then the person said why it might be: "We shouldn't compare macro to non macro views, they are too
+different." Of 70 pairs so far, 19 had set a close-up through a macro lens against a whole plate,
+and the macro film had won 87% of them. With those left out the same model, on the same evidence,
+guessed 26 of 37 (0.95 bits). Answers flipped at random did as well 8 times in 300, and 47 pairs
+drawn at random from all of them never did as well in 100 tries, so it was the mixing and not the
+smaller number. It is one person and looked at afterwards: its guesses made beforehand were 7 of 15
+on the pairs that did not mix. The next round is the test.
+
+`--views views.json` gives each clip or entry a view, any word: `{ "glow": "macro", "embers--1":
+"wide" }`. Picks across two views then teach it nothing, `--next` never asks for one, and the
+report says how many were left out. `unsure` is kept from everything. A round made with
+`duel --views` carries its views, so they need giving only once.
+
 So write its guesses down **before** the person picks, and score them. Its picks are a model's:
 `duel --score` prints them beside the person's and never adds them to the standing.
 

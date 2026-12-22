@@ -30,7 +30,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { gatherPicks } from './watchduel.mjs';
+import { gatherPicks, viewsApart } from './watchduel.mjs';
 import { defineWeights } from './watchweights.mjs';
 
 export const tasteWeights = defineWeights('taste', { spread: 1.5, own: 0.2, slight: 0.75 },
@@ -161,7 +161,7 @@ export function nextPairs(K, games, n, { count = 16, each = 2, ok = () => true, 
 // ─── The command ─────────────────────────────────────────────────────────────
 
 const USAGE = `reelreader taste --evidence <evidence.json | batch folder> <picks.json | marks.json> [more ...]
-                 [--guess round/duels.json] [--next 16] [--without ENTRY,ENTRY] [--out DIR]`;
+                 [--guess round/duels.json] [--next 16] [--without ENTRY,ENTRY] [--views views.json] [--out DIR]`;
 
 /**
  * The evidence file as clip lists and kinds. `{ clips: { KEY: { entry,
@@ -219,9 +219,16 @@ export function readGames(files, keys) {
   return { games, unknown };
 }
 
+/** Each clip's view, from the rounds that name one and then from a views file (by clip or by entry), which wins. */
+export function viewsOf(keys, entry, rounds, views = {}) {
+  const said = {};
+  for (const f of rounds) for (const [k, c] of Object.entries(f.clips ?? {})) if (c.view) said[k] = c.view;
+  return keys.map((k, i) => { const v = views[k] ?? views[entry[i]] ?? said[k]; return v ? String(v).toLowerCase() : ''; });
+}
+
 /** `reelreader taste …`: returns the exit code. */
 export async function command(argv) {
-  const o = { evidence: [], files: [], guess: '', next: 0, without: [], out: '' };
+  const o = { evidence: [], files: [], guess: '', next: 0, without: [], views: '', out: '' };
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i], value = () => { const v = argv[++i]; if (v == null || v.startsWith('--')) throw new Error(`taste: ${a} needs a value`); return v; };
@@ -229,16 +236,20 @@ export async function command(argv) {
       else if (a === '--guess') o.guess = value();
       else if (a === '--next') { o.next = Number(value()); if (!(o.next > 0)) throw new Error('taste: --next needs a number above 0'); }
       else if (a === '--without') o.without.push(...value().split(','));
+      else if (a === '--views') o.views = value();
       else if (a === '--out') o.out = value();
       else if (a.startsWith('--')) throw new Error(`taste: unknown option ${a}\n${USAGE}`);
       else o.files.push(a);
     }
     if (!o.evidence.length || (!o.files.length && !o.next)) throw new Error(USAGE);
     const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-    const { keys, entry, kinds } = readEvidence(o.evidence.map(f => (fs.statSync(f).isDirectory() ? batchEvidence(f) : read(f)))), { games, unknown } = readGames(o.files.map(read), keys);
+    const { keys, entry, kinds } = readEvidence(o.evidence.map(f => (fs.statSync(f).isDirectory() ? batchEvidence(f) : read(f)))), files = o.files.map(read), told = readGames(files, keys), unknown = told.unknown;
+    const view = viewsOf(keys, entry, [...files, ...(o.guess ? [read(o.guess)] : [])], o.views ? read(o.views) : {}), apart = (a, b) => viewsApart(view[a], view[b]);
+    // A pick between a macro film and a whole plate is about the view, so it teaches nothing else (watchduel.mjs viewsApart).
+    const games = told.games.filter(g => !apart(g.a, g.b)), crossed = told.games.length - games.length;
     const { K, used } = likeness(kinds, keys.length), out = path.resolve(o.out || '.'), say = [];
     if (!used.length) throw new Error('taste: nothing in the evidence tells the clips apart');
-    say.push(`taste: ${games.length} pairs over ${keys.length} clips, from ${used.join(' and ')}${unknown ? `; ${unknown} pairs left out, their clips are not in the evidence` : ''}`);
+    say.push(`taste: ${games.length} pairs over ${keys.length} clips, from ${used.join(' and ')}${unknown ? `; ${unknown} pairs left out, their clips are not in the evidence` : ''}${crossed ? `; ${crossed} left out for setting different views against each other` : ''}`);
     if (games.length) {
       const s = guessScore(leaveOut(K, games, entry));
       say.push(`guessing pairs whose two entries it had never seen judged: ${s.right} of ${s.of} right, ${s.bits.toFixed(2)} bits a pair (a coin: ${Math.round(s.of / 2)} of ${s.of}, 1.00; under a coin's bits is better)`);
@@ -259,7 +270,7 @@ export async function command(argv) {
       say.push(`${picks.length} pairs guessed: ${f} (score it beside the person's: reelreader duel --score picks.json ${path.basename(f)})${missing.size ? `; not in the evidence: ${[...missing].join(', ')}` : ''}`);
     }
     if (o.next) {
-      const no = new Set(o.without), list = nextPairs(K, games, keys.length, { count: o.next, ok: (a, b) => entry[a] !== entry[b] && !no.has(entry[a]) && !no.has(entry[b]) });
+      const no = new Set(o.without), list = nextPairs(K, games, keys.length, { count: o.next, ok: (a, b) => entry[a] !== entry[b] && !apart(a, b) && !no.has(entry[a]) && !no.has(entry[b]) });
       if (!list.length) throw new Error('taste: no pairs left to ask about');
       const f = path.join(out, 'pairs.json');
       fs.writeFileSync(f, JSON.stringify({ pairs: list.map(p => ({ a: keys[p.a], b: keys[p.b], teaches: +p.teaches.toFixed(3) })) }, null, 1) + '\n');

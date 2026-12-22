@@ -204,6 +204,26 @@ export function fitStrengths(entries, games, { priorSd = duelWeights().priorSd, 
 // ─── Which pairs to show ─────────────────────────────────────────────────────
 
 /**
+ * Whether two clips are different kinds of view and so should not be compared.
+ * A close-up through a macro lens and a projected plate seen whole are not two
+ * answers to one question: the first person judged won 87% of the pairs with a
+ * macro film for the macro film, whatever it was put against, and said of them
+ * "we shouldn't compare macro to non macro, they are too different". Nineteen
+ * such pairs in seventy had also been teaching the taste model that one thing
+ * (docs/taste.md). `view` is any word (macro, wide); `unsure` is kept from
+ * everything, and a clip with no view is not held back, so a round that names
+ * none is planned as it always was.
+ */
+export const viewsApart = (a, b) => !!a && !!b && (a !== b || a === 'unsure');
+
+/** Views from a file `{ "glow--1": "macro", "embers": "wide" }`, by clip or by entry (every clip of it), put on the clips. A name that fits nothing is a slip of the pen, so it is said. */
+export function setViews(clips, views) {
+  const used = new Set();
+  for (const c of clips) for (const k of [c.key, c.entry]) if (views[k] != null) { c.view = String(views[k]).toLowerCase(); used.add(k); break; }
+  return { unlabelled: clips.filter(c => !c.view).map(c => c.key), unused: Object.keys(views).filter(k => !used.has(k)) };
+}
+
+/**
  * The round's pairs. Picked one at a time: the entries shown least so far,
  * pairs not yet met, contender against bar before contender against contender
  * (the bar win rate is the figure to move), the champion against each
@@ -211,6 +231,7 @@ export function fitStrengths(entries, games, { priorSd = duelWeights().priorSd, 
  * result is least known (a pick between two entries at 0.5 says the most, one
  * at 0.95 almost nothing). Two bar entries never meet while there is a
  * contender: that would spend a person's attention ranking films we did not make.
+ * Two clips of different views never meet (viewsApart).
  */
 export function planPairs(clips, { pairs = 16, picks = [], champion = '', seed = 1, repeatEvery = duelWeights().repeatEvery } = {}) {
   const r = rng(seed);
@@ -229,15 +250,18 @@ export function planPairs(clips, { pairs = 16, picks = [], champion = '', seed =
   for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
     const [x, y] = [entries[i], entries[j]];
     if (isBar(x) && isBar(y) && contenders.length) continue;
+    if (!clips.some(c => c.entry === x && clips.some(d => d.entry === y && !viewsApart(c.view, d.view)))) continue;
     all.push([x, y]);
   }
+  if (!all.length) throw new Error('duel: no two entries share a view, so there is nothing to compare');
   const repeats = pairs >= repeatEvery ? Math.floor(pairs / repeatEvery) : 0;
   const out = [];
-  const clipFor = e => {
-    const own = clips.filter(c => c.entry === e), least = Math.min(...own.map(c => used.get(c.key)));
+  // `fits` keeps an entry filmed both ways to the clips its opponent can meet.
+  const clipFor = (e, fits) => {
+    const own = clips.filter(c => c.entry === e && fits(c)), least = Math.min(...own.map(c => used.get(c.key)));
     const from = own.filter(c => used.get(c.key) === least), c = from[Math.floor(r() * from.length)];
     used.set(c.key, used.get(c.key) + 1);
-    return c.key;
+    return c;
   };
   let flips = 0;
   while (out.length < pairs - repeats) {
@@ -257,7 +281,8 @@ export function planPairs(clips, { pairs = 16, picks = [], champion = '', seed =
     const flip = flips > 0 ? true : flips < 0 ? false : r() < 0.5;
     flips += flip ? -1 : 1;
     const [a, b] = flip ? [right, left] : [left, right];
-    out.push({ a: clipFor(a), b: clipFor(b) });
+    const first = clipFor(a, c => clips.some(d => d.entry === b && !viewsApart(c.view, d.view))), second = clipFor(b, d => !viewsApart(first.view, d.view));
+    out.push({ a: first.key, b: second.key });
   }
   // Shuffled, so the champion's or the strongest pairs do not all come first.
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
@@ -276,6 +301,8 @@ export function givenPairs(clips, list, seed = 1, repeatEvery = duelWeights().re
   const have = new Set(clips.map(c => c.key)), r = rng(seed), lost = list.flatMap(p => [p.a, p.b]).filter(k => !have.has(k));
   if (!list.length) throw new Error('duel: the plan has no pairs');
   if (lost.length) throw new Error(`duel: the plan names clips that are not in the folder: ${[...new Set(lost)].join(', ')}`);
+  const view = new Map(clips.map(c => [c.key, c.view])), crossed = list.filter(p => viewsApart(view.get(p.a), view.get(p.b)));
+  if (crossed.length) throw new Error(`duel: the plan sets different views against each other: ${crossed.map(p => `${p.a} (${view.get(p.a)}) and ${p.b} (${view.get(p.b)})`).join('; ')}`);
   const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const flips = mix(list.map((_, i) => i % 2 === 1)), out = mix(list.map((p, i) => (flips[i] ? { a: p.b, b: p.a } : { a: p.a, b: p.b })));
   for (let k = 0, n = Math.floor(list.length / repeatEvery); k < n; k++) out.push({ a: out[k].b, b: out[k].a, repeat: true });
@@ -369,12 +396,13 @@ picked what they did. Your picks never enter the standing.
 `;
 
 /** Make the round: clips cut and renamed blind, duels.html, duels.json and the model judge's sheets. */
-export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false, plan: given = null }) {
+export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false, plan: given = null, views = null }) {
   const clips = [...duelClips(source, 'contender'), ...(bar ? duelClips(bar, BAR) : [])];
   const twice = clips.map(c => c.key).filter((k, i, all) => all.indexOf(k) !== i);
   if (twice.length) throw new Error(`duel: two clips are called ${[...new Set(twice)].join(', ')}; rename one`);
   const mixed = clips.find(c => clips.some(d => d.entry === c.entry && d.group !== c.group));
   if (mixed) throw new Error(`duel: ${mixed.entry} is both a contender and in the bar; rename one`);
+  const seenViews = views ? setViews(clips, views) : null;
   const plan = given ? givenPairs(clips, given, seed) : planPairs(clips, { pairs, picks, champion, seed });
   const shown = clips.filter(c => plan.some(p => p.a === c.key || p.b === c.key));
   fs.mkdirSync(path.join(out, 'v'), { recursive: true });
@@ -388,7 +416,7 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
   const uneven = order.filter(c => Math.abs(c.cut.seconds - seconds) > 0.5);
   const round = {
     reelreader: 'duels', title: title || path.basename(path.resolve(source)), seconds, seed, ...(mute ? { mute } : {}), ...(champion ? { champion } : {}),
-    clips: Object.fromEntries(shown.map(c => [c.key, { entry: c.entry, group: c.group, title: c.title, video: c.video, from: c.cut.from, seconds: c.cut.seconds, ...(c.read ? { read: c.read } : {}) }])),
+    clips: Object.fromEntries(shown.map(c => [c.key, { entry: c.entry, group: c.group, ...(c.view ? { view: c.view } : {}), title: c.title, video: c.video, from: c.cut.from, seconds: c.cut.seconds, ...(c.read ? { read: c.read } : {}) }])),
     pairs: plan,
   };
   fs.writeFileSync(path.join(out, 'duels.json'), JSON.stringify(round, null, 1) + '\n');
@@ -402,7 +430,7 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
       judgeSheets(ff, path.join(out, c.video), c.seconds, path.join(dir, `${name}.png`), path.join(dir, `${name}-motion.png`));
     }
   }
-  return { round, out, uneven: uneven.map(c => c.key) };
+  return { round, out, uneven: uneven.map(c => c.key), views: seenViews };
 }
 
 /**
@@ -830,15 +858,15 @@ Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[
 
 const USAGE = `reelreader duel <folder | list.txt | batch folder> [--bar <folder | batch folder>] [--champion ENTRY]
                 [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets]
-                [--plan pairs.json] [--out DIR]
+                [--plan pairs.json] [--views views.json] [--out DIR]
                 [--judge claude | ollama:MODEL | "COMMAND"] [--taste FOLDER ...] [--jobs 4] [--reads]
 reelreader duel <a round's folder> --judge ...
 reelreader duel --score picks.json [more.json ...] [--champion ENTRY] [--out DIR]`;
 
 /** `reelreader duel …`: returns the exit code. */
 export async function command(argv, { ff } = {}) {
-  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', plan: '', score: [], sheets: true, mute: false, judge: '', jobs: 4, reads: false, taste: [] };
-  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out', '--judge': 'judge', '--plan': 'plan' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed', '--jobs': 'jobs' };
+  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', plan: '', views: '', score: [], sheets: true, mute: false, judge: '', jobs: 4, reads: false, taste: [] };
+  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out', '--judge': 'judge', '--plan': 'plan', '--views': 'views' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed', '--jobs': 'jobs' };
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
@@ -895,10 +923,12 @@ export async function command(argv, { ff } = {}) {
     if (o.judge) { judgeFrom(o.judge, REASONS); if (!o.sheets) throw new Error('duel: a judge needs the pictures --no-sheets leaves out'); }
     const out = path.resolve(o.out || path.join(os.tmpdir(), loadConfig().scratch, `duel-${refName(o.title || path.basename(path.resolve(o.source))) || 'round'}`));
     const picks = o.picks.length ? gatherPicks(o.picks.map(read)).picks.filter(p => p.kind !== 'model' && !p.repeat) : [];
-    const res = makeDuels({ ...o, out, ff, picks, plan: o.plan ? read(o.plan).pairs ?? [] : null });
+    const res = makeDuels({ ...o, out, ff, picks, plan: o.plan ? read(o.plan).pairs ?? [] : null, views: o.views ? read(o.views) : null });
     const n = new Set(Object.values(res.round.clips).map(c => c.entry)).size;
     console.log([`duel: ${res.round.pairs.length} pairs over ${n} entries, about ${Math.ceil(res.round.pairs.length * (2 * o.seconds + 8) / 60)} minutes to judge in full`,
       ...(res.uneven.length ? [`duel: shorter than ${o.seconds} s, so easier to tell apart: ${res.uneven.join(', ')}`] : []),
+      ...(res.views?.unlabelled.length ? [`duel: no view given, so paired with anything: ${res.views.unlabelled.join(', ')}`] : []),
+      ...(res.views?.unused.length ? [`duel: views for clips that are not here: ${res.views.unused.join(', ')}`] : []),
       `page: ${path.join(out, 'duels.html')}`, ...(o.sheets ? [`for a model judge: ${path.join(out, 'judge', 'JUDGE.md')}`] : []),
       ...(o.judge ? [] : ['then: reelreader duel --score picks.json'])].join('\n'));
     if (o.reads) await reads(out);

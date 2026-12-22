@@ -41,7 +41,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findFfmpeg } from './watch.mjs';
 import { spearman } from './watchcard.mjs';
-import { BAR, command, duelClips, entryOf, fitStrengths, gatherPicks, makeDuels, planPairs, rng, scoreDuels, standingLines, wilson } from './watchduel.mjs';
+import { BAR, command, duelClips, entryOf, fitStrengths, gatherPicks, makeDuels, planPairs, rng, scoreDuels, setViews, standingLines, wilson } from './watchduel.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -115,6 +115,17 @@ const judged = (plan, set, truth, r, extra = {}) => {
   const past = [...Array(8).fill({ a: 'o1--1', b: 'b1--1', win: 'b' }), { a: 'o1--1', b: 'o2--1', win: 'a' }, { a: 'o1--1', b: 'o2--1', win: 'b' }];
   const next = planPairs(set, { pairs: 12, seed: 2, picks: past }), met = (x, y) => next.filter(p => [by[p.a].entry, by[p.b].entry].sort().join() === [x, y].sort().join()).length;
   check('(d) a settled pair is not asked again', met('o1', 'b1') === 0, `${met('o1', 'b1')} times`);
+  // Views: o1 filmed both ways, o2 and b1 macro, the rest wide, one nobody could place.
+  const vset = clipSet(['o1', 'o2', 'o3', 'o4'], ['b1', 'b2'], 2), vby = Object.fromEntries(vset.map(c => [c.key, c]));
+  const said = setViews(vset, { 'o1--1': 'macro', 'o1--2': 'wide', o2: 'Macro', o3: 'wide', o4: 'unsure', b1: 'macro', nobody: 'wide' });
+  const vplan = planPairs(vset, { pairs: 32, seed: 4 }), pairView = p => [vby[p.a].view ?? '-', vby[p.b].view ?? '-'].sort().join('/');
+  const kindsMet = [...new Set(vplan.map(pairView))].sort();
+  check('(d) two views never meet, and an entry filmed both ways meets each with the right clip', vplan.length === 32 && kindsMet.includes('macro/macro') && kindsMet.includes('wide/wide') && !kindsMet.includes('macro/wide') && !kindsMet.includes('macro/unsure'), kindsMet.join(', '));
+  check('(d) a clip nobody could place is only met by one with no view', vplan.filter(p => [p.a, p.b].some(k => vby[k].entry === 'o4')).every(p => pairView(p) === '-/unsure'));
+  check('(d) without a views file the same clips do cross', (() => { const v = planPairs(clipSet(['o1', 'o2', 'o3', 'o4'], ['b1', 'b2'], 2), { pairs: 32, seed: 4 }); return v.some(p => pairView(p) === 'macro/wide'); })());
+  check('(d) clips without a view and names that fit no clip are said', said.unlabelled.join() === 'b2--1,b2--2' && said.unused.join() === 'nobody', `${said.unlabelled}; ${said.unused}`);
+  let noPair = ''; const two = clipSet(['o1', 'o2'], []); setViews(two, { o1: 'macro', o2: 'wide' }); try { planPairs(two); } catch (e) { noPair = e.message; }
+  check('(d) nothing but different views is refused', /share a view/.test(noPair), noPair);
   let threw = ''; try { planPairs(clipSet(['one'], [], 2)); } catch (e) { threw = e.message; }
   check('(d) one entry alone is refused', /two entries/.test(threw));
 }
