@@ -85,7 +85,7 @@ export const slowWeights = defineWeights('slow', {
   drift: { fit: 0.8, minSteps: 1, hueDeg: 45 },
   cycle: { minSec: 2, minCycles: 3, barBase: 0.3, barPerCycle: 1.2, minSteps: 0.5, windowSec: 60, together: 0.08 },
   replay: { minSec: 30, windowSec: 20, lengthSec: 40, match: 0.85, minSteps: 0.15 },
-  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, soundWeight: 0.5, motionWeight: 0.5, said: 0.75 },
+  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, home: 0.85, soundWeight: 0.5, motionWeight: 0.5, said: 0.75 },
 }, 'slow drifts, repeating cycles and chapters of the look (watchslow.mjs)');
 export const SLOW = slowWeights.defaults;
 
@@ -401,15 +401,21 @@ export function replayRead(series, rate, o = slowWeights().replay) {
   const at = Array.from({ length: n - W + 1 }, (_, i) => stats.map(f => f(i)));
   const live = at.map((_, i) => stir.every(f => f(i) >= o.minSteps)), alive = i => live[i];
   const runs = [];
+  // The mean correlation of the two measures in the windows at i and i + lag; -1 where there is nothing to match.
+  const like = (i, lag) => {
+    if (i < 0 || i + lag + W > n || !alive(i) || !alive(i + lag)) return -1;
+    let r = 0;
+    for (let b = 0; b < 2; b++) {
+      const x = band[b], [ma, sa] = at[i][b], [mb, sb] = at[i + lag][b];
+      let s = 0; for (let k = 0; k < W; k++) s += x[i + k] * x[i + lag + k];
+      r += (s / W - ma * mb) / (sa * sb) / 2;
+    }
+    return r;
+  };
   for (let lag = first; lag + W <= n; lag++) {
     let run = null;
     for (let i = 0; i + lag + W <= n; i += hop) {
-      let r = 0;
-      if (alive(i) && alive(i + lag)) for (let b = 0; b < 2; b++) {
-        const x = band[b], [ma, sa] = at[i][b], [mb, sb] = at[i + lag][b];
-        let s = 0; for (let k = 0; k < W; k++) s += x[i + k] * x[i + lag + k];
-        r += (s / W - ma * mb) / (sa * sb) / 2;
-      }
+      const r = like(i, lag);
       if (r < o.match) { run = null; continue; }
       if (!run) runs.push(run = { a: i, lag, sum: 0, count: 0 });
       run.b = i + W; run.sum += r; run.count++;
@@ -428,7 +434,25 @@ export function replayRead(series, rate, o = slowWeights().replay) {
     const p = joined.find(q => Math.abs(q.lag - r.lag) <= 2 * rate);
     if (p) { p.b = Math.max(p.b, r.b); p.sum += r.sum; p.count += r.count; } else joined.push({ ...r });
   }
-  return joined.map(r => ({ from: r.a / rate, to: r.b / rate, again: (r.a + r.lag) / rate, match: r.sum / r.count, matched: r.count * hop / rate }));
+  // The ends, a window at a time while one within a second of the distance still
+  // matches: two passes slip by a sample or two (a real reel's first 10 s sat
+  // at 211.25 s and the rest at 211.5, and were left off).
+  const slip = Math.round(rate), near = (i, lag) => { let r = -1; for (let e = -slip; e <= slip; e++) r = Math.max(r, like(i, lag + e)); return r; };
+  for (const r of joined) {
+    while (r.a - hop >= 0 && near(r.a - hop, r.lag) >= o.match) r.a -= hop;
+    while (near(r.b - W + hop, r.lag) >= o.match) r.b += hop;
+  }
+  return joined.map(r => ({ from: r.a / rate, to: r.b / rate, again: (r.a + r.lag) / rate, match: r.sum / r.count}));
+}
+
+/** The share of 20 s windows with enough stirring in both light and motion for a replay to be found in them. */
+export function replayable(series, rate, o = slowWeights().replay) {
+  if (!series.light || !series.motion) return 0;
+  const W = Math.round(o.windowSec * rate), n = series.light[0].length;
+  const e = [series.light[0], series.motion[0]].map(x => { const s = smooth(x, rate), t = smooth(x, 10 * rate); return smooth(s.map((v, i) => (v - t[i]) ** 2), W); });
+  let ok = 0, all = 0;
+  for (let i = W >> 1; i < n - (W >> 1); i += Math.max(1, W >> 1)) { all++; if (e.every(x => Math.sqrt(x[i]) >= o.minSteps)) ok++; }
+  return all ? ok / all : 0;
 }
 
 const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
@@ -549,7 +573,7 @@ export function slowRead({ rows, rate, from = 0 }, w = slowWeights()) {
   const span = n / rate, series = slowSeries(rows, rate, w), names = Object.keys(series);
   if (!names.length) return null;
   const cuts = rows.flatMap((r, k) => (r.cut && k ? [k] : [])), raw = cycleRead(series, rate, w, cuts);
-  const res = { span: r2(span), scales: null, drifts: null, cycles: groupCycles(raw, from, w), chapters: null, form: null, replays: null };
+  const res = { span: r2(span), scales: null, drifts: null, cycles: groupCycles(raw, from, w), chapters: null, form: null, replays: null, replayable: null };
 
   if (span >= w.scales.minSec) {
     res.scales = {};
@@ -565,6 +589,7 @@ export function slowRead({ rows, rate, from = 0 }, w = slowWeights()) {
     }
     const calm = withoutCycles(series, raw, rate);
     res.replays = replayRead(calm, rate, w.replay).map(r => ({ from: r2(r.from + from), to: r2(r.to + from), again: r2(r.again + from), match: r2(r.match) }));
+    res.replayable = r2(replayable(calm, rate, w.replay));
     if (span >= w.chapter.minSpanSec) {
       res.chapters = chapterRead({ rows, series: calm, rate, from }, w);
       res.form = res.chapters.map(c => c.letter).join(' ');
@@ -637,12 +662,15 @@ function chapterRead({ rows, series, rate, from }, w) {
     const [a, b] = [edges[i], edges[i + 1]], me = avg(a, b);
     // Back at an earlier look: closer to it than the bar, much closer than to
     // the chapter just left, and with no step in light, colour or hue taken
-    // alone. The last because the sum let it through on real shows: a green
-    // look took an orange one's letter, their light and motion being alike.
+    // alone. How close is `home`, in steps: over two real shows the true
+    // returns stood 0.10 to 0.45 from the look they came back to, and the false
+    // ones (a green look given an orange one's letter, a medley given a blue
+    // dish's) 0.96 and 1.44, all of which passed the first bar, 1.5. A tighter
+    // one, 0.7, lost a true return in the Apollo 11 countdown (0.8 keeps it).
     const seen = h => { const g = {}; dims.forEach((d, q) => { if (!weight[d.m]) g[d.m] = (g[d.m] ?? 0) + (me[q] - h.mean[q]) ** 2; }); return Math.sqrt(Math.max(0, ...Object.values(g))); };
     const left = out.length ? dist(me, out.at(-1).mean) : 0;
     let home = null;
-    for (const h of homes) { const d = dist(me, h.mean); if (h !== homes.find(q => q.letter === out.at(-1)?.letter) && d < o.back * left && d < o.gap * 1.5 && seen(h) < o.gap && (!home || d < home.d)) home = { ...h, d }; }
+    for (const h of homes) { const d = dist(me, h.mean); if (h !== homes.find(q => q.letter === out.at(-1)?.letter) && d < o.back * left && d < o.home && seen(h) < o.gap && (!home || d < home.d)) home = { ...h, d }; }
     const letter = home?.letter ?? (homes.length < 26 ? String.fromCharCode(65 + homes.length) : `A${homes.length - 25}`);
     if (!home) homes.push({ letter, mean: me });
     const c = { from: r2(rows[a].t), to: r2(b < n ? rows[b].t : from + span), letter, mean: me, look: look(rows.slice(a, b), rate) };
@@ -693,6 +721,7 @@ export function slowLines(s, w = slowWeights()) {
   out.push(`- slow cycles (an LFO's kind of swing, ${w.cycle.minSec} s or longer, at least ${w.cycle.minCycles} times round): ${cyc.length ? `${cyc.slice(0, 5).join('; ')}${cyc.length > 5 ? `; and ${cyc.length - 5} more` : ''}` : 'none'}`);
   if (s.drifts) out.push(`- drifts: ${s.drifts.length ? s.drifts.slice(0, 6).map(d => d.degrees > 360 ? `hue goes right round the wheel, once every ${((d.to - d.from) * 360 / d.degrees).toFixed(0)} s, ${stamp(d.from)}–${stamp(d.to)}` : `${d.measure} ${UNIT[d.measure](d.start)} to ${UNIT[d.measure](d.end)}${d.measure === 'hue' ? ` (${d.degrees}° round)` : ''}, ${stamp(d.from)}–${stamp(d.to)}`).join('; ') : 'none, nothing goes steadily one way'}`);
   if (s.replays?.length) out.push(`- plays again: ${s.replays.slice(0, 5).map(r => `${stamp(r.from)}–${stamp(r.to)} comes back at ${stamp(r.again)} (light and motion match ${Math.round(100 * r.match)}%, so the same footage, though it may be flipped or recoloured)`).join('; ')}`);
+  else if (s.replays && s.span >= 60 && s.replayable < 0.5) out.push(`- plays again: not known, the light or the motion is too even to tell one stretch from another in ${Math.round(100 * (1 - s.replayable))}% of it`);
   if (!s.chapters) { out.push(`- chapters: under ${w.chapter.minSpanSec} s watched, too short for one`); return out; }
   if (s.chapters.length === 1) out.push('- chapters by look and sound: one, the light, colour, motion and sound keep to one state');
   else {

@@ -31,7 +31,9 @@ steps, a step being a change a viewer would notice (`weights.slow.steps`). Then:
   with `degrees` travelled), `steps`, `fit`. Null under 20 s watched.
 - `cycles[]`: `from`, `to`, `period`, `cycles` (turns), and `measures[]` with `depth` (trough to
   peak, in steps) and `regularity` (0 to 1).
-- `replays[]`: `from`, `to`, `again` (where its second pass starts), `match` (0 to 1).
+- `replays[]`: `from`, `to`, `again` (where its second pass starts), `match` (0 to 1). `replayable` is the share of the
+  film with enough stirring in light and motion for a replay to show; low, an empty list means
+  "could not tell", and the summary says so.
 - `chapters[]`: `letter`, `from`, `to`, `look`, and from the second on `change` (`seconds` it took,
   `cut`, `size` in steps, `what[]`). `form` is the letters in order. Null under 30 s watched.
 
@@ -58,14 +60,16 @@ ffmpeg's `eq` and `hue`:
 12 runs of 5 and 10 minutes made by laying those clips end to end in random order, and one in
 6,000 made random wanders.
 
-**Films and screen recordings.** The Apollo 11 countdown (3:30) reads as colour cameras (A) and
-black-and-white ones (B) taking turns, then the launch (C). A recording of a water simulation
+**Films and screen recordings.** The Apollo 11 countdown (3:30) reads A B C B C B C D E F G:
+black-and-white cameras (B) and colour ones (C) taking turns, then the launch (E) and its climb. A recording of a water simulation
 restarted by hand reads a swing in motion every 11.6 s, six times, which is where its bursts are.
 
 **Real light shows, against their frames.** Six (Joshua Light Show, two films of 7 minutes; four
 others, 200 s each) and two ChromaGlass takes, in 0.6.0. The two cycles it named were real: a stir
 every 62 s and a sound every 8.6 s. Most of the chapter changes looked at were on screen. It missed a
-reel that plays twice and used a letter twice too easily, both put right in 0.6.1, and it missed
+reel that plays twice and used a letter twice too easily. Read again with 0.6.1, the reel's
+second pass is found 211.5 s after the first (match 0.91, parts of it flipped or recoloured; the
+best false match in any film was 0.48) and both letters are put right. It also missed
 changes of form and of the lit area's size, which are below.
 
 ## What it cannot see

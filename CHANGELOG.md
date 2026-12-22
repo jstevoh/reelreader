@@ -9,8 +9,10 @@ claims checked against the frames (PLAN R-281). `slow` gains `replays`; no key c
   the light and the motion change, so a second pass that is flipped or recoloured still counts.
   One of the shows runs its reel twice and nothing said so. In three hours of public clips laid
   end to end at random it named one stretch, and that one was the same clip come round again.
-- A chapter takes an earlier letter only when light, colour and hue are each within a step of
-  it: a green look had taken an orange one's.
+  Read again, that show's second pass is found 211.5 s after its first. `slow.replayable` says how
+  much of a film stirs enough for this to be told.
+- A chapter takes an earlier letter only within 0.85 of a step of it (new weight
+  `slow.chapter.home`; it was 1.5): a green look had taken an orange one's.
 - A fade of a second or two is no longer said to be a cut.
 - A drift's light and colour stay between 0 and 1 (one read "-4% of the frame").
 

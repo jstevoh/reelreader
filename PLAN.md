@@ -749,9 +749,11 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     bubbles arriving over 13 s in a real show, half of it called dead.)
   - ~~**R-281**~~ shipped (0.6.1): a stretch that plays again (`replayRead`: light and motion, less
     their 10 s mean, matched in 20 s windows at every distance, 40 s or more in a row), letters
-    held to a step in each of light, colour and hue, fades not called cuts, drifts kept to 0-1.
+    given again within 0.85 of a step (true returns on two shows stood 0.10 to 0.45 off, false ones 0.96 and 1.44), fades not called cuts, drifts kept to 0-1.
     Tried first without the 40 s and with plain values: up to six false replays in five minutes of
     public clips, since one cut or splash in a window matches any other. Now none false in 3 h.
+  - **R-285** a replay cannot be told where light or motion hardly stirs (0 to 42% of three slow
+    shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
   - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
     1968 film was not said. The lit share or its bounding circle as a sixth measure.
   - **R-283** something new and small arriving is not a chapter: blue dye in the black for 45 s in

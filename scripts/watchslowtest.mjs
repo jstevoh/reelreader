@@ -110,6 +110,8 @@ const sin = (t, p) => Math.sin((2 * Math.PI * t) / p);
   const twice = read(170, t => (t < 80 ? wand(t) : t < 90 ? {} : { ...wand(t - 90), hue: 20 }));
   check('(a) a take played again 90 s on in another hue: said, at 90 s', twice.replays.length === 1 && near(twice.replays[0].again - twice.replays[0].from, 90, 0.6) && twice.replays[0].to - twice.replays[0].from > 60 && /- plays again: /.test(twice.lines.join('\n')), JSON.stringify(twice.replays));
   const once = read(170, t => { const i = Math.round(t * 2.3); return { lum: 0.45 + wl[i], motion: 1.5 * 2 ** wm[399 - i] }; });
+  const evenOne = read(120, () => ({}));
+  check('(a) an even picture: whether it plays again is not known, and that is said', evenOne.replayable === 0 && /- plays again: not known/.test(evenOne.lines.join('\n')) && twice.replayable > 0.8, `${evenOne.replayable}, ${twice.replayable}`);
   const swing = read(120, t => ({ lum: 0.4 + 0.1 * sin(t, 11), motion: 1.5 * 2 ** sin(t, 11) }));
   check('(a) a take that never repeats, and an even swing: nothing plays again', !once.replays.length && !swing.replays.length, `${once.replays.length}, ${swing.replays.length}`);
   // The same 1.5 s fade with a cut wrongly marked inside it, and a true cut.

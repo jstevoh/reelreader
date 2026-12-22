@@ -535,6 +535,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `slow.chapter.penalty` | 0.1 | What one more chapter costs: lower gives more. |
 | `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |
 | `slow.chapter.back` | 0.75 | A chapter is an earlier look come back when it is this much nearer to it (as a share) than to the chapter before. |
+| `slow.chapter.home` | 0.85 | And within this many steps of it. |
 | `slow.chapter.soundWeight`, `slow.chapter.motionWeight` | 0.5, 0.5 | What sound and motion count for beside light, colour and hue. |
 | `slow.chapter.said` | 0.75 | A measure is named in a change from this many steps. |
 
