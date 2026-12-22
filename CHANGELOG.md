@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 (2026-12-22)
+
+The autorater, and why a clip lost (PLAN R-290, docs/duels.md). New module `scripts/watchjudge.mjs`.
+No existing key or argument changed.
+
+- **`duel --judge claude | ollama:MODEL | "COMMAND"`**: a model answers the round's pairs from
+  pictures with no names, each asked twice with the sides swapped; a clip must win both ways or
+  it is a tie. It runs on your own account or machine. Works on a new round or one already made,
+  carries on where it stopped, and writes `autorating.md` and `.json`, never mixed with people's.
+- **`--taste FOLDER`** shows the judge what you liked and passed over, from a round with your
+  picks or clips with your ratings, never the pair's own entries. On 48 pairs one person had
+  marked it matched them on 35 of the 46 it decided; without, on 19 of 46, no better than a coin. On a new round it
+  had not been taught from, 11 of 15 against 9 of 16.
+- **The losses**: every standing now lists what each clip lost to and the reason, with the judge's
+  account and a time to look at.
+- **`--reads`** measures a round's clips, so a loss says where the winner measured differently and
+  the standing says what winners have more of, each with how often shuffled picks do as well.
+
 ## 0.6.1 (2026-12-22)
 
 The slow-change read, after six real light shows and two software takes were read whole and its

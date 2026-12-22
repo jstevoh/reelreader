@@ -162,6 +162,7 @@ reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of 
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
 reelreader duel --score picks.json [more.json]   # who wins, the bar win rate, and why
+reelreader duel <folder | round folder> --judge claude|ollama:MODEL|"COMMAND" [--taste FOLDER] [--reads]   # the autorater
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -202,9 +203,14 @@ length and loudness, no names, "which would you stop and watch?", a Wow button f
 one tap for why. `duel --score picks.json` turns the picks into a standing with the range they
 leave open: the **bar win rate** (how often yours is picked over the best you know; 50% is a
 draw), the wow rate, what the bar wins on, and, with `--champion`, whether a new version has
-earned the old one's place. A model can judge the same pairs from the pictures in `judge/`; the
-score says how often it picks what people pick and never counts its picks. How to run a round
-and climb with it: [docs/duels.md](docs/duels.md).
+earned the old one's place.
+
+**The autorater.** `--judge claude` (your own Claude Code) or `--judge ollama:MODEL` has a model
+answer the same pairs, each asked both ways round, and writes its own standing and a list of the
+**losses**: what each clip lost to, why, and what the winner measured differently. Give it
+`--taste` and a folder you have already rated: on the first set tried it matched the person
+on 35 of 46 pairs that way, and on 19 of 46 without (on a later round, 11 of 15 and 9 of 16). Its picks never mix with yours; the score
+says how often the two agree. How to run a round and climb with it: [docs/duels.md](docs/duels.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face

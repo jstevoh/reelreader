@@ -148,6 +148,14 @@ To make something better and better, ask for a choice instead:
 4. Change one thing, aimed at the first reason the bar wins. Next round, `--champion` the best
    so far and `--picks` the earlier picks. Replace the champion only when the score says so.
 
+**To rate without waiting for a person**, add `--judge claude --taste <a folder they have rated>
+--reads` to the command, or run it on a round already made. Say in the first line that a model
+rated it, and how often it has agreed with this person; without `--taste` say it does not know
+their taste. Do not show them its picks for a round they have yet to judge.
+
+**To say why something lost**, read "The losses" in the standing. Open the clip at the time given
+before repeating an account, and lead with the reason that comes up most.
+
 You may judge the pairs too, from `judge/` (read JUDGE.md there, before you see the person's
 picks and without opening the files that name the clips). Your picks do not count; what counts is
 how often you agree. Until the score says you may sort versions, do not drop a version on your
