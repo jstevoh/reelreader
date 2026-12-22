@@ -126,6 +126,15 @@ const world = seed => {
   check('(e) duel keeps the plan\'s pairs, deals the sides evenly and adds a repeat', dealt.length === 11 && dealt[10].repeat && dealt[10].a === dealt[0].b && plan.every(p => dealt.some(d => pk(d) === pk(p))) && dealt.slice(0, 10).filter(d => plan.some(p => p.a === d.a && p.b === d.b)).length === 5);
   let threw = ''; try { givenPairs(list, [{ a: 'nobody--1', b: key(0) }]); } catch (e) { threw = e.message; }
   check('(e) a plan naming a clip that is not there is refused by name', /nobody--1/.test(threw), threw);
+  // Views: half the entries macro. The person always takes the macro one across views, so those picks say nothing about the rest.
+  const views = Object.fromEntries([...new Set(w.entry)].map((e, i) => [e, i % 2 ? 'macro' : 'wide'])); fs.writeFileSync(at('views.json'), JSON.stringify(views));
+  const viewOf = k => views[k.replace(/--\d+$/, '')], across = past.pairs.filter(p => viewOf(p.a) !== viewOf(p.b)).length;
+  const v = run('--evidence', 'evidence.json', 'picks.json', '--next', '12', '--views', 'views.json');
+  const vp = v.code === 0 ? JSON.parse(fs.readFileSync(at('pairs.json'), 'utf8')).pairs : [];
+  check('(e) with views, picks across them are left out and counted', across > 0 && v.out.includes(`${across} left out for setting different views`), v.out.split('\n')[0]);
+  check('(e) with views, no pair asked for crosses them', vp.length === 12 && vp.every(p => viewOf(p.a) === viewOf(p.b)), `${vp.filter(p => viewOf(p.a) !== viewOf(p.b)).length} of ${vp.length} cross`);
+  let crossed = ''; try { givenPairs(list.map(c => ({ ...c, view: viewOf(c.key) })), [{ a: Object.keys(clips).find(k => viewOf(k) === 'macro'), b: Object.keys(clips).find(k => viewOf(k) === 'wide') }]); } catch (e) { crossed = e.message; }
+  check('(e) a plan that crosses views is refused, with both named', /\(macro\) and .*\(wide\)/.test(crossed), crossed);
   const bad = run('picks.json');
   check('(e) no evidence: the usage, and a failing code', bad.code === 2 && /--evidence/.test(bad.out));
   fs.rmSync(dir, { recursive: true, force: true });

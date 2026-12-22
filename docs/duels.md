@@ -27,6 +27,9 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
   kind. Change at most two between rounds, or the figure moves because the bar did.
 - **Fair clips.** The page cuts the same length from the middle of each and sets the same
   loudness. Give versions of one thing the same music and start.
+- **Like with like.** A close-up through a macro lens and a whole projected plate are not two
+  answers to one question. `--views views.json`, `{ "glow": "wide", "ember--1": "macro" }`, names
+  each entry's or clip's view with any word; two views never meet, and `unsure` meets nothing.
 - **Sound.** Two films on two songs are partly a duel of songs. `--mute` asks about the picture
   alone; leave the sound in when both sides play the same music or the fit to it is the question.
 - **Five answers.** From 1, A by a lot, through 3, no preference, to 5, B by a lot. A landslide and
