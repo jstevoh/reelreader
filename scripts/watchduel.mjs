@@ -10,7 +10,7 @@
  * report card says how close a film sits to real shows, and on public footage
  * it followed viewers' marks at rho 0.02 (R-41's pilot): a floor check, not a
  * hill to climb. Marks out of five did not give a hill either. In the first
- * real round (ChromaGlass, 2026-11-28, eighteen clips with a mark) every mark
+ * real round (ChromaGlass, 2026-11-28, nineteen clips with a mark) every mark
  * was a 2, a 3 or a 4, so two versions of one look nearly always tie, and
  * a tie cannot say which to keep. A forced choice between two clips has no
  * middle to hide in. Published comparisons agree: adaptive paired comparison

@@ -154,7 +154,7 @@ misreads on liquid footage. In order within each group, groups in order.
 - ~~**R-270**~~ shipped (this PR): blind side-by-side duels, `reelreader duel` (`scripts/watchduel.mjs`,
   `docs/duels.md`). Asked by the owner (2026-12-22): ChromaGlass's checks say a look is not broken;
   something has to say it is amazing, and which of two versions is more so. Marks could not (a
-  round of 18 marked clips used only 2, 3 and 4) and nor can the card (rho 0.02 with public
+  round of 19 marked clips used only 2, 3 and 4) and nor can the card (rho 0.02 with public
   marks). Pairs, a bar of films the person finds amazing, a wow button and a reason; a
   Bradley-Terry fit with a level per set. First try had one prior for every entry and read the
   bar win rate too kindly (the truth inside the 90% range in 32 of 60 made rounds; with a level
