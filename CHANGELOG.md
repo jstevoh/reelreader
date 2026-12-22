@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1 (2026-12-22)
+
+The slow-change read, after six real light shows and two software takes were read whole and its
+claims checked against the frames (PLAN R-281). `slow` gains `replays`; no key changed meaning.
+
+- **Plays again**: a stretch of 40 s or more that comes back later in the film, found from when
+  the light and the motion change, so a second pass that is flipped or recoloured still counts.
+  One of the shows runs its reel twice and nothing said so. In three hours of public clips laid
+  end to end at random it named one stretch, and that one was the same clip come round again.
+- A chapter takes an earlier letter only when light, colour and hue are each within a step of
+  it: a green look had taken an orange one's.
+- A fade of a second or two is no longer said to be a cut.
+- A drift's light and colour stay between 0 and 1 (one read "-4% of the frame").
+
 ## 0.6.0 (2026-12-22)
 
 Slow changes and chapters: what moves over seconds and minutes, beside what moves between frames

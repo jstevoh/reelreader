@@ -232,7 +232,7 @@ what moves over seconds and minutes, which two frames side by side never show. S
 change: which measures move fast and which slowly. Slow cycles: a light, colour, hue, motion or
 sound that swings round and round at an even period, as under a synthesiser's LFO, with the
 period and how regular it is. Drifts: what goes one way. Chapters: where the look changes and
-stays changed, each with a letter; A B A is a look that comes home. Tell the piece at three
+stays changed, each with a letter; A B A is a look that comes home. Plays again: the same footage run twice. Tell the piece at three
 scales with them: the moments, the swings, and the chapters. For a film with no cuts and no
 words the chapters are the nearest thing to its story, but they are changes of light, colour,
 motion and sound, not of meaning: open the sheets on both sides of each and say what it is for.

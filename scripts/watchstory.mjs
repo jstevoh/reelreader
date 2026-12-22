@@ -310,7 +310,7 @@ export function storyEvidence({ storySheets = [], shots, camera = null, pace = n
     sections: (pace?.sections ?? []).map(s => ({ from: r2(s.from), to: r2(s.to), pace: s.pace, shots: s.shots })),
     // The look's own chapters, drifts and slow cycles (R-275): where a film with no cuts and no words turns.
     chapters: (slow?.chapters ?? []).map(c => ({ letter: c.letter, from: c.from, to: c.to, look: c.look, change: c.change ? { seconds: c.change.seconds, cut: c.change.cut, what: c.change.what.map(x => x.text) } : null })),
-    slowLines: (slow?.lines ?? []).filter(l => /^- (slow cycles|drifts)/.test(l) && !/: none/.test(l)),
+    slowLines: (slow?.lines ?? []).filter(l => /^- (slow cycles|drifts|plays again)/.test(l) && !/: none/.test(l)),
     peak: pace?.curve && !pace.curve.flat ? r2(pace.curve.peak.mid) : null,
     calm: pace?.curve && !pace.curve.flat ? r2(pace.curve.calm.mid) : null,
     opening: pace?.hook ? { firstCut: r2(pace.hook.firstCut), seconds: pace.hook.seconds } : null,

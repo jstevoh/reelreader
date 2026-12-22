@@ -529,6 +529,8 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `slow.cycle.minSteps` | 0.5 | The least depth, trough to peak, in steps. |
 | `slow.cycle.windowSec` | 60 | The shortest passage a long clip is searched in; then twice that, and so on. |
 | `slow.cycle.together` | 0.08 | Periods this close (as a ratio less one) are one cycle of several measures. |
+| `slow.replay.minSec`, `slow.replay.windowSec`, `slow.replay.lengthSec` | 30, 20, 40 | How far on a replay must be, the window compared, and how long a match must last (all s). |
+| `slow.replay.match`, `slow.replay.minSteps` | 0.85, 0.15 | The mean correlation of light and motion a replayed window needs, and the least either must move in it, in steps. |
 | `slow.chapter.minSpanSec`, `slow.chapter.minSec`, `slow.chapter.minShare` | 30, 8, 0.05 | The shortest watch with chapters, and the shortest chapter (s, and share of the watch; the longer holds). |
 | `slow.chapter.penalty` | 0.1 | What one more chapter costs: lower gives more. |
 | `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |

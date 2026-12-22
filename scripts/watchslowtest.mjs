@@ -10,7 +10,8 @@
  *       change over 8 s is said to take about 8 s, one at a cut to be with a
  *       cut; a slow swing alone is one chapter; a montage is one chapter.
  *       Over a cut film a 9 s light is still found, and levels that only
- *       follow even cuts, or a film that darkens under them, are no cycle.
+ *       follow even cuts, or a film that darkens under them, are no cycle. A take
+ *       that plays again in another hue is said to, and one that does not is not.
  *   (b) 300 made wanders (random walks, and noise that forgets itself in 2 to
  *       20 s, half of them smoothed), the slow change every clip has: at most
  *       one may read as a cycle. This is the check that the read does not see
@@ -102,6 +103,22 @@ const sin = (t, p) => Math.sin((2 * Math.PI * t) / p);
   check('(a) two pictures intercut every 10 s: the cutting\'s period, not a cycle of light', !beat.cycles.length, cyc(beat));
   const fade = read(100, t => ({ lum: [0.3, 0.6, 0.4, 0.7, 0.5][Math.floor(t / 20)] - 0.2 * (t / 100) }), { cuts: [20, 40, 60, 80] });
   check('(a) a film that darkens under even cuts: no cycle at the shot length', !fade.cycles.length, cyc(fade));
+
+  // A film that plays twice: eighty seconds of one wandering take, then the same again two samples late, darker and in another hue.
+  const wl = [], wm = []; { let a = 0, b = 0; for (let i = 0; i < 400; i++) { a = 0.8 * a + 0.03 * gauss(); b = 0.7 * b + 0.5 * gauss(); wl.push(a); wm.push(b); } }
+  const wand = t => { const i = Math.round(t * 4); return { lum: 0.45 + wl[i], motion: 1.5 * 2 ** wm[i] }; };
+  const twice = read(170, t => (t < 80 ? wand(t) : t < 90 ? {} : { ...wand(t - 90), hue: 20 }));
+  check('(a) a take played again 90 s on in another hue: said, at 90 s', twice.replays.length === 1 && near(twice.replays[0].again - twice.replays[0].from, 90, 0.6) && twice.replays[0].to - twice.replays[0].from > 60 && /- plays again: /.test(twice.lines.join('\n')), JSON.stringify(twice.replays));
+  const once = read(170, t => { const i = Math.round(t * 2.3); return { lum: 0.45 + wl[i], motion: 1.5 * 2 ** wm[399 - i] }; });
+  const swing = read(120, t => ({ lum: 0.4 + 0.1 * sin(t, 11), motion: 1.5 * 2 ** sin(t, 11) }));
+  check('(a) a take that never repeats, and an even swing: nothing plays again', !once.replays.length && !swing.replays.length, `${once.replays.length}, ${swing.replays.length}`);
+  // The same 1.5 s fade with a cut wrongly marked inside it, and a true cut.
+  const fadeIn = read(60, t => ({ lum: 0.6 - 0.4 * ramp(t, 29.25, 30.75) }), { cuts: [30] });
+  check('(a) a fade of 1.5 s with a cut found in it is not called a cut', fadeIn.form === 'A B' && !fadeIn.chapters[1].change.cut, `${chap(fadeIn)}, ${fadeIn.chapters[1].change.seconds} s`);
+  const third = read(90, t => (t < 30 ? { hue: 30 } : t < 60 ? { lum: 0.75, colour: 0.1, hue: 30 } : { hue: 90 }));
+  check('(a) an orange look, a pale one, then a yellow-green one as bright as the first: three letters, not a return', third.form === 'A B C', chap(third));
+  const pale = read(60, t => ({ colour: 0.5 * ramp(t, 20, 60) }));
+  check('(a) a drift\'s figures stay between 0 and 1', pale.drifts.some(d => d.measure === 'colour') && pale.drifts.every(d => d.start >= 0 && d.end <= 1), dri(pale));
 
   const quick = read(60, t => ({ lum: 0.4 + 0.1 * (Math.floor(t * 4) % 2) }), {}), S = quick.scales.light, L = slow.scales.light;
   check('(a) a flicker is fast change, a 30 s swing slow', S.fast > 0.9 && L.slow > 0.8, `flicker fast ${S.fast}; swing slow ${L.slow}`);
