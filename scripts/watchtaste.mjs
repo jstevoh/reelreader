@@ -33,8 +33,8 @@ import path from 'node:path';
 import { gatherPicks } from './watchduel.mjs';
 import { defineWeights } from './watchweights.mjs';
 
-export const tasteWeights = defineWeights('taste', { spread: 1.5, own: 0.2 },
-  'the taste model: how far likings spread, and the share no evidence explains (watchtaste.mjs)');
+export const tasteWeights = defineWeights('taste', { spread: 1.5, own: 0.2, slight: 0.75 },
+  'the taste model: how far likings spread, the share no evidence explains, and what a slight preference counts as (watchtaste.mjs)');
 
 const sigmoid = x => 1 / (1 + Math.exp(-x));
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -132,7 +132,7 @@ export function leaveOut(K, games, entry, { extra = [], ...o } = {}) {
 /** How a set of guesses did: decided pairs right, and the mean surprise in bits a pair (a coin's is 1). */
 export function guessScore(guesses) {
   const d = guesses.filter(g => g.y !== 0.5), bit = (y, p) => -(y * Math.log2(Math.max(1e-6, p)) + (1 - y) * Math.log2(Math.max(1e-6, 1 - p)));
-  return { right: d.filter(g => g.p > 0.5 === (g.y === 1)).length, of: d.length, bits: guesses.length ? mean(guesses.map(g => bit(g.y, g.p))) : null };
+  return { right: d.filter(g => g.p > 0.5 === (g.y > 0.5)).length, of: d.length, bits: guesses.length ? mean(guesses.map(g => bit(g.y, g.p))) : null };
 }
 
 /**
@@ -202,13 +202,16 @@ function batchEvidence(dir) {
   return { clips };
 }
 
+/** A pick as the model hears it, from 1 (A, by a lot) to 0 (B, by a lot). A slight preference, 2 or 4 of 5, is an answer that could have gone the other way one time in four. A pick from before the scale is a plain win. */
+export const pickValue = (p, { slight = tasteWeights().slight } = {}) => (p.win === 'tie' ? 0.5 : p.win === 'a' ? (p.strength === 2 ? slight : 1) : p.strength === 4 ? 1 - slight : 0);
+
 /** Picks and marks as games over the evidence's clips. A marks file `{ marks: { KEY: 4 } }` gives a game for every two of its clips marked differently: marks from two sittings are not on one scale, so files are never crossed. */
 export function readGames(files, keys) {
   const at = new Map(keys.map((k, i) => [k, i])), games = [];
   let unknown = 0;
   const add = (a, b, y) => { if (at.has(a) && at.has(b)) games.push({ a: at.get(a), b: at.get(b), y }); else unknown++; };
   const duels = files.filter(f => !f.marks);
-  if (duels.length) for (const p of gatherPicks(duels).picks) if (p.kind !== 'model' && !p.repeat) add(p.a, p.b, p.win === 'a' ? 1 : p.win === 'b' ? 0 : 0.5);
+  if (duels.length) for (const p of gatherPicks(duels).picks) if (p.kind !== 'model' && !p.repeat) add(p.a, p.b, pickValue(p));
   for (const f of files) if (f.marks) {
     const m = Object.entries(f.marks);
     m.forEach(([a, x], i) => m.slice(i + 1).forEach(([b, y]) => { if (x !== y) add(a, b, x > y ? 1 : 0); }));

@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gatherPicks, givenPairs, rng, scoreDuels } from './watchduel.mjs';
-import { guessScore, learn, leaveOut, likeness, nextPairs, readEvidence, readGames } from './watchtaste.mjs';
+import { guessScore, learn, leaveOut, likeness, nextPairs, readEvidence, readGames, pickValue } from './watchtaste.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -66,6 +66,18 @@ const world = seed => {
   }
   check('(c) a person with a rule, 70 picks each, on entries it never saw judged: well over a coin', right / of > 0.65 && bits < 0.95, `${right} of ${of}, ${f2(bits)} bits`);
   check('(c) a person who picks by coin: a coin, and it does not claim better', near(cr / co, 0.5, 0.08) && cb > 0.98, `${cr} of ${co}, ${f2(cb)} bits`);
+}
+{
+  // The same people answering on five points: how far apart the two felt, noise and all, decides whether it is "by a lot".
+  let plain = 0, graded = 0; const n = 12;
+  for (let s = 21; s < 21 + n; s++) {
+    const w = world(s), r = rng(s + 900), felt = w.pairs(40).map(([a, b]) => { const u = r(); return [a, b, 3 * (w.clips[a].mv[1] - w.clips[b].mv[1]) + Math.log(u / (1 - u))]; });
+    const picks = felt.map(([a, b, d]) => ({ a, b, win: d > 0 ? 'a' : 'b', strength: d > 2.5 ? 1 : d > 0 ? 2 : d > -2.5 ? 4 : 5 })), test = w.pairs(300).map(([a, b]) => ({ a, b, y: w.clips[a].mv[1] > w.clips[b].mv[1] ? 1 : 0 }));
+    const score = f => { const t = learn(w.K, picks.map(p => ({ a: p.a, b: p.b, y: f(p) }))); return guessScore(test.map(g => ({ ...g, ...t.ask(g.a, g.b) }))).right / 300 / n; };
+    plain += score(p => pickValue({ win: p.win })); graded += score(pickValue);
+  }
+  check('(c) 40 answers on five points teach it more than the same 40 as plain wins', graded > plain, `${(100 * graded).toFixed(1)}% against ${(100 * plain).toFixed(1)}% of 3600 unseen pairs`);
+  check('(c) a pick from before the scale, a tie and both slight answers', pickValue({ win: 'a' }) === 1 && pickValue({ win: 'b' }) === 0 && pickValue({ win: 'tie', strength: 3 }) === 0.5 && pickValue({ win: 'a', strength: 2 }) === 0.75 && pickValue({ win: 'b', strength: 4 }) === 0.25);
 }
 {
   const w = world(2), level = []; for (let i = 0; i < 25; i++) level.push({ a: 0, b: 10, y: i % 2 });

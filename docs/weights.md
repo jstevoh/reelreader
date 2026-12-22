@@ -538,6 +538,7 @@ means and stay in the code.
 | Key | Default | What it does |
 |---|---|---|
 | `taste.spread` | 1.5 | How far likings spread before any pick is seen; higher lets few picks say more. |
+| `taste.slight` | 0.75 | What "a little" on the five-point scale counts as, between 0.5 (no preference) and 1 (by a lot). |
 | `taste.own` | 0.2 | The share of a liking that is the clip's own and no evidence explains. |
 
 ### `slow`: slow drifts, repeating cycles and chapters of the look (`watchslow.mjs`)

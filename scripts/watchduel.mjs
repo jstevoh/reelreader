@@ -25,7 +25,12 @@
  * would you stop and watch?" is the pick. Beside it an absolute question, for
  * each clip on its own: did it wow you? A pick is relative, so a page of dull
  * clips still has a winner; the wow is what stops a team climbing a molehill.
- * And one tap for why, from a short list, because a loss says a clip is worse
+ * The answer is on five points, from A by a lot to B by a lot, because a
+ * landslide and a near miss are different news to anything that learns from the
+ * picks. It is saved as `strength` (1 to 5) beside the `win` it amounts to, so
+ * picks made before the scale still score with those made on it.
+ *
+ * And one tap for what decided it, from a short list, because a loss says a clip is worse
  * and only the reason says what to work on.
  *
  * `--mute` leaves the sound out. A film's music is half of why it moves people, so
@@ -616,8 +621,12 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
 
   // The round's own checks.
   const named = (p, set) => { const id = pairId(p.a, p.b), o = set.find(x => pairId(x.a, x.b) === id && x.judge === p.judge); return o ?? null; };
-  const reps = people.filter(p => p.repeat).map(p => [p, named(p, first)]).filter(([p, o]) => o && winner(p) && winner(o));
-  const self = { of: reps.length, same: reps.filter(([p, o]) => winner(p) === winner(o)).length };
+  const reps = people.filter(p => p.repeat).map(p => [p, named(p, first)]).filter(([, o]) => o), both = reps.filter(([p, o]) => winner(p) && winner(o));
+  // A repeat has its sides swapped, so its strength reads backwards: 5 the second time agrees with 1 the first.
+  const steps = reps.filter(([p, o]) => p.strength && o.strength).map(([p, o]) => Math.abs((p.a === o.a ? p.strength : 6 - p.strength) - o.strength));
+  const self = { of: both.length, same: both.filter(([p, o]) => winner(p) === winner(o)).length, asked: reps.length, level: reps.filter(([p, o]) => !winner(p) && !winner(o)).length, half: reps.filter(([p, o]) => !winner(p) !== !winner(o)).length, steps: steps.length ? steps.reduce((x, y) => x + y, 0) / steps.length : null };
+  // How strongly, told apart from how often: a strong pick is still one win.
+  const graded = first.filter(p => p.strength), strength = graded.length ? { of: graded.length, strong: graded.filter(p => p.strength === 1 || p.strength === 5).length, slight: graded.filter(p => p.strength === 2 || p.strength === 4).length, none: graded.filter(p => p.strength === 3).length } : null;
   const sided = first.filter(p => p.win !== 'tie');
   const firstSide = { of: sided.length, a: sided.filter(p => p.win === 'a').length };
   firstSide.range = wilson(firstSide.a, firstSide.of);
@@ -645,7 +654,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
   const losses = lossList(clips, first, picks.filter(p => p.kind === 'model')), gaps = pairGaps(clips, first);
   const asked = by ? first.filter(p => p.asks) : [], sideAsks = asked.flatMap(p => p.asks).filter(x => x !== 'tie');
   const auto = by ? { judge: by, trust: agreement(persons, first, clips), flipped: asked.filter(p => p.flipped).length, asked: asked.length, firstPicked: sideAsks.filter(x => x === 'first').length, asks: sideAsks.length } : null;
-  return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
+  return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, strength, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
 }
 
 const pct = x => `${Math.round(x * 100)}%`;
@@ -700,7 +709,11 @@ export function standingLines(s) {
     if (a.asked) out.push(`- Every pair was asked twice with the sides swapped. It changed its pick with the side on ${a.flipped} of ${a.asked}, counted as ties. The first clip was picked in ${a.firstPicked} of ${a.asks} asks.`);
     return out;
   }
-  out.push(s.self.of ? `- The same pair shown twice, sides swapped: the same clip picked ${s.self.same} of ${s.self.of} times. Nobody can agree with a person more often than they agree with themselves.` : '- No pair was answered twice, so how steady the picks are is not known.');
+  if (s.strength) out.push(`- How strong the picks were: ${s.strength.strong} by a lot, ${s.strength.slight} a little, ${s.strength.none} no preference, of ${s.strength.of}. Each still counts as one win in the standing.`);
+  if (!s.self.asked) out.push('- No pair was answered twice, so how steady the picks are is not known.');
+  if (s.self.half || s.self.level) out.push(`- Of ${plural(s.self.asked, 'pair')} shown twice, ${s.self.half} moved between a pick and no preference${s.self.level ? `, and ${s.self.level} had no preference both times` : ''}.`);
+  if (s.self.steps != null) out.push(`- On the five-point scale a pair shown twice moved ${s.self.steps.toFixed(1)} steps on average.`);
+  if (s.self.of) out.push(`- The same pair shown twice, sides swapped: the same clip picked ${s.self.same} of ${s.self.of} times. Nobody can agree with a person more often than they agree with themselves.`);
   const [lo, hi] = s.firstSide.range;
   out.push(`- The first clip shown was picked ${s.firstSide.a} of ${s.firstSide.of} times${s.firstSide.of && (lo > 0.5 || hi < 0.5) ? ': **more than chance, so the side is steering the picks**' : ', within chance'}.`);
   if (s.between.of) out.push(`- Two people given the same pair picked the same clip ${s.between.same} of ${s.between.of} times.`);
@@ -727,13 +740,17 @@ h1{font-size:1.25rem;margin:4px 0 8px}p{margin:8px 0;max-width:66ch}
 .side video{display:block;width:100%;aspect-ratio:16/9;background:#000;object-fit:contain}
 .row{display:flex;gap:8px;padding:8px}
 button{appearance:none;border:1px solid var(--rule);background:#26262c;color:var(--ink);border-radius:9px;min-height:46px;padding:8px 14px;font:inherit;cursor:pointer;touch-action:manipulation}
-.row .pick{flex:2;font-weight:700}.row .wow{flex:1}
+.row{align-items:center}.row .name{flex:1;padding-left:6px;font-size:1.1rem}.row .wow{flex:1}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:12px}.scale button{padding:8px 2px;min-height:64px;line-height:1.2}.scale b{display:block;font-size:1.15rem}.scale span{font-size:.82rem}@media (max-width:480px){.scale{gap:5px}.scale span{font-size:.74rem}}
 button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#1a1206}
 button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.foot .grow{flex:1}
 .why{margin-top:12px}.why span{color:var(--dim);display:block;margin-bottom:6px}.why button{min-height:40px;padding:6px 12px;margin:0 6px 6px 0}
 .dim{color:var(--dim);font-size:.9rem}textarea{width:100%;min-height:140px;background:#0004;color:var(--ink);border:1px solid var(--rule);border-radius:8px;font:12px ui-monospace,Menlo,monospace}
 `;
+
+/** The five answers. Five because a landslide and a near miss are different news; the middle one is a real answer, not a way out. */
+const SCALE = [[1, 'A', 'by a lot'], [2, 'A', 'a little'], [3, 'No', 'preference'], [4, 'B', 'a little'], [5, 'B', 'by a lot']];
 
 /**
  * duels.html: one pair at a time, nothing sent anywhere. Both clips have to
@@ -753,10 +770,11 @@ export function duelPage(round) {
 <div class="bar"><span id="count"></span><i><b id="fill"></b></i></div>
 <section id="duel" hidden>
 <h1>Which would you stop and watch?</h1>
-<div class="two">${['a', 'b'].map(s => `<div class="side" data-side="${s}"><video playsinline controls preload="auto" loop aria-label="Clip ${s.toUpperCase()}"></video><div class="row"><button type="button" class="pick" disabled>${s.toUpperCase()} wins</button><button type="button" class="wow" aria-pressed="false">Wow</button></div></div>`).join('')}</div>
-<div class="why"><span>Why? (tap one or two, if you know)</span>${reasons.map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
-<div class="foot"><button type="button" id="back">Back</button><button type="button" id="tie" disabled>Can't choose</button><span class="grow dim" id="hint"></span><button type="button" id="next" disabled>Next</button></div>
-<p class="dim">Tap Wow on either clip if it made you go wow on its own, whichever one wins. Leave it off if it did not.</p>
+<div class="two">${['a', 'b'].map(s => `<div class="side" data-side="${s}"><video playsinline controls preload="auto" loop aria-label="Clip ${s.toUpperCase()}"></video><div class="row"><b class="name">${s.toUpperCase()}</b><button type="button" class="wow" aria-pressed="false">Wow</button></div></div>`).join('')}</div>
+<div class="scale" role="group" aria-label="How much do you prefer one?">${SCALE.map(([n, big, small]) => `<button type="button" class="pick" data-strength="${n}" aria-pressed="false" disabled><b>${n}</b><span>${big}<br>${small}</span></button>`).join('')}</div>
+<div class="why"><span>What decided it? (one, if you know)</span>${reasons.map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
+<div class="foot"><button type="button" id="back">Back</button><span class="grow dim" id="hint"></span><button type="button" id="next" disabled>Next</button></div>
+<p class="dim">Tap Wow on either clip if it made you go wow on its own, whichever one you prefer. Leave it off if it did not.</p>
 </section>
 <section id="end" hidden><h1>Done. Thank you.</h1><p id="said"></p><p><button type="button" id="save">Save picks.json</button> <button type="button" id="again">Look back over the picks</button></p><p class="dim">Then: <code>reelreader duel --score picks.json</code></p><details><summary>The file's text</summary><textarea id="dump" readonly></textarea></details></section>
 </main>
@@ -769,7 +787,7 @@ const SCRIPT = String.raw`
 (function(){
 var P=DATA.pairs,KEY='reelreader-duels:'+DATA.title+':'+DATA.seed+':'+P.length,picks={},at=0,played={a:0,b:0},$=function(s){return document.getElementById(s)};
 var store=window.duelStore||{load:function(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}},save:function(l){try{localStorage.setItem(KEY,JSON.stringify(l))}catch(e){}}};
-var sides={};document.querySelectorAll('.side').forEach(function(el){sides[el.dataset.side]={el:el,v:el.querySelector('video'),pick:el.querySelector('.pick'),wow:el.querySelector('.wow')}});
+var sides={};document.querySelectorAll('.side').forEach(function(el){sides[el.dataset.side]={el:el,v:el.querySelector('video'),wow:el.querySelector('.wow')}});
 function list(){return P.map(function(p){return picks[p.pair]}).filter(Boolean)}
 function done(d){return !!(d&&d.win)}
 function cur(){var p=P[at];return picks[p.pair]||(picks[p.pair]={pair:p.pair,a:p.a,b:p.b,wow:[],why:[]})}
@@ -778,8 +796,8 @@ function file(){return{reelreader:'duels',title:DATA.title,judge:'person',kind:'
 function need(){return Math.min(3,DATA.seconds/2)}
 function paint(){var n=list().filter(done).length;$('count').textContent=n+' of '+P.length;$('fill').style.width=100*n/P.length+'%';
   if(at>=P.length)return;var d=picks[P[at].pair]||{wow:[],why:[]},ready=done(d)||(played.a>=need()&&played.b>=need());
-  ['a','b'].forEach(function(s){var o=sides[s];o.pick.disabled=!ready;o.pick.setAttribute('aria-pressed',String(d.win===s));o.el.classList.toggle('picked',d.win===s);o.wow.setAttribute('aria-pressed',String((d.wow||[]).indexOf(s)>=0))});
-  $('tie').disabled=!ready;$('tie').setAttribute('aria-pressed',String(d.win==='tie'));$('next').disabled=!done(d);$('back').disabled=at===0;
+  ['a','b'].forEach(function(s){var o=sides[s];o.el.classList.toggle('picked',d.win===s);o.wow.setAttribute('aria-pressed',String((d.wow||[]).indexOf(s)>=0))});
+  document.querySelectorAll('[data-strength]').forEach(function(b){b.disabled=!ready;b.setAttribute('aria-pressed',String(d.strength===+b.dataset.strength))});$('next').disabled=!done(d);$('back').disabled=at===0;
   $('hint').textContent=ready?'':'Watch a little of both first';
   document.querySelectorAll('[data-why]').forEach(function(b){b.setAttribute('aria-pressed',String((d.why||[]).indexOf(b.dataset.why)>=0))})}
 function show(i){at=i;played={a:0,b:0};$('duel').hidden=i>=P.length;$('end').hidden=i<P.length;
@@ -792,9 +810,9 @@ function toggle(l,x){var i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1)}
   o.v.addEventListener('play',function(){last=o.v.currentTime;sides[s==='a'?'b':'a'].v.pause()});
   // Time really played: a drag along the bar is not watching.
   o.v.addEventListener('timeupdate',function(){var dt=o.v.currentTime-last;last=o.v.currentTime;if(dt>0&&dt<1){var was=played[s];played[s]+=dt;if(was<need()&&played[s]>=need())paint()}});
-  o.pick.onclick=function(){cur().win=s;keep()};o.wow.onclick=function(){toggle(cur().wow,s);keep()}});
-$('tie').onclick=function(){cur().win='tie';keep()};
-document.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){toggle(cur().why,b.dataset.why);keep()}});
+  o.wow.onclick=function(){toggle(cur().wow,s);keep()}});
+document.querySelectorAll('[data-strength]').forEach(function(b){b.onclick=function(){var d=cur(),n=+b.dataset.strength;d.strength=n;d.win=n<3?'a':n>3?'b':'tie';keep()}});
+document.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){var d=cur(),y=b.dataset.why;d.why=(d.why||[]).length===1&&d.why[0]===y?[]:[y];keep()}});
 $('next').onclick=function(){show(at+1)};$('back').onclick=function(){show(at-1)};$('again').onclick=function(){show(0)};
 $('save').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(file(),null,1)+'\n'],{type:'application/json'}));a.download='picks.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)};
 Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[]).forEach(function(d){if(P.some(function(p){return p.pair===d.pair&&p.a===d.a&&p.b===d.b}))picks[d.pair]=JSON.parse(JSON.stringify(d))});

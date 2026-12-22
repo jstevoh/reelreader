@@ -131,6 +131,13 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
   check('(e) a steady judge is not', !standingLines(s2).some(l => /side is steering/.test(l)) && s2.self.same === 3);
   check('(e) repeats stay out of the fit', s2.picks === 21, String(s2.picks));
   check('(e) a bar that always wins: the rate is low and the reason is named', s2.bar.won === 0 && s2.bar.rate.high < 0.35 && s2.why.lost[0].reason === 'movement' && s2.why.wonOf === 0, `${(s2.bar.rate.mid * 100).toFixed(0)}% (to ${(s2.bar.rate.high * 100).toFixed(0)}%), ${s2.why.lost[0].reason} ${s2.why.lost[0].n}`);
+  // The first repeat answered strongly the same way, the second level, the third turned round.
+  const how = plan.map((p, i) => ({ ...steady[i], strength: 1 })), rep = how.filter(p => p.repeat), of = q => how.find(p => !p.repeat && p.a === q.b && p.b === q.a);
+  for (const p of how) { p.strength = p.win === 'a' ? 1 : 5; }
+  Object.assign(rep[1], { win: 'tie', strength: 3 }); Object.assign(rep[2], { win: of(rep[2]).win, strength: of(rep[2]).win === 'a' ? 2 : 4 });
+  const s3 = scoreDuels({ clips: clipsE, picks: how }), l3 = standingLines(s3).join('\n');
+  check('(e) a repeat\'s strength is read with its sides swapped, and an answer that moved to no preference is said', s3.self.of === 2 && s3.self.same === 1 && s3.self.half === 1 && Math.abs(s3.self.steps - (0 + 2 + 3) / 3) < 1e-9 && /1 moved between a pick and no preference/.test(l3) && !/No pair was answered twice/.test(l3), JSON.stringify(s3.self));
+  check('(e) strength is counted beside the standing and changes no win in it', s3.strength.strong === 21 && JSON.stringify(s3.rows) === JSON.stringify(s2.rows), JSON.stringify(s3.strength));
   const two = scoreDuels({ clips: clipsE, picks: [...steady, ...steady.filter(p => !p.repeat).map((p, i) => ({ ...p, judge: 'q', win: i < 6 ? (p.win === 'a' ? 'b' : 'a') : p.win }))] });
   const samePairs = two.between;
   check('(e) two people are compared on the pairs they share', two.judges === 2 && samePairs.of >= 21 && samePairs.same < samePairs.of, `${samePairs.same} of ${samePairs.of}`);

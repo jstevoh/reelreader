@@ -201,7 +201,7 @@ candidate fault check.
 **Which one is more amazing: duels.** No number here says a film is amazing; people do.
 `reelreader duel mine/ --bar the-best-i-know/` makes `duels.html`: two clips at a time, the same
 length and loudness, no names, "which would you stop and watch?", a Wow button for each, and
-one tap for why. `duel --score picks.json` turns the picks into a standing with the range they
+one tap for what decided it. `duel --score picks.json` turns the picks into a standing with the range they
 leave open: the **bar win rate** (how often yours is picked over the best you know; 50% is a
 draw), the wow rate, what the bar wins on, and, with `--champion`, whether a new version has
 earned the old one's place.

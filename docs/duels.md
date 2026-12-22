@@ -29,6 +29,13 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
   loudness. Give versions of one thing the same music and start.
 - **Sound.** Two films on two songs are partly a duel of songs. `--mute` asks about the picture
   alone; leave the sound in when both sides play the same music or the fit to it is the question.
+- **Five answers.** From 1, A by a lot, through 3, no preference, to 5, B by a lot. A landslide and
+  a near miss are different news to a [model of your taste](taste.md): made people answering 40
+  pairs this way taught it enough for 91.0% of unseen pairs, against 88.7% from plain wins. The
+  file keeps `strength` beside the `win` it amounts to, so older rounds still score, and in the
+  standing a strong pick is still one win.
+- **One reason.** "What decided it?" takes one answer. When it took several, the first person to
+  use it tapped detail, movement and shapes on nearly every winner, which says "I liked it".
 - **How many picks.** Ten to sixteen a sitting. Over 16 direct picks a version chosen three times
   in four replaces the champion 80% of the time, and one no better slips in 10% of the time.
 - **Say nothing first.** The page hides names until the picks are saved. So should you.

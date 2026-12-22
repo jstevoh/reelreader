@@ -202,8 +202,11 @@ misreads on liquid footage. In order within each group, groups in order.
   - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
     14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of.
     Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
-  - **R-307** `duel --score` says "no pair was answered twice" when a repeat was answered "can't
-    choose": a win the first time and a tie the second is an answer that moved, and should say so.
+  - ~~**R-307**~~ shipped (this PR): a repeat answered "no preference" was reported as "no pair was
+    answered twice"; the standing now says how many repeats moved to or from no preference.
+  - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several.
+    On made people, 40 graded answers taught the taste model 91.0% of 3600 unseen pairs, plain wins
+    88.7%. Open: whether real graded picks do the same, checked when 30 are in.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of
