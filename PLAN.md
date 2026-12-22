@@ -213,11 +213,15 @@ misreads on liquid footage. In order within each group, groups in order.
     macro close-up against a whole plate and the macro film won 87% of them; without those the model
     guesses 26 of 37 held-out pairs, 0.95 bits, where with them it guessed 27 of 53, 1.01. With
     room shots apart as well, which the person asked for, 20 of 30, 0.97: a lead, not a result.
-  - **R-310** what the lens and the film do to a picture. The person finds worn lenses, old film and
-    very sharp close-ups more interesting. On 63 duels sharpness as a number adds nothing once macro
-    is apart (14 of 28), and films from the 1960s won 47% of 16. Clips that differ in everything
-    cannot answer it, so the same clips are shown clean and through a worn lens or old film. If the
-    worn ones win, reelreader gets a read of it: edge softness, fringing, grain, glow, dark corners.
+  - ~~**R-310**~~ answered, nothing to build: what the lens and the film do to a picture. The person
+    said worn lenses, old film and very sharp close-ups are more interesting. On 63 duels films from
+    the 1960s won 47% of 16 and sharpness as a number added nothing once macro was apart (14 of 28).
+    Clips that differ in everything cannot answer it, so seven looks were shown against themselves,
+    clean and through video filters. A worn lens (soft edges, fringing, glow) won 2 of 6 decided
+    pairs and old film (grain, dust, flicker, weave) 2 of 5; four of the seven clean wins were for
+    detail. "It might have won if it were more subtle", so film again on five looks: at 55% strength
+    it lost all 5, at 30% it won 1, lost 1 and could not be told in 3. No wows. A look laid over a
+    finished picture is not what draws them to old films. Tried and dropped: a worn-lens read.
   - **R-311** splits worth watching, from 51 pairs of one view, small groups: nearly colourless clips
     won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
     drops or ribbons were level. Label them in the next rounds. Perhaps to be kept apart like macro and
