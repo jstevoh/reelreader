@@ -190,6 +190,23 @@ misreads on liquid footage. In order within each group, groups in order.
     trained flow model.
   - **R-304** a plate slid or turned by hand reads as a glide: one rigid motion looks the same
     whoever makes it. An arrival smaller than a cell (4% of the width) is not seen.
+- ~~**R-301**~~ shipped (this PR): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
+  docs/taste.md), a Gaussian process on one person's picks over the movement read and a video
+  model's fingerprint of each clip (V-JEPA 2 ViT-L, MIT; DINOv2 base, Apache 2.0, for the look).
+  First result, one person: on 15 clips marked in one sitting it guessed pairs of unseen entries
+  56 of 68 from V-JEPA 2 alone, but marks shuffled among the shows and among the takes give 45 on
+  average and did as well 5 times in 60, and on the duels a month later every kind of evidence sat
+  at a coin (4 to 11 of 16).
+  - **R-305** the test that was promised: its guesses and the autorater's, both written down before
+    the person opens round two, scored on the same picks. If it is no better, it stops there.
+  - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
+    14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of.
+    Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
+  - ~~**R-307**~~ shipped (this PR): a repeat answered "no preference" was reported as "no pair was
+    answered twice"; the standing now says how many repeats moved to or from no preference.
+  - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several, or "other" in the person's words.
+    On made people, 40 graded answers taught the taste model 91.0% of 3600 unseen pairs, plain wins
+    88.7%. Open: whether real graded picks do the same, checked when 30 are in.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

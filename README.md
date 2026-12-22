@@ -201,7 +201,7 @@ candidate fault check.
 **Which one is more amazing: duels.** No number here says a film is amazing; people do.
 `reelreader duel mine/ --bar the-best-i-know/` makes `duels.html`: two clips at a time, the same
 length and loudness, no names, "which would you stop and watch?", a Wow button for each, and
-one tap for why. `duel --score picks.json` turns the picks into a standing with the range they
+one tap for what decided it. `duel --score picks.json` turns the picks into a standing with the range they
 leave open: the **bar win rate** (how often yours is picked over the best you know; 50% is a
 draw), the wow rate, what the bar wins on, and, with `--champion`, whether a new version has
 earned the old one's place.
@@ -213,6 +213,9 @@ answer the same pairs, each asked both ways round, and writes its own standing a
 on 16 of 22 pairs that way, and on 11 of 24 without. It is not yet proven: on a later round it
 always took the reference clip. Its picks never mix with yours; the score
 says how often the two agree. How to run a round and climb with it: [docs/duels.md](docs/duels.md).
+`reelreader taste` learns from your picks, to
+guess the next round before you see it and to choose which pairs to ask; it says each time how
+well it guesses, which so far is not well: [docs/taste.md](docs/taste.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face

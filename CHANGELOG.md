@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+`reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
+from their duels, guesses a new round before they see it, and names the pairs it would learn the
+most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
+`--plan pairs.json`. It says every time how it did on entries it had not seen judged. On the one
+person tried so far that is a coin's score, so it is not for sorting anything yet.
+
+**Duels on five points** (PLAN R-308, docs/duels.md): each pair is answered from 1, A by a lot, to 5,
+B by a lot, with 3 for no preference, in place of "A wins", "B wins" and "Can't choose". Picks gain
+`strength` (1 to 5) and keep `win`, so older rounds still score and score alike. "What decided it?"
+takes one reason, not several, or "other" and a line in the person's own words (`note`). The standing says how strong the picks were, and how far a pair shown
+twice moved, a move to no preference included (R-307).
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.
