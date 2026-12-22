@@ -36,6 +36,7 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
   standing a strong pick is still one win.
 - **One reason.** "What decided it?" takes one answer. When it took several, the first person to
   use it tapped detail, movement and shapes on nearly every winner, which says "I liked it".
+  "Other" opens a box for their own words, kept as `note` and printed in the standing with its pair.
 - **How many picks.** Ten to sixteen a sitting. Over 16 direct picks a version chosen three times
   in four replaces the champion 80% of the time, and one no better slips in 10% of the time.
 - **Say nothing first.** The page hides names until the picks are saved. So should you.

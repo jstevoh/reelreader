@@ -11,7 +11,7 @@ person tried so far that is a coin's score, so it is not for sorting anything ye
 **Duels on five points** (PLAN R-308, docs/duels.md): each pair is answered from 1, A by a lot, to 5,
 B by a lot, with 3 for no preference, in place of "A wins", "B wins" and "Can't choose". Picks gain
 `strength` (1 to 5) and keep `win`, so older rounds still score and score alike. "What decided it?"
-takes one reason, not several. The standing says how strong the picks were, and how far a pair shown
+takes one reason, not several, or "other" and a line in the person's own words (`note`). The standing says how strong the picks were, and how far a pair shown
 twice moved, a move to no preference included (R-307).
 
 ## 0.7.0 (2026-12-22)

@@ -135,9 +135,11 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
   const how = plan.map((p, i) => ({ ...steady[i], strength: 1 })), rep = how.filter(p => p.repeat), of = q => how.find(p => !p.repeat && p.a === q.b && p.b === q.a);
   for (const p of how) { p.strength = p.win === 'a' ? 1 : 5; }
   Object.assign(rep[1], { win: 'tie', strength: 3 }); Object.assign(rep[2], { win: of(rep[2]).win, strength: of(rep[2]).win === 'a' ? 2 : 4 });
+  how[0].why = ['other']; how[0].note = ' the way  it breathes ';
   const s3 = scoreDuels({ clips: clipsE, picks: how }), l3 = standingLines(s3).join('\n');
   check('(e) a repeat\'s strength is read with its sides swapped, and an answer that moved to no preference is said', s3.self.of === 2 && s3.self.same === 1 && s3.self.half === 1 && Math.abs(s3.self.steps - (0 + 2 + 3) / 3) < 1e-9 && /1 moved between a pick and no preference/.test(l3) && !/No pair was answered twice/.test(l3), JSON.stringify(s3.self));
   check('(e) strength is counted beside the standing and changes no win in it', s3.strength.strong === 21 && JSON.stringify(s3.rows) === JSON.stringify(s2.rows), JSON.stringify(s3.strength));
+  check('(e) a reason in the person\'s own words is printed with the pair it was about', s3.notes.length === 1 && l3.includes(`**${s3.notes[0].won}** over ${s3.notes[0].lost}: "the way it breathes"`) && !/In their own words/.test(standingLines(s2).join('\n')), JSON.stringify(s3.notes));
   const two = scoreDuels({ clips: clipsE, picks: [...steady, ...steady.filter(p => !p.repeat).map((p, i) => ({ ...p, judge: 'q', win: i < 6 ? (p.win === 'a' ? 'b' : 'a') : p.win }))] });
   const samePairs = two.between;
   check('(e) two people are compared on the pairs they share', two.judges === 2 && samePairs.of >= 21 && samePairs.same < samePairs.of, `${samePairs.same} of ${samePairs.of}`);

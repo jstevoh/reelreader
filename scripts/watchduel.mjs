@@ -622,6 +622,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
   // The round's own checks.
   const named = (p, set) => { const id = pairId(p.a, p.b), o = set.find(x => pairId(x.a, x.b) === id && x.judge === p.judge); return o ?? null; };
   const reps = people.filter(p => p.repeat).map(p => [p, named(p, first)]).filter(([, o]) => o), both = reps.filter(([p, o]) => winner(p) && winner(o));
+  const notes = first.filter(p => typeof p.note === 'string' && p.note.trim()).map(p => ({ pair: p.pair ?? '', won: winner(p), lost: winner(p) ? (p.win === 'a' ? p.b : p.a) : null, a: p.a, b: p.b, note: p.note.trim().replace(/\s+/g, ' ').slice(0, 200) }));
   // A repeat has its sides swapped, so its strength reads backwards: 5 the second time agrees with 1 the first.
   const steps = reps.filter(([p, o]) => p.strength && o.strength).map(([p, o]) => Math.abs((p.a === o.a ? p.strength : 6 - p.strength) - o.strength));
   const self = { of: both.length, same: both.filter(([p, o]) => winner(p) === winner(o)).length, asked: reps.length, level: reps.filter(([p, o]) => !winner(p) && !winner(o)).length, half: reps.filter(([p, o]) => !winner(p) !== !winner(o)).length, steps: steps.length ? steps.reduce((x, y) => x + y, 0) / steps.length : null };
@@ -654,7 +655,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
   const losses = lossList(clips, first, picks.filter(p => p.kind === 'model')), gaps = pairGaps(clips, first);
   const asked = by ? first.filter(p => p.asks) : [], sideAsks = asked.flatMap(p => p.asks).filter(x => x !== 'tie');
   const auto = by ? { judge: by, trust: agreement(persons, first, clips), flipped: asked.filter(p => p.flipped).length, asked: asked.length, firstPicked: sideAsks.filter(x => x === 'first').length, asks: sideAsks.length } : null;
-  return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, strength, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
+  return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, strength, notes, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
 }
 
 const pct = x => `${Math.round(x * 100)}%`;
@@ -703,6 +704,7 @@ export function standingLines(s) {
     if (!sure.length) out.push('- No measure told winners from losers better than shuffled figures do.');
     out.push('', `${s.gaps.tried} measures were tried and ${s.gaps.expected} would get here by chance: something to test in a round made on purpose, not a target.`, '');
   }
+  if (s.notes?.length) out.push('## In their own words', '', ...s.notes.map(n => `- ${n.won ? `**${n.won}** over ${n.lost}` : `${n.a} and ${n.b}, level`}: "${n.note}"`), '');
   out.push('## How far to trust the round', '');
   if (s.auto) {
     const a = s.auto;
@@ -745,7 +747,7 @@ button{appearance:none;border:1px solid var(--rule);background:#26262c;color:var
 button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#1a1206}
 button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.foot .grow{flex:1}
-.why{margin-top:12px}.why span{color:var(--dim);display:block;margin-bottom:6px}.why button{min-height:40px;padding:6px 12px;margin:0 6px 6px 0}
+.why{margin-top:12px}.why span{color:var(--dim);display:block;margin-bottom:6px}.why input{display:block;width:100%;max-width:560px;min-height:44px;padding:8px 12px;font:inherit;background:#0004;color:var(--ink);border:1px solid var(--rule);border-radius:9px}.why button{min-height:40px;padding:6px 12px;margin:0 6px 6px 0}
 .dim{color:var(--dim);font-size:.9rem}textarea{width:100%;min-height:140px;background:#0004;color:var(--ink);border:1px solid var(--rule);border-radius:8px;font:12px ui-monospace,Menlo,monospace}
 `;
 
@@ -772,7 +774,7 @@ export function duelPage(round) {
 <h1>Which would you stop and watch?</h1>
 <div class="two">${['a', 'b'].map(s => `<div class="side" data-side="${s}"><video playsinline controls preload="auto" loop aria-label="Clip ${s.toUpperCase()}"></video><div class="row"><b class="name">${s.toUpperCase()}</b><button type="button" class="wow" aria-pressed="false">Wow</button></div></div>`).join('')}</div>
 <div class="scale" role="group" aria-label="How much do you prefer one?">${SCALE.map(([n, big, small]) => `<button type="button" class="pick" data-strength="${n}" aria-pressed="false" disabled><b>${n}</b><span>${big}<br>${small}</span></button>`).join('')}</div>
-<div class="why"><span>What decided it? (one, if you know)</span>${reasons.map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
+<div class="why"><span>What decided it? (one, if you know)</span>${[...reasons, 'other'].map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}<input id="note" type="text" maxlength="200" placeholder="In your own words (optional)" aria-label="What decided it, in your own words" hidden></div>
 <div class="foot"><button type="button" id="back">Back</button><span class="grow dim" id="hint"></span><button type="button" id="next" disabled>Next</button></div>
 <p class="dim">Tap Wow on either clip if it made you go wow on its own, whichever one you prefer. Leave it off if it did not.</p>
 </section>
@@ -799,7 +801,8 @@ function paint(){var n=list().filter(done).length;$('count').textContent=n+' of 
   ['a','b'].forEach(function(s){var o=sides[s];o.el.classList.toggle('picked',d.win===s);o.wow.setAttribute('aria-pressed',String((d.wow||[]).indexOf(s)>=0))});
   document.querySelectorAll('[data-strength]').forEach(function(b){b.disabled=!ready;b.setAttribute('aria-pressed',String(d.strength===+b.dataset.strength))});$('next').disabled=!done(d);$('back').disabled=at===0;
   $('hint').textContent=ready?'':'Watch a little of both first';
-  document.querySelectorAll('[data-why]').forEach(function(b){b.setAttribute('aria-pressed',String((d.why||[]).indexOf(b.dataset.why)>=0))})}
+  document.querySelectorAll('[data-why]').forEach(function(b){b.setAttribute('aria-pressed',String((d.why||[]).indexOf(b.dataset.why)>=0))});
+  var own=(d.why||[])[0]==='other';$('note').hidden=!own;if(document.activeElement!==$('note'))$('note').value=own&&d.note||''}
 function show(i){at=i;played={a:0,b:0};$('duel').hidden=i>=P.length;$('end').hidden=i<P.length;
   ['a','b'].forEach(function(s){var v=sides[s].v;v.pause();if(i<P.length){v.src=DATA.clips[P[i][s]].video;v.load()}else v.removeAttribute('src')});
   if(i>=P.length){var n=list().filter(done).length;$('said').textContent=n+' of '+P.length+' pairs picked.';$('dump').value=JSON.stringify(file(),null,1)}
@@ -812,8 +815,11 @@ function toggle(l,x){var i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1)}
   o.v.addEventListener('timeupdate',function(){var dt=o.v.currentTime-last;last=o.v.currentTime;if(dt>0&&dt<1){var was=played[s];played[s]+=dt;if(was<need()&&played[s]>=need())paint()}});
   o.wow.onclick=function(){toggle(cur().wow,s);keep()}});
 document.querySelectorAll('[data-strength]').forEach(function(b){b.onclick=function(){var d=cur(),n=+b.dataset.strength;d.strength=n;d.win=n<3?'a':n>3?'b':'tie';keep()}});
-document.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){var d=cur(),y=b.dataset.why;d.why=(d.why||[]).length===1&&d.why[0]===y?[]:[y];keep()}});
-$('next').onclick=function(){show(at+1)};$('back').onclick=function(){show(at-1)};$('again').onclick=function(){show(0)};
+document.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function(){var d=cur(),y=b.dataset.why;d.why=(d.why||[]).length===1&&d.why[0]===y?[]:[y];if(d.why[0]!=='other')delete d.note;keep();if(d.why[0]==='other')$('note').focus()}});
+// Kept a moment after the typing stops, and at once on leaving the box, so that Next never loses the last words.
+var noteWait=0;function noteKeep(){clearTimeout(noteWait);if(at>=P.length)return;var d=cur(),t=$('note').value.trim();if((d.why||[])[0]!=='other'||t===(d.note||''))return;if(t)d.note=t;else delete d.note;keep()}
+$('note').oninput=function(){clearTimeout(noteWait);noteWait=setTimeout(noteKeep,700)};$('note').onchange=noteKeep;$('note').onblur=noteKeep;$('note').onkeydown=function(e){if(e.key==='Enter')$('note').blur()};
+$('next').onclick=function(){noteKeep();$('note').blur();show(at+1)};$('back').onclick=function(){noteKeep();$('note').blur();show(at-1)};$('again').onclick=function(){show(0)};
 $('save').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(file(),null,1)+'\n'],{type:'application/json'}));a.download='picks.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)};
 Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[]).forEach(function(d){if(P.some(function(p){return p.pair===d.pair&&p.a===d.a&&p.b===d.b}))picks[d.pair]=JSON.parse(JSON.stringify(d))});
   var i=0;while(i<P.length&&done(picks[P[i].pair]))i++;show(i)});

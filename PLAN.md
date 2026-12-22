@@ -204,7 +204,7 @@ misreads on liquid footage. In order within each group, groups in order.
     Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
   - ~~**R-307**~~ shipped (this PR): a repeat answered "no preference" was reported as "no pair was
     answered twice"; the standing now says how many repeats moved to or from no preference.
-  - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several.
+  - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several, or "other" in the person's words.
     On made people, 40 graded answers taught the taste model 91.0% of 3600 unseen pairs, plain wins
     88.7%. Open: whether real graded picks do the same, checked when 30 are in.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
