@@ -3,7 +3,7 @@
  * and answered with numbers (PLAN R-270).
  *
  *   reelreader duel <contenders> [--bar <reference clips>] [--champion ENTRY]
- *                   [--pairs 16] [--seconds 20] [--picks picks.json] [--out DIR]
+ *                   [--pairs 16] [--seconds 20] [--mute] [--picks picks.json] [--out DIR]
  *   reelreader duel --score picks.json [more-picks.json ...] [--champion ENTRY] [--out DIR]
  *
  * Why. Every other read here measures a film; none can say it is amazing. The
@@ -26,6 +26,10 @@
  * clips still has a winner; the wow is what stops a team climbing a molehill.
  * And one tap for why, from a short list, because a loss says a clip is worse
  * and only the reason says what to work on.
+ *
+ * `--mute` leaves the sound out. A film's music is half of why it moves people, so
+ * a contender on one song against a bar film on another is partly a duel of songs;
+ * to ask about the picture alone, take it out of both.
  *
  * Entries and clips. What competes is an entry (a look, a version, a film);
  * what is watched is a clip of it. `glow--1.mp4` and `glow--2.mp4` are two
@@ -284,8 +288,9 @@ function lengthOf(ff, file) {
  * Liquid loses its fine detail first when squeezed, so it gets 6 Mbit/s,
  * not the rating page's.
  */
-function cutClip(ff, c, seconds, out) {
+function cutClip(ff, c, seconds, out, mute = false) {
   const len = lengthOf(ff, c.file);
+  if (mute) len.audio = false;
   const from0 = c.from ?? 0, span = Math.min(c.span ?? len.seconds, len.seconds - from0);
   const take = Math.min(seconds, span), from = from0 + (span - take) / 2;
   const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
@@ -327,7 +332,7 @@ picked what they did. Your picks never enter the standing.
 `;
 
 /** Make the round: clips cut and renamed blind, duels.html, duels.json and the model judge's sheets. */
-export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true }) {
+export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false }) {
   const clips = [...duelClips(source, 'contender'), ...(bar ? duelClips(bar, BAR) : [])];
   const twice = clips.map(c => c.key).filter((k, i, all) => all.indexOf(k) !== i);
   if (twice.length) throw new Error(`duel: two clips are called ${[...new Set(twice)].join(', ')}; rename one`);
@@ -341,11 +346,11 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   order.forEach((c, i) => {
     c.video = `v/${String(i + 1).padStart(2, '0')}.mp4`;
-    c.cut = cutClip(ff, c, seconds, path.join(out, c.video));
+    c.cut = cutClip(ff, c, seconds, path.join(out, c.video), mute);
   });
   const uneven = order.filter(c => Math.abs(c.cut.seconds - seconds) > 0.5);
   const round = {
-    reelreader: 'duels', title: title || path.basename(path.resolve(source)), seconds, seed, ...(champion ? { champion } : {}),
+    reelreader: 'duels', title: title || path.basename(path.resolve(source)), seconds, seed, ...(mute ? { mute } : {}), ...(champion ? { champion } : {}),
     clips: Object.fromEntries(shown.map(c => [c.key, { entry: c.entry, group: c.group, title: c.title, video: c.video, from: c.cut.from, seconds: c.cut.seconds, ...(c.read ? { read: c.read } : {}) }])),
     pairs: plan,
   };
@@ -558,7 +563,7 @@ button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px soli
  */
 export function duelPage(round) {
   const clips = Object.fromEntries(Object.entries(round.clips).map(([k, c]) => [k, { ...c }]));
-  const data = { ...round, clips, reasons: REASONS };
+  const data = { ...round, clips }, reasons = REASONS.filter(x => x !== 'music' || !round.mute);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="generator" content="reelreader"><title>${esc(`Duels: ${round.title}`)}</title><style>${CSS}</style></head>
 <body><main>
@@ -566,7 +571,7 @@ export function duelPage(round) {
 <section id="duel" hidden>
 <h1>Which would you stop and watch?</h1>
 <div class="two">${['a', 'b'].map(s => `<div class="side" data-side="${s}"><video playsinline controls preload="auto" loop aria-label="Clip ${s.toUpperCase()}"></video><div class="row"><button type="button" class="pick" disabled>${s.toUpperCase()} wins</button><button type="button" class="wow" aria-pressed="false">Wow</button></div></div>`).join('')}</div>
-<div class="why"><span>Why? (tap one or two, if you know)</span>${REASONS.map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
+<div class="why"><span>Why? (tap one or two, if you know)</span>${reasons.map(x => `<button type="button" data-why="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
 <div class="foot"><button type="button" id="back">Back</button><button type="button" id="tie" disabled>Can't choose</button><span class="grow dim" id="hint"></span><button type="button" id="next" disabled>Next</button></div>
 <p class="dim">Tap Wow on either clip if it made you go wow on its own, whichever one wins. Leave it off if it did not.</p>
 </section>
@@ -617,12 +622,12 @@ Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[
 // ─── The command ─────────────────────────────────────────────────────────────
 
 const USAGE = `reelreader duel <folder | list.txt | batch folder> [--bar <folder | batch folder>] [--champion ENTRY]
-                [--pairs 16] [--seconds 20] [--picks picks.json] [--seed N] [--title TEXT] [--no-sheets] [--out DIR]
+                [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets] [--out DIR]
 reelreader duel --score picks.json [more.json ...] [--champion ENTRY] [--out DIR]`;
 
 /** `reelreader duel …`: returns the exit code. */
 export async function command(argv, { ff } = {}) {
-  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', score: [], sheets: true };
+  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', score: [], sheets: true, mute: false };
   const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed' };
   try {
     for (let i = 0; i < argv.length; i++) {
@@ -632,6 +637,7 @@ export async function command(argv, { ff } = {}) {
       else if (number[a]) { o[number[a]] = Number(value()); if (!(o[number[a]] > 0)) throw new Error(`duel: ${a} needs a number above 0`); }
       else if (a === '--picks') o.picks.push(value());
       else if (a === '--no-sheets') o.sheets = false;
+      else if (a === '--mute') o.mute = true;
       else if (a === '--score') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.score.push(argv[++i]); if (!o.score.length) throw new Error('duel: --score needs a picks.json'); }
       else if (a.startsWith('--')) throw new Error(`duel: unknown option ${a}\n${USAGE}`);
       else if (!o.source) o.source = a;

@@ -10,7 +10,7 @@ Blind side-by-side duels (PLAN R-270). New command `reelreader duel`, new weight
   watch, whether either wowed you, and why. `duel --score picks.json` prints the standing: the
   bar win rate, the wow rate, each entry's place with a 90% range, what the bar wins on, and with
   `--champion` whether a challenger replaces it. `--picks` makes the next round from what is
-  still unsettled.
+  still unsettled; `--mute` asks about the picture alone.
 - On made judges with a known taste: the true bar win rate falls inside the printed 90% range in
   51 of 60 rounds of 40 picks; a challenger no better than the champion is let in 10% of the
   time, one picked three times in four 80% of the time over 16 direct picks.

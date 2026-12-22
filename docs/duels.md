@@ -27,6 +27,8 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
   kind. Change at most two between rounds, or the figure moves because the bar did.
 - **Fair clips.** The page cuts the same length from the middle of each and sets the same
   loudness. Give versions of one thing the same music and start.
+- **Sound.** Two films on two songs are partly a duel of songs. `--mute` asks about the picture
+  alone; leave the sound in when both sides play the same music or the fit to it is the question.
 - **How many picks.** Ten to sixteen a sitting. Over 16 direct picks a version chosen three times
   in four replaces the champion 80% of the time, and one no better slips in 10% of the time.
 - **Say nothing first.** The page hides names until the picks are saved. So should you.

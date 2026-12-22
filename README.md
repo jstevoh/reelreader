@@ -159,7 +159,7 @@ reelreader <file> --subs clip.srt           # a transcript for the story brief a
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
-reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--picks picks.json]   # a blind side-by-side page
+reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
 reelreader duel --score picks.json [more.json]   # who wins, the bar win rate, and why
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying

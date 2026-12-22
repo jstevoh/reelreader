@@ -27,7 +27,7 @@
  *       may not at 13 of 22 or at 8 of 8;
  *   (g) end to end on made clips: the page's files are numbered and carry no
  *       source name, metadata included; a quiet and a loud clip leave within
- *       1.5 LU of each other; each cut is the length asked for; the picks file
+ *       1.5 LU of each other, and with --mute with no sound at all; each cut is the length asked for; the picks file
  *       scores from the command line; a clip in both sets, one entry alone, a
  *       bad picks file and an unknown flag each exit 2 with a reason.
  *
@@ -165,6 +165,9 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
   check('(g) the quiet and the loud clip leave equally loud', Math.abs(quiet.I - noisy.I) <= 1.5, `${quiet.I} and ${noisy.I} LUFS, made 30 dB apart`);
   check('(g) each cut is as long as asked for', near(+quiet.secs, 4, 0.15), `${quiet.secs} s`);
   check('(g) no title left in the file', !quiet.title, quiet.title || '');
+  const quietOut = path.join(tmp, 'muted'), { round: muted } = makeDuels({ source: ours, out: quietOut, ff, pairs: 1, seconds: 2, mute: true, sheets: false });
+  const streams = spawnSync(ff, ['-hide_banner', '-i', path.join(quietOut, Object.values(muted.clips)[0].video)], { encoding: 'utf8' }).stderr;
+  check('(g) --mute takes the sound out, and music off the reasons', !/Audio:/.test(streams) && /Video:/.test(streams) && !/data-why="music"/.test(fs.readFileSync(path.join(quietOut, 'duels.html'), 'utf8')) && /data-why="music"/.test(fs.readFileSync(path.join(out, 'duels.html'), 'utf8')));
   const html = fs.readFileSync(path.join(out, 'duels.html'), 'utf8'), seen = html.replace(/<title>[\s\S]*?<\/title>/, '').replace(/<script>[\s\S]*<\/script>/, '');
   check('(g) the page shows no clip\'s name', !/glow|tide|famous/i.test(seen) && !/<\/script>[\s\S]*<script/.test(html));
   const sheets = fs.readdirSync(path.join(out, 'judge')).filter(f => f.endsWith('.png'));
