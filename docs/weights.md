@@ -513,6 +513,26 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `movement`: how the liquid flows, camera or liquid, arrivals (`watchmovement.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `movement.followMin` | 0.3 | Under this share of the frame followed, the flow's lines are said to be a hint. |
+| `movement.moving` | 0.5 | A block moves over this many % of the width a second. |
+| `movement.rigid`, `movement.glideMin` | 0.6, 1 | The camera is given the motion when this share of the blocks obey one slide, zoom and turn, and that goes at least this fast (% of the width a second). |
+| `movement.near` | 0.2 | How near a block must be to that rule to obey it, as a share of its speed (never under 0.35% a second). |
+| `movement.steadySec` | 2 | How far on a field is compared with itself. |
+| `movement.words.speed` | 0.5, 2, 6, 15 | nearly still, slow, flowing, brisk, fast. |
+| `movement.words.alive` | 0.15, 0.4, 0.75 | hardly any, a part, much, nearly all of the frame. |
+| `movement.words.swirl`, `movement.words.oneWay` | 0.35, 0.6 | From here it swirls; from here it goes mostly one way. |
+| `movement.words.steady` | 0.35, 0.7 | always changing its course, changing slowly, a standing current. |
+| `movement.words.breath` | 0.5, 1.2 | an even pace, some rise and fall, surges and rests (doublings of speed). |
+| `movement.arrive.cols` | 24 | Cells across the grid arrivals are read on. |
+| `movement.arrive.everySec`, `movement.arrive.skipSec`, `movement.arrive.backSec` | 0.5, 2, 10 | How often it looks (s), the last seconds left out, and how far back it remembers before them. |
+| `movement.arrive.reach` | 0.15 | How far away a like patch still counts as the same material moved, as a share of the width. |
+| `movement.arrive.differ` | 0.1 | How different in colour and roughness a patch must be to be new (a distance in 0 to 1 colour). |
+| `movement.arrive.share`, `movement.arrive.gapSec` | 0.04, 1.5 | An arrival is this share of the frame new at once; two closer than this many seconds are one. |
+
 ### `slow`: slow drifts, repeating cycles and chapters of the look (`watchslow.mjs`)
 
 Every bar is in steps, a step being a change of that measure a viewer would notice; see [slow.md](slow.md).
