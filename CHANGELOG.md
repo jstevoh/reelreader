@@ -19,6 +19,23 @@ weights section `slow`; `story.json` gains `chapters` and `slowLines`. Nothing e
 - The report has the section with its curves, and the story brief hands the chapters to whoever
   writes the critique.
 
+## 0.5.0 (2026-12-22)
+
+Blind side-by-side duels (PLAN R-270). New command `reelreader duel`, new weights section
+`duel`; no existing flag, export or design.json key changed.
+
+- `reelreader duel <contenders> --bar <reference clips>` writes `duels.html`, a page that shows
+  two unnamed clips at a time (same length, both at -16 LUFS), asks which one you would stop and
+  watch, whether either wowed you, and why. `duel --score picks.json` prints the standing: the
+  bar win rate, the wow rate, each entry's place with a 90% range, what the bar wins on, and with
+  `--champion` whether a challenger replaces it. `--picks` makes the next round from what is
+  still unsettled; `--mute` asks about the picture alone.
+- On made judges with a known taste: the true bar win rate falls inside the printed 90% range in
+  51 of 60 rounds of 40 picks; a challenger no better than the champion is let in 10% of the
+  time, one picked three times in four 80% of the time over 16 direct picks.
+- A model judge can answer from picture sheets. Its agreement with people is printed; its picks
+  never enter the standing.
+
 ## 0.4.2 (2026-12-21)
 
 The mode read's light cue gets a second way through, for one take only (PLAN 47x-16e). New

@@ -160,6 +160,8 @@ reelreader <file> --subs clip.srt           # a transcript for the story brief a
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
+reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
+reelreader duel --score picks.json [more.json]   # who wins, the bar win rate, and why
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -193,6 +195,16 @@ marks do as well, and writes every figure to `card-fit.json` for other programs.
 file may also be a list of rows (`[{ "key": …, "overall": … }]`), as a database exports it.
 `--notes` groups what the notes keep saying, and flags a theme on three clips or more as a
 candidate fault check.
+
+**Which one is more amazing: duels.** No number here says a film is amazing; people do.
+`reelreader duel mine/ --bar the-best-i-know/` makes `duels.html`: two clips at a time, the same
+length and loudness, no names, "which would you stop and watch?", a Wow button for each, and
+one tap for why. `duel --score picks.json` turns the picks into a standing with the range they
+leave open: the **bar win rate** (how often yours is picked over the best you know; 50% is a
+draw), the wow rate, what the bar wins on, and, with `--champion`, whether a new version has
+earned the old one's place. A model can judge the same pairs from the pictures in `judge/`; the
+score says how often it picks what people pick and never counts its picks. How to run a round
+and climb with it: [docs/duels.md](docs/duels.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face

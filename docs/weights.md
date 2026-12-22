@@ -255,6 +255,17 @@ length and rises (a config that breaks either is an error).
 | `design.steps.*` | colourfulness 15, coloured 0.15, hueSpread 0.2, warm 0.2, lumMean 0.08, rms 0.05, coherence 0.12, elongation 0.15, mirror 0.2, spread 0.06 | A design gap's just-noticeable step. |
 | `design.ratioStep` | 1.5 | The step of the scales (edge width, form scale, forms a frame), as a ratio. |
 
+### `duel`: blind side-by-side duels (`watchduel.mjs`)
+
+`reelreader duel` and `duel --score`.
+
+| Key | Default | What it does |
+|---|---|---|
+| `duel.priorSd` | 1.5 | How far apart entries of one set are expected to be, in log-odds. Smaller pulls an entry with few picks harder toward its set's level. |
+| `duel.keepP` | 0.9 | How likely a challenger must be the stronger before it replaces the champion (and under `1 - keepP` it is dropped). |
+| `duel.trustPairs` | 20 | Pairs a model judge must share with people before it may sort versions; the low end of its agreement must also be over a half. |
+| `duel.repeatEvery` | 8 | One pair in this many comes back with its sides swapped. |
+
 ### `ending`: the loop seam and how a clip ends (`watchending.mjs`)
 
 | Key | Default | What it does |
