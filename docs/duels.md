@@ -67,9 +67,9 @@ ways, or it is a tie. It stops and starts again where it left off.
   marked, then a round of new clips they duelled a month later, with the judge taught only from
   the first set. Ties are left out:
 
-| Judge | Two versions, first set | Version against a real show, first set | Two versions, new round | Version against the bar, new round |
+| Judge | Two versions, first set | A real show in the pair, first set | Two versions, new round | Version against the bar, new round |
 |---|---|---|---|---|
-| Asked cold | 11 of 24 | 8 of 22 | 0 of 3 | 9 of 13 |
+| Asked cold | 11 of 24 | 8 of 22 | 1 of 3 | 8 of 13 |
 | Shown that person's taste | 16 of 22 | 19 of 24 | 2 of 2 | 9 of 13 |
 
   Teaching it helped between versions on the first set (16 of 22, range about 52% to 87%). On the
