@@ -18,6 +18,11 @@ twice moved, a move to no preference included (R-307).
 clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
 and the taste model does not learn from picks across them. Without the file nothing changes.
 
+**Kinds of movement at once** (PLAN R-314). New module `scripts/watchkinds.mjs`, weights section
+`kinds`, design.json `movement.kinds` and a line in the summary and report: how much of the frame
+is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and
+whether the regions head the same way at the same speed.
+
 **Blinking detail** (PLAN R-312). New module `scripts/watchblink.mjs`, weights section `blink`,
 design.json `blink`, a summary line, and a report section when something is found: rims, thin lines
 and small spots that go light and dark in step, one to five times a second, while the picture's

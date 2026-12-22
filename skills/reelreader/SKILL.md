@@ -240,7 +240,8 @@ The movement lines (summary, report's Movement, design.json `movement`) say how 
 much of the frame, how fast, swirling or not, one way or many, a standing current or one that
 keeps changing, an even pace or one that surges and rests; then whether the whole picture glides
 (a camera, or a plate moved by hand) or the liquid does it; then when something new appears
-inside a shot, and the longest wait for it. Where the line says little of the frame could be
+inside a shot, and the longest wait for it. The kinds line says how many sorts of movement
+share the frame at once (sliding, turning, spreading, stretching, breaking up, still). Where the line says little of the frame could be
 followed, watch the clip before saying how it flows. None of it says the movement is good.
 The blinking detail line (summary, design.json `blink`; a report section when something blinks)
 says whether rims, thin lines or small spots go light and dark in step at an even rate while the

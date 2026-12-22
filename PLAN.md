@@ -240,6 +240,14 @@ misreads on liquid footage. In order within each group, groups in order.
   key frames' rate (the encoder's own pulse, found by the made clips).
 - **R-313** spots that blink out of step with each other: they cancel in the whole frame, and in a tile
   one blinking bubble could not be told from one passing. Needs the bubble followed.
+- ~~**R-314**~~ shipped (this PR): kinds of movement at once (`scripts/watchkinds.mjs`). Notes in round
+  two praised "two different types of movement" and "movement that is not just flow", and the
+  movement read's medians over the frame could not tell a plate that slides here and turns there
+  from one that does the same all over. On 25 of the round's clips it runs from 1.1 to 3.2; the
+  version that won all its pairs has the most of the versions (2.8, 3.0), the one that lost all has
+  2.2 and 2.9, and against real shows the winner had more in 6 of 10. A description, not a score.
+  Tried and changed: kinds by energy alone (a whirl over half the frame read a tenth turning).
+  Not seen: two layers crossing in one place, which is the depth work's.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

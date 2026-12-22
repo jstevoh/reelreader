@@ -121,7 +121,7 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 - `summary.md` and `stats.tsv`: brightness, dark share, saturation, motion and loudness per
   frame; a design read (palette, colourfulness, contrast, edge width, form scale, flow lines,
   symmetry, composition); a motion read (on-screen speed, how much is the camera, zoom, roll,
-  how long a view holds); a movement read (how the liquid flows, whether it or the camera is
+  how long a view holds); a movement read (how the liquid flows, how many kinds of movement run at once, whether it or the camera is
   moving, and how often something new appears); rims and spots that blink in step, and how fast; a slow-change read (what drifts, what swings round at an even period
   like an LFO, and the chapters where the look changes and comes back, [docs/slow.md](docs/slow.md)); how motion follows the sound; the overall arc in words, each word
   with the number that chose it and its source in film, design or colour theory.

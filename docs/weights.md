@@ -513,6 +513,17 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `kinds`: how many kinds of movement run at once (`watchkinds.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `kinds.still` | 0.5 | A region is still under this speed (% of the width a second). |
+| `kinds.grain` | 0.35 | How far block matches wander on their own (% of the width a second), taken off what counts as breaking up. |
+| `kinds.reach` | 20 | A region turns, spreads or stretches when the point it does so about is this near (% of the width). |
+| `kinds.minBlocks`, `kinds.minRegions` | 15, 4 | A region needs this many of its 25 blocks followed, and a moment this many regions. |
+| `kinds.words.kinds` | 1.4, 2.1, 2.8 | one, mostly one, about two, three or more kinds at once. |
+| `kinds.words.ways`, `kinds.words.pace` | 0.35, 1 | From here regions head different ways, and at different speeds (doublings between the quick and the slow). |
+
 ### `movement`: how the liquid flows, camera or liquid, arrivals (`watchmovement.mjs`)
 
 | Key | Default | What it does |
