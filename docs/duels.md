@@ -43,14 +43,57 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
 5. **Keep or drop** by the score, and write the losses down: they are what stops the same idea
    being tried again in a month.
 
-## A model as a judge
+## The autorater
 
-`judge/` beside the page holds each pair as pictures and a brief. A model that answers it gets
-one line in the standing: how often it picked what people picked. It may sort versions before a
-person sees them once the low end of that agreement is over a half across 20 pairs or more. Its
-picks never enter the standing, because a hill climbed on a model's taste is the model's hill.
-Published figures are a reason for care: a general vision-language model matched experts on video
-aesthetics about 60% of the time, where a coin gives 50 (arXiv 2604.28078).
+```sh
+reelreader duel looks/ --bar bar/ --judge claude --taste rated/ --reads    # make a round and rate it
+reelreader duel round-1 --judge claude --taste rated/ --reads              # or rate one already made
+reelreader duel --score picks.json round-1/judge/picks.json                # does it agree with you?
+```
+
+A model answers every pair, from the pictures and with no names, and you get a standing without
+waiting for a person. Each pair is asked twice with the sides swapped: a clip has to win both
+ways, or it is a tie. It stops and starts again where it left off.
+
+- **Who judges.** `claude` is the Claude Code command signed in on your machine, `ollama:MODEL` a
+  local model that can see, and anything else is a command of yours that is given the question
+  on its input and the pictures in its folder (their paths in `REELREADER_PICTURES`). It runs on
+  your account or your machine; reelreader has no key and sends nothing itself.
+- **`--taste` is what makes it yours.** It names a folder you have already judged: a round with
+  your `picks.json` saved in it, or clips with the `ratings.json` a rating page made. For each
+  pair the judge first sees four frames each of clips you thought most and least of (never
+  either entry of that pair) and is asked what *you* would pick.
+- **What it is worth so far.** One person, two sets: 48 pairs of 15 light-show clips they had
+  marked, then a round of new clips they duelled a month later, with the judge taught only from
+  the first set. Ties are left out:
+
+| Judge | Two versions, first set | A real show in the pair, first set | Two versions, new round | Version against the bar, new round |
+|---|---|---|---|---|
+| Asked cold | 11 of 24 | 8 of 22 | 1 of 3 | 8 of 13 |
+| Shown that person's taste | 16 of 22 | 19 of 24 | 2 of 2 | 9 of 13 |
+
+  Teaching it helped between versions on the first set (16 of 22, range about 52% to 87%). On the
+  new round it took the bar's clip in all 16 bar pairs and missed all four that the person gave
+  to a version. "Always the bar" also scores 9 of 13, so that round shows no taste at all.
+- **When to trust it.** Score its picks beside yours. Only pairs of **two versions** can earn it
+  the job of sorting versions: 20 or more, with the low end of its agreement over a half. The
+  score prints the bar pairs apart, beside what always taking the bar would have matched. Its
+  bar win rate is not yours: on that round it said 6% where the person's picks said 40%.
+- **Its picks never enter your standing**: a hill climbed on a model's taste is the model's hill.
+  Check it again every round, since what you like moves.
+- **What it cannot see.** Eighteen stills and a one-second burst: no sound, and motion only as
+  far as six frames show it.
+
+## Why a clip lost
+
+Every standing, yours or the autorater's, lists its losses. Each says what it lost to, the reason
+given, the autorater's own account with a time to look at, and (after `--reads`, which measures
+the round's clips) where the winner measured clearly differently. Below them, **what winners have
+more of** ranks the measures across all the pairs, each with how often shuffled picks do as well.
+
+Take the reason that repeats, not the one that reads best. An account written by a model is a
+description to check against the clip, and a measured difference is something the two clips
+differ in, which is not the same as why one lost. The next round, made to test it, decides.
 
 ## One person or many
 

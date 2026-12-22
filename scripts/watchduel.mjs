@@ -4,6 +4,7 @@
  *
  *   reelreader duel <contenders> [--bar <reference clips>] [--champion ENTRY]
  *                   [--pairs 16] [--seconds 20] [--mute] [--picks picks.json] [--out DIR]
+ *                   [--judge claude | ollama:MODEL | "COMMAND"] [--taste FOLDER] [--reads]
  *   reelreader duel --score picks.json [more-picks.json ...] [--champion ENTRY] [--out DIR]
  *
  * Why. Every other read here measures a film; none can say it is amazing. The
@@ -54,7 +55,8 @@
  * vision-language models pick the experts' choice on video aesthetics about
  * 60% of the time where a coin gives 50 (arXiv 2604.28078), so it earns a job,
  * sorting versions before a person looks, only when the low end of its
- * agreement clears a coin over `trustPairs` pairs. It never enters the
+ * agreement clears a coin over `trustPairs` pairs of two versions (pairs with
+ * the bar do not count toward it, see `agreement`). It never enters the
  * standing whatever it scores: a hill climbed on a model's taste is that
  * model's hill.
  *
@@ -62,14 +64,28 @@
  * in `repeatEvery` comes back later with its sides swapped, so the page
  * measures how often a person agrees with themselves, the ceiling for anyone
  * agreeing with them. A repeat is used for that alone, never twice in the fit.
+ *
+ * The autorater (R-290, watchjudge.mjs). `--judge` has a model answer the
+ * round. With no person's picks beside it `--score` prints an autorating: the
+ * same sum over the model's picks, headed as such, with how often that judge
+ * has matched people, or that nobody has checked. It is a way to sort many
+ * versions, still never a line in a person's standing.
+ *
+ * Losses (R-290). A rate says how far; a loss says where. Every contender's
+ * loss is listed with the clip that beat it, the reason tapped, a judge's
+ * account when it picked the same winner, and, when the clips were read
+ * (`--reads`, or a finished batch), what the two measure differently. Across
+ * the round, `gaps` asks which measures the winners have more of.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchItems, clipKeys } from './watchbatch.mjs';
+import { BATCH_RATE, batchItems, clipKeys } from './watchbatch.mjs';
+import { cardMetrics } from './watchcard.mjs';
 import { loadConfig } from './watchconfig.mjs';
-import { marksLeads } from './watchfit.mjs';
+import { asRatings, marksLeads } from './watchfit.mjs';
+import { judgeFrom, judgeRound } from './watchjudge.mjs';
 import { refName } from './watchrefs.mjs';
 import { esc } from './watchreport.mjs';
 import { defineWeights } from './watchweights.mjs';
@@ -368,6 +384,24 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
   return { round, out, uneven: uneven.map(c => c.key) };
 }
 
+/**
+ * Read each cut clip, so the score can say what a winner measures that a loser
+ * does not. The cut, not the source: the pick was about those twenty seconds.
+ */
+export async function readRound(dir, watchVideo, { quiet = false } = {}) {
+  const file = path.join(dir, 'duels.json'), round = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'duel-read-')), todo = Object.entries(round.clips).filter(([, c]) => !c.read);
+  try {
+    for (const [i, [, c]] of todo.entries()) {
+      if (!quiet) console.log(`reading ${i + 1} of ${todo.length}`);
+      try { c.read = cardMetrics(await watchVideo(path.join(dir, c.video), { out: path.join(tmp, String(i)), rate: BATCH_RATE, metricsOnly: true, report: false, quiet: true })); }
+      catch (e) { console.error(`duel: ${c.video} could not be read: ${e.message}`); }
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  fs.writeFileSync(file, JSON.stringify(round, null, 1) + '\n');
+  return round;
+}
+
 // ─── The score ───────────────────────────────────────────────────────────────
 
 /** One or more picks files as one list, each pick with its judge, its kind and its clips' names filled in from its pair. */
@@ -397,13 +431,124 @@ const q = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.rou
 const range = xs => { const s = [...xs].sort((x, y) => x - y); return { mid: q(s, 0.5), low: q(s, 0.05), high: q(s, 0.95) }; };
 
 /**
+ * Clips a person has judged, for `--taste`: `[{ entry, file, seconds, liking }]`.
+ * A round's folder with their picks.json in it gives each clip the strength
+ * its picks leave it (one win over a strong clip says more than one over a
+ * weak one); a folder of clips with a ratings.json gives the marks. Two
+ * folders are not on one scale, so each is put in ranks from 0 to 1.
+ */
+export function ratedClips(folder, ff) {
+  const dir = path.resolve(folder), at = f => path.join(dir, f), read = f => JSON.parse(fs.readFileSync(at(f), 'utf8'));
+  let clips;
+  if (fs.existsSync(at('duels.json'))) {
+    if (!fs.existsSync(at('picks.json'))) throw new Error(`duel: --taste ${folder}: save the person's picks.json in that round's folder first`);
+    const g = gatherPicks([read('picks.json'), { reelreader: 'duels', clips: read('duels.json').clips, picks: [] }]), picks = g.picks.filter(p => p.kind !== 'model' && !p.repeat);
+    const keys = [...new Set(picks.flatMap(p => [p.a, p.b]))];
+    if (!keys.length) throw new Error(`duel: --taste ${folder}: no picks by a person in its picks.json`);
+    const fit = fitStrengths(keys, picks.map(p => ({ a: p.a, b: p.b, y: p.win === 'a' ? 1 : p.win === 'b' ? 0 : 0.5 })), { groupOf: k => g.clips[k].group });
+    clips = keys.map(k => ({ entry: g.clips[k].entry, file: at(g.clips[k].video), seconds: g.clips[k].seconds, liking: fit.strength[k] }));
+  } else if (fs.existsSync(at('ratings.json'))) {
+    const marks = asRatings(read('ratings.json'));
+    clips = duelClips(dir, '').filter(c => Number.isFinite(marks[c.key]?.overall)).map(c => ({ entry: c.entry, file: c.file, seconds: lengthOf(ff, c.file).seconds, liking: marks[c.key].overall }));
+    if (!clips.length) throw new Error(`duel: --taste ${folder}: its ratings.json marks none of its clips`);
+  } else throw new Error(`duel: --taste ${folder}: neither a round with picks.json nor clips with ratings.json`);
+  const all = clips.map(c => c.liking);
+  return clips.map(c => ({ ...c, liking: (all.filter(x => x < c.liking).length + all.filter(x => x === c.liking).length / 2) / all.length }));
+}
+
+/**
+ * How often a model picked what people picked, over the pairs both were given.
+ *
+ * Counted apart: pairs inside one set (two versions), and pairs of a version
+ * against the bar. On the first real round a taught judge matched 11 of 15
+ * pairs, which read as a judge with the person's taste, until the pairs were
+ * looked at: it had taken the bar's clip in all 16 bar pairs, and missed all
+ * four the person gave to a version. "Always the bar" is right as often as the
+ * bar wins and knows nothing about versions, which is the job a judge is
+ * trusted with. So only the pairs inside a set can earn it that job, and the
+ * rule's own score is printed beside the judge's.
+ */
+function agreement(people, theirs, clips) {
+  const w = duelWeights(), byPair = new Map();
+  for (const p of people) if (winner(p) && !p.repeat) { const id = pairId(p.a, p.b); byPair.set(id, [...(byPair.get(id) ?? []), p]); }
+  let of = 0, same = 0;
+  const inside = { of: 0, same: 0 }, bar = { of: 0, same: 0, rule: 0, given: 0, asked: 0 };
+  for (const p of theirs) {
+    if (p.repeat || !winner(p)) continue;
+    const across = clips[p.a].group !== clips[p.b].group, tookBar = clips[winner(p)].group === BAR;
+    if (across) { bar.asked++; if (tookBar) bar.given++; }
+    const ps = byPair.get(pairId(p.a, p.b)) ?? [], votes = ps.filter(x => winner(x) === winner(p)).length;
+    if (!ps.length || votes * 2 === ps.length) continue; // people split evenly: no answer to match
+    const right = votes * 2 > ps.length, set = across ? bar : inside;
+    of++; set.of++; if (right) { same++; set.same++; }
+    if (across && right === tookBar) bar.rule++;
+  }
+  const [low, high] = wilson(same, of);
+  [inside.low, inside.high] = wilson(inside.same, inside.of);
+  return { of, same, low, high, inside, bar, screens: inside.of >= w.trustPairs && inside.low > 0.5 };
+}
+
+/** What an agreement is worth, in words: where it was earned, and what a rule that knows nothing would have scored. */
+function trustWords(t) {
+  const { inside: i, bar: b } = t, parts = [];
+  if (b.of) parts.push(`Against the bar it matched on ${b.same} of ${b.of}, where always taking the bar's clip matches on ${b.rule}${b.asked >= 5 && (b.given === b.asked || !b.given) ? `; it took ${b.given ? 'the bar\'s' : 'your'} clip every time, so those pairs say nothing of its taste` : ''}`);
+  parts.push(i.of ? `Between two of one set it matched on ${i.same} of ${i.of}` : 'It has not been checked on two of one set');
+  return `${t.screens ? 'better than a coin at telling versions apart, so use it to sort versions, and people to choose' : 'not yet shown to tell versions apart, so do not act on it'}. ${parts.join('. ')}`;
+}
+
+/**
+ * Which measures the winners have more (or less) of than the clips they beat.
+ * For each: over the pairs, how many times the winner's figure was the higher,
+ * as a share from -1 (always lower) to 1, and how often shuffling the clips'
+ * figures among them gives a share as far from zero. Shuffled, not a coin per
+ * pair: one clip sits in several pairs, so ten pairs are not ten facts, and a
+ * sign test over them called a chance difference real too often.
+ */
+export function pairGaps(clips, picks, { draws = 2000, min = 6 } = {}) {
+  const games = picks.filter(p => winner(p) && clips[p.a].read && clips[p.b].read).map(p => [winner(p), p.win === 'a' ? p.b : p.a]);
+  if (games.length < min) return null;
+  const keys = [...new Set(games.flat())], out = [], r = rng(271);
+  for (const m of new Set(keys.flatMap(k => Object.keys(clips[k].read)))) {
+    const v = new Map(keys.map(k => [k, clips[k].read[m]]).filter(([, x]) => typeof x === 'number' && Number.isFinite(x)));
+    const g = games.filter(([x, y]) => v.has(x) && v.has(y));
+    if (g.length < min || new Set(v.values()).size < 4) continue;
+    const share = at => g.reduce((s, [x, y]) => s + Math.sign(at.get(x) - at.get(y)), 0) / g.length;
+    const real = share(v), names = [...v.keys()], vals = [...v.values()];
+    let far = 0;
+    for (let d = 0; d < draws; d++) {
+      for (let i = vals.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
+      if (Math.abs(share(new Map(names.map((k, i) => [k, vals[i]])))) >= Math.abs(real) - 1e-12) far++;
+    }
+    const mean = i => g.reduce((s, x) => s + v.get(x[i]), 0) / g.length;
+    out.push({ measure: m, share: real, n: g.length, p: (far + 1) / (draws + 1), winners: mean(0), losers: mean(1) });
+  }
+  out.sort((x, y) => x.p - y.p || Math.abs(y.share) - Math.abs(x.share));
+  return { measures: out, tried: out.length, expected: Math.round(out.length * 0.5) / 10 };
+}
+
+/** Each contender's losses, with what is known of why. `heard` are the model picks an account may come from. */
+function lossList(clips, picks, heard) {
+  const spread = {};
+  for (const c of Object.values(clips)) for (const [k, x] of Object.entries(c.read ?? {})) if (typeof x === 'number' && Number.isFinite(x)) (spread[k] ??= []).push(x);
+  const sd = k => { const v = spread[k], m = v.reduce((s, x) => s + x, 0) / v.length; return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length); };
+  const sds = Object.fromEntries(Object.keys(spread).filter(k => spread[k].length >= 4).map(k => [k, sd(k)]).filter(([, x]) => x > 1e-9));
+  return picks.filter(winner).map(p => ({ p, to: winner(p), lost: p.win === 'a' ? p.b : p.a })).filter(({ lost }) => clips[lost].group !== BAR).map(({ p, to, lost }) => {
+    const said = p.weakest || p.has ? p : heard.find(h => pairId(h.a, h.b) === pairId(p.a, p.b) && winner(h) === to && (h.weakest || h.has));
+    const differs = Object.keys(sds).map(k => ({ measure: k, lost: clips[lost].read?.[k], to: clips[to].read?.[k] })).filter(d => Number.isFinite(d.lost) && Number.isFinite(d.to)).map(d => ({ ...d, sds: (d.to - d.lost) / sds[d.measure] })).filter(d => Math.abs(d.sds) >= 1).sort((x, y) => Math.abs(y.sds) - Math.abs(x.sds)).slice(0, 3);
+    return { pair: p.pair ?? '', entry: clips[lost].entry, lost, to, toBar: clips[to].group === BAR, why: p.why ?? [], ...(said ? { account: { judge: said.judge, ...(said.has ? { has: said.has } : {}), ...(said.weakest ? { weakest: said.weakest } : {}), ...(said.at != null ? { at: said.at } : {}) } } : {}), differs };
+  });
+}
+
+/**
  * The standing. `picks` and `clips` as gatherPicks returns them. Everything
  * the score says is in the returned object; standingLines puts it in words.
  */
-export function scoreDuels({ clips, picks, champion = '' }, { seed = 1 } = {}) {
+export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' } = {}) {
   const w = duelWeights();
-  const people = picks.filter(p => p.kind !== 'model'), first = people.filter(p => !p.repeat);
-  if (!first.length) throw new Error('duel: no picks by a person');
+  // `by` names a model judge to rate by, in a standing of its own (the autorating).
+  const persons = picks.filter(p => p.kind !== 'model'), people = by ? picks.filter(p => p.kind === 'model' && p.judge === by) : persons;
+  const first = people.filter(p => !p.repeat);
+  if (!first.length) throw new Error(by ? `duel: no picks by the model judge ${by}` : 'duel: no picks by a person');
   const E = k => clips[k].entry, G = new Map(Object.values(clips).map(c => [c.entry, c.group]));
   const entries = [...new Set(first.flatMap(p => [E(p.a), E(p.b)]))].sort();
   const isBar = e => G.get(e) === BAR;
@@ -467,14 +612,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1 } = {}) {
   for (const ps of byPair.values()) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (ps[i].judge !== ps[j].judge) { shared++; if (winner(ps[i]) === winner(ps[j])) agreed++; }
 
   const models = [...new Set(picks.filter(p => p.kind === 'model').map(p => p.judge))].map(judge => {
-    let of = 0, same = 0;
-    for (const p of picks.filter(x => x.kind === 'model' && x.judge === judge && !x.repeat && winner(x))) {
-      const ps = byPair.get(pairId(p.a, p.b)) ?? [], votes = ps.filter(x => winner(x) === winner(p)).length;
-      if (!ps.length || votes * 2 === ps.length) continue; // people split evenly: no answer to match
-      of++; if (votes * 2 > ps.length) same++;
-    }
-    const [low, high] = wilson(same, of);
-    return { judge, of, same, low, high, screens: of >= w.trustPairs && low > 0.5 };
+    return { judge, ...agreement(persons, picks.filter(p => p.kind === 'model' && p.judge === judge), clips) };
   });
 
   // Which measures follow the strengths, within the contenders and within the bar apart
@@ -488,21 +626,29 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1 } = {}) {
     return { key: r.entry, overall: r.strength, group: r.group, m };
   }).filter(x => Object.keys(x.m).length);
   const leads = items.length >= 5 ? marksLeads(items) : null;
-  return { picks: first.length, judges: judges.length, rows, bar, why, climb, self, firstSide, between: { of: shared, same: agreed }, models, leads };
+  const losses = lossList(clips, first, picks.filter(p => p.kind === 'model')), gaps = pairGaps(clips, first);
+  const asked = by ? first.filter(p => p.asks) : [], sideAsks = asked.flatMap(p => p.asks).filter(x => x !== 'tie');
+  const auto = by ? { judge: by, trust: agreement(persons, first, clips), flipped: asked.filter(p => p.flipped).length, asked: asked.length, firstPicked: sideAsks.filter(x => x === 'first').length, asks: sideAsks.length } : null;
+  return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
 }
 
 const pct = x => `${Math.round(x * 100)}%`;
+const fig = x => (Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2));
 const half = x => (Number.isInteger(x) ? String(x) : x.toFixed(1));
 
 /** The standing in words, as Markdown lines. */
 export function standingLines(s) {
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`, out = [];
+  if (s.auto) {
+    const { judge, trust: t } = s.auto;
+    out.push(`**This is an autorating**: the picks are the model judge "${judge}"'s, not a person's. ${t.of ? `It has picked what people picked on ${t.same} of ${plural(t.of, 'pair')} (95% range ${pct(t.low)} to ${pct(t.high)}): ${trustWords(t)}.` : 'Nobody has judged the same pairs, so how far to trust it is not known. Have a person answer the page and score both files.'}${/shown your taste$/.test(judge) ? '' : ' It was not shown what anyone likes (`--taste`), so expect it to know nothing of your taste.'} The ranges below say how far its own picks settle things, not how often it is wrong.`, '');
+  }
   if (s.bar) {
     const b = s.bar;
     out.push(`**Bar win rate ${pct(b.rate.mid)}** (90% range ${pct(b.rate.low)} to ${pct(b.rate.high)}): how often a contender is picked over a bar clip. Picked ${half(b.won)} of ${b.picks} times. 50% is a draw with the bar.`,
       `**Wow rate ${b.wowOf ? pct(b.wow / b.wowOf) : '–'}**: contenders wowed on ${b.wow} of ${plural(b.wowOf, 'showing')}.`, '');
   }
-  out.push(`${plural(s.picks, 'pick')} by ${plural(s.judges, 'person').replace('persons', 'people')}.`, '',
+  out.push(s.auto ? `${plural(s.picks, 'pair')} judged.` : `${plural(s.picks, 'pick')} by ${plural(s.judges, 'person').replace('persons', 'people')}.`, '',
     `| # | entry | set | picked | wow | ${s.bar ? 'against the bar (90% range) | ' : ''}chance it is the best of its set |`, `|---|---|---|---|---|${s.bar ? '---|' : ''}---|`);
   s.rows.forEach((r, i) => out.push(`| ${i + 1} | ${r.entry} | ${r.group} | ${half(r.won)} of ${r.shown} | ${r.wow} of ${r.wowOf} | ${s.bar ? `${r.barRate ? `${pct(r.barRate.mid)} (${pct(r.barRate.low)} to ${pct(r.barRate.high)})` : ''} | ` : ''}${r.top == null ? '' : pct(r.top)} |`));
   out.push('');
@@ -516,12 +662,33 @@ export function standingLines(s) {
   if (s.why.lost?.length) out.push(`**Why the bar won** (${plural(s.why.lostOf, 'loss').replace('losss', 'losses')}): ${list(s.why.lost)}. Work on the first of these.`);
   if (s.why.won?.length) out.push(`**Why ${s.bar ? 'a contender' : 'the pick'} won** (${plural(s.why.wonOf, 'win')}): ${list(s.why.won)}.`);
   if (s.why.lost?.length || s.why.won?.length) out.push('');
+  if (s.losses?.length) {
+    out.push('## The losses', '');
+    for (const l of [...s.losses].sort((x, y) => y.toBar - x.toBar || x.entry.localeCompare(y.entry))) {
+      const c = l.account, clock = c?.at == null ? '' : ` (see ${Math.floor(c.at / 60)}:${String(Math.floor(c.at % 60)).padStart(2, '0')})`;
+      out.push(`- **${l.lost}** lost to ${l.to}${l.why.length ? `, on ${l.why.join(' and ')}` : ''}.${c?.has ? ` The winner has: ${c.has.replace(/\.$/, '')}.` : ''}${c?.weakest ? ` Weakest here: ${c.weakest.replace(/\.$/, '')}${clock}.` : ''}${l.differs.length ? ` Measured: ${l.differs.map(d => `${d.measure} ${fig(d.lost)} against ${fig(d.to)}`).join(', ')}.` : ''}`);
+    }
+    if (s.losses.some(l => l.account)) out.push('', 'What the winner has and what is weakest are a model\'s account of pictures, given only where it picked the same winner. Open the clip at the time named before acting on one.');
+    out.push('');
+  }
+  if (s.gaps?.measures.length) {
+    const sure = s.gaps.measures.filter(m => m.p <= 0.05).slice(0, 6);
+    out.push('## What winners have more of', '');
+    for (const m of sure) out.push(`- ${m.measure}: ${m.share > 0 ? 'higher' : 'lower'} in the winner, ${fig(m.winners)} against ${fig(m.losers)} on average over ${plural(m.n, 'pair')} (p ${m.p.toFixed(3)})`);
+    if (!sure.length) out.push('- No measure told winners from losers better than shuffled figures do.');
+    out.push('', `${s.gaps.tried} measures were tried and ${s.gaps.expected} would get here by chance: something to test in a round made on purpose, not a target.`, '');
+  }
   out.push('## How far to trust the round', '');
+  if (s.auto) {
+    const a = s.auto;
+    if (a.asked) out.push(`- Every pair was asked twice with the sides swapped. It changed its pick with the side on ${a.flipped} of ${a.asked}, counted as ties. The first clip was picked in ${a.firstPicked} of ${a.asks} asks.`);
+    return out;
+  }
   out.push(s.self.of ? `- The same pair shown twice, sides swapped: the same clip picked ${s.self.same} of ${s.self.of} times. Nobody can agree with a person more often than they agree with themselves.` : '- No pair was answered twice, so how steady the picks are is not known.');
   const [lo, hi] = s.firstSide.range;
   out.push(`- The first clip shown was picked ${s.firstSide.a} of ${s.firstSide.of} times${s.firstSide.of && (lo > 0.5 || hi < 0.5) ? ': **more than chance, so the side is steering the picks**' : ', within chance'}.`);
   if (s.between.of) out.push(`- Two people given the same pair picked the same clip ${s.between.same} of ${s.between.of} times.`);
-  for (const m of s.models) out.push(`- The model judge "${m.judge}" picked what people picked on ${m.same} of ${plural(m.of, 'pair')} (95% range ${pct(m.low)} to ${pct(m.high)}): ${m.screens ? 'better than a coin, so it may sort versions before a person looks' : 'not yet shown to beat a coin, so do not let it sort anything'}. Its picks are not in the standing.`);
+  for (const m of s.models) out.push(`- The model judge "${m.judge}" picked what people picked on ${m.same} of ${plural(m.of, 'pair')} (95% range ${pct(m.low)} to ${pct(m.high)}): ${trustWords(m)}. Its picks are not in the standing.`);
   if (s.leads?.measures.length) {
     out.push('', '## Measures that follow the picks', '');
     for (const l of s.leads.measures.slice(0, 5)) out.push(`- ${l.measure}: rho ${l.rho.toFixed(2)} over ${l.n} entries, p ${l.p.toFixed(3)}`);
@@ -623,12 +790,14 @@ Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[
 
 const USAGE = `reelreader duel <folder | list.txt | batch folder> [--bar <folder | batch folder>] [--champion ENTRY]
                 [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets] [--out DIR]
+                [--judge claude | ollama:MODEL | "COMMAND"] [--taste FOLDER ...] [--jobs 4] [--reads]
+reelreader duel <a round's folder> --judge ...
 reelreader duel --score picks.json [more.json ...] [--champion ENTRY] [--out DIR]`;
 
 /** `reelreader duel …`: returns the exit code. */
 export async function command(argv, { ff } = {}) {
-  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', score: [], sheets: true, mute: false };
-  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed' };
+  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', score: [], sheets: true, mute: false, judge: '', jobs: 4, reads: false, taste: [] };
+  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out', '--judge': 'judge' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed', '--jobs': 'jobs' };
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
@@ -636,26 +805,53 @@ export async function command(argv, { ff } = {}) {
       if (text[a]) o[text[a]] = value();
       else if (number[a]) { o[number[a]] = Number(value()); if (!(o[number[a]] > 0)) throw new Error(`duel: ${a} needs a number above 0`); }
       else if (a === '--picks') o.picks.push(value());
+      else if (a === '--taste') o.taste.push(value());
       else if (a === '--no-sheets') o.sheets = false;
       else if (a === '--mute') o.mute = true;
+      else if (a === '--reads') o.reads = true;
       else if (a === '--score') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.score.push(argv[++i]); if (!o.score.length) throw new Error('duel: --score needs a picks.json'); }
       else if (a.startsWith('--')) throw new Error(`duel: unknown option ${a}\n${USAGE}`);
       else if (!o.source) o.source = a;
       else throw new Error(`duel: one set of contenders at a time (${o.source}, then ${a})`);
     }
     const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (o.score.length) {
-      const g = gatherPicks(o.score.map(read)), s = scoreDuels({ ...g, champion: o.champion || g.champion });
-      const lines = ['# The standing', '', ...standingLines(s)];
-      const out = path.resolve(o.out || path.dirname(o.score[0]));
+    // Each model judge gets a file of its own; a person's standing is never mixed with one.
+    const score = (files, dir) => {
+      const g = gatherPicks(files), given = { ...g, champion: o.champion || g.champion }, out = path.resolve(dir);
+      const people = g.picks.some(p => p.kind !== 'model' && !p.repeat), models = [...new Set(g.picks.filter(p => p.kind === 'model').map(p => p.judge))];
       fs.mkdirSync(out, { recursive: true });
-      fs.writeFileSync(path.join(out, 'standing.md'), lines.join('\n') + '\n');
-      fs.writeFileSync(path.join(out, 'standing.json'), JSON.stringify(s, null, 1) + '\n');
-      console.log([...lines, '', `duel: ${path.join(out, 'standing.md')}`].join('\n'));
+      const write = (name, title, s) => {
+        const lines = [`# ${title}`, '', ...standingLines(s)];
+        fs.writeFileSync(path.join(out, `${name}.md`), lines.join('\n') + '\n');
+        fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(s, null, 1) + '\n');
+        return [lines, path.join(out, `${name}.md`)];
+      };
+      const autos = models.map(m => write(`autorating${models.length > 1 ? `-${refName(m)}` : ''}`, `Autorating by ${m}`, scoreDuels(given, { by: m })));
+      const shown = people ? [write('standing', 'The standing', scoreDuels(given))] : autos;
+      if (!shown.length) throw new Error('duel: no picks in the file');
+      console.log([...shown.flatMap(([lines, f]) => [...lines, '', `duel: ${f}`]), ...(people ? autos.map(([, f]) => `the model's own rating: ${f}`) : [])].join('\n'));
       return 0;
-    }
+    };
+    if (o.score.length) return score(o.score.map(read), o.out || path.dirname(o.score[0]));
     if (!o.source) throw new Error(USAGE);
+    const reads = async dir => { await readRound(dir, (await import('./watch.mjs')).watchVideo); };
+    const judged = async dir => {
+      const judge = judgeFrom(o.judge, REASONS), res = await judgeRound(dir, judge, { reasons: REASONS, ff, taste, jobs: Math.max(1, Math.round(o.jobs)) });
+      for (const f of res.failed) console.error(`duel: ${f.pair} not judged: ${f.why}`);
+      return score([read(res.file)], path.join(dir, 'judge'));
+    };
+    if (o.taste.length && !o.judge) throw new Error('duel: --taste teaches a judge; name one with --judge');
     ff ??= (await import('./watch.mjs')).findFfmpeg();
+    // Before anything is cut or asked, so a wrong folder costs nothing.
+    const taste = o.taste.length ? o.taste.flatMap(f => ratedClips(f, ff)) : null;
+    // A round already made: judge it as it stands, or read its clips.
+    if (fs.existsSync(path.join(o.source, 'duels.json'))) {
+      const dir = path.resolve(o.source);
+      if (!o.judge && !o.reads) throw new Error('duel: that is a finished round; add --judge to have a model answer it, or --reads to measure its clips');
+      if (o.reads) await reads(dir);
+      return o.judge ? await judged(dir) : 0;
+    }
+    if (o.judge) { judgeFrom(o.judge, REASONS); if (!o.sheets) throw new Error('duel: a judge needs the pictures --no-sheets leaves out'); }
     const out = path.resolve(o.out || path.join(os.tmpdir(), loadConfig().scratch, `duel-${refName(o.title || path.basename(path.resolve(o.source))) || 'round'}`));
     const picks = o.picks.length ? gatherPicks(o.picks.map(read)).picks.filter(p => p.kind !== 'model' && !p.repeat) : [];
     const res = makeDuels({ ...o, out, ff, picks });
@@ -663,8 +859,9 @@ export async function command(argv, { ff } = {}) {
     console.log([`duel: ${res.round.pairs.length} pairs over ${n} entries, about ${Math.ceil(res.round.pairs.length * (2 * o.seconds + 8) / 60)} minutes to judge in full`,
       ...(res.uneven.length ? [`duel: shorter than ${o.seconds} s, so easier to tell apart: ${res.uneven.join(', ')}`] : []),
       `page: ${path.join(out, 'duels.html')}`, ...(o.sheets ? [`for a model judge: ${path.join(out, 'judge', 'JUDGE.md')}`] : []),
-      'then: reelreader duel --score picks.json'].join('\n'));
-    return 0;
+      ...(o.judge ? [] : ['then: reelreader duel --score picks.json'])].join('\n'));
+    if (o.reads) await reads(out);
+    return o.judge ? await judged(out) : 0;
   } catch (e) {
     console.error(e.message.startsWith('duel') || e.message.startsWith('reelreader') ? e.message : `duel: ${e.message}`);
     return 2;

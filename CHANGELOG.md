@@ -1,8 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-22)
 
-The movement read (PLAN R-300): how the liquid flows, whether the camera or the liquid is moving,
+Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.
+
+**The autorater** (PLAN R-290, docs/duels.md). New module `scripts/watchjudge.mjs`. No existing
+argument changed; a model judge's `screens` in `standing.json` is stricter (below).
+
+- **`duel --judge claude | ollama:MODEL | "COMMAND"`**: a model answers the round's pairs from
+  pictures with no names, each asked twice with the sides swapped; a clip must win both ways or
+  it is a tie. It runs on your own account or machine. Works on a new round or one already made,
+  carries on where it stopped, and writes `autorating.md` and `.json`, never mixed with people's.
+- **`--taste FOLDER`** shows the judge what you liked and passed over, from a round with your
+  picks or clips with your ratings, never the pair's own entries. Between two versions it matched
+  one person on 16 of 22 pairs; without, on 11 of 24. On a new round it took the bar's clip every
+  time, which matches as often as that rule does and no more: a lead, not yet proof.
+- **When a model may sort versions is stricter**: only pairs of two versions count toward the 20,
+  and the pairs with the bar are printed apart, beside what "always the bar" would match.
+- **The losses**: every standing now lists what each clip lost to and the reason, with the judge's
+  account and a time to look at.
+- **`--reads`** measures a round's clips, so a loss says where the winner measured differently and
+  the standing says what winners have more of, each with how often shuffled picks do as well.
+
+**The movement read** (PLAN R-300): how the liquid flows, whether the camera or the liquid is moving,
 and how often something new appears. New module `scripts/watchmovement.mjs`, new `design.json` key
 `movement`, new weights section `movement`, four lines in the summary and a section in the report.
 `physicsSummary` and `cameraTrack` take an optional `onField`, given each pair's vectors; nothing
