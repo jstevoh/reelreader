@@ -1,0 +1,657 @@
+/**
+ * Slow changes and the longest shifts, for the watch tool (scripts/watch.mjs,
+ * PLAN R-275).
+ *
+ * What was asked: the owner, watching light shows, pointed out that some
+ * visual changes happen quickly and some over time, "like an LFO" (the
+ * low-frequency oscillator of a synthesiser, which sweeps a sound's filter or
+ * level round and round over seconds), and wanted reelreader to follow the
+ * slow ones too, up to changes in the "story". Until now nearly every read
+ * worked from one sample to the next (motion, cuts, flow, swells). What went
+ * over minutes was read in thirds (the Overall), from shot lengths (the
+ * pace's sections, one section for any film without cuts) or from subtitles
+ * (the script's arc). A one-take liquid show whose light breathed every
+ * twenty seconds while its colour went from amber to blue and back had
+ * nothing said about either.
+ *
+ * Five measures are followed, each already in watch.mjs's rows: light (mean
+ * brightness), colour (the coloured share of the frame), hue (which of twelve
+ * hues it is), motion (doublings of the change a second) and sound (dB).
+ * Each has a `step`, a change of it a viewer would notice between two
+ * stretches: 0.08 of brightness and 0.15 of coloured share are the Overall's
+ * own bars for a drift; a doubling of motion, 6 dB of sound and a quarter of
+ * the hue histogram's mass are set beside them. Everything below is in
+ * steps, so five unlike measures can be held to one bar. Four questions:
+ *
+ *   1. Scales: how fast does each measure change? Its variance is split by
+ *      two running means into fast (gone when smoothed over 2 s), medium (2
+ *      to 10 s) and slow (what is left after 10 s). Only a measure that moves
+ *      by a step or more is spoken of.
+ *
+ *   2. Drifts: does it go one way? A straight line through windows of the
+ *      clip that explains DRIFT_FIT (0.8) of the variance and covers a step.
+ *      0.8, because a clip that jumps once half-way, which is a change of
+ *      chapter and not a drift, fits a line at exactly 0.75. Hue drifts by
+ *      its angle, unwrapped, so red through yellow to green is one drift.
+ *
+ *   3. Cycles: does it come round again and again, as under an LFO? The
+ *      measure is folded at each candidate period: laid out as one row a
+ *      cycle, twelve phases across. Every cycle is then predicted from the
+ *      mean of the *other* cycles, and `regularity` is the share of the
+ *      variance that prediction explains. Why not the usual tallest peak of a
+ *      spectrum: the slow wander of any footage has most of its power at its
+ *      longest periods, so its spectrum always has a tall slow peak, and an
+ *      eye finds two humps in anything. A wander's next hump does not come
+ *      when the last ones say it should. Folding also takes any shape (a
+ *      square, a saw), where a sine fit wants a sine. At least MIN_CYCLES (3)
+ *      must fit. The bar falls with the number of cycles seen, because three
+ *      agreeing by luck is common and ten is not; cycleBar says how it was
+ *      set. Long clips are read in overlapping windows of 1 minute, 2
+ *      minutes, 4 and so on as well as whole, since an LFO is often run for one
+ *      passage. Measures with one period are told together, since a light
+ *      that dims and a colour that goes with it are one move.
+ *
+ *   4. Chapters: where does the look change and stay changed? This is the
+ *      nearest thing to a story that can be read with no words, cuts or
+ *      model of what is in the picture. The clip's windows, all measures
+ *      together, are cut into the runs that fit best (dynamic programming, as
+ *      the pace's sections are), after the cycles found above are taken out:
+ *      otherwise each half of a slow LFO is a chapter. Neighbours closer
+ *      than CHAPTER_GAP, or closer than their own windows spread, are joined,
+ *      which is what keeps a montage (every shot different, no stretch
+ *      different from the next) one chapter. A chapter close to an earlier
+ *      one takes its letter, so a show that comes home reads A B A. Each
+ *      change says what changed, and whether at once, with a cut, or over how
+ *      many seconds.
+ *
+ * What it cannot see: what any of it means. A chapter here is a change of
+ * light, colour, motion or sound; a film can turn on one line with none of
+ * them moving, and a grade can change with no turn in the story. The lines
+ * say what changed and the agent (story.md) says what it was for. Nor does it
+ * see form: the same colours going from fine beads to one large pool are one
+ * chapter (PLAN R-276).
+ */
+
+import { esc } from './watchreport.mjs';
+import { defineWeights } from './watchweights.mjs';
+
+/**
+ * The read's numbers, adjustable through the config's `weights.slow`
+ * (scripts/watchweights.mjs, docs/weights.md).
+ */
+export const slowWeights = defineWeights('slow', {
+  steps: { light: 0.08, colour: 0.15, hue: 0.25, motion: 1, sound: 6 },
+  scales: { fastSec: 2, slowSec: 10, minSec: 20 },
+  drift: { fit: 0.8, minSteps: 1, hueDeg: 45 },
+  cycle: { minSec: 2, minCycles: 3, barBase: 0.3, barPerCycle: 1.2, minSteps: 0.5, windowSec: 60, together: 0.08 },
+  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, soundWeight: 0.5, motionWeight: 0.5, said: 0.75 },
+}, 'slow drifts, repeating cycles and chapters of the look (watchslow.mjs)');
+export const SLOW = slowWeights.defaults;
+
+export const MEASURES = ['light', 'colour', 'hue', 'motion', 'sound'];
+const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
+const PHASES = 12;         // cells across one folded cycle
+const PER_PERIOD = 8;      // grid samples in the shortest period looked for
+const FINE = 8;            // candidate frequencies per 1/length: the phase slips by under 1/8 of a cycle end to end
+const TURN_IN = 0.4;
+const CUT_TURNS = 0.75;    // of a period's turns with a cut at one phase: the period is the edit's
+const HUE_FULL = 0.2;
+const WINDOWS = 80;        // windows the chapters are cut from, at most
+
+const mean = a => { let s = 0; for (const v of a) s += v; return a.length ? s / a.length : 0; };
+const variance = a => { const m = mean(a); let s = 0; for (const v of a) s += (v - m) ** 2; return a.length ? s / a.length : 0; };
+const quant = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))]; };
+const r2 = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+const r3 = v => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+
+/** Gaps (null, NaN) filled along a straight line; null when over half is missing. */
+function filled(a) {
+  const ok = []; a.forEach((v, i) => { if (Number.isFinite(v)) ok.push(i); });
+  if (ok.length < Math.max(2, a.length / 2)) return null;
+  const out = Float64Array.from(a);
+  for (let i = 0; i < ok[0]; i++) out[i] = a[ok[0]];
+  for (let i = ok.at(-1) + 1; i < a.length; i++) out[i] = a[ok.at(-1)];
+  for (let q = 1; q < ok.length; q++) for (let i = ok[q - 1] + 1; i < ok[q]; i++) {
+    const f = (i - ok[q - 1]) / (ok[q] - ok[q - 1]);
+    out[i] = a[ok[q - 1]] * (1 - f) + a[ok[q]] * f;
+  }
+  return out;
+}
+
+/** A running mean over `n` samples, the window cut short at the ends. */
+function smooth(a, n) {
+  const h = Math.floor(n / 2), pre = new Float64Array(a.length + 1);
+  for (let i = 0; i < a.length; i++) pre[i + 1] = pre[i] + a[i];
+  return Float64Array.from(a, (_, i) => { const lo = Math.max(0, i - h), hi = Math.min(a.length, i + h + 1); return (pre[hi] - pre[lo]) / (hi - lo); });
+}
+
+/** `a` averaged into cells of `size` samples (a last short cell joins the one before when under half full). */
+function cells(a, size) {
+  const n = Math.max(1, Math.round(a.length / size)), out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const lo = Math.floor((i * a.length) / n), hi = Math.max(lo + 1, Math.floor(((i + 1) * a.length) / n));
+    let s = 0; for (let j = lo; j < hi; j++) s += a[j];
+    out[i] = s / (hi - lo);
+  }
+  return out;
+}
+
+/** The least-squares line through `a`: its slope, its value at the middle, and how much of the variance it explains. */
+function line(a) {
+  const n = a.length, mx = (n - 1) / 2, my = mean(a);
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (i - mx) * (a[i] - my); sxx += (i - mx) ** 2; syy += (a[i] - my) ** 2; }
+  const slope = sxx ? sxy / sxx : 0;
+  return { slope, mid: my, fit: syy > 0 ? (slope * sxy) / syy : 0 };
+}
+
+/**
+ * The measures as series in steps, from watch.mjs's rows: { light: [Float64Array],
+ * hue: twelve of them, ... }. Every measure is a list, because hue is not a
+ * number: averaging 350° and 10° gives 180°. It is the hue histogram, each hue
+ * lent a quarter to its two neighbours so that a slide between bins is a slide
+ * and not a jump, as shares of the coloured part, faded out as that part falls
+ * under HUE_FULL (a fifth) of the frame so a grey picture has no hue. Not as
+ * shares of the whole frame, the first try: colour coming and going then read
+ * as its hue changing too.
+ * Titles are left out (a card is not a change of the show); a cut's own motion
+ * too, since that is the size of the cut.
+ */
+export function slowSeries(rows, rate, w = slowWeights()) {
+  const S = w.steps, out = {};
+  const put = (name, dims) => { const f = dims.map(filled); if (f.every(Boolean)) out[name] = f; };
+  const of = get => rows.map((r, k) => (r.title ? NaN : get(r, k)));
+  put('light', [of(r => r.lum / S.light)]);
+  put('colour', [of(r => r.colour / S.colour)]);
+  put('hue', Array.from({ length: 12 }, (_, h) => of(r => {
+    const H = r.hue12, tot = H.reduce((a, b) => a + b, 0);
+    return tot > 0 ? ((0.5 * H[h] + 0.25 * H[(h + 1) % 12] + 0.25 * H[(h + 11) % 12]) / tot) * Math.min(1, r.colour / HUE_FULL) / S.hue : 0;
+  })));
+  // 0.5% a second is added under the log so that a still picture's codec noise is not many halvings of motion.
+  put('motion', [of((r, k) => (k === 0 || r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5) / S.motion))]);
+  if (rows.some(r => Number.isFinite(r.loud))) put('sound', [of(r => Math.max(-60, r.loud) / S.sound)]);
+  return out;
+}
+
+/**
+ * The regularity a swing must show after `c` cycles to be called one. Set on
+ * 3,000 made wanders of 24 to 120 s (random walks, and noise that forgets
+ * itself in 1 to 20 s, rough and smoothed): the best period of each explained
+ * at most 0.50 of the variance at 3 to 5 cycles, 0.44 at 5 to 6, 0.28 at 6 to
+ * 9 and 0.22 past that, so the bar is 0.70 at 3, 0.54 at 5 and 0.40 at 12. Of 6,000
+ * more, 2,400 of them smoothed, one passed (four at a barBase of 0.25); 0.3 is also what a hundred and twelve public clips
+ * of 20 s needed to read none. What it costs: a sine as strong as the wander
+ * under it is found four times in five at ten cycles, one in five at five.
+ */
+export const cycleBar = (c, w = slowWeights().cycle) => w.barBase + w.barPerCycle / c;
+
+/**
+ * One period tried on a series of dims (each with its line taken out):
+ * laid out a cycle to a row, each cell predicted from the other cycles' cells
+ * at its phase. Returns the share of the variance explained and the mean cycle.
+ */
+function fold(dims, period, phases) {
+  const n = dims[0].length, C = Math.ceil(n / period - 1e-9);
+  let err = 0, tot = 0;
+  const shape = [];
+  const cnt = new Float64Array(C * phases);
+  const at = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i / period, c = Math.floor(p), b = Math.min(phases - 1, Math.floor((p - c) * phases));
+    at[i] = c * phases + b; cnt[at[i]]++;
+  }
+  for (const x of dims) {
+    const cell = new Float64Array(C * phases);
+    for (let i = 0; i < n; i++) cell[at[i]] += x[i];
+    const prof = new Float64Array(phases);
+    for (let b = 0; b < phases; b++) {
+      let s = 0, m = 0;
+      for (let c = 0; c < C; c++) { const j = c * phases + b; if (cnt[j]) { cell[j] /= cnt[j]; s += cell[j]; m++; } }
+      prof[b] = m ? s / m : 0;
+      if (m < 2) continue;
+      for (let c = 0; c < C; c++) {
+        const j = c * phases + b;
+        if (!cnt[j]) continue;
+        const others = (s - cell[j]) / (m - 1);
+        err += (cell[j] - others) ** 2; tot += cell[j] ** 2;
+      }
+    }
+    shape.push(prof);
+  }
+  return { score: tot > 0 ? 1 - err / tot : 0, shape };
+}
+
+/** The best repeating cycle in one stretch of one measure, or null. `dt` seconds a sample. */
+export function findCycle(dims, dt, o = slowWeights().cycle, minSec = o.minSec) {
+  const len = dims[0].length * dt;
+  if (len < o.minCycles * minSec) return null;
+  const size = Math.max(1, Math.floor(minSec / PER_PERIOD / dt));
+  const flat = dims.map(d => {
+    const c = cells(d, size), l = line(c), mid = (c.length - 1) / 2;
+    return c.map((v, i) => v - l.mid - l.slope * (i - mid));
+  });
+  // Of hue's twelve, those that hardly move cost as much to fold as the ones that do and say nothing.
+  const move = flat.map(variance), all = move.reduce((a, b) => a + b, 0);
+  if (all < 1e-6) return null;
+  const kept = flat.map((_, i) => i).filter(i => move[i] > all / 100), live = kept.map(i => flat[i]);
+  const n = live[0].length;
+  const tries = [];
+  // From the longest that fits minCycles down to the shortest, evenly in frequency.
+  for (let q = Math.round(o.minCycles * FINE); q / FINE <= len / minSec + 1e-9; q++) {
+    const cycles = q / FINE, period = n / cycles;
+    tries.push({ cycles, period: len / cycles, ...fold(live, period, Math.max(4, Math.min(PHASES, Math.floor(period)))) });
+  }
+  if (!tries.length) return null;
+  // What repeats every P repeats every 2P too: the shortest that explains nearly as much is the period.
+  const top = Math.max(...tries.map(t => t.score));
+  let k = tries.length - 1;
+  while (k > 0 && tries[k].score < top - 0.1) k--;
+  while (k > 0 && tries[k - 1].score > tries[k].score) k--;
+  const t = tries[k];
+  if (t.score < cycleBar(t.cycles, o)) return null;
+  let depth = 0;
+  const P = t.shape[0].length;
+  for (let a = 0; a < P; a++) for (let b = a + 1; b < P; b++) depth = Math.max(depth, Math.hypot(...t.shape.map(s => s[a] - s[b])));
+  if (depth < o.minSteps) return null;
+  return { period: t.period, cycles: t.cycles, regularity: t.score, depth, shape: t.shape, kept };
+}
+
+/**
+ * Is this period only the edit's? Cuts that fall at one place in nearly every
+ * turn (cut to a bar, a slideshow, clips of one length end to end) hand the
+ * fold a few levels at a fixed spacing, and three or six levels fall into
+ * line by luck far more often than a wander does: public clips of 20 s laid
+ * end to end read a 20 s and a 40 s cycle in five minutes. So a period with a
+ * cut within a twentieth of the same phase in CUT_TURNS of its turns is the
+ * cutting's, which the pace and the beat reads have. What that gives up: an
+ * LFO in step with the cutting (PLAN R-277).
+ */
+function onTheCuts(cuts, period, len) {
+  const turns = Math.floor(len / period);
+  if (cuts.length < 2 || turns < 2) return false;
+  return cuts.some(k0 => {
+    const hit = new Set();
+    for (const k of cuts) { const q = (k - k0) / period; if (Math.abs(q - Math.round(q)) < 0.05) hit.add(Math.round(q)); }
+    return hit.size >= CUT_TURNS * turns;
+  });
+}
+
+/**
+ * A passage cut back to the turns that swing. A window can hold a minute of
+ * swing and a minute of calm and still fold well, and joining windows only
+ * lengthens it: a light that began to swing at 2:00 was placed from 1:00. So
+ * turns come off either end while the mean cycle, at whichever phase suits
+ * the turn best (the period is known to an eighth of a turn), is there at
+ * under TURN_IN of its depth. Never to fewer turns than a cycle needs.
+ */
+function trimmed(f, rate, minCycles) {
+  const P = f.period * rate, phases = f.shape[0].length;
+  const shape = f.shape.map(s => { const m = mean(s); return s.map(v => v - m); });
+  const power = shape.reduce((s, x) => s + x.reduce((a, v) => a + v * v, 0), 0);
+  const swing = a => {
+    const turn = f.shape.map((_, q) => { const src = f.live[q]; const c = cells(src.subarray(Math.round(a), Math.min(src.length, Math.round(a + P))), P / phases), m = mean(c); return c.map(v => v - m); });
+    let best = 0;
+    for (let h = 0; h < phases; h++) { let s = 0; turn.forEach((x, q) => x.forEach((v, i) => { s += v * shape[q][(i + h) % phases]; })); best = Math.max(best, s / power); }
+    return best;
+  };
+  let a = f.from * rate, b = f.to * rate;
+  while (b - a >= (minCycles + 1) * P && swing(a) < TURN_IN) a += P;
+  while (b - a >= (minCycles + 1) * P && swing(b - P) < TURN_IN) b -= P;
+  return { ...f, from: a / rate, to: b / rate };
+}
+
+/** Every cycle of every measure over the clip: whole, and in windows for a passage; one entry a passage. */
+export function cycleRead(series, rate, w = slowWeights(), cuts = []) {
+  const o = w.cycle, found = [];
+  // An LFO put over a cut film rides on a new level at every shot, and the
+  // levels' steps (black to white in the test clip) are many times its swing.
+  // So each stretch is folded twice, as it is and with every shot's own mean
+  // taken out. Not only the second: a swing longer than the shots is mostly
+  // in their means, and goes with them. The slope inside the shots goes first
+  // (one for all of them): a clip that only darkens, cut every 20 s, left a
+  // saw's tooth in every shot and read as light on a 20 s cycle.
+  const levelled = d => {
+    const out = Float64Array.from(d), edges = [0, ...cuts, d.length];
+    let xy = 0, xx = 0;
+    for (let i = 1; i < edges.length; i++) {
+      const a = edges[i - 1], b = edges[i], m = mean(d.subarray(a, b)), mid = (a + b - 1) / 2;
+      for (let k = a; k < b; k++) { out[k] -= m; xy += (k - mid) * out[k]; xx += (k - mid) ** 2; }
+    }
+    const slope = xx ? xy / xx : 0;
+    for (let i = 1; i < edges.length; i++) for (let k = edges[i - 1], mid = (edges[i - 1] + edges[i] - 1) / 2; k < edges[i]; k++) out[k] -= slope * (k - mid);
+    return out;
+  };
+  for (const m of Object.keys(series)) {
+    const dims = series[m], flat = cuts.length ? dims.map(levelled) : null, n = dims[0].length, span = n / rate, mine = [];
+    const levels = [];
+    for (let L = o.windowSec; L < span * 0.75; L *= 2) levels.push(L);
+    levels.push(span);
+    for (const L of levels) {
+      const step = L / 2, count = L === span ? 1 : Math.max(1, Math.ceil((span - L) / step) + 1);
+      for (let i = 0; i < count; i++) {
+        const a = L === span ? 0 : Math.min(span - L, i * step), ka = Math.round(a * rate), kb = Math.min(n, Math.round((a + L) * rate));
+        // The shortest period at this length: sixty cycles of it, never under minSec. A shorter one is a shorter window's to find.
+        const cutHere = cuts.some(k => k > ka && k < kb);
+        const c = [dims, cutHere ? flat : null].filter(Boolean).map(D => { const q = findCycle(D.map(d => d.subarray(ka, kb)), 1 / rate, o, Math.max(o.minSec, L / 60)); return q && { ...q, on: D }; })
+          .reduce((x, y) => (!x || (y && y.regularity > x.regularity) ? y : x), null);
+        if (!c || onTheCuts(cuts.filter(k => k >= ka - 1 && k <= kb + 1), c.period * rate, kb - ka)) continue;
+        const f = { measure: m, from: ka / rate, to: kb / rate, period: c.period, regularity: c.regularity, depth: c.depth, shape: c.shape, live: c.kept.map(q => c.on[q]) };
+        // The same swing seen in the next window, or at a longer one: one passage, the clearer of the two kept.
+        const same = mine.find(g => Math.abs(Math.log(g.period / f.period)) < 0.12 && f.from <= g.to && g.from <= f.to);
+        if (!same) { mine.push(f); continue; }
+        const from = Math.min(same.from, f.from), to = Math.max(same.to, f.to);
+        if (f.regularity > same.regularity) Object.assign(same, f);
+        Object.assign(same, { from, to });
+      }
+    }
+    found.push(...mine.map(f => trimmed(f, rate, o.minCycles)));
+  }
+  return found;
+}
+
+/** The found cycles taken out of the series, each over its own passage. */
+function withoutCycles(series, cycles, rate) {
+  const out = Object.fromEntries(Object.entries(series).map(([m, d]) => [m, d.map(x => Float64Array.from(x))]));
+  for (const c of cycles) {
+    // Refolded on the samples, not the stored shape: the passage may have been joined from two windows.
+    const a = Math.round(c.from * rate), P = c.period * rate;
+    for (const x of out[c.measure]) {
+      const b = Math.min(x.length, Math.round(c.to * rate)), sum = new Float64Array(PHASES), cnt = new Float64Array(PHASES);
+      const l = line(x.subarray(a, b)), mid = (b - a - 1) / 2;
+      const ph = i => Math.min(PHASES - 1, Math.floor(((i / P) % 1) * PHASES));
+      for (let i = 0; i < b - a; i++) { sum[ph(i)] += x[a + i] - l.mid - l.slope * (i - mid); cnt[ph(i)]++; }
+      for (let i = 0; i < b - a; i++) x[a + i] -= sum[ph(i)] / cnt[ph(i)];
+    }
+  }
+  return out;
+}
+
+const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
+
+/** Where `X` (one feature vector a window) is best cut into runs: indices of the first window of each run after the first. */
+export function chapterBreaks(X, minLen, o = slowWeights().chapter) {
+  const N = X.length, D = X[0].length;
+  const S = Array.from({ length: N + 1 }, () => new Float64Array(D)), Q = new Float64Array(N + 1);
+  for (let i = 0; i < N; i++) { let q = 0; for (let d = 0; d < D; d++) { S[i + 1][d] = S[i][d] + X[i][d]; q += X[i][d] ** 2; } Q[i + 1] = Q[i] + q; }
+  const sse = (a, b) => { let s = Q[b] - Q[a]; for (let d = 0; d < D; d++) s -= (S[b][d] - S[a][d]) ** 2 / (b - a); return Math.max(0, s); };
+  const avg = (a, b) => S[b].map((v, d) => (v - S[a][d]) / (b - a));
+  const best = new Float64Array(N + 1).fill(Infinity), prev = new Int32Array(N + 1).fill(-1);
+  best[0] = -o.penalty * N;
+  for (let b = minLen; b <= N; b++) for (let a = 0; a <= b - minLen; a++) {
+    if (best[a] === Infinity) continue;
+    const v = best[a] + sse(a, b) + o.penalty * N;
+    if (v < best[b]) { best[b] = v; prev[b] = a; }
+  }
+  let edges = [N];
+  if (prev[N] < 0) return [];
+  while (edges[0] > 0) edges.unshift(prev[edges[0]]);
+  // Join the closest neighbours until every change stands clear of the bar and of the windows' own spread.
+  while (edges.length > 2) {
+    let worst = Infinity, at = -1;
+    for (let i = 1; i < edges.length - 1; i++) {
+      const [a, b, c] = [edges[i - 1], edges[i], edges[i + 1]];
+      const own = Math.sqrt((sse(a, b) + sse(b, c)) / (c - a));
+      const r = dist(avg(a, b), avg(b, c)) / Math.max(o.gap, o.spread * own);
+      if (r < worst) { worst = r; at = i; }
+    }
+    if (worst >= 1) break;
+    edges.splice(at, 1);
+  }
+  return edges.slice(1, -1);
+}
+
+const hueOf = row => { // the hue vector of a mean histogram: its angle, or null when no hue leads
+  let x = 0, y = 0, t = 0;
+  row.forEach((v, h) => { const a = (h * Math.PI) / 6; x += v * Math.cos(a); y += v * Math.sin(a); t += v; });
+  return t > 0 && Math.hypot(x, y) / t > 0.3 ? ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360 : null;
+};
+const hueName = deg => HUE_NAMES[Math.round(deg / 30) % 12];
+
+/** What a stretch of rows looks like, in the measures' own units; motion and sound averaged as the series are (doublings, dB), so a change is worded with the figures it was found by. */
+function look(rows, rate) {
+  const own = rows.filter(r => !r.title), use = own.length ? own : rows;
+  const hue12 = Array.from({ length: 12 }, (_, h) => mean(use.map(r => { const t = r.hue12.reduce((a, b) => a + b, 0); return t ? (r.hue12[h] / t) * r.colour : 0; })));
+  const colour = mean(use.map(r => r.colour)), mv = use.filter(r => !r.cut && !r.fade).map(r => r.motion * rate);
+  const loud = use.map(r => r.loud).filter(Number.isFinite).map(v => Math.max(-60, v));
+  const hues = colour < 0.1 ? [] : hue12.map((v, h) => [HUE_NAMES[h], v / colour]).filter(x => x[1] >= 0.2).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  return { light: r3(mean(use.map(r => r.lum))), colour: r3(colour), hues, motion: r2(Math.max(0, 2 ** mean((mv.length ? mv : [0]).map(v => Math.log2(v + 0.5))) - 0.5)), sound: loud.length ? r2(mean(loud)) : null };
+}
+
+/** What changed from one look to the next, biggest first, in words with the figures. */
+function changes(a, b, gaps, o) {
+  const say = {
+    light: () => `${b.light > a.light ? 'brighter' : 'darker'} (${a.light.toFixed(2)} to ${b.light.toFixed(2)})`,
+    colour: () => `${b.colour > a.colour ? 'more' : 'less'} colour (${Math.round(a.colour * 100)}% to ${Math.round(b.colour * 100)}% of the frame)`,
+    hue: () => (a.hues.join() === b.hues.join() ? null : `${a.hues.join(' and ') || 'no leading hue'} to ${b.hues.join(' and ') || 'no leading hue'}`),
+    motion: () => `${b.motion > a.motion ? 'busier' : 'calmer'} (${a.motion.toFixed(1)} to ${b.motion.toFixed(1)}% a second)`,
+    sound: () => (a.sound == null ? null : `${b.sound > a.sound ? 'louder' : 'quieter'} (${a.sound.toFixed(0)} to ${b.sound.toFixed(0)} dB)`),
+  };
+  const all = Object.entries(gaps).sort((x, y) => y[1] - x[1]).map(([m, g]) => ({ measure: m, steps: r2(g), text: say[m]() })).filter(x => x.text);
+  const said = all.filter(x => x.steps >= o.said);
+  return said.length ? said : all.slice(0, 1);
+}
+
+/** Drifts of `series` over samples a..b: the measures that go one way. */
+function drifts(series, a, b, rate, w, cuts = []) {
+  const out = [], n = b - a, size = Math.max(1, n / 40);
+  for (const m of Object.keys(series)) {
+    if (m === 'hue') continue;
+    const c = cells(series[m][0].subarray(a, b), size), l = line(c), move = l.slope * (c.length - 1);
+    if (l.fit >= w.drift.fit && Math.abs(move) >= w.drift.minSteps) {
+      const [v0, v1] = [l.mid - move / 2, l.mid + move / 2].map(v => v * w.steps[m]);
+      out.push({ measure: m, from: a / rate, to: b / rate, start: m === 'motion' ? Math.max(0, 2 ** v0 - 0.5) : v0, end: m === 'motion' ? Math.max(0, 2 ** v1 - 0.5) : v1, steps: Math.abs(move), fit: l.fit });
+    }
+  }
+  if (series.hue && mean(series.colour[0].subarray(a, b)) * w.steps.colour >= 0.1) {
+    // Hue by the angle of its leading colour, turn added to turn. In windows
+    // of 2 s at most, so a hue going round every 16 s moves by under a
+    // quarter turn a window; past that its direction is a guess and nothing
+    // is said. Over a cut the hue jumps to the next shot's own, which is the
+    // edit's doing: those windows take the others' average step, so a hue
+    // turned round over a whole cut film still adds up (real clips under a
+    // 16 s turn read none before this, each shot's jump hiding it).
+    const N = Math.max(8, Math.round(n / Math.min(size, 2 * rate))), c = series.hue.map(d => cells(d.subarray(a, b), n / N));
+    const deg = Array.from({ length: c[0].length }, (_, i) => hueOf(c.map(d => d[i]))), M = deg.length;
+    const cutIn = new Set(cuts.filter(k => k > a && k < b).map(k => Math.min(M - 1, Math.floor(((k - a) * M) / n))));
+    const step = deg.map((d, i) => (i && d != null && deg[i - 1] != null && !cutIn.has(i) && !cutIn.has(i - 1) ? ((((d - deg[i - 1]) % 360) + 540) % 360) - 180 : NaN));
+    const ok = step.filter(Number.isFinite);
+    if (ok.length >= M * 0.6 && ok.every(v => Math.abs(v) <= 90)) {
+      const usual = mean(ok); let at = deg.find(d => d != null) ?? 0;
+      const u = Float64Array.from(step, (v, i) => (at += i ? (Number.isFinite(v) ? v : usual) : 0));
+      const l = line(u), move = l.slope * (M - 1);
+      // Across cuts the first and last hue are different shots', so only a turn right round is said.
+      if (l.fit >= w.drift.fit && Math.abs(move) >= (cutIn.size ? 360 : w.drift.hueDeg)) {
+        const turn = v => ((v % 360) + 360) % 360;
+        out.push({ measure: 'hue', from: a / rate, to: b / rate, start: turn(l.mid - move / 2), end: turn(l.mid + move / 2), degrees: Math.abs(move), steps: Math.abs(move) / w.drift.hueDeg, fit: l.fit });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The whole read. `rows` are watch.mjs's samples (t, lum, colour, hue12,
+ * motion, loud, and the flags title, cut, fade), `rate` samples a second,
+ * `from` the watched start. Returns { span, scales, drifts, cycles, chapters,
+ * form, lines }; scales and drifts are null under `scales.minSec` (20 s) and
+ * chapters under `chapter.minSpanSec` (30 s), where they have no room (of 112
+ * public clips of 20 s, half split in two at 20 s on one gesture or one cut). Null with too few samples.
+ */
+export function slowRead({ rows, rate, from = 0 }, w = slowWeights()) {
+  const n = rows.length;
+  if (n < 8 || !(rate > 0)) return null;
+  const span = n / rate, series = slowSeries(rows, rate, w), names = Object.keys(series);
+  if (!names.length) return null;
+  const cuts = rows.flatMap((r, k) => (r.cut && k ? [k] : [])), raw = cycleRead(series, rate, w, cuts);
+  const res = { span: r2(span), scales: null, drifts: null, cycles: groupCycles(raw, from, w), chapters: null, form: null };
+
+  if (span >= w.scales.minSec) {
+    res.scales = {};
+    for (const m of names) {
+      let fast = 0, medium = 0, slow = 0, lo = 0;
+      for (const x of series[m]) {
+        const s2 = smooth(x, w.scales.fastSec * rate), s10 = smooth(x, w.scales.slowSec * rate);
+        fast += variance(x.map((v, i) => v - s2[i])); medium += variance(s2.map((v, i) => v - s10[i])); slow += variance(s10);
+        lo += (quant(x, 0.95) - quant(x, 0.05)) ** 2;
+      }
+      const t = fast + medium + slow || 1;
+      res.scales[m] = { range: r2(Math.sqrt(lo)), fast: r3(fast / t), medium: r3(medium / t), slow: r3(slow / t) };
+    }
+    const calm = withoutCycles(series, raw, rate);
+    if (span >= w.chapter.minSpanSec) {
+      res.chapters = chapterRead({ rows, series: calm, rate, from }, w);
+      res.form = res.chapters.map(c => c.letter).join(' ');
+    }
+    const whole = drifts(calm, 0, n, rate, w, cuts), parts = [];
+    // A drift inside one chapter, when that measure does not drift over the whole.
+    if (res.chapters?.length > 1) for (const c of res.chapters) {
+      if (c.to - c.from >= w.scales.minSec) parts.push(...drifts(calm, Math.round((c.from - from) * rate), Math.min(n, Math.round((c.to - from) * rate)), rate, w, cuts).filter(d => !whole.some(q => q.measure === d.measure)));
+    }
+    res.drifts = [...whole, ...parts].map(d => ({ ...d, from: r2(d.from + from), to: r2(d.to + from), start: r3(d.start), end: r3(d.end), steps: r2(d.steps), fit: r2(d.fit), ...(d.degrees ? { degrees: Math.round(d.degrees) } : {}) }));
+  }
+  res.lines = slowLines(res, w);
+  return res;
+}
+
+/** Cycles of several measures at one period over one passage, told as one. */
+function groupCycles(raw, from, w) {
+  const groups = [];
+  for (const c of [...raw].sort((a, b) => b.regularity - a.regularity)) {
+    const own = { measure: c.measure, depth: r2(c.depth), regularity: r2(c.regularity) };
+    const g = groups.find(q => Math.abs(Math.log(q.period / c.period)) < w.cycle.together && c.from < q.to && q.from < c.to && !q.measures.some(x => x.measure === c.measure));
+    if (g) { g.measures.push(own); continue; }
+    groups.push({ from: c.from, to: c.to, period: c.period, measures: [own] });
+  }
+  return groups.map(g => ({ from: r2(g.from + from), to: r2(g.to + from), period: r2(g.period), cycles: r2((g.to - g.from) / g.period), measures: g.measures })).sort((a, b) => a.from - b.from || b.period - a.period);
+}
+
+/** The chapters: runs of one look, with what changed at each edge. */
+function chapterRead({ rows, series, rate, from }, w) {
+  const o = w.chapter, n = rows.length, span = n / rate;
+  const minSec = Math.max(o.minSec, o.minShare * span), winSec = Math.max(1, span / WINDOWS);
+  const N = Math.max(2, Math.round(span / winSec));
+  const weight = { motion: o.motionWeight, sound: o.soundWeight };
+  const dims = Object.keys(series).flatMap(m => series[m].map(x => ({ m, x: x.map(v => v * (weight[m] ?? 1)) })));
+  const wins = dims.map(d => cells(d.x, n / N));
+  const X = Array.from({ length: N }, (_, i) => Float64Array.from(wins, c => c[i]));
+  const breaks = chapterBreaks(X, Math.max(2, Math.round(minSec / (span / N))), o);
+  // A slow change can be long enough to stand as a run of its own, half-way
+  // between the two looks: away over 16 s read A B C A. A short run that sits
+  // between its neighbours and goes steadily from one to the other is the
+  // change, not a chapter; its two edges become one in its middle.
+  const at = (a, b) => Float64Array.from(wins, c => mean(c.subarray(a, b)));
+  for (let i = 0; i < breaks.length - 1; i++) {
+    const [z, a, b, y] = [breaks[i - 1] ?? 0, breaks[i], breaks[i + 1], breaks[i + 2] ?? N];
+    if (((b - a) * span) / N > 3 * minSec) continue;
+    const A = at(z, a), B = at(b, y), full = dist(A, B);
+    if (full < o.gap) continue;
+    const along = v => { let s = 0; for (let d = 0; d < v.length; d++) s += (v[d] - A[d]) * (B[d] - A[d]); return s / full ** 2; };
+    const p = Float64Array.from(X.slice(a, b), along), m = at(a, b), k = along(m), l = line(p);
+    const off = Math.sqrt(Math.max(0, dist(m, A) ** 2 - (k * full) ** 2));
+    if (k > 0.2 && k < 0.8 && off < 0.3 * full && l.fit > 0.7 && l.slope > 0) { breaks.splice(i, 2, Math.round((a + b) / 2)); i--; }
+  }
+  // Each edge placed on the samples: the split of the two chapters' samples that leaves least over, within two windows of where it was.
+  const edges = [0, ...breaks.map(b => Math.round((b * n) / N)), n];
+  const avg = (a, b) => Float64Array.from(dims, d => mean(d.x.subarray(a, b)));
+  const reach = Math.round((2 * n) / N);
+  for (let i = 1; i < edges.length - 1; i++) {
+    const L = avg(edges[i - 1], edges[i]), R = avg(edges[i], edges[i + 1]);
+    let sum = 0, best = 0, at = Math.max(edges[i - 1] + 1, edges[i] - reach);
+    for (let k = at; k < Math.min(edges[i + 1], edges[i] + reach); k++) {
+      let a = 0, b = 0;
+      dims.forEach((d, q) => { a += (d.x[k] - L[q]) ** 2; b += (d.x[k] - R[q]) ** 2; });
+      sum += a - b;
+      if (sum < best) { best = sum; at = k + 1; }
+    }
+    edges[i] = at;
+  }
+  const out = [], homes = [];
+  for (let i = 0; i < edges.length - 1; i++) {
+    const [a, b] = [edges[i], edges[i + 1]], me = avg(a, b);
+    // Back at an earlier look: closer to it than the bar, and much closer than to the chapter just left.
+    const left = out.length ? dist(me, out.at(-1).mean) : 0;
+    let home = null;
+    for (const h of homes) { const d = dist(me, h.mean); if (h !== homes.find(q => q.letter === out.at(-1)?.letter) && d < o.back * left && d < o.gap * 1.5 && (!home || d < home.d)) home = { ...h, d }; }
+    const letter = home?.letter ?? (homes.length < 26 ? String.fromCharCode(65 + homes.length) : `A${homes.length - 25}`);
+    if (!home) homes.push({ letter, mean: me });
+    const c = { from: r2(rows[a].t), to: r2(b < n ? rows[b].t : from + span), letter, mean: me, look: look(rows.slice(a, b), rate) };
+    if (out.length) {
+      const p = out.at(-1), gaps = {};
+      dims.forEach((d, q) => { gaps[d.m] = (gaps[d.m] ?? 0) + ((me[q] - p.mean[q]) / (weight[d.m] ?? 1)) ** 2; });
+      for (const m of Object.keys(gaps)) gaps[m] = Math.sqrt(gaps[m]);
+      c.change = { ...crossing(dims, p.mean, me, a, edges[i - 1], b, rate), size: r2(left), what: changes(p.look, c.look, gaps, o) };
+      c.change.cut = c.change.seconds <= 1.5 && rows.slice(Math.max(0, a - Math.ceil(rate / 2)), a + Math.ceil(rate / 2) + 1).some(r => r.cut);
+    }
+    out.push(c);
+  }
+  return out.map(({ mean: _, ...c }) => c);
+}
+
+/** How long a change took: along the line from the old look to the new, from the last sample under a quarter to the first over three quarters. */
+function crossing(dims, A, B, at, lo, hi, rate) {
+  let den = 0; for (let q = 0; q < A.length; q++) den += (B[q] - A[q]) ** 2;
+  const p = Float64Array.from({ length: hi - lo }, (_, i) => { let s = 0; dims.forEach((d, q) => { s += (d.x[lo + i] - A[q]) * (B[q] - A[q]); }); return s / (den || 1); });
+  const sm = smooth(p, Math.max(1, Math.round(rate / 2)));
+  let a = at - lo, b = at - lo;
+  while (a > 0 && sm[a] > 0.25) a--;
+  while (b < sm.length - 1 && sm[b] < 0.75) b++;
+  return { seconds: r2((b - a) / rate) };
+}
+
+const joinAnd = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+const UNIT = { light: v => v.toFixed(2), colour: v => `${Math.round(v * 100)}% of the frame`, motion: v => `${v.toFixed(1)}% a second`, sound: v => `${v.toFixed(0)} dB`, hue: v => hueName(v) };
+
+/** The summary's lines. */
+export function slowLines(s, w = slowWeights()) {
+  if (!s) return [];
+  const out = [];
+  if (s.scales) {
+    const at = m => { const q = s.scales[m]; return q.slow >= 0.5 ? 'slowly' : q.fast >= 0.5 ? 'fast' : 'mix'; };
+    const live = Object.keys(s.scales).filter(m => s.scales[m].range >= 1);
+    const say = (k, words) => { const l = live.filter(m => at(m) === k); return l.length ? `${joinAnd(l.map(m => `${m} (${Math.round(100 * s.scales[m][k === 'fast' ? 'fast' : 'slow'])}%)`))} ${words}` : null; };
+    const parts = [say('slowly', `mostly over more than ${w.scales.slowSec} s`), say('fast', `mostly within ${w.scales.fastSec} s`),
+      (l => (l.length ? `${joinAnd(l)} at every speed` : null))(live.filter(m => at(m) === 'mix'))].filter(Boolean);
+    out.push(`- speeds of change: ${parts.length ? parts.join('; ') : 'nothing changes by a noticeable step'}`);
+  }
+  const cyc = s.cycles.map(c => `${joinAnd(c.measures.map(m => m.measure))} every ${c.period.toFixed(1)} s (${stamp(c.from)}–${stamp(c.to)}, ${Math.floor(c.cycles + 0.05)} times, ${Math.round(100 * c.measures[0].regularity)}% regular)`);
+  out.push(`- slow cycles (an LFO's kind of swing, ${w.cycle.minSec} s or longer, at least ${w.cycle.minCycles} times round): ${cyc.length ? `${cyc.slice(0, 5).join('; ')}${cyc.length > 5 ? `; and ${cyc.length - 5} more` : ''}` : 'none'}`);
+  if (s.drifts) out.push(`- drifts: ${s.drifts.length ? s.drifts.slice(0, 6).map(d => d.degrees > 360 ? `hue goes right round the wheel, once every ${((d.to - d.from) * 360 / d.degrees).toFixed(0)} s, ${stamp(d.from)}–${stamp(d.to)}` : `${d.measure} ${UNIT[d.measure](d.start)} to ${UNIT[d.measure](d.end)}${d.measure === 'hue' ? ` (${d.degrees}° round)` : ''}, ${stamp(d.from)}–${stamp(d.to)}`).join('; ') : 'none, nothing goes steadily one way'}`);
+  if (!s.chapters) { out.push(`- chapters: under ${w.chapter.minSpanSec} s watched, too short for one`); return out; }
+  if (s.chapters.length === 1) out.push('- chapters by look and sound: one, the light, colour, motion and sound keep to one state');
+  else {
+    out.push(`- chapters by look and sound: ${s.chapters.length}, ${s.form} (a letter that comes back is a look that comes back; what changed, not what it means)`);
+    for (const c of s.chapters) {
+      const L = c.look, is = [L.hues.join(' and ') || 'little or no leading hue', `light ${L.light.toFixed(2)}`, `motion ${L.motion.toFixed(1)}% a second`].join(', ');
+      const how = c.change && (c.change.cut ? 'with a cut' : c.change.seconds <= 1.5 ? 'at once' : `over ${c.change.seconds.toFixed(0)} s`);
+      out.push(`  - ${c.letter} ${stamp(c.from)}–${stamp(c.to)}: ${is}${c.change ? `; changed ${how}: ${c.change.what.map(x => x.text).join(', ')}` : ''}`);
+    }
+  }
+  return out;
+}
+
+/** For design.json: the read without its lines. */
+export function slowOut(s) {
+  if (!s) return null;
+  const { lines, ...rest } = s;
+  return rest;
+}
+
+/** The report page's section, after pace and camera: each measure smoothed over the clip, on the chapters. */
+export function slowSection(s, rows, rate, from = 0) {
+  if (!s) return null;
+  const W = 600, LANE = 34, X = t => ((t - from) / s.span) * W;
+  const get = { light: r => r.lum, colour: r => r.colour, motion: r => (r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5)), sound: r => r.loud };
+  const lanes = Object.keys(get).map(m => [m, filled(rows.map((r, k) => (r.title || (m === 'motion' && !k) ? NaN : get[m](r) ?? NaN)))]).filter(x => x[1]);
+  const H = lanes.length * LANE + 16;
+  const bands = (s.chapters ?? []).map((c, i) => `<rect x="${X(c.from).toFixed(1)}" y="0" width="${Math.max(0, X(c.to) - X(c.from)).toFixed(1)}" height="${H}" fill="currentColor" opacity="${i % 2 ? 0.04 : 0.1}"/><text x="${(X(c.from) + 4).toFixed(1)}" y="12" font-size="11" fill="currentColor">${c.letter}</text>`).join('');
+  const step = Math.max(1, Math.floor(rows.length / W));
+  const curves = lanes.map(([m, a], i) => {
+    const y = smooth(a, Math.max(1, rate)), lo = Math.min(...y), hi = Math.max(...y), top = 16 + i * LANE;
+    const pts = []; for (let k = 0; k < y.length; k += step) pts.push(`${X(from + k / rate).toFixed(1)},${(top + LANE - 5 - ((y[k] - lo) / Math.max(1e-9, hi - lo)) * (LANE - 10)).toFixed(1)}`);
+    return `<polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="${W - 4}" y="${top + 9}" font-size="10" text-anchor="end" fill="currentColor" opacity="0.7">${m}</text>`;
+  }).join('');
+  const items = s.lines.map(l => `<li>${esc(l.replace(/^\s*- /, ''))}</li>`).join('');
+  return { after: 'pace', id: 'slow', title: 'Slow changes and chapters',
+    html: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="light, colour, motion and sound over the clip, smoothed over a second, each on its own scale, with the chapters behind">${bands}${curves}</svg><ul>${items}</ul>` };
+}

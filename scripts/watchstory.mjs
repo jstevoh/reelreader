@@ -77,7 +77,7 @@ import { defineWeights } from './watchweights.mjs';
 export const CRITIQUE_SECTIONS = Object.freeze([
   { id: 'synopsis', title: 'Synopsis', stage: 'describe', ask: 'The plot as shown, in time order: one beat a line, each line starting with the time it happens, e.g. "- [0:03.8] …". Only what the frames (and the words, if there is a transcript) show.' },
   { id: 'characters', title: 'Characters', stage: 'describe', ask: 'One line each: who or what, described as seen (never named from a face), where first seen [time]; then, marked as reading, what they want, what stands in the way, and whether they change.' },
-  { id: 'structure', title: 'Structure', stage: 'analyse', ask: 'Set-up, turns, climax and resolution, each with its time, held against the pace sections and the intensity peak below; what the story implies that the plot does not show (before it starts, between cuts).' },
+  { id: 'structure', title: 'Structure', stage: 'analyse', ask: 'Set-up, turns, climax and resolution, each with its time, held against the pace sections, the chapters by look and the intensity peak below; what the story implies that the plot does not show (before it starts, between cuts).' },
   { id: 'form', title: 'Form and style', stage: 'analyse', ask: 'Mise-en-scène (setting, light, colour, performance), framing and camera, editing and sound, each tied to a time or to one of reelreader\'s numbers, and what each does for the story. If the clip may be generated, read each shot\'s first, middle and last frame for what a camera cannot do (a fixture that bends or changes count, a figure that splits or merges, a face or lettering that changes shape) and name each with its time.' },
   { id: 'theme', title: 'Theme', stage: 'interpret', ask: 'What it is about, argued from cited moments. Mark it "Reading:".' },
   { id: 'tone', title: 'Tone and genre', stage: 'interpret', ask: 'Its tone (comic, tender, tense …) and the kind of film it is, argued from cited moments.' },
@@ -291,7 +291,7 @@ export function findSidecarSubs(file) {
  * each shot (times, scale, camera), the pace read's sections, peak and calm,
  * the opening, the best moment, and the words when there are subtitles.
  */
-export function storyEvidence({ storySheets = [], shots, camera = null, pace = null, best = null, from = 0, end, hasSound = false, subs = null, title = null }) {
+export function storyEvidence({ storySheets = [], shots, camera = null, pace = null, slow = null, best = null, from = 0, end, hasSound = false, subs = null, title = null }) {
   const list = shots?.shots ?? [];
   const cam = new Map((camera?.shots ?? []).map(s => [s.n, s]));
   const r2 = x => (x == null ? null : Math.round(x * 100) / 100);
@@ -308,6 +308,9 @@ export function storyEvidence({ storySheets = [], shots, camera = null, pace = n
       return { n: s.n, start: r2(s.start), end: r2(s.end), length: r2(s.length), after: s.startsWith, scale: s.scale ?? null, move: lurch ? (move ? `${move}; ${lurch}` : lurch) : move, lurchAt: s.lurch ? r2(s.lurch.at) : null };
     }),
     sections: (pace?.sections ?? []).map(s => ({ from: r2(s.from), to: r2(s.to), pace: s.pace, shots: s.shots })),
+    // The look's own chapters, drifts and slow cycles (R-275): where a film with no cuts and no words turns.
+    chapters: (slow?.chapters ?? []).map(c => ({ letter: c.letter, from: c.from, to: c.to, look: c.look, change: c.change ? { seconds: c.change.seconds, cut: c.change.cut, what: c.change.what.map(x => x.text) } : null })),
+    slowLines: (slow?.lines ?? []).filter(l => /^- (slow cycles|drifts)/.test(l) && !/: none/.test(l)),
     peak: pace?.curve && !pace.curve.flat ? r2(pace.curve.peak.mid) : null,
     calm: pace?.curve && !pace.curve.flat ? r2(pace.curve.calm.mid) : null,
     opening: pace?.hook ? { firstCut: r2(pace.hook.firstCut), seconds: pace.hook.seconds } : null,
@@ -339,6 +342,9 @@ export function storyBrief(ev) {
     `- watched ${stamp(ev.from)} to ${stamp(ev.end)}; ${ev.shots.length} shot${ev.shots.length === 1 ? '' : 's'}; ${ev.hasSound ? 'with sound' : 'no sound'}`,
     ...(ev.opening ? [`- opening: ${ev.opening.firstCut == null ? 'no cut' : `first cut at ${stamp(ev.opening.firstCut)}`}`] : []),
     ...(ev.sections.length > 1 ? [`- sections by pace: ${ev.sections.map(s => `${stamp(s.from)}–${stamp(s.to)} ${s.pace}`).join('; ')}`] : ev.sections.length ? ['- sections by pace: one pace throughout'] : []),
+    ...(ev.chapters?.length > 1 ? [`- chapters by look and sound: ${ev.chapters.map(c => c.letter).join(' ')} (a letter that comes back is a look that comes back). What changed, not what it means: say what each turn is for, or that it is only a change of place or light`,
+      ...ev.chapters.map(c => `  - ${c.letter} ${stamp(c.from)}–${stamp(c.to)}${c.change ? `: ${c.change.what.join(', ')}, ${c.change.cut ? 'with a cut' : c.change.seconds <= 1.5 ? 'at once' : `over ${c.change.seconds.toFixed(0)} s`}` : ''}`)] : ev.chapters?.length ? ['- chapters by look and sound: one state throughout'] : []),
+    ...(ev.slowLines ?? []),
     ...(ev.peak != null ? [`- intensity peak at ${stamp(ev.peak)}, calmest at ${stamp(ev.calm)} (cuts, motion and loudness together: a candidate climax and rest, not proof of one)`] : []),
     ...(ev.best ? [`- best moment ${stamp(ev.best.from)} to ${stamp(ev.best.to)}, its frame at ${stamp(ev.best.at)}`] : []),
     '',
