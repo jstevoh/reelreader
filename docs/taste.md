@@ -1,0 +1,50 @@
+# Taste: a small model of one person's picks
+
+[Duels](duels.md) say which of two clips a person takes. `reelreader taste` learns from those
+picks which way that person leans, to do two jobs: guess a round before they see it, and choose
+the pairs whose answers would teach it the most.
+
+```sh
+reelreader --batch clips/ --out reads/                                     # the movement of every clip
+python docs/fingerprint.py fingerprints.json clips/*.mp4                   # optional: a video model's view
+reelreader taste --evidence reads/ --evidence fingerprints.json picks.json # how well does it guess?
+reelreader taste --evidence … picks.json --next 16                         # what to ask next
+reelreader duel clips/ --plan pairs.json --mute                            # ask it
+reelreader taste --evidence … picks.json --guess round-2/duels.json        # guess before they pick
+reelreader duel --score picks-2.json taste-picks.json                      # and see who was right
+```
+
+## What it learns from
+
+- **Picks**, from any number of rounds, or marks: `{ "marks": { "CLIP": 4 } }`, one file for each
+  sitting. Marks from two sittings are not compared with each other.
+- **Evidence** about each clip, by name: `{ "clips": { "glow--1": { "entry": "glow", "movement":
+  { "speed": 2.1 }, "fingerprint": [0.1, …] } } }`. Named numbers are measures, a list is a
+  fingerprint, and each kind has one vote however many numbers it holds. A batch's folder gives
+  the [movement read](weights.md) by itself.
+
+`docs/fingerprint.py` makes fingerprints with two published models on your own machine: V-JEPA 2
+(ViT-L, MIT), which was trained on video and sees movement, and DINOv2 (base, Apache 2.0), which
+sees single frames. It needs Python with `torch`, `transformers`, `numpy` and ffmpeg, and fetches
+about 1.6 GB the first time.
+
+## How far to trust it
+
+Every run prints how it did on pairs whose two entries it had never seen judged, in pairs right
+and in bits a pair, where a coin scores 1.00. **At 0.95 bits or over it says it is no better than
+a coin, and it means it.** Two warnings from the first person it was tried on:
+
+- It guessed 56 of 68 pairs right within one sitting. Marks shuffled among the shows and among the
+  takes still gave 45, because "the real shows are liked more" is easy to learn, and did as well
+  as the real ones 5 times in 60.
+- On duels a month later it was at a coin. Sixteen decided pairs cannot teach a taste.
+
+So write its guesses down **before** the person picks, and score them. Its picks are a model's:
+`duel --score` prints them beside the person's and never adds them to the standing.
+
+## Choosing the next pairs
+
+`--next` picks the pairs whose answer it expects to learn most from: clips it knows nothing
+about, not two it has learned are level. Each pair is chosen as if those before it were
+answered, no clip is used more than twice, and `--without glow,embers` holds entries back, which
+you want for anything the next test round will use.

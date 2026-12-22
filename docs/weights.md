@@ -533,6 +533,13 @@ means and stay in the code.
 | `movement.arrive.differ` | 0.1 | How different in colour and roughness a patch must be to be new (a distance in 0 to 1 colour). |
 | `movement.arrive.share`, `movement.arrive.gapSec` | 0.04, 1.5 | An arrival is this share of the frame new at once; two closer than this many seconds are one. |
 
+### `taste`: the model of one person's picks (`watchtaste.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `taste.spread` | 1.5 | How far likings spread before any pick is seen; higher lets few picks say more. |
+| `taste.own` | 0.2 | The share of a liking that is the clip's own and no evidence explains. |
+
 ### `slow`: slow drifts, repeating cycles and chapters of the look (`watchslow.mjs`)
 
 Every bar is in steps, a step being a change of that measure a viewer would notice; see [slow.md](slow.md).

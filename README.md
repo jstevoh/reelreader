@@ -205,7 +205,9 @@ leave open: the **bar win rate** (how often yours is picked over the best you kn
 draw), the wow rate, what the bar wins on, and, with `--champion`, whether a new version has
 earned the old one's place. A model can judge the same pairs from the pictures in `judge/`; the
 score says how often it picks what people pick and never counts its picks. How to run a round
-and climb with it: [docs/duels.md](docs/duels.md).
+and climb with it: [docs/duels.md](docs/duels.md). `reelreader taste` learns from the picks, to
+guess the next round before they see it and to choose which pairs to ask; it says each time how
+well it guesses, which so far is not well: [docs/taste.md](docs/taste.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face

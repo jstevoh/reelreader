@@ -245,6 +245,22 @@ export function planPairs(clips, { pairs = 16, picks = [], champion = '', seed =
   return out.map((p, i) => ({ pair: `P${String(i + 1).padStart(2, '0')}`, ...p }));
 }
 
+/**
+ * Pairs somebody else chose (`--plan`, as `reelreader taste --next` writes them):
+ * kept as pairs, with the sides dealt evenly, the order shuffled and repeats
+ * added at the end as in a planned round, since those are what let the round
+ * check itself.
+ */
+export function givenPairs(clips, list, seed = 1, repeatEvery = duelWeights().repeatEvery) {
+  const have = new Set(clips.map(c => c.key)), r = rng(seed), lost = list.flatMap(p => [p.a, p.b]).filter(k => !have.has(k));
+  if (!list.length) throw new Error('duel: the plan has no pairs');
+  if (lost.length) throw new Error(`duel: the plan names clips that are not in the folder: ${[...new Set(lost)].join(', ')}`);
+  const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const flips = mix(list.map((_, i) => i % 2 === 1)), out = mix(list.map((p, i) => (flips[i] ? { a: p.b, b: p.a } : { a: p.a, b: p.b })));
+  for (let k = 0, n = Math.floor(list.length / repeatEvery); k < n; k++) out.push({ a: out[k].b, b: out[k].a, repeat: true });
+  return out.map((p, i) => ({ pair: `P${String(i + 1).padStart(2, '0')}`, ...p }));
+}
+
 // ─── The clips ───────────────────────────────────────────────────────────────
 
 /**
@@ -332,13 +348,13 @@ picked what they did. Your picks never enter the standing.
 `;
 
 /** Make the round: clips cut and renamed blind, duels.html, duels.json and the model judge's sheets. */
-export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false }) {
+export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false, plan: given = null }) {
   const clips = [...duelClips(source, 'contender'), ...(bar ? duelClips(bar, BAR) : [])];
   const twice = clips.map(c => c.key).filter((k, i, all) => all.indexOf(k) !== i);
   if (twice.length) throw new Error(`duel: two clips are called ${[...new Set(twice)].join(', ')}; rename one`);
   const mixed = clips.find(c => clips.some(d => d.entry === c.entry && d.group !== c.group));
   if (mixed) throw new Error(`duel: ${mixed.entry} is both a contender and in the bar; rename one`);
-  const plan = planPairs(clips, { pairs, picks, champion, seed });
+  const plan = given ? givenPairs(clips, given, seed) : planPairs(clips, { pairs, picks, champion, seed });
   const shown = clips.filter(c => plan.some(p => p.a === c.key || p.b === c.key));
   fs.mkdirSync(path.join(out, 'v'), { recursive: true });
   // Numbers in a shuffled order: a file name is the first thing a browser shows.
@@ -622,13 +638,14 @@ Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[
 // ─── The command ─────────────────────────────────────────────────────────────
 
 const USAGE = `reelreader duel <folder | list.txt | batch folder> [--bar <folder | batch folder>] [--champion ENTRY]
-                [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets] [--out DIR]
+                [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets]
+                [--plan pairs.json] [--out DIR]
 reelreader duel --score picks.json [more.json ...] [--champion ENTRY] [--out DIR]`;
 
 /** `reelreader duel …`: returns the exit code. */
 export async function command(argv, { ff } = {}) {
-  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', score: [], sheets: true, mute: false };
-  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed' };
+  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', plan: '', score: [], sheets: true, mute: false };
+  const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out', '--plan': 'plan' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed' };
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
@@ -658,7 +675,7 @@ export async function command(argv, { ff } = {}) {
     ff ??= (await import('./watch.mjs')).findFfmpeg();
     const out = path.resolve(o.out || path.join(os.tmpdir(), loadConfig().scratch, `duel-${refName(o.title || path.basename(path.resolve(o.source))) || 'round'}`));
     const picks = o.picks.length ? gatherPicks(o.picks.map(read)).picks.filter(p => p.kind !== 'model' && !p.repeat) : [];
-    const res = makeDuels({ ...o, out, ff, picks });
+    const res = makeDuels({ ...o, out, ff, picks, plan: o.plan ? read(o.plan).pairs ?? [] : null });
     const n = new Set(Object.values(res.round.clips).map(c => c.entry)).size;
     console.log([`duel: ${res.round.pairs.length} pairs over ${n} entries, about ${Math.ceil(res.round.pairs.length * (2 * o.seconds + 8) / 60)} minutes to judge in full`,
       ...(res.uneven.length ? [`duel: shorter than ${o.seconds} s, so easier to tell apart: ${res.uneven.join(', ')}`] : []),

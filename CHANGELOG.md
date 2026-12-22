@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+`reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
+from their duels, guesses a new round before they see it, and names the pairs it would learn the
+most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
+`--plan pairs.json`. It says every time how it did on entries it had not seen judged. On the one
+person tried so far that is a coin's score, so it is not for sorting anything yet.
+
 The movement read (PLAN R-300): how the liquid flows, whether the camera or the liquid is moving,
 and how often something new appears. New module `scripts/watchmovement.mjs`, new `design.json` key
 `movement`, new weights section `movement`, four lines in the summary and a section in the report.
