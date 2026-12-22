@@ -233,9 +233,9 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-272** a longer sit. A duel is 20 s from the middle, so a film's build, its return and
   whether it can hold a room are not asked. A second page: two minutes each, one question ("when
   would you have looked away?"), fed by the slow-change read when it lands.
-- **R-273** the duel page has no browser check in CI (as R-25): by hand in Chromium at phone
-  width and landscape, 2026-12-22 (a pick locked until both played, kept over a reload, saved,
-  scored).
+- ~~**R-273**~~ shipped (2026-12-22) with R-25: watchpagetest.mjs drives duels.html in Chrome at
+  phone width by touch (a pick locked until both clips played, a dragged bar not counted, kept over
+  a reload, the saved file's shape). Landscape is still by hand only.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
@@ -359,14 +359,16 @@ misreads on liquid footage. In order within each group, groups in order.
   (T-3) marks over 4,543 clips before any fit leans on them.
   Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
   with no bin); it reads grey now.
-- **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
-  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
-  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
-  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
-  Chromium with touch.
-- **R-25** the rating page's script is checked here only through its text and by hand in a
-  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
-  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
+- ~~**R-21**~~ shipped (2026-12-22): while a text box has the focus, a press on any control of
+  rate.html keeps it there (`preventDefault` on `pointerdown`), so the tap lands. Chromium by touch
+  never lost the tap itself (mark saved with the fault in), so watchpagetest.mjs stands the phone
+  in: a click whose own tap took the focus out of a text box is swallowed. With that, the mark, a
+  canon's mark and Pin were lost before and land after; a tap on no control still closes the
+  keyboard. The duel page's own-words box had the same fault (a pick lost) and the same fix. Not
+  yet seen on a real iPhone.
+- ~~**R-25**~~ shipped (2026-12-22): `scripts/watchpagetest.mjs`, 21 checks on rate.html and
+  duels.html in the machine's own Chrome over `--remote-debugging-pipe`, so no dependency and Node
+  20 too. No browser: SKIPPED, and SKIP (not ok) in testparts' list; on Linux CI that is a failure.
 
 ### Shots and story misreads
 

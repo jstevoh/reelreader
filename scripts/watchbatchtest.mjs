@@ -24,8 +24,7 @@
  *       or picture from a link; the clips are the batch's own rate.mp4 files
  *       beside it), names every clip, and carries each clip's measures for a
  *       refit;
- *   (e) the page in a browser is `npm run ratepage` (the browser shard, where
- *       Chromium is; this one is the sound shard's, for ffmpeg);
+ *   (e) the page in a browser is watchpagetest.mjs (R-25);
  *   (f) the refit: on twelve clips whose marks rise with colourfulness, the
  *       fit's bands are the clips rated highest, its left-out agreement is
  *       high and it is used; card-fit.json is written beside ratings.json;

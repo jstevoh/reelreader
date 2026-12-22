@@ -155,6 +155,11 @@ function paint(el){var k=el.dataset.key,d=state[k]||{};
     var p=document.createElement('i');p.className='pin';p.style.left=(100*Math.min(1,Math.max(0,(m.t-c.from)/c.span)))+'%';strip.append(p)})}
 function set(el,f,v){var k=el.dataset.key,d=state[k]||(state[k]={});if(d[f]===v)delete d[f];else d[f]=v;persist(k);paint(el)}
 load();
+// On an iPhone a tap outside the box being typed in closes the keyboard and does nothing else, so
+// the first tap on a mark after a note was lost (R-21). While a text box has the focus, a press on
+// a control keeps it there: no keyboard to close, and the tap lands. A tap anywhere else closes it.
+document.addEventListener('pointerdown',function(e){var a=document.activeElement;
+  if(a&&a.matches('textarea,input[type=text]')&&e.target.closest('button,label,a'))e.preventDefault()});
 document.querySelectorAll('.rate').forEach(function(el){var k=el.dataset.key,c=byKey[k],v=el.querySelector('video'),at=c.from;
   var strip=el.querySelector('.strip'),head=strip.querySelector('.head'),lab=el.querySelector('.at');
   function mark(t){at=t;lab.textContent=stamp(t);head.style.left=(100*Math.min(1,Math.max(0,(t-c.from)/c.span)))+'%'}
