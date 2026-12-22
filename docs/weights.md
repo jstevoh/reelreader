@@ -533,6 +533,22 @@ means and stay in the code.
 | `movement.arrive.differ` | 0.1 | How different in colour and roughness a patch must be to be new (a distance in 0 to 1 colour). |
 | `movement.arrive.share`, `movement.arrive.gapSec` | 0.04, 1.5 | An arrival is this share of the frame new at once; two closer than this many seconds are one. |
 
+### `blink`: rims, spots and lines that blink in step (`watchblink.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `blink.size` | 7 | Detail is thin when it is under this many pixels across at 480 wide. |
+| `blink.windows`, `blink.windowSec`, `blink.minSec` | 3, 8, 4 | At most this many stretches of this many seconds are read, each inside one shot of at least `minSec`. |
+| `blink.loHz`, `blink.hiHz` | 1, 5 | The rates that count as a blink, in times a second; slower is a swell, and faster is where a video encoder's own pattern pulses the detail. |
+| `blink.regular` | 0.25 | The share of the detail's wobble that must stand on one rate. |
+| `blink.depth` | 3 | How far it must go up and down at that rate (% of itself). |
+| `blink.keyDepth` | 10 | ...and this far when the rate is the file's own key frames', which refresh the detail all at once. |
+| `blink.together` | 0.6 | How far the parts of the frame must keep one moment (1 all at once, 0 any time). |
+| `blink.lamp`, `blink.lampPct` | 0.25, 5 | When the picture's own light swings by more than this share of the detail's depth, or by more than this %, the line says the whole picture pulses. |
+| `blink.agree` | 0.3 | Two stretches blink at one rate when they are this near (times a second). |
+| `blink.where` | 2 | A tile blinks when the rate holds this many times its even share of the tile's wobble. |
+| `blink.floor` | 0.3 | Detail under this many grey levels on average is none. |
+
 ### `taste`: the model of one person's picks (`watchtaste.mjs`)
 
 | Key | Default | What it does |

@@ -18,6 +18,12 @@ twice moved, a move to no preference included (R-307).
 clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
 and the taste model does not learn from picks across them. Without the file nothing changes.
 
+**Blinking detail** (PLAN R-312). New module `scripts/watchblink.mjs`, weights section `blink`,
+design.json `blink`, a summary line, and a report section when something is found: rims, thin lines
+and small spots that go light and dark in step, one to five times a second, while the picture's
+light holds steady. It reads up to three stretches of 8 s at 30 pictures a second, 1.6 s each on a
+cloud core. `--no-blink` (`blink: false`) skips it.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

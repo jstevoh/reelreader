@@ -242,6 +242,11 @@ keeps changing, an even pace or one that surges and rests; then whether the whol
 (a camera, or a plate moved by hand) or the liquid does it; then when something new appears
 inside a shot, and the longest wait for it. Where the line says little of the frame could be
 followed, watch the clip before saying how it flows. None of it says the movement is good.
+The blinking detail line (summary, design.json `blink`; a report section when something blinks)
+says whether rims, thin lines or small spots go light and dark in step at an even rate while the
+picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,
+and people find it distracting; in a film it can be meant. Spots that each blink in their own
+time are not seen, so look for those yourself.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a

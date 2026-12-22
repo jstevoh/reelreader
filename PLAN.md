@@ -197,9 +197,13 @@ misreads on liquid footage. In order within each group, groups in order.
   56 of 68 from V-JEPA 2 alone, but marks shuffled among the shows and among the takes give 45 on
   average and did as well 5 times in 60, and on the duels a month later every kind of evidence sat
   at a coin (4 to 11 of 16).
-  - **R-305** the test that was promised: its guesses and the autorater's, both written down before
-    the person opens round two, scored on the same picks. If it is no better, it stops there.
-  - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
+  - ~~**R-305**~~ answered, and it stops there: the promised test. Its guesses and the autorater's were
+    both written down before the person opened round two. Of 33 decided pairs the taste model had 23
+    (0.95 bits) and the autorater 24, with 3 ties: 15 of 20 against 15 of 17 between versions of one
+    look, 8 of 13 against 9 of 13 with the bar, where "always the bar" gets 10. No better, so no more
+    work on the model and no more clips for it. Seen afterwards, a lead for the next round: where the
+    two agreed on a pair of versions they were right 17 of 19.
+  - ~~**R-306**~~ closed with R-305: more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
     14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of. A
     second page of 31: 9 of 24 decided. No more are asked for until R-305 is answered.
     Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
@@ -226,6 +230,16 @@ misreads on liquid footage. In order within each group, groups in order.
     won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
     drops or ribbons were level. Label them in the next rounds. Perhaps to be kept apart like macro and
     room: edited films against single takes.
+- ~~**R-312**~~ shipped (this PR): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
+  said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
+  the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
+  clips it finds all 14 that share the blinking setting, at 2.0 a second, and none of the 2 versions
+  without a steady one; of 12 clips of real shows it names 2, both edited films whose whole picture
+  pulses, and says that. Tried and dropped: whole-frame regularity alone (waves passing are as
+  regular; the tiles' shared moment tells them apart), rates over 5 a second and shallow ones at the
+  key frames' rate (the encoder's own pulse, found by the made clips).
+- **R-313** spots that blink out of step with each other: they cancel in the whole frame, and in a tile
+  one blinking bubble could not be told from one passing. Needs the bubble followed.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of
