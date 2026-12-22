@@ -119,7 +119,7 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 - `sheet-N.png`: frames at even intervals plus every hard cut, each stamped with its time.
 - `timeline.png`: the slit-scan, with motion, loudness and cuts under it.
 - `summary.md` and `stats.tsv`: brightness, dark share, saturation, motion and loudness per
-  frame; a design read (palette, colourfulness, contrast, edge width, form scale, flow lines,
+  frame; a design read (palette, colourfulness, contrast, texture, edge width, form scale, flow lines,
   symmetry, composition); a motion read (on-screen speed, how much is the camera, zoom, roll,
   how long a view holds); a movement read (how the liquid flows, how many kinds of movement run at once, whether it or the camera is
   moving, and how often something new appears); rims and spots that blink in step, and how fast; a slow-change read (what drifts, what swings round at an even period

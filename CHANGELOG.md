@@ -18,6 +18,12 @@ twice moved, a move to no preference included (R-307).
 clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
 and the taste model does not learn from picks across them. Without the file nothing changes.
 
+**Texture** (PLAN R-315). New module `scripts/watchtexture.mjs`, weights section `texture`,
+design.json `texture` and a line beside the design read: how much of the lit picture has fine
+detail that stays from frame to frame, lines or grain, and how fine. About 3 s a clip on a cloud
+core; `--no-texture` (`texture: false`) skips it. `duel --reads` and a batch's rows now carry these
+three reads too (R-316), so a round says which of them its winners have more of.
+
 **Kinds of movement at once** (PLAN R-314). New module `scripts/watchkinds.mjs`, weights section
 `kinds`, design.json `movement.kinds` and a line in the summary and report: how much of the frame
 is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and

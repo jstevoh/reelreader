@@ -513,6 +513,17 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `texture`: fine detail of its own, lines or grain (`watchtexture.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `texture.stills` | 12 | Moments looked at, two frames each (at most two a second). |
+| `texture.smooth` | 0.02 | A tile is smooth when its fine detail's contrast is under this share of its light. |
+| `texture.lines` | 0.6 | From this coherence a tile's detail is lines; under it, grain. |
+| `texture.lit` | 0.12 | Tiles darker than this (0 to 1) are left out. |
+| `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
+| `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
+
 ### `kinds`: how many kinds of movement run at once (`watchkinds.mjs`)
 
 | Key | Default | What it does |

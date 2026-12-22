@@ -243,6 +243,10 @@ keeps changing, an even pace or one that surges and rests; then whether the whol
 inside a shot, and the longest wait for it. The kinds line says how many sorts of movement
 share the frame at once (sliding, turning, spreading, stretching, breaking up, still). Where the line says little of the frame could be
 followed, watch the clip before saying how it flows. None of it says the movement is good.
+The texture line says how much of the lit picture has fine detail that stays from one frame to
+the next (so not noise), whether that is lines (rims, threads, combed streaks) or grain (beads,
+foam, glitter, pigment), and how fine it is for its size. A smooth render reads as lines, soft for
+its size; close footage of real paint as grain, or fine. Whether it suits the piece is yours to say.
 The blinking detail line (summary, design.json `blink`; a report section when something blinks)
 says whether rims, thin lines or small spots go light and dark in step at an even rate while the
 picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,

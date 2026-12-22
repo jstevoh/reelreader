@@ -248,6 +248,14 @@ misreads on liquid footage. In order within each group, groups in order.
   2.2 and 2.9, and against real shows the winner had more in 6 of 10. A description, not a score.
   Tried and changed: kinds by energy alone (a whirl over half the frame read a tenth turning).
   Not seen: two layers crossing in one place, which is the depth work's.
+- ~~**R-315**~~ shipped (this PR): texture (`scripts/watchtexture.mjs`). "Texture is really important
+  - and we probably don't lean into that enough", with a wow for the film that had it. On round two's
+  clips the renders read 0.27 to 0.41 fine and 17 to 33% grain, real shows mostly 0.38 to 0.63 and 31
+  to 73%. The winner was finer in 7 of 10 pairs of versions and 10 of 13 with a show, grainier in 7
+  and 10 (the version that lost everything left out; with it, 9 of 20 and 12 of 20). A lead for the next round to test. Tried
+  and changed: comparing the two frames in place (a fast close-up lost two thirds of its texture to its own movement).
+- ~~**R-316**~~ shipped (this PR): `duel --reads` and batch rows carry flow speed, kinds of movement, texture,
+  linearity and the blink, which the score's "what winners have more of" then reads.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of
