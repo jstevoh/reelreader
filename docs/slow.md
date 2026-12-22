@@ -20,6 +20,7 @@ steps, a step being a change a viewer would notice (`weights.slow.steps`). Then:
 | Speeds | Does this measure move fast or slowly? | its variance split at 2 s and 10 s by running means |
 | Drifts | Does it go one way? | a straight line that explains 80% of it and covers a step |
 | Slow cycles | Does it come round at an even period? | the measure folded at each period, each turn predicted from the other turns |
+| Plays again | Does a stretch come back later, even flipped or recoloured? | when light and motion change, matched at every distance |
 | Chapters | Where does the look change and stay changed? | the best-fitting runs of all measures together, cycles taken out first; a look that returns keeps its letter |
 
 `design.json` carries it as `slow`:
@@ -30,6 +31,9 @@ steps, a step being a change a viewer would notice (`weights.slow.steps`). Then:
   with `degrees` travelled), `steps`, `fit`. Null under 20 s watched.
 - `cycles[]`: `from`, `to`, `period`, `cycles` (turns), and `measures[]` with `depth` (trough to
   peak, in steps) and `regularity` (0 to 1).
+- `replays[]`: `from`, `to`, `again` (where its second pass starts), `match` (0 to 1). `replayable` is the share of the
+  film with enough stirring in light and motion for a replay to show; low, an empty list means
+  "could not tell", and the summary says so.
 - `chapters[]`: `letter`, `from`, `to`, `look`, and from the second on `change` (`seconds` it took,
   `cut`, `size` in steps, `what[]`). `form` is the letters in order. Null under 30 s watched.
 
@@ -56,15 +60,24 @@ ffmpeg's `eq` and `hue`:
 12 runs of 5 and 10 minutes made by laying those clips end to end in random order, and one in
 6,000 made random wanders.
 
-**Films and screen recordings.** The Apollo 11 countdown (3:30) reads as colour cameras (A) and
-black-and-white ones (B) taking turns, then the launch (C). A recording of a water simulation
+**Films and screen recordings.** The Apollo 11 countdown (3:30) reads A B C B C B C D E F G:
+black-and-white cameras (B) and colour ones (C) taking turns, then the launch (E) and its climb. A recording of a water simulation
 restarted by hand reads a swing in motion every 11.6 s, six times, which is where its bursts are.
+
+**Real light shows, against their frames.** Six (Joshua Light Show, two films of 7 minutes; four
+others, 200 s each) and two ChromaGlass takes, in 0.6.0. The two cycles it named were real: a stir
+every 62 s and a sound every 8.6 s. Most of the chapter changes looked at were on screen. It missed a
+reel that plays twice and used a letter twice too easily. Read again with 0.6.1, the reel's
+second pass is found 211.5 s after the first (match 0.91, parts of it flipped or recoloured; the
+best false match in any film was 0.48) and both letters are put right. It also missed
+changes of form and of the lit area's size, which are below.
 
 ## What it cannot see
 
 - What a change means. A chapter is a change of light, colour, motion or sound, and a story can
   turn with none of them moving.
 - Form: fine beads giving way to one large pool in the same colours is one chapter (R-276).
+- The size of the lit area, and a small new thing arriving in a corner (R-282, R-283).
 - A swing in step with the cutting: a period with a cut at the same place in most turns is put
   down to the edit (R-277).
 - A swing that wanders in period, as a hand on a dial does, unless its turns still line up (R-278).

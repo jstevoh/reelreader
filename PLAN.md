@@ -53,8 +53,9 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
 | 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, 10th-90th percentile bands, leave-one-out passes on every row (47x-16, 47x-16b, 47x-16d) | ~~shipped~~ 2026-12-21 |
 | 0.4.2 | the light cue's second way, for one take: strongly coloured light filling the frame (47x-16e) | ~~shipped~~ 2026-12-21 |
-| 0.5.0 | blind side-by-side duels against a bar (R-270) | releasing 2026-12-22 |
-| 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | releasing 2026-12-22 |
+| 0.5.0 | blind side-by-side duels against a bar (R-270) | ~~shipped~~ 2026-12-22 |
+| 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | ~~shipped~~ 2026-12-22 |
+| 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -734,17 +735,31 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   back at 9.1 s for 9, 25.0 for 25, 12.0 for 12; no cycle in 112 public clips, one in 6,000 made
   wanders. watchslowtest, 32 checks. Gaps:
   - **R-276** form is not among the measures: beads giving way to one large pool in the same
-    colours is one chapter. The design read has scale, forms and edge width a sample; try them
+    colours is one chapter (on a real show, collage giving way to pure liquid was missed). The design read has scale, forms and edge width a sample; try them
     as a sixth measure on real shows first, since they are noisy from sample to sample.
   - **R-277** a swing in step with the cutting is put down to the edit and not said; it could be
     said with that caveat.
-  - **R-278** not yet tried on a full-length liquid show, which is what it was asked for: only
-    20 s public clips, a 3:30 film and screen recordings were within a cloud session's reach.
-    Run it on the thirteen calibration shows on the owner's Mac and set the bars on those. A
-    hand on a dial wanders in period, and the fold wants an even one.
+  - ~~**R-278**~~ done 2026-12-22 on the owner's Mac: six real light shows (two of 7 minutes, four
+    excerpts of 200 s) and two ChromaGlass takes. Both cycles it claimed were in the samples (a
+    stir every 62 s, a sound every 8.6 s), and most chapter changes checked were on screen. The
+    faults it showed are R-281 to R-284 and what is added to R-276 and R-280.
   - **R-279** `compare`, `--vs` and the batch table do not place a clip by its cycles or chapters.
   - **R-280** the dead-stretch read still calls a slow pool dead (R-153); a drift or a cycle
-    running through the stretch would say it is not.
+    running through the stretch would say it is not. (Seen again 2026-12-22: large
+    bubbles arriving over 13 s in a real show, half of it called dead.)
+  - ~~**R-281**~~ shipped (0.6.1): a stretch that plays again (`replayRead`: light and motion, less
+    their 10 s mean, matched in 20 s windows at every distance, 40 s or more in a row), letters
+    given again within 0.85 of a step (true returns on two shows stood 0.10 to 0.45 off, false ones 0.96 and 1.44), fades not called cuts, drifts kept to 0-1.
+    Tried first without the 40 s and with plain values: up to six false replays in five minutes of
+    public clips, since one cut or splash in a window matches any other. Now none false in 3 h.
+  - **R-285** a replay cannot be told where light or motion hardly stirs (0 to 42% of three slow
+    shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
+  - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
+    1968 film was not said. The lit share or its bounding circle as a sixth measure.
+  - **R-283** something new and small arriving is not a chapter: blue dye in the black for 45 s in
+    a red take. The chapters see averages of the frame; a hue that comes from nothing might be said.
+  - **R-284** no real liquid show longer than 8 minutes read whole yet; the long ones on hand
+    are excerpts.
 - **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
   counts are published (Cinemetrics lists ASLs), so the cut count and ASL can be held to a
   real number; and, with the owner, short videos whose retention is known, the only way to
