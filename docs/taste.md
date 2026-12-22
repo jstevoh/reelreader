@@ -54,7 +54,9 @@ and the macro film had won 87% of them. With those left out the same model, on t
 guessed 26 of 37 (0.95 bits). Answers flipped at random did as well 8 times in 300, and 47 pairs
 drawn at random from all of them never did as well in 100 tries, so it was the mixing and not the
 smaller number. It is one person and looked at afterwards: its guesses made beforehand were 7 of 15
-on the pairs that did not mix. The next round is the test.
+on the pairs that did not mix. The person then set films with a band or the room in the shot apart
+too, which leaves 39 pairs and a weaker answer, 20 of 30 decided (0.97 bits). So it is a lead, not
+a result. The next round is the test.
 
 `--views views.json` gives each clip or entry a view, any word: `{ "glow": "macro", "embers--1":
 "wide" }`. Picks across two views then teach it nothing, `--next` never asks for one, and the
