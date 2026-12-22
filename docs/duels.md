@@ -64,21 +64,23 @@ ways, or it is a tie. It stops and starts again where it left off.
   pair the judge first sees four frames each of clips you thought most and least of (never
   either entry of that pair) and is asked what *you* would pick.
 - **What it is worth so far.** One person, two sets: 48 pairs of 15 light-show clips they had
-  marked, then a round of new clips they duelled a month later, judged before their picks were
-  used and taught only from the first set. Ties are left out:
+  marked, then a round of new clips they duelled a month later, with the judge taught only from
+  the first set. Ties are left out:
 
-| Judge | The marked clips | The new round |
-|---|---|---|
-| Asked cold | 19 of 46 (41%) | 9 of 16 (56%) |
-| Shown that person's taste | 35 of 46 (76%) | 11 of 15 (73%) |
+| Judge | Two versions, first set | Version against a real show, first set | Two versions, new round | Version against the bar, new round |
+|---|---|---|---|---|
+| Asked cold | 11 of 24 | 8 of 22 | 0 of 3 | 9 of 13 |
+| Shown that person's taste | 16 of 22 | 19 of 24 | 2 of 2 | 9 of 13 |
 
-  Cold, it picked the busiest and brightest, and was no better than a coin. Taught, marks dealt
-  out at random on the first set did as well 4 times in 100, and the new round came out the
-  same. It is still one person, and 15 pairs leave a range of about 48% to 89%.
-- **When to trust it.** Score its picks beside yours. Once the low end of its agreement is over a
-  half across 20 pairs or more, let it sort versions so you only see the best ones. Its picks
-  never enter your standing: a hill climbed on a model's taste is the model's hill. Check it
-  again every round, since what you like moves.
+  Teaching it helped between versions on the first set (16 of 22, range about 52% to 87%). On the
+  new round it took the bar's clip in all 16 bar pairs and missed all four that the person gave
+  to a version. "Always the bar" also scores 9 of 13, so that round shows no taste at all.
+- **When to trust it.** Score its picks beside yours. Only pairs of **two versions** can earn it
+  the job of sorting versions: 20 or more, with the low end of its agreement over a half. The
+  score prints the bar pairs apart, beside what always taking the bar would have matched. Its
+  bar win rate is not yours: on that round it said 6% where the person's picks said 40%.
+- **Its picks never enter your standing**: a hill climbed on a model's taste is the model's hill.
+  Check it again every round, since what you like moves.
 - **What it cannot see.** Eighteen stills and a one-second burst: no sound, and motion only as
   far as six frames show it.
 

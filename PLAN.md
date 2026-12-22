@@ -164,11 +164,11 @@ misreads on liquid footage. In order within each group, groups in order.
   per set, 51).
 - ~~**R-290**~~ shipped (0.7.0): the autorater (`duel --judge`, `scripts/watchjudge.mjs`), taught by
   a folder the person has rated (`--taste`), and the losses with their reasons, accounts and
-  measures (`--reads`). On 48 pairs of 15 clips one person had marked, it matched them on 19 of 46
-  asked cold (marks dealt at random did as well 71 times in 100) and 35 of 46 taught (4 in 100).
-  On round one, new clips and new picks, taught from the first set only: 11 of 15 (cold 9 of 16).
-  - **R-291** score it again every round: 15 decided pairs is under the 20 the tool asks for before
-    it may sort versions, and both sets are one person's. Teach the next round from round one.
+  measures (`--reads`). Between two versions, 48 marked pairs: 11 of 24 cold, 16 of 22 taught.
+  Round one, taught from that set only: 11 of 15 in all, but it took the bar's clip 16 times of
+  16, so its 9 of 13 there is what "always the bar" scores. Bar pairs no longer count as trust.
+  - **R-291** teach it from round one, where a version beat the bar four times, and score it on
+    round two's pairs of two versions, which are what it is wanted for.
   - **R-292** the judge sees stills and a one-second burst. A model that takes video, or more
     bursts, should be tried against the same marks: motion is what the owner's notes name most.
   - **R-293** it hears nothing. Pairs with one piece of music could carry the beat read's figures.

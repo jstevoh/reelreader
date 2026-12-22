@@ -55,7 +55,8 @@
  * vision-language models pick the experts' choice on video aesthetics about
  * 60% of the time where a coin gives 50 (arXiv 2604.28078), so it earns a job,
  * sorting versions before a person looks, only when the low end of its
- * agreement clears a coin over `trustPairs` pairs. It never enters the
+ * agreement clears a coin over `trustPairs` pairs of two versions (pairs with
+ * the bar do not count toward it, see `agreement`). It never enters the
  * standing whatever it scores: a hill climbed on a model's taste is that
  * model's hill.
  *
@@ -455,19 +456,44 @@ export function ratedClips(folder, ff) {
   return clips.map(c => ({ ...c, liking: (all.filter(x => x < c.liking).length + all.filter(x => x === c.liking).length / 2) / all.length }));
 }
 
-/** How often a model picked what people picked, over the pairs both were given. */
-function agreement(people, theirs) {
+/**
+ * How often a model picked what people picked, over the pairs both were given.
+ *
+ * Counted apart: pairs inside one set (two versions), and pairs of a version
+ * against the bar. On the first real round a taught judge matched 11 of 15
+ * pairs, which read as a judge with the person's taste, until the pairs were
+ * looked at: it had taken the bar's clip in all 16 bar pairs, and missed all
+ * four the person gave to a version. "Always the bar" is right as often as the
+ * bar wins and knows nothing about versions, which is the job a judge is
+ * trusted with. So only the pairs inside a set can earn it that job, and the
+ * rule's own score is printed beside the judge's.
+ */
+function agreement(people, theirs, clips) {
   const w = duelWeights(), byPair = new Map();
   for (const p of people) if (winner(p) && !p.repeat) { const id = pairId(p.a, p.b); byPair.set(id, [...(byPair.get(id) ?? []), p]); }
   let of = 0, same = 0;
+  const inside = { of: 0, same: 0 }, bar = { of: 0, same: 0, rule: 0, given: 0, asked: 0 };
   for (const p of theirs) {
     if (p.repeat || !winner(p)) continue;
+    const across = clips[p.a].group !== clips[p.b].group, tookBar = clips[winner(p)].group === BAR;
+    if (across) { bar.asked++; if (tookBar) bar.given++; }
     const ps = byPair.get(pairId(p.a, p.b)) ?? [], votes = ps.filter(x => winner(x) === winner(p)).length;
     if (!ps.length || votes * 2 === ps.length) continue; // people split evenly: no answer to match
-    of++; if (votes * 2 > ps.length) same++;
+    const right = votes * 2 > ps.length, set = across ? bar : inside;
+    of++; set.of++; if (right) { same++; set.same++; }
+    if (across && right === tookBar) bar.rule++;
   }
   const [low, high] = wilson(same, of);
-  return { of, same, low, high, screens: of >= w.trustPairs && low > 0.5 };
+  [inside.low, inside.high] = wilson(inside.same, inside.of);
+  return { of, same, low, high, inside, bar, screens: inside.of >= w.trustPairs && inside.low > 0.5 };
+}
+
+/** What an agreement is worth, in words: where it was earned, and what a rule that knows nothing would have scored. */
+function trustWords(t) {
+  const { inside: i, bar: b } = t, parts = [];
+  if (b.of) parts.push(`Against the bar it matched on ${b.same} of ${b.of}, where always taking the bar's clip matches on ${b.rule}${b.asked >= 5 && (b.given === b.asked || !b.given) ? `; it took ${b.given ? 'the bar\'s' : 'your'} clip every time, so those pairs say nothing of its taste` : ''}`);
+  parts.push(i.of ? `Between two of one set it matched on ${i.same} of ${i.of}` : 'It has not been checked on two of one set');
+  return `${t.screens ? 'better than a coin at telling versions apart, so use it to sort versions, and people to choose' : 'not yet shown to tell versions apart, so do not act on it'}. ${parts.join('. ')}`;
 }
 
 /**
@@ -586,7 +612,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
   for (const ps of byPair.values()) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (ps[i].judge !== ps[j].judge) { shared++; if (winner(ps[i]) === winner(ps[j])) agreed++; }
 
   const models = [...new Set(picks.filter(p => p.kind === 'model').map(p => p.judge))].map(judge => {
-    return { judge, ...agreement(persons, picks.filter(p => p.kind === 'model' && p.judge === judge)) };
+    return { judge, ...agreement(persons, picks.filter(p => p.kind === 'model' && p.judge === judge), clips) };
   });
 
   // Which measures follow the strengths, within the contenders and within the bar apart
@@ -602,7 +628,7 @@ export function scoreDuels({ clips, picks, champion = '' }, { seed = 1, by = '' 
   const leads = items.length >= 5 ? marksLeads(items) : null;
   const losses = lossList(clips, first, picks.filter(p => p.kind === 'model')), gaps = pairGaps(clips, first);
   const asked = by ? first.filter(p => p.asks) : [], sideAsks = asked.flatMap(p => p.asks).filter(x => x !== 'tie');
-  const auto = by ? { judge: by, trust: agreement(persons, first), flipped: asked.filter(p => p.flipped).length, asked: asked.length, firstPicked: sideAsks.filter(x => x === 'first').length, asks: sideAsks.length } : null;
+  const auto = by ? { judge: by, trust: agreement(persons, first, clips), flipped: asked.filter(p => p.flipped).length, asked: asked.length, firstPicked: sideAsks.filter(x => x === 'first').length, asks: sideAsks.length } : null;
   return { ...(auto ? { auto } : {}), picks: first.length, judges: judges.length, rows, bar, why, climb, self, firstSide, between: { of: shared, same: agreed }, models, leads, losses, gaps };
 }
 
@@ -615,7 +641,7 @@ export function standingLines(s) {
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`, out = [];
   if (s.auto) {
     const { judge, trust: t } = s.auto;
-    out.push(`**This is an autorating**: the picks are the model judge "${judge}"'s, not a person's. ${t.of ? `It has picked what people picked on ${t.same} of ${plural(t.of, 'pair')} (95% range ${pct(t.low)} to ${pct(t.high)}): ${t.screens ? 'better than a coin, so use it to sort versions, and people to choose' : 'not yet shown to beat a coin, so do not act on it'}.` : 'Nobody has judged the same pairs, so how far to trust it is not known. Have a person answer the page and score both files.'}${/shown your taste$/.test(judge) ? '' : ' It was not shown what anyone likes (`--taste`), so expect it to know nothing of your taste.'} The ranges below say how far its own picks settle things, not how often it is wrong.`, '');
+    out.push(`**This is an autorating**: the picks are the model judge "${judge}"'s, not a person's. ${t.of ? `It has picked what people picked on ${t.same} of ${plural(t.of, 'pair')} (95% range ${pct(t.low)} to ${pct(t.high)}): ${trustWords(t)}.` : 'Nobody has judged the same pairs, so how far to trust it is not known. Have a person answer the page and score both files.'}${/shown your taste$/.test(judge) ? '' : ' It was not shown what anyone likes (`--taste`), so expect it to know nothing of your taste.'} The ranges below say how far its own picks settle things, not how often it is wrong.`, '');
   }
   if (s.bar) {
     const b = s.bar;
@@ -662,7 +688,7 @@ export function standingLines(s) {
   const [lo, hi] = s.firstSide.range;
   out.push(`- The first clip shown was picked ${s.firstSide.a} of ${s.firstSide.of} times${s.firstSide.of && (lo > 0.5 || hi < 0.5) ? ': **more than chance, so the side is steering the picks**' : ', within chance'}.`);
   if (s.between.of) out.push(`- Two people given the same pair picked the same clip ${s.between.same} of ${s.between.of} times.`);
-  for (const m of s.models) out.push(`- The model judge "${m.judge}" picked what people picked on ${m.same} of ${plural(m.of, 'pair')} (95% range ${pct(m.low)} to ${pct(m.high)}): ${m.screens ? 'better than a coin, so it may sort versions before a person looks' : 'not yet shown to beat a coin, so do not let it sort anything'}. Its picks are not in the standing.`);
+  for (const m of s.models) out.push(`- The model judge "${m.judge}" picked what people picked on ${m.same} of ${plural(m.of, 'pair')} (95% range ${pct(m.low)} to ${pct(m.high)}): ${trustWords(m)}. Its picks are not in the standing.`);
   if (s.leads?.measures.length) {
     out.push('', '## Measures that follow the picks', '');
     for (const l of s.leads.measures.slice(0, 5)) out.push(`- ${l.measure}: rho ${l.rho.toFixed(2)} over ${l.n} entries, p ${l.p.toFixed(3)}`);

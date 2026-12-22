@@ -208,8 +208,9 @@ earned the old one's place.
 **The autorater.** `--judge claude` (your own Claude Code) or `--judge ollama:MODEL` has a model
 answer the same pairs, each asked both ways round, and writes its own standing and a list of the
 **losses**: what each clip lost to, why, and what the winner measured differently. Give it
-`--taste` and a folder you have already rated: on the first set tried it matched the person
-on 35 of 46 pairs that way, and on 19 of 46 without (on a later round, 11 of 15 and 9 of 16). Its picks never mix with yours; the score
+`--taste` and a folder you have already rated: between two versions it matched the person
+on 16 of 22 pairs that way, and on 11 of 24 without. It is not yet proven: on a later round it
+always took the reference clip. Its picks never mix with yours; the score
 says how often the two agree. How to run a round and climb with it: [docs/duels.md](docs/duels.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium

@@ -85,7 +85,12 @@ const check = (name, ok, seen = '') => { total++; if (!ok) failed++; console.log
   const alone = scoreDuels({ clips, picks: model(20) }, { by: 'm' }), both = scoreDuels({ clips, picks: [...people, ...model(20)] }, { by: 'm' }), person = scoreDuels({ clips, picks: [...people, ...model(20)] });
   const text = s => standingLines(s).join('\n');
   check('(d) alone it says nobody has checked it', /This is an autorating/.test(text(alone)) && /Nobody has judged the same pairs/.test(text(alone)) && !/by \d+ (person|people)/.test(text(alone)));
-  check('(d) beside people it says how often it matched them', both.auto.trust.same === 20 && both.auto.trust.of === 22 && /20 of 22/.test(text(both)) && /sort versions/.test(text(both)));
+  check('(d) beside people it says how often it matched them', both.auto.trust.same === 20 && both.auto.trust.of === 22 && /20 of 22/.test(text(both)));
+  check('(d) against the bar alone it earns nothing, and the rule is printed beside it', /not yet shown to tell versions apart/.test(text(both)) && /matched on 20 of 22, where always taking the bar's clip matches on 22/.test(text(both)));
+  const always = text(scoreDuels({ clips, picks: [...people, ...model(22)] }, { by: 'm' }));
+  check('(d) a judge that takes the bar every time is said to', /it took the bar's clip every time/.test(always) && /do not act on it/.test(always));
+  const level = { ...clips, b1: { entry: 'b1', group: 'contender' } }, inside = n => text(scoreDuels({ clips: level, picks: [...people, ...model(n)] }, { by: 'm' }));
+  check('(d) 20 of 22 between versions may sort them, 13 may not', /use it to sort versions/.test(inside(20)) && /do not act on it/.test(inside(13)));
   check('(d) a judge no better than a coin is not to be acted on', /do not act on it/.test(text(scoreDuels({ clips, picks: [...people, ...model(12)] }, { by: 'm' }))));
   check('(d) the person\'s standing is theirs alone', !person.auto && person.bar.won === 0 && both.bar.won === 2 && !/This is an autorating/.test(text(person)));
   check('(d) an account comes only from a judge who picked that winner', person.losses.length === 22 && person.losses.filter(l => l.account).length === 20 && /see 1:05/.test(text(person)), `${person.losses.filter(l => l.account).length} of ${person.losses.length}`);

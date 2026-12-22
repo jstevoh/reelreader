@@ -35,10 +35,11 @@
  * clip, and they had not. Shown four frames each of clips that person had
  * thought most and least of, never either clip of the pair, and asked what
  * THIS person would pick, the same model matched them on 35 of 46, and on 16
- * of 22 where both clips were takes of one app. On a round of new clips picked a
- * month later, taught from the first set only, it was 11 of 15 (9 of 16 cold).
- * One person, so the figure to act on is the one the next round prints; but a judge
- * without `--taste` should be expected to know nothing about its reader.
+ * of 22 where both clips were takes of one app (11 of 24 cold). A round of new
+ * clips a month later was sobering: it took the bar's clip in all 16 bar pairs,
+ * which matches the person only as often as that rule would. So the figure to
+ * act on is the one the next round prints for pairs of two versions, and a
+ * judge without `--taste` should be expected to know nothing about its reader.
  *
  * What it says of a loss. The pick alone moves nothing. With it the judge
  * names what the winner has that the loser lacks, what is weakest in the

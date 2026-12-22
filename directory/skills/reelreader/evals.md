@@ -150,7 +150,8 @@ To make something better and better, ask for a choice instead:
 
 **To rate without waiting for a person**, add `--judge claude --taste <a folder they have rated>
 --reads` to the command, or run it on a round already made. Say in the first line that a model
-rated it, and how often it has agreed with this person; without `--taste` say it does not know
+rated it, and how often it has agreed with this person on pairs of two versions (matching them
+only against the bar shows no taste, since always taking the bar's clip does as well); without `--taste` say it does not know
 their taste. Do not show them its picks for a round they have yet to judge.
 
 **To say why something lost**, read "The losses" in the standing. Open the clip at the time given
