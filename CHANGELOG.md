@@ -2,9 +2,10 @@
 
 ## 0.7.0 (2026-12-22)
 
-The autorater, and why a clip lost (PLAN R-290, docs/duels.md). New module `scripts/watchjudge.mjs`.
-No existing argument changed; a model
-judge's `screens` in `standing.json` is stricter (below).
+Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.
+
+**The autorater** (PLAN R-290, docs/duels.md). New module `scripts/watchjudge.mjs`. No existing
+argument changed; a model judge's `screens` in `standing.json` is stricter (below).
 
 - **`duel --judge claude | ollama:MODEL | "COMMAND"`**: a model answers the round's pairs from
   pictures with no names, each asked twice with the sides swapped; a clip must win both ways or
@@ -20,6 +21,22 @@ judge's `screens` in `standing.json` is stricter (below).
   account and a time to look at.
 - **`--reads`** measures a round's clips, so a loss says where the winner measured differently and
   the standing says what winners have more of, each with how often shuffled picks do as well.
+
+**The movement read** (PLAN R-300): how the liquid flows, whether the camera or the liquid is moving,
+and how often something new appears. New module `scripts/watchmovement.mjs`, new `design.json` key
+`movement`, new weights section `movement`, four lines in the summary and a section in the report.
+`physicsSummary` and `cameraTrack` take an optional `onField`, given each pair's vectors; nothing
+else changed.
+
+- **How it flows**: speed, the share of the frame seen to move, swirl, one way or many, how long a
+  current stands, and how far its pace rises and falls. Vectors their neighbours contradict are
+  dropped first, and the share that could be followed is given: on two real shows with a
+  flickering lamp it is 4 and 6%, and the line says to take the rest as a hint.
+- **Camera or liquid**: the camera gets the motion only when most of the frame obeys one slide,
+  zoom and turn. A made pan of 5% of the width a second reads 5.00, with 0.07 left for the liquid.
+- **Something new**: a patch unlike anything near it in the ten seconds before, with arrivals at a
+  cut counted apart. Dye opening at 0:12 is one arrival; a travelling disc, a pumping lamp and a
+  disc that keeps coming back are none.
 
 ## 0.6.1 (2026-12-22)
 

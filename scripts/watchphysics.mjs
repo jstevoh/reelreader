@@ -732,9 +732,12 @@ export function findTurn(F, { rate, title = [], shotOf, mask2 = null }) {
 /**
  * The summary: `rate` samples a second, `cut[k]` true where sample k starts a
  * new shot, `W` the sample width (320), `scale` the design read's median
- * correlation length across (% of width) for the turnover time.
+ * correlation length across (% of width) for the turnover time. `onField(k,
+ * vs)` is given every pair's vectors before any is dropped: the movement read
+ * (watchflow.mjs) works on the same fields, and matching the blocks is most of
+ * what a watch costs, so they are not matched twice.
  */
-export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = null }) {
+export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = null, onField = null }) {
   const F = acc.frames, n = F.length;
   // `still[k]`: sample k inside a freeze (watch.mjs, freezes()). Left out
   // like a title card's samples: a picture stopped dead has no flow, and its
@@ -791,6 +794,7 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
       const x = (g.x * 2 / W) * 100, y = (g.y * 2 / W) * 100;
       vs.push(turn ? { x, y, u: g.dx * s - turn.omega * (y - tcy), w: g.dy * s + turn.omega * (x - tcx) } : { x, y, u: g.dx * s, w: g.dy * s });
     });
+    onField?.(k, vs.slice());
     const valid = fl.v.filter(Boolean).length;
     // Carried over the second when the long field held for most blocks
     // (a move of a fraction of a pixel a sample is lost in the codec's noise

@@ -162,8 +162,9 @@ export function similarityFit(vs) {
  * (the half-size frame is W/2 across). Returns { rate, pairs: [{ k, t, tx,
  * ty, s, r, share, run }] } with null fits where the pair had too little
  * texture to follow; `run` numbers the stretches of neighbouring pairs.
+ * `onField(k, vs, dt)` is given each pair's vectors, for the movement read.
  */
-export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null }) {
+export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null, onField = null }) {
   const n = F.length;
   // Pairs LAG_S apart (at least one sample), chained end to start inside a
   // shot: a pair one sample apart at ten samples a second moves a slow pan a
@@ -194,6 +195,7 @@ export function cameraTrack(F, { times, rate, cut = [], skip = [], mask2 = null 
       if (!g || g.edge || g.resid > residMax) continue;
       vs.push({ x: (g.x - cx) * sc, y: (g.y - cy) * sc, u: (g.dx * sc) / dt, w: (g.dy * sc) / dt });
     }
+    onField?.(k, vs, dt);
     const fit = similarityFit(vs);
     pairs.push({ k, t: times[k], dt, run, ay: (50 * A.h) / hw, ...(fit ?? { tx: null, ty: null, s: null, r: null, share: null, n: vs.length }) });
   }
