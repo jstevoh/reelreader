@@ -161,6 +161,21 @@ misreads on liquid footage. In order within each group, groups in order.
   Bradley-Terry fit with a level per set. First try had one prior for every entry and read the
   bar win rate too kindly (the truth inside the 90% range in 32 of 60 made rounds; with a level
   per set, 51).
+- ~~**R-300**~~ shipped (this PR): the movement read (`scripts/watchmovement.mjs`). Movement was the
+  reason for all nine picks a real show took from ours in the first round of duels, and the
+  physics read's one median a clip could not say what about it. Now: how the liquid flows, camera
+  or liquid, and how often something new appears. Known answers in `watchmovementtest.mjs` (25).
+  A first version believed 135 of 162 vectors drawn at random; now none, and a true vortex keeps
+  158 of 162. What it does not do:
+  - **R-302** it does not predict picks. On 38 clips one person had judged, a model given only these
+    measures did no better than a coin (36 of 68 pairs of the first set, 9 of 16 of the second),
+    and small changes to the measures moved the first figure between 36 and 49. They describe;
+    they do not rank.
+  - **R-303** a quick boil under a flickering lamp cannot be followed by matching blocks (4 to 6% of
+    the frame on one real show, 14 to 32% on two more). Following it needs every frame, or a
+    trained flow model.
+  - **R-304** a plate slid or turned by hand reads as a glide: one rigid motion looks the same
+    whoever makes it. An arrival smaller than a cell (4% of the width) is not seen.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

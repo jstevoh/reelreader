@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+The movement read (PLAN R-300): how the liquid flows, whether the camera or the liquid is moving,
+and how often something new appears. New module `scripts/watchmovement.mjs`, new `design.json` key
+`movement`, new weights section `movement`, four lines in the summary and a section in the report.
+`physicsSummary` and `cameraTrack` take an optional `onField`, given each pair's vectors; nothing
+else changed.
+
+- **How it flows**: speed, the share of the frame seen to move, swirl, one way or many, how long a
+  current stands, and how far its pace rises and falls. Vectors their neighbours contradict are
+  dropped first, and the share that could be followed is given: on two real shows with a
+  flickering lamp it is 4 and 6%, and the line says to take the rest as a hint.
+- **Camera or liquid**: the camera gets the motion only when most of the frame obeys one slide,
+  zoom and turn. A made pan of 5% of the width a second reads 5.00, with 0.07 left for the liquid.
+- **Something new**: a patch unlike anything near it in the ten seconds before, with arrivals at a
+  cut counted apart. Dye opening at 0:12 is one arrival; a travelling disc, a pumping lamp and a
+  disc that keeps coming back are none.
+
 ## 0.6.1 (2026-12-22)
 
 The slow-change read, after six real light shows and two software takes were read whole and its

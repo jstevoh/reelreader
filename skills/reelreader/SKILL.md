@@ -236,6 +236,12 @@ stays changed, each with a letter; A B A is a look that comes home. Plays again:
 scales with them: the moments, the swings, and the chapters. For a film with no cuts and no
 words the chapters are the nearest thing to its story, but they are changes of light, colour,
 motion and sound, not of meaning: open the sheets on both sides of each and say what it is for.
+The movement lines (summary, report's Movement, design.json `movement`) say how it moves: how
+much of the frame, how fast, swirling or not, one way or many, a standing current or one that
+keeps changing, an even pace or one that surges and rests; then whether the whole picture glides
+(a camera, or a plate moved by hand) or the liquid does it; then when something new appears
+inside a shot, and the longest wait for it. Where the line says little of the frame could be
+followed, watch the clip before saying how it flows. None of it says the movement is good.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a
