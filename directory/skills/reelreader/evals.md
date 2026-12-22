@@ -132,7 +132,28 @@ Every figure is also in `card-fit.json` (`schema` 1): `agreement.leaveOneOut`, `
 `rho`, `n`, `p`; `tried`; `expected`), for a program that reads the refit rather than its
 words.
 
-## 6. Judge your own judging
+## 6. When the question is "is it amazing?": duels
+
+Marks are for finding faults and fitting the card. They are poor at the top: most people mark
+almost everything 2, 3 or 4, so two versions of one thing tie and nothing says which to keep.
+To make something better and better, ask for a choice instead:
+
+1. Put the versions in one folder and the best things the person knows in another (the **bar**:
+   films that make *them* say wow, not films that ought to). Name takes of one version
+   `glow--1.mp4`, `glow--2.mp4`: two or more each, since one take can be lucky.
+2. `reelreader duel versions/ --bar bar/ --out round-1` and have them open `duels.html`. Sixteen
+   pairs is about ten minutes. Do not tell them which is which, or what you hope wins.
+3. `reelreader duel --score picks.json`. Report the **bar win rate with its range**, the wow rate
+   and what the bar won on. Never quote the middle figure without the range.
+4. Change one thing, aimed at the first reason the bar wins. Next round, `--champion` the best
+   so far and `--picks` the earlier picks. Replace the champion only when the score says so.
+
+You may judge the pairs too, from `judge/` (read JUDGE.md there, before you see the person's
+picks and without opening the files that name the clips). Your picks do not count; what counts is
+how often you agree. Until the score says you may sort versions, do not drop a version on your
+own taste, and never call a film amazing on a number from this tool.
+
+## 7. Judge your own judging
 
 The same set tests Claude's accounts, not only the tool's scores. Before seeing the person's
 ratings, watch each clip with the skill and give it 1 to 5 with a one-line reason; then

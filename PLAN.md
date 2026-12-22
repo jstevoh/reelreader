@@ -52,6 +52,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
 | 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
 | 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, 10th-90th percentile bands, leave-one-out passes on every row (47x-16, 47x-16b, 47x-16d) | ~~shipped~~ 2026-12-21 |
+| 0.5.0 | blind side-by-side duels against a bar (R-270) | releasing 2026-12-22 |
 | 0.4.2 | the light cue's second way, for one take: strongly coloured light filling the frame (47x-16e) | releasing 2026-12-21, after the owner's pick |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
@@ -150,6 +151,27 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Ratings, refit and calibration
 
+- ~~**R-270**~~ shipped (this PR): blind side-by-side duels, `reelreader duel` (`scripts/watchduel.mjs`,
+  `docs/duels.md`). Asked by the owner (2026-12-22): ChromaGlass's checks say a look is not broken;
+  something has to say it is amazing, and which of two versions is more so. Marks could not (a
+  round of 18 marked clips used only 2, 3 and 4) and nor can the card (rho 0.02 with public
+  marks). Pairs, a bar of films the person finds amazing, a wow button and a reason; a
+  Bradley-Terry fit with a level per set. First try had one prior for every entry and read the
+  bar win rate too kindly (the truth inside the 90% range in 32 of 60 made rounds; with a level
+  per set, 51).
+- **R-271** which measures follow duels: once two or three rounds are in, the leads the score
+  prints (within contenders, within the bar) against a round made on purpose to move them. A
+  measure that holds in a second round is the first thing here that may be called a hint of
+  "amazing"; until one does, none is.
+- **R-272** a longer sit. A duel is 20 s from the middle, so a film's build, its return and
+  whether it can hold a room are not asked. A second page: two minutes each, one question ("when
+  would you have looked away?"), fed by the slow-change read when it lands.
+- **R-273** the duel page has no browser check in CI (as R-25): by hand in Chromium at phone
+  width and landscape, 2026-12-22 (a pick locked until both played, kept over a reload, saved,
+  scored).
+- **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
+  nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
+  ever turns on it.
 - **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
   real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
   faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
