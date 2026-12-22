@@ -8,7 +8,7 @@
  *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
- *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY]  |  duel --score picks.json
+ *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
  *   reelreader taste --evidence evidence.json picks.json [--guess duels.json] [--next 16]
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version

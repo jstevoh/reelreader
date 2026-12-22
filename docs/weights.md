@@ -263,7 +263,7 @@ length and rises (a config that breaks either is an error).
 |---|---|---|
 | `duel.priorSd` | 1.5 | How far apart entries of one set are expected to be, in log-odds. Smaller pulls an entry with few picks harder toward its set's level. |
 | `duel.keepP` | 0.9 | How likely a challenger must be the stronger before it replaces the champion (and under `1 - keepP` it is dropped). |
-| `duel.trustPairs` | 20 | Pairs a model judge must share with people before it may sort versions; the low end of its agreement must also be over a half. |
+| `duel.trustPairs` | 20 | Pairs of two versions (not a version and the bar) a model judge must share with people before it may sort versions; the low end of its agreement on them must also be over a half. |
 | `duel.repeatEvery` | 8 | One pair in this many comes back with its sides swapped. |
 
 ### `ending`: the loop seam and how a clip ends (`watchending.mjs`)

@@ -55,7 +55,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.4.2 | the light cue's second way, for one take: strongly coloured light filling the frame (47x-16e) | ~~shipped~~ 2026-12-21 |
 | 0.5.0 | blind side-by-side duels against a bar (R-270) | ~~shipped~~ 2026-12-22 |
 | 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | ~~shipped~~ 2026-12-22 |
-| 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | releasing 2026-12-22 |
+| 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | ~~shipped~~ 2026-12-22 |
+| 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -161,7 +162,20 @@ misreads on liquid footage. In order within each group, groups in order.
   Bradley-Terry fit with a level per set. First try had one prior for every entry and read the
   bar win rate too kindly (the truth inside the 90% range in 32 of 60 made rounds; with a level
   per set, 51).
-- ~~**R-300**~~ shipped (this PR): the movement read (`scripts/watchmovement.mjs`). Movement was the
+- ~~**R-290**~~ shipped (0.7.0): the autorater (`duel --judge`, `scripts/watchjudge.mjs`), taught by
+  a folder the person has rated (`--taste`), and the losses with their reasons, accounts and
+  measures (`--reads`). Between two versions, 48 marked pairs: 11 of 24 cold, 16 of 22 taught.
+  Round one, taught from that set only: 11 of 15 in all, but it took the bar's clip 16 times of
+  16, so its 9 of 13 there is what "always the bar" scores. Bar pairs no longer count as trust.
+  - **R-291** teach it from round one, where a version beat the bar four times, and score it on
+    round two's pairs of two versions, which are what it is wanted for.
+  - **R-292** the judge sees stills and a one-second burst. A model that takes video, or more
+    bursts, should be tried against the same marks: motion is what the owner's notes name most.
+  - **R-293** it hears nothing. Pairs with one piece of music could carry the beat read's figures.
+  - **R-294** one liked and one passed-over sheet of six is the first thing tried. How many, and
+    whether the person's notes in words help, is not measured.
+  - **R-295** a local model has only been run against a stand-in server, never timed or scored.
+- ~~**R-300**~~ shipped (0.7.0): the movement read (`scripts/watchmovement.mjs`). Movement was the
   reason for all nine picks a real show took from ours in the first round of duels, and the
   physics read's one median a clip could not say what about it. Now: how the liquid flows, camera
   or liquid, and how often something new appears. Known answers in `watchmovementtest.mjs` (25).
@@ -185,7 +199,11 @@ misreads on liquid footage. In order within each group, groups in order.
   at a coin (4 to 11 of 16).
   - **R-305** the test that was promised: its guesses and the autorater's, both written down before
     the person opens round two, scored on the same picks. If it is no better, it stops there.
-  - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips.
+  - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
+    14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of.
+    Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
+  - **R-307** `duel --score` says "no pair was answered twice" when a repeat was answered "can't
+    choose": a win the first time and a tie the second is an answer that moved, and should say so.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

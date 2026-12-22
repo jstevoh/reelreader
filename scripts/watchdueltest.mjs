@@ -140,13 +140,15 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
 
 // ─── (f) the model judge ─────────────────────────────────────────────────────
 {
-  const names = Array.from({ length: 22 }, (_, i) => `o${i + 1}`), set = clipSet(names, ['b1']), clips = asClips(set);
+  const names = Array.from({ length: 22 }, (_, i) => `o${i + 1}`), set = clipSet([...names, 'b1'], []), clips = asClips(set);
   const people = names.map(n => ({ a: n, b: 'b1', win: 'b', judge: 'p', kind: 'person' }));
   const model = (right, of) => people.slice(0, of).map((p, i) => ({ ...p, win: i < right ? 'b' : 'a', judge: 'model', kind: 'model' }));
   const base = scoreDuels({ clips, picks: people }), sc = (r, n) => scoreDuels({ clips, picks: [...people, ...model(r, n)] });
   check('(f) a model\'s picks leave the standing as it was', JSON.stringify(sc(2, 22).rows) === JSON.stringify(base.rows));
   const [hi, mid, few] = [sc(20, 22).models[0], sc(13, 22).models[0], sc(8, 8).models[0]];
   check('(f) 20 of 22 may screen; 13 of 22 and 8 of 8 may not', hi.screens && !mid.screens && !few.screens, `${hi.low.toFixed(2)}, ${mid.low.toFixed(2)}, ${few.low.toFixed(2)} over ${few.of}`);
+  const barred = asClips(clipSet(names, ['b1'])), [always] = scoreDuels({ clips: barred, picks: [...people, ...model(22, 22)] }).models;
+  check('(f) 22 of 22 by always taking the bar may not screen, and the rule scores the same', !always.screens && always.bar.same === 22 && always.bar.rule === 22 && !always.inside.of);
 }
 
 // ─── (g) end to end ──────────────────────────────────────────────────────────

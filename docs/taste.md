@@ -32,12 +32,16 @@ about 1.6 GB the first time.
 
 Every run prints how it did on pairs whose two entries it had never seen judged, in pairs right
 and in bits a pair, where a coin scores 1.00. **At 0.95 bits or over it says it is no better than
-a coin, and it means it.** Two warnings from the first person it was tried on:
+a coin, and it means it.** Three warnings from the first person it was tried on:
 
 - It guessed 56 of 68 pairs right within one sitting. Marks shuffled among the shows and among the
   takes still gave 45, because "the real shows are liked more" is easy to learn, and did as well
   as the real ones 5 times in 60.
 - On duels a month later it was at a coin. Sixteen decided pairs cannot teach a taste.
+- Asked about the 14 pairs it was least sure of, its guesses from the picks before them were right
+  on 8 of the 13 the person decided (0.95 bits). Pairs chosen that way are the hardest it could be
+  given, so this is a floor and not a fair test, but it is still a coin's score. It gave the one
+  film that won every pair, with a wow each time, less than even odds each time.
 
 So write its guesses down **before** the person picks, and score them. Its picks are a model's:
 `duel --score` prints them beside the person's and never adds them to the standing.
