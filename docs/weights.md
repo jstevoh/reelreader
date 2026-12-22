@@ -502,6 +502,29 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `slow`: slow drifts, repeating cycles and chapters of the look (`watchslow.mjs`)
+
+Every bar is in steps, a step being a change of that measure a viewer would notice; see [slow.md](slow.md).
+
+| Key | Default | What it does |
+|---|---|---|
+| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound` | 0.08, 0.15, 0.25, 1, 6 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB. Raise one to make that measure count for less. |
+| `slow.scales.fastSec`, `slow.scales.slowSec` | 2, 10 | Change gone when smoothed over the first is fast; what is left after the second is slow. |
+| `slow.scales.minSec` | 20 | Under this many seconds watched, no speeds or drifts. |
+| `slow.drift.fit` | 0.8 | How much of the variance a straight line must explain (one jump half-way fits at 0.75). |
+| `slow.drift.minSteps`, `slow.drift.hueDeg` | 1, 45 | The least a drift must cover, in steps, and in degrees of hue. |
+| `slow.cycle.minSec`, `slow.cycle.minCycles` | 2, 3 | The shortest period looked for (s), and how many times it must come round. |
+| `slow.cycle.barBase`, `slow.cycle.barPerCycle` | 0.3, 1.2 | The regularity a cycle needs: the first plus the second over the number of cycles. |
+| `slow.cycle.minSteps` | 0.5 | The least depth, trough to peak, in steps. |
+| `slow.cycle.windowSec` | 60 | The shortest passage a long clip is searched in; then twice that, and so on. |
+| `slow.cycle.together` | 0.08 | Periods this close (as a ratio less one) are one cycle of several measures. |
+| `slow.chapter.minSpanSec`, `slow.chapter.minSec`, `slow.chapter.minShare` | 30, 8, 0.05 | The shortest watch with chapters, and the shortest chapter (s, and share of the watch; the longer holds). |
+| `slow.chapter.penalty` | 0.1 | What one more chapter costs: lower gives more. |
+| `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |
+| `slow.chapter.back` | 0.75 | A chapter is an earlier look come back when it is this much nearer to it (as a share) than to the chapter before. |
+| `slow.chapter.soundWeight`, `slow.chapter.motionWeight` | 0.5, 0.5 | What sound and motion count for beside light, colour and hue. |
+| `slow.chapter.said` | 0.75 | A measure is named in a change from this many steps. |
+
 ### `story`: the brief and the critique check (`watchstory.mjs`)
 
 | Key | Default | What it does |

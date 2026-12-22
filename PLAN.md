@@ -52,7 +52,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.3.8 | the varied-clip fixes: Tesseract speed, freezes, faces, liquid veto, text, flicker, wording, dark footage for TransNet (R-170 to R-184, parts; #75 to #77 first shipped unannounced in 0.3.7) | ~~shipped~~ 2026-12-06 |
 | 0.4.0 | the arc probe (R-198), the last of the 0.4.0 brief; the rest (R-220, R-221, R-210, R-211, the script arc) went out in 0.3.11 | ~~shipped~~ 2026-12-06 (9:08 PM PT) |
 | 0.4.1 | the report card's real-show calibration: ten more real optical liquid shows, 10th-90th percentile bands, leave-one-out passes on every row (47x-16, 47x-16b, 47x-16d) | ~~shipped~~ 2026-12-21 |
-| 0.4.2 | the light cue's second way, for one take: strongly coloured light filling the frame (47x-16e) | releasing 2026-12-21, after the owner's pick |
+| 0.4.2 | the light cue's second way, for one take: strongly coloured light filling the frame (47x-16e) | ~~shipped~~ 2026-12-21 |
+| 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -703,6 +704,25 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
 - **R-13 scenes and loops**: shots grouped into scenes by palette and layout alike (a scene's
   shots come back: A B A B is shot/reverse-shot, a conversation); scene count and scene
   lengths; whether the end matches the start (a loop).
+- ~~**R-275**~~ shipped (0.6.0): slow changes and chapters (`scripts/watchslow.mjs`, docs/slow.md). The
+  owner, 2026-12-22: some changes are quick and some happen over time, "like an LFO", and the
+  read should follow those and changes of the story too. Light, colour, hue, motion and sound
+  are each split by speed, read for drifts and for swings at an even period, and cut together
+  into chapters whose letters come back when a look does. Known changes put on real clips read
+  back at 9.1 s for 9, 25.0 for 25, 12.0 for 12; no cycle in 112 public clips, one in 6,000 made
+  wanders. watchslowtest, 32 checks. Gaps:
+  - **R-276** form is not among the measures: beads giving way to one large pool in the same
+    colours is one chapter. The design read has scale, forms and edge width a sample; try them
+    as a sixth measure on real shows first, since they are noisy from sample to sample.
+  - **R-277** a swing in step with the cutting is put down to the edit and not said; it could be
+    said with that caveat.
+  - **R-278** not yet tried on a full-length liquid show, which is what it was asked for: only
+    20 s public clips, a 3:30 film and screen recordings were within a cloud session's reach.
+    Run it on the thirteen calibration shows on the owner's Mac and set the bars on those. A
+    hand on a dial wanders in period, and the fold wants an even one.
+  - **R-279** `compare`, `--vs` and the batch table do not place a clip by its cycles or chapters.
+  - **R-280** the dead-stretch read still calls a slow pool dead (R-153); a drift or a cycle
+    running through the stretch would say it is not.
 - **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
   counts are published (Cinemetrics lists ASLs), so the cut count and ASL can be held to a
   real number; and, with the owner, short videos whose retention is known, the only way to

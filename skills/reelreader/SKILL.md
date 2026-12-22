@@ -152,7 +152,7 @@ is happy" is a reading, and is marked as one.
 Every run writes story sheets, `story-N.png` (each shot's first, middle and last frame, one row
 a shot, five shots a sheet: no shot skipped however short, the frame count growing with the
 shots), `story.md` (a brief and the evidence: each shot's times, scale and camera,
-the pace sections, the intensity peak and the calmest stretch, the best moment, and a
+the pace sections, the chapters by look, the intensity peak and the calmest stretch, the best moment, and a
 transcript when there is a subtitle file) and `story.json`. Whenever the clip tells a story, has
 characters or is a piece of film or art the person wants judged (and always for the Anyone
 lens on narrative footage), read the story sheets, take the brief's **Look closer** stills
@@ -227,6 +227,15 @@ The hook line (summary, report's Hook section, design.json `hook`) scores the fi
 of 100 from face, motion and cuts, on-screen text and when the sound starts, and names any
 part it could not read. Quote the parts with the score; it says what the opening has, not
 whether anyone stayed.
+The slow-change lines (summary, report's Slow changes and chapters, design.json `slow`) say
+what moves over seconds and minutes, which two frames side by side never show. Speeds of
+change: which measures move fast and which slowly. Slow cycles: a light, colour, hue, motion or
+sound that swings round and round at an even period, as under a synthesiser's LFO, with the
+period and how regular it is. Drifts: what goes one way. Chapters: where the look changes and
+stays changed, each with a letter; A B A is a look that comes home. Tell the piece at three
+scales with them: the moments, the swings, and the chapters. For a film with no cuts and no
+words the chapters are the nearest thing to its story, but they are changes of light, colour,
+motion and sound, not of meaning: open the sheets on both sides of each and say what it is for.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a

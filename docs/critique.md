@@ -99,7 +99,7 @@ a gentle tone; they do not prove it.
 |---|---|---|---|
 | Synopsis (describe: the plot in order) | the agent, from sheets and stills | the shot list to the frame; the transcript when there are subtitles | each beat has a time; times in order; from the first shot to the last; no judging words outside "Reading:" |
 | Characters (describe, then goal, obstacle, change) | the agent | shot scale (faces), the shots each is in | each character cited where seen; same screen |
-| Structure (analyse: set-up, turns, climax, resolution; story vs plot) | the agent | pace sections, intensity peak and calm, the opening, the best moment | at least two cited moments |
+| Structure (analyse: set-up, turns, climax, resolution; story vs plot) | the agent | pace sections, chapters by look, intensity peak and calm, the opening, the best moment | at least two cited moments |
 | Form and style (analyse) | the agent | palette, light, cutting rhythm, camera moves, sound | its times inside the clip |
 | Theme, Tone and genre (interpret) | the agent | all of the above | each argued from at least one cited moment |
 | Judgment (judge, by named criteria) | the agent | all of the above | at least one cited moment |

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 (2026-12-22)
+
+Slow changes and chapters: what moves over seconds and minutes, beside what moves between frames
+(PLAN R-275, docs/slow.md). New module `scripts/watchslow.mjs`, new `design.json` key `slow`, new
+weights section `slow`; `story.json` gains `chapters` and `slowLines`. Nothing else changed.
+
+- **Speeds of change**: whether light, colour, hue, motion and sound each move mostly within 2 s
+  or over more than 10 s.
+- **Slow cycles**: a measure that swings round at an even period, as under an LFO, with its
+  period, how regular it is and when it runs. Put on real footage with ffmpeg, light on a 9 s
+  sine read 9.1 s, on 25 s 25.0 s, saturation on 12 s 12.0 s. None read in 112 public clips.
+- **Drifts**: what goes steadily one way, hue included, which may go right round.
+- **Chapters**: where the look changes and stays changed, with no need of cuts or words, and
+  what changed at each. A look that comes back keeps its letter, so a show that leaves and
+  returns reads A B A. A made one-take clip of warm, cool and warm dye, which the pace read had
+  no sections for, reads A B A with its changes within a second of where they were made.
+- The report has the section with its curves, and the story brief hands the chapters to whoever
+  writes the critique.
+
 ## 0.4.2 (2026-12-21)
 
 The mode read's light cue gets a second way through, for one take only (PLAN 47x-16e). New
