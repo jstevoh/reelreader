@@ -145,6 +145,8 @@ Every frame is decoded at 64×36 grey; a hitch is one frame that breaks the film
 | `cadence.cutRatio`, `cadence.cutPct` | 6, 8 | A step over `cutRatio ×` the local one and over `cutPct` % is a cut, not a skip. |
 | `cadence.window` | 7 | The local step is the median over this many frames either side. |
 | `cadence.patternShare` | 0.2 | When repeats are this share of the judged frames, held pictures are the film's rhythm (30 fps in a 60 fps file), and only longer runs count. |
+| `cadence.holdSec`, `cadence.holdMaxSec` | 0.2, 1 | In a picture too slow to judge frame by frame, a stop of at least `holdSec` s and at most `holdMaxSec` s is a hold (longer is a freeze). |
+| `cadence.holdLow`, `cadence.holdSteady` | 0.25, 0.5 | ...where the change over `holdSec` falls under `holdLow ×` its usual, while each stretch either side keeps at least `holdSteady ×` it. |
 
 ### `camera`: camera moves (`watchcamera.mjs`)
 

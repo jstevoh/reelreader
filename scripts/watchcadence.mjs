@@ -51,6 +51,16 @@
  *               steps up for one frame (watch.mjs's freezes found the same
  *               blip from MediaRecorder's VP9, 0.15% on a still plate).
  *
+ *               A step is judged against its own interval: the frame after a
+ *               gap carries the gap's motion with it, so a frame that closes a
+ *               two-period hole and moves two frames' worth has skipped
+ *               nothing the timeline did not already say (R-195). Before, a
+ *               refresh the renderer missed in a MediaRecorder take was
+ *               counted twice, a gap and then a skip one frame later (three
+ *               planted: 3 gaps and 3 skips; after: 3 gaps). Only what the
+ *               picture moved past the hole is still a skip, and its size is
+ *               that excess.
+ *
  *       stutter a repeat straight followed by a skip: the frame shown twice,
  *               then the content catching up. One hitch, not two.
  *
@@ -60,6 +70,29 @@
  * it to nothing. The obvious bar, a fixed step for "moved", fails because a
  * slow liquid plate steps a fifth as far as a pan does: half the pan's step is
  * more than the plate's whole one.
+ *
+ *       hold    a slow picture that stops for `holdSec` (0.2 s) or longer and
+ *               goes on (R-167 b). Motion under about 0.1% a frame is coded in
+ *               uneven pieces, so no single frame of it can be judged and none
+ *               is. Over a fifth of a second the pieces add up: on the made
+ *               slow clips (0.05 and 0.15 of the pan's speed, x264 at crf 16,
+ *               20 and 26) the step across 12 frames never fell under 0.58 of
+ *               its median while the picture moved, and fell to 0.20 or less
+ *               across a 12-frame hold; a 6-frame hold read 0.64 to 0.74, inside
+ *               the steady clips' own range, so shorter holds stay unread. A
+ *               person who pauses must not count, so the motion either side has
+ *               to be steady (each fifth of a second at least `holdSteady` of
+ *               the local median) and along one path (`coherence`), before the
+ *               hold and after it. Looked for only where frames are not judged
+ *               one by one; past `holdMaxSec` it is a freeze, which watch.mjs
+ *               reports itself.
+ *
+ * The first interval of a file is not judged as a gap (R-196). A recorder
+ * hands over its first frame when it starts and the next when its encoder is
+ * warm, so nearly every browser recording opens on a long first interval that
+ * no dropped frame made. It is kept as startGapMs, the time past one period,
+ * and said on the line, not counted; a run that starts part way in (`from`
+ * over 0) has no recorder start in it, and there a gap is a gap.
  *
  * Held pictures as a pattern. A 30 fps picture in a 60 fps file shows each
  * picture for two frames: half the frames repeat, by design, and none of them
@@ -106,6 +139,7 @@ export const cadenceWeights = defineWeights('cadence', {
   repeatPct: 0.02, repeatFrac: 0.2, movePct: 0.05,
   skipRatio: 1.6, calm: 0.4, coherence: 0.4, cutRatio: 6, cutPct: 8,
   window: 7, patternShare: 0.2,
+  holdSec: 0.2, holdLow: 0.25, holdSteady: 0.5, holdMaxSec: 1,
 }, 'repeated, skipped and missing frames at the full frame rate (watchcadence.mjs)');
 export const CADENCE = cadenceWeights.defaults;
 
@@ -136,10 +170,11 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
 
   // The timeline: gaps and uneven intervals.
   const hitches = [];
-  let uneven = 0, gaps = 0;
+  let uneven = 0, gaps = 0, startGapMs = null;
   for (let k = 1; k < n; k++) {
     const d = dt[k - 1];
-    if (d >= o.gapRatio * p0) {
+    if (k === 1 && !(from > 0) && d >= o.gapRatio * p0) startGapMs = (d - period) * 1000;
+    else if (d >= o.gapRatio * p0) {
       gaps++;
       hitches.push({ t: times[k - 1] + from, kind: 'gap', ms: (d - period) * 1000, frames: Math.round(d / period) - 1 });
     } else if (Math.abs(d - period) > o.uneven * period) uneven++;
@@ -205,8 +240,11 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
   const skipU = new Float64Array(m);
   for (let i = 2; i < m - 1; i++) {
     if (!judgedU(i) || keys[U[i]] || isCut(i)) continue;
-    const rel = a[i] / coh[i], calm = (1 + o.calm) * refU[i];
-    if (rel >= o.skipRatio && sU[i] >= o.skipRatio * refU[i] && sU[i - 1] <= calm && sU[i + 1] <= calm) skipU[i] = rel;
+    // The periods this frame's own interval spans, when it closes a gap: its
+    // motion is measured per period of that, 1 on an even clock.
+    const d = dt[U[i] - 1], spans = d >= o.gapRatio * p0 ? d / period : 1;
+    const rel = a[i] / coh[i] - (spans - 1), calm = (1 + o.calm) * refU[i];
+    if (rel >= o.skipRatio && sU[i] >= (o.skipRatio + spans - 1) * refU[i] && sU[i - 1] <= calm && sU[i + 1] <= calm) skipU[i] = rel;
   }
   const fpp = m > 1 ? median(Array.from({ length: m - 1 }, (_, i) => U[i + 1] - U[i])) : 1;
 
@@ -237,6 +275,8 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
     skips++;
     hitches.push({ t: times[U[i]] + from, kind: 'skip', ms: skipMs(i), frames: Math.max(1, Math.round((skipU[i] - 1) * fpp)) });
   }
+  const slowHolds = holdsOf({ frames, times, n, period, judged }, o);
+  for (const h of slowHolds) hitches.push({ t: times[h.k] + from, kind: 'hold', ms: h.L * period * 1000, frames: h.L });
   hitches.sort((x, y) => x.t - y.t);
   for (const h of hitches) { h.t = r3(h.t); h.ms = r1(h.ms); }
 
@@ -261,7 +301,8 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
     pattern,
     hitchCount: hitches.length,
     hitchesPerMin: r1((hitches.length / seconds) * 60),
-    repeats, skips, stutters, gaps,
+    repeats, skips, stutters, gaps, holds: slowHolds.length,
+    startGapMs: r1(startGapMs),
     worst: worst ? { ...worst } : null,
     hitches: hitches.slice(0, 50),
     secondDiff: r3(median(sd2)),
@@ -270,7 +311,50 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
   };
 }
 
-const KIND = { repeat: 'a repeated frame', skip: 'a skipped frame', stutter: 'a frame shown twice, then a skip', gap: 'frames missing from the timeline' };
+/**
+ * The holds in a slow picture (see `hold` in the header): [{ k, L }], the
+ * frame each starts on and how many frames it lasts. `judged(k)` says a frame
+ * is already read one by one.
+ */
+function holdsOf({ frames, times, n, period, judged }, o) {
+  const S = Math.max(4, Math.round(o.holdSec / period)), around = 6 * S;
+  if (n < 6 * S) return [];
+  const v = new Float64Array(n).fill(NaN);
+  for (let k = S; k < n; k++) v[k] = stepOf(frames[k], frames[k - S]);
+  // How two changes line up: the cosine of their difference pictures.
+  const along = (a, b) => {
+    let ab = 0, aa = 0, bb = 0;
+    const [a1, a0, b1, b0] = [frames[a], frames[a - S], frames[b], frames[b - S]];
+    for (let p = 0; p < a1.length; p++) { const x = a1[p] - a0[p], y = b1[p] - b0[p]; ab += x * y; aa += x * x; bb += y * y; }
+    return aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
+  };
+  const out = [];
+  for (let k = 2 * S; k < n - S; k++) {
+    const near = [];
+    for (let j = Math.max(S, k - around); j <= Math.min(n - 1, k + around); j++) near.push(v[j]);
+    const ref = median(near);
+    if (!(ref >= 2 * o.movePct) || v[k] >= o.holdLow * ref || judged(k)) continue;
+    // The hold's own frames: those within a frame or two's motion of its middle.
+    const mid = k - (S >> 1), same = j => stepOf(frames[j], frames[mid]) < 0.15 * ref;
+    let a = mid, b = mid;
+    while (a > 0 && same(a - 1)) a--;
+    while (b < n - 1 && same(b + 1)) b++;
+    const L = b - a;
+    k = Math.max(k, b + S);
+    if (L < 0.8 * S || L * period > o.holdMaxSec) continue;
+    // Steady motion along one path on both sides, two stretches each.
+    const pts = [a - S, a, b + S + 1, b + 2 * S + 1];
+    if (pts[0] < S || pts[3] >= n) continue;
+    if (times[pts[3]] - times[pts[0] - S] > 1.5 * (pts[3] - pts[0] + S) * period) continue;
+    let steady = true;
+    for (let j = pts[0]; j <= a && steady; j++) steady = v[j] >= o.holdSteady * ref && v[j] <= ref / o.holdSteady;
+    for (let j = b + S + 1; j <= pts[3] && steady; j++) steady = v[j] >= o.holdSteady * ref && v[j] <= ref / o.holdSteady;
+    if (steady && along(pts[1], pts[0]) >= o.coherence && along(pts[2], pts[1]) >= o.coherence && along(pts[3], pts[2]) >= o.coherence) out.push({ k: a + 1, L });
+  }
+  return out;
+}
+
+const KIND = { hold: 'a slow picture held still, then moving on', repeat: 'a repeated frame', skip: 'a skipped frame', stutter: 'a frame shown twice, then a skip', gap: 'frames missing from the timeline' };
 
 /** The summary line(s) for a cadence read (null, an error, or the object above). */
 export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
@@ -279,11 +363,12 @@ export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
   const head = `${c.fps} fps, ${c.frames} frames${c.truncated ? ' (the first, to the read\'s cap)' : ''}`;
   const timing = c.intervalCV < CADENCE.unevenCV ? `intervals even (jitter ${c.intervalJitterMs} ms)` : `intervals uneven (jitter ${c.intervalJitterMs} ms, ${c.unevenIntervals} off by over a quarter)`;
   const pat = c.pattern ? `; each picture held about ${c.pattern.framesPerPicture} frames (${c.pattern.picturesPerSec} pictures/s), counted as the film's rhythm` : '';
-  const still = c.movingShare < 0.2 ? `; the picture barely moves frame to frame (${Math.round(c.movingShare * 100)}% of frames), so a repeat there cannot be told from stillness` : '';
-  if (!c.hitchCount) return [`- frame cadence: ${head}: no hitch, ${timing}${pat}${still}`];
-  const parts = [['repeated', c.repeats], ['skipped', c.skips], ['stutter', c.stutters], ['gap', c.gaps]].filter(([, v]) => v).map(([k, v]) => `${v} ${k}${v > 1 && (k === 'stutter' || k === 'gap') ? 's' : ''}`).join(', ');
+  const still = c.movingShare < 0.2 ? `; the picture barely moves frame to frame (${Math.round(c.movingShare * 100)}% of frames), so a repeat of a frame or two there cannot be told from stillness` : '';
+  const start = c.startGapMs ? `; the second frame came ${c.startGapMs} ms late, the recorder starting, not counted` : '';
+  if (!c.hitchCount) return [`- frame cadence: ${head}: no hitch, ${timing}${start}${pat}${still}`];
+  const parts = [['repeated', c.repeats], ['skipped', c.skips], ['stutter', c.stutters], ['gap', c.gaps], ['hold', c.holds]].filter(([, v]) => v).map(([k, v]) => `${v} ${k}${v > 1 && k !== 'repeated' && k !== 'skipped' ? 's' : ''}`).join(', ');
   const w = c.worst;
-  return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${pat}${still}`];
+  return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${start}${pat}${still}`];
 }
 
 /**

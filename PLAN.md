@@ -601,12 +601,17 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   (no freeze, lurch null). After, on ChromaGlass's own footage: the testset's good take (a Record
   button take) holds the picture about 100 ms roughly every half second (32 hitches in 16 s); the
   60 fps press clips skip a frame 84 and 213 times a minute; the landing films 0 to 1.
-- **R-167** cadence gaps found on the way. (a) A take converted to constant rate (the testset's
+- **R-167** cadence gaps found on the way. (a) Open: a take converted to constant rate (the testset's
   takes are re-encoded at 30 fps) makes its own repeats and skips, so the read cannot say whether
-  the app or the conversion dropped a frame: read the Record button's own WebM. (b) Motion
-  slower than about 0.1% a frame through x264 is coded in uneven pieces and is not judged at all
-  (the made clip at 0.15 speed); a slow plate's hitches there are invisible to the read. (c) The
+  the app or the conversion dropped a frame. Needs the Record button's own WebM of a known run.
+  ~~(b)~~ shipped (2026-12-22): motion slower than about 0.1% a frame is still not judged frame by
+  frame, but a stop of 0.2 s or longer in it is now a `hold`. Made slow clips (0.15 speed, x264
+  crf 16 to 26) held 12 and 24 frames: nothing before, one hold of 200 and 400 ms at 3.0 s after;
+  held 6 frames, not held, or easing to rest and off: none. No hold on 26 real 20 s clips, nor on
+  the same at crf 32. At 0.05 speed a hold is under the codec's own noise and stays unread.
+  (c) The
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
+  Needs that film and a person looking at its frames 2.5 to 2.8 s.
   (d) No report.html section yet; the hitch list is in design.json only.
 
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
