@@ -51,6 +51,7 @@
  */
 import { similarityFit } from './watchcamera.mjs';
 import { esc } from './watchreport.mjs';
+import { kindsLine, kindsRead } from './watchkinds.mjs';
 import { defineWeights } from './watchweights.mjs';
 
 export const movementWeights = defineWeights('movement', {
@@ -263,6 +264,7 @@ export function movementRead(acc, { rate, W, H, cut = [], skip = [], from = 0, w
     camera: { glideShare: gliding.length / F.length, glide: gliding.length ? quant(gliding.map(f => f.glide), 0.5) : 0, rigid: quant(F.map(f => f.rigid), 0.5) },
     arrivals: a, what, series: F.map(f => ({ t: f.t, liquid: f.speed, camera: f.glide })),
   };
+  out.kinds = kindsRead(F, step);
   out.lines = movementLines(out, w);
   return out;
 }
@@ -282,6 +284,7 @@ export function movementLines(r, w = movementWeights()) {
     if (L.steady != null) how.push(`${band(L.steady, W.steady, ['always changing its course', 'changing its course slowly', 'a standing current'])} (${L.steady.toFixed(2)} like itself ${w.steadySec} s on)`);
     if (L.breath != null) how.push(`${band(L.breath, W.breath, ['an even pace', 'some rise and fall', 'it surges and rests'])} (${f1(L.breath)} doublings)`);
     out.push(`- how it flows: ${how.join('; ')}`);
+    const kinds = kindsLine(r.kinds); if (kinds) out.push(kinds);
     out.push(`- camera or ${it.replace(/^the /, '')}: ${C.glideShare < 0.05 ? `${it}; the whole picture does not glide` : `the whole picture glides ${pct(C.glideShare)} of the time at ${f1(C.glide)}% of the width a second (a camera, or the plate itself moved), its own part ${f1(L.speed)}`}`);
   }
   if (a) {

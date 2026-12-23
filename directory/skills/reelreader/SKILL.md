@@ -242,8 +242,19 @@ The movement lines (summary, report's Movement, design.json `movement`) say how 
 much of the frame, how fast, swirling or not, one way or many, a standing current or one that
 keeps changing, an even pace or one that surges and rests; then whether the whole picture glides
 (a camera, or a plate moved by hand) or the liquid does it; then when something new appears
-inside a shot, and the longest wait for it. Where the line says little of the frame could be
+inside a shot, and the longest wait for it. The kinds line says how many sorts of movement
+share the frame at once (sliding, turning, spreading, stretching, breaking up, still). The waves line says whether places
+in the frame speed up and slow down as they move, as water does, or stream at one speed. Where the line says little of the frame could be
 followed, watch the clip before saying how it flows. None of it says the movement is good.
+The texture line says how much of the lit picture has fine detail that stays from one frame to
+the next (so not noise), whether that is lines (rims, threads, combed streaks) or grain (beads,
+foam, glitter, pigment), and how fine it is for its size. A smooth render reads as lines, soft for
+its size; close footage of real paint as grain, or fine. Whether it suits the piece is yours to say.
+The blinking detail line (summary, design.json `blink`; a report section when something blinks)
+says whether rims, thin lines or small spots go light and dark in step at an even rate while the
+picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,
+and people find it distracting; in a film it can be meant. Spots that each blink in their own
+time are not seen, so look for those yourself.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a

@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-22)
+
+Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and
+fetching that says why it failed. No existing argument changed.
 
 **Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
 command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
@@ -25,6 +28,28 @@ twice moved, a move to no preference included (R-307).
 **Views** (PLAN R-309, docs/duels.md): `duel` and `taste` take `--views views.json`, a word for each
 clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
 and the taste model does not learn from picks across them. Without the file nothing changes.
+
+**Texture** (PLAN R-315). New module `scripts/watchtexture.mjs`, weights section `texture`,
+design.json `texture` and a line beside the design read: how much of the lit picture has fine
+detail that stays from frame to frame, lines or grain, and how fine. About 3 s a clip on a cloud
+core; `--no-texture` (`texture: false`) skips it. `duel --reads` and a batch's rows now carry these
+three reads too (R-316), so a round says which of them its winners have more of.
+
+**Waves** (PLAN R-317). New module `scripts/watchwaves.mjs`, weights section `waves`, design.json
+`waves` and a line with the movement read: whether places in the frame speed up and slow down as they
+move, and how far they rock back. About 5 s for each of up to three stretches on a cloud core, so
+only on footage read as liquid; `--waves` or `--no-waves` (`waves: true` or `false`) says otherwise.
+
+**Kinds of movement at once** (PLAN R-314). New module `scripts/watchkinds.mjs`, weights section
+`kinds`, design.json `movement.kinds` and a line in the summary and report: how much of the frame
+is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and
+whether the regions head the same way at the same speed.
+
+**Blinking detail** (PLAN R-318). New module `scripts/watchblink.mjs`, weights section `blink`,
+design.json `blink`, a summary line, and a report section when something is found: rims, thin lines
+and small spots that go light and dark in step, one to five times a second, while the picture's
+light holds steady. It reads up to three stretches of 8 s at 30 pictures a second, 1.6 s each on a
+cloud core. `--no-blink` (`blink: false`) skips it.
 
 ## 0.7.0 (2026-12-22)
 

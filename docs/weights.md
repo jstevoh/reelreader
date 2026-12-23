@@ -513,6 +513,38 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `waves`: speeding up and slowing down in place (`watchwaves.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `waves.moving` | 0.9 | A place counts when it moves at least this fast on average (% of the width a second); under it the match's own wander is a wave. |
+| `waves.seen` | 0.6 | ...and could be followed this share of the time. |
+| `waves.places` | 4 | At least this many of the 40 places a stretch must count. |
+| `waves.words.swell` | 0.6, 1.1, 2 | a steady flow, a little, speeds up and slows down, strong waves (doublings of speed). |
+| `waves.words.turnback` | 0.2 | From here it is said to rock back. |
+
+### `texture`: fine detail of its own, lines or grain (`watchtexture.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `texture.stills` | 12 | Moments looked at, two frames each (at most two a second). |
+| `texture.smooth` | 0.02 | A tile is smooth when its fine detail's contrast is under this share of its light. |
+| `texture.lines` | 0.6 | From this coherence a tile's detail is lines; under it, grain. |
+| `texture.lit` | 0.12 | Tiles darker than this (0 to 1) are left out. |
+| `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
+| `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
+
+### `kinds`: how many kinds of movement run at once (`watchkinds.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `kinds.still` | 0.5 | A region is still under this speed (% of the width a second). |
+| `kinds.grain` | 0.35 | How far block matches wander on their own (% of the width a second), taken off what counts as breaking up. |
+| `kinds.reach` | 20 | A region turns, spreads or stretches when the point it does so about is this near (% of the width). |
+| `kinds.minBlocks`, `kinds.minRegions` | 15, 4 | A region needs this many of its 25 blocks followed, and a moment this many regions. |
+| `kinds.words.kinds` | 1.4, 2.1, 2.8 | one, mostly one, about two, three or more kinds at once. |
+| `kinds.words.ways`, `kinds.words.pace` | 0.35, 1 | From here regions head different ways, and at different speeds (doublings between the quick and the slow). |
+
 ### `movement`: how the liquid flows, camera or liquid, arrivals (`watchmovement.mjs`)
 
 | Key | Default | What it does |
@@ -532,6 +564,22 @@ means and stay in the code.
 | `movement.arrive.reach` | 0.15 | How far away a like patch still counts as the same material moved, as a share of the width. |
 | `movement.arrive.differ` | 0.1 | How different in colour and roughness a patch must be to be new (a distance in 0 to 1 colour). |
 | `movement.arrive.share`, `movement.arrive.gapSec` | 0.04, 1.5 | An arrival is this share of the frame new at once; two closer than this many seconds are one. |
+
+### `blink`: rims, spots and lines that blink in step (`watchblink.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `blink.size` | 7 | Detail is thin when it is under this many pixels across at 480 wide. |
+| `blink.windows`, `blink.windowSec`, `blink.minSec` | 3, 8, 4 | At most this many stretches of this many seconds are read, each inside one shot of at least `minSec`. |
+| `blink.loHz`, `blink.hiHz` | 1, 5 | The rates that count as a blink, in times a second; slower is a swell, and faster is where a video encoder's own pattern pulses the detail. |
+| `blink.regular` | 0.25 | The share of the detail's wobble that must stand on one rate. |
+| `blink.depth` | 3 | How far it must go up and down at that rate (% of itself). |
+| `blink.keyDepth` | 10 | ...and this far when the rate is the file's own key frames', which refresh the detail all at once. |
+| `blink.together` | 0.6 | How far the parts of the frame must keep one moment (1 all at once, 0 any time). |
+| `blink.lamp`, `blink.lampPct` | 0.25, 5 | When the picture's own light swings by more than this share of the detail's depth, or by more than this %, the line says the whole picture pulses. |
+| `blink.agree` | 0.3 | Two stretches blink at one rate when they are this near (times a second). |
+| `blink.where` | 2 | A tile blinks when the rate holds this many times its even share of the tile's wobble. |
+| `blink.floor` | 0.3 | Detail under this many grey levels on average is none. |
 
 ### `taste`: the model of one person's picks (`watchtaste.mjs`)
 
