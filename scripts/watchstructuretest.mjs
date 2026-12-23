@@ -282,6 +282,36 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
   ok(lattice.clarkEvans > 1.6, `48 dots on a square lattice: Clark–Evans ${f2(lattice.clarkEvans)} (even: about 2 for a lattice this sparse)`);
 }
 
+// ─── counts by area, and the width a still is read at (R-52, R-51) ───────────
+{
+  // One field of dots, whole and as a quarter of it at the same pixel scale:
+  // the counts differ by the area, the density does not.
+  const r = rng(15), dots = [];
+  while (dots.length < 160) { const q = [6 + r() * (W - 12), 6 + r() * (H - 12)]; if (dots.every(d => Math.hypot(d[0] - q[0], d[1] - q[1]) > 16)) dots.push(q); }
+  const field = (x, y) => { let v = 40; for (const [a, b] of dots) { const e = 2.9 - Math.hypot(a - x, b - y); if (e > 0) v = Math.max(v, 40 + 215 * Math.min(1, e)); } return [v, v, v]; };
+  const whole = structureFrame(img(field)), tile = structureFrame(img(field, W / 2, H / 2)), ratio = (a, b) => a / b;
+  ok(ratio(whole.specks.n, tile.specks.n) > 3 && Math.abs(ratio(whole.specks.perMp, tile.specks.perMp) - 1) < 0.25, `the same dots, whole and a quarter: ${whole.specks.n} and ${tile.specks.n} specks a frame, ${whole.specks.perMp.toFixed(0)} and ${tile.specks.perMp.toFixed(0)} a megapixel (within a quarter)`);
+  ok(ratio(whole.light.speculars, tile.light.speculars) > 3 && Math.abs(ratio(whole.light.specularsPerMp, tile.light.specularsPerMp) - 1) < 0.25, `and as highlights: ${whole.light.speculars} and ${tile.light.speculars} a frame, ${whole.light.specularsPerMp.toFixed(0)} and ${tile.light.specularsPerMp.toFixed(0)} a megapixel`);
+  ok(/\*\*specks\*\*: \d+ a frame \(\d+ bright; \d+ a megapixel read\)/.test(structureLines(structureSummary([whole])).join('\n')), 'the summary prints specks a megapixel beside the count');
+
+  // A still 1280 wide with 120 white points 2 px across, and one hard edge:
+  // at 640 most of the points sink under the bars and the edge is no sharper
+  // than a pixel of 640.
+  const w2 = 1280, h2 = 720, pts = [], px = Buffer.alloc(w2 * h2 * 3, 70);
+  for (let y = 0; y < h2; y++) for (let x = 900; x < w2; x++) px.fill(150, (y * w2 + x) * 3, (y * w2 + x) * 3 + 3);
+  while (pts.length < 120) { const q = [21 + 2 * Math.floor(r() * 420), 21 + 2 * Math.floor(r() * 335)]; if (pts.every(d => Math.hypot(d[0] - q[0], d[1] - q[1]) > 24)) pts.push(q); }
+  for (const [a, b] of pts) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) px.fill(255, ((b + j) * w2 + a + i) * 3, ((b + j) * w2 + a + i) * 3 + 3);
+  const at = workWidth => structureRead([{ px, W: w2, H: h2 }], workWidth ? { workWidth } : {}), low = at(), full = at(w2);
+  ok(low.size === '640x360' && full.size === '1280x720', `a 1280 still is read at ${low.size}, and at ${full.size} when asked`);
+  ok(Math.abs(full.light.speculars - 120) <= 6 && low.light.speculars < 60, `its 120 points of 2 px: ${low.light.speculars} highlights at 640, ${full.light.speculars} at 1280`);
+  // A point a pixel or two across is level over its middle pixels: taken as an
+  // extremum at each, these read 212. (A few sit where the ground's regions
+  // meet and go with the junctions, hence the lower bound.)
+  ok(full.specks.n >= 100 && full.specks.n <= 122, `and ${full.specks.n} specks at 1280, each counted once (100 to 122)`);
+  ok(full.edges.width < 0.7 * low.edges.width, `edge width ${f2(low.edges.width)}% of the width at 640, ${f2(full.edges.width)}% at 1280 (hard edges: under 0.7 of it)`);
+  ok(/scaled from 1280 wide .*--work-width 1280/.test(low.lines.join('\n')) && !/scaled from/.test(full.lines.join('\n')), 'the summary says when a still was scaled down, and which flag reads it whole');
+}
+
 // ─── many specks: the grid against the pair loops it replaced ────────────────
 // An emailed review of 0.3.9 found the read at full CPU for one to three
 // minutes on ten-second clips of crisp footage: the suppression and the

@@ -54,7 +54,8 @@
 //              0 to 1 and the index their mean, with the parts printed so the
 //              number can be argued with.
 //
-// Each still is read at a working width of 640 (`toWork`): what one pixel
+// Each still is read at a working width of 640 (`toWork`; `--work-width`
+// reads wider, for detail finer than that): what one pixel
 // means is fixed, so a 4K take and a phone recording read alike, and every
 // size is printed in % of the frame's width. Where the read cannot stand (too
 // few cells to count sides, no edges strong enough for a fringe) it says so
@@ -615,6 +616,10 @@ export function structureFrame(img, { keep = false } = {}) {
 
   // Specks: scale-normalised Laplacian extrema over octaves, round only.
   const sig = [1, 1.41, 2, 2.83, 4, 5.66, 8].map(s => Math.max(0.7, s * base));
+  // A still read wider than 640 (`--work-width`) is read that way for its fine
+  // detail, so the octaves go on down to one of its own pixels: scaled with
+  // the frame alone they would look for nothing smaller than 640 shows.
+  while (sig[0] > 1.05) sig.unshift(Math.max(1, sig[0] / Math.SQRT2));
   const lap = [], hes = [];
   for (const s of sig) {
     const d = derivs(blur(L, w, h, s), w, h), N = new Float32Array(n);
@@ -628,7 +633,7 @@ export function structureFrame(img, { keep = false } = {}) {
   const specks = [];
   for (let k = 0; k < sig.length; k++) {
     const N = lap[k], tau = Math.max(0.12 * rng, 5 * (quantile(N.map(Math.abs), 0.5) ?? 0));
-    const m = Math.ceil(2 * sig[k]);
+    const m = Math.ceil(2 * sig[k]), taken = new Set();
     for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
       const p = y * w + x, v = N[p];
       if (Math.abs(v) < tau) continue;
@@ -643,6 +648,11 @@ export function structureFrame(img, { keep = false } = {}) {
       if (!best) continue;
       const d = hes[k], [l1, l2] = eig2(d.xx[p], d.xy[p], d.yy[p]);
       if (Math.abs(l2) < 0.5 * Math.abs(l1) || Math.sign(l1) !== Math.sign(l2)) continue;
+      // A highlight two pixels across is level over its four, and two of those,
+      // a diagonal apart, were counted as two specks (120 points read 212):
+      // level with one already taken beside it, it is the same speck.
+      if ([p - 1, p - w - 1, p - w, p - w + 1].some(q => N[q] === v && taken.has(q))) continue;
+      taken.add(p);
       specks.push({ x, y, d: (2 * Math.SQRT2 * sig[k] / w) * 100, bright: v < 0, v: Math.abs(v) });
     }
   }
@@ -739,8 +749,8 @@ export function structureFrame(img, { keep = false } = {}) {
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
       width: median(widths) != null ? (median(widths) / w) * 100 : null, widthP10: widths.length ? (quantile(widths, 0.1) / w) * 100 : null, widthP90: widths.length ? (quantile(widths, 0.9) / w) * 100 : null,
       lineCv: cv(lineWidths), widthCv: cv(widths) },
-    light: { darkField, edgeLight, lightOn, hues, speculars, fringe: fringes.length >= structureWeights().fringe.minEdges ? fringeSummary(fringes, strong, w) : null, fringeEdges: fringes.length, strongEdges: strong },
-    specks: { n: specks.length, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
+    light: { darkField, edgeLight, lightOn, hues, speculars, specularsPerMp: speculars / (n / 1e6), fringe: fringes.length >= structureWeights().fringe.minEdges ? fringeSummary(fringes, strong, w) : null, fringeEdges: fringes.length, strongEdges: strong },
+    specks: { n: specks.length, perMp: specks.length / (n / 1e6), perCell: tiling ? specks.length / (n / (Math.PI / 4 * medDiamPx ** 2)) : null, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
     flatShare, bandsHeld,
   };
   if (keep) out.maps = { border, lab, juncs, specks, cells };
@@ -904,7 +914,7 @@ function fringeLine(l) {
 }
 
 /** Medians over the stills of every measure, the depth reads, and the illustrated index. */
-export function structureSummary(frames, { layers = null, motion = null, source = null } = {}) {
+export function structureSummary(frames, { layers = null, motion = null, source = null, sourceWidth = null } = {}) {
   if (!frames.length) return null;
   const hueMed = key => {
     const hs = frames.map(f => f.light.hues[key]).filter(Boolean);
@@ -916,15 +926,15 @@ export function structureSummary(frames, { layers = null, motion = null, source 
     return top.length ? { hue: top[0].hue, name: top[0].name, top, bins, chroma: medOf(hs, x => x.chroma) } : { hue: null, name: 'grey', top: [], bins, chroma: medOf(hs, x => x.chroma) };
   };
   const s = {
-    stills: frames.length, size: `${frames[0].w}x${frames[0].h}`,
+    stills: frames.length, size: `${frames[0].w}x${frames[0].h}`, sourceWidth,
     cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
     edges: { n: medOf(frames, f => f.edges.n), types: Object.fromEntries(['step', 'line', 'double', 'halo'].map(k => [k, mean(frames.map(f => f.edges.types[k]))])),
       width: medOf(frames, f => f.edges.width), widthP10: medOf(frames, f => f.edges.widthP10), widthP90: medOf(frames, f => f.edges.widthP90), lineCv: medOf(frames, f => f.edges.lineCv) },
-    light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars),
+    light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars), specularsPerMp: medOf(frames, f => f.light.specularsPerMp),
       lightOn: mean(frames.map(f => (f.light.lightOn === 'rims' ? 1 : 0))) > 0.5 ? 'rims' : 'borders',
       hues: { interiors: hueMed('interiors'), flanks: hueMed('flanks'), cores: hueMed('cores'), nodes: hueMed('nodes') },
       fringe: fringeOver(frames, source), fringeEdges: medOf(frames, f => f.light.fringeEdges), strongEdges: medOf(frames, f => f.light.strongEdges) },
-    specks: { n: medOf(frames, f => f.specks.n), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
+    specks: { n: medOf(frames, f => f.specks.n), perMp: medOf(frames, f => f.specks.perMp), perCell: medOf(frames, f => f.specks.perCell), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
       bands: Object.fromEntries(Object.keys(frames[0].specks.bands).map(b => [b, medOf(frames, f => f.specks.bands[b])])) },
     layers, motion,
   };
@@ -936,6 +946,8 @@ export function structureSummary(frames, { layers = null, motion = null, source 
 const f = (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(d));
 const pc = x => (x == null ? '–' : `${Math.round(x * 100)}%`);
 const hueWords = x => (!x ? '–' : x.hue == null || !x.top?.length ? 'grey' : x.top.map(t => `${t.name} ${Math.round(t.share * 100)}%`).join(' + '));
+
+const readWidth = s => parseInt(s.size, 10);
 
 /** The summary's section, in words with the numbers beside them. */
 export function structureLines(s) {
@@ -951,7 +963,7 @@ export function structureLines(s) {
   const lines = [
     '## Structure and light',
     '',
-    `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size} (sizes in % of the frame's width).`,
+    `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size}${s.sourceWidth > readWidth(s) ? `, scaled from ${s.sourceWidth} wide (detail finer than a pixel there is lost: --work-width ${Math.min(s.sourceWidth, 1920)} reads it, slower)` : ''} (sizes in % of the frame's width).`,
     cells
       ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= W.sidesFrom ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= W.junctionsFrom ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= W.plateauFrom ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
       : c.whole >= W.minWholeCells
@@ -959,12 +971,12 @@ export function structureLines(s) {
         : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
     ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),
     `- **edges**: ${f(e.n, 0)} profiles: step ${pc(e.types.step)}, line ${pc(e.types.line)}, double line ${pc(e.types.double)}, halo ${pc(e.types.halo)}; width ${f(e.width, 2)}% (${f(e.widthP10, 2)} to ${f(e.widthP90, 2)}), line widths spread ${f(e.lineCv, 2)}`,
-    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${l.lightOn === 'rims' ? 'the rims' : cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light${l.lightOn === 'rims' ? ' (read on each form\'s own rim, not the gaps between the forms)' : ''}; ${f(l.speculars, 0)} specular highlights a frame`,
+    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${l.lightOn === 'rims' ? 'the rims' : cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light${l.lightOn === 'rims' ? ' (read on each form\'s own rim, not the gaps between the forms)' : ''}; ${f(l.speculars, 0)} specular highlights a frame${l.specularsPerMp > 0 ? `, ${f(l.specularsPerMp, 0)} a megapixel read` : ''}`,
     // Interiors, flanks, cores and nodes are a tiling's parts: without one
     // they would name the colours of grass and a body as walls and nodes.
     ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),
     fringeLine(l),
-    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
+    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright${k.perMp > 0 ? `; ${f(k.perMp, 0)} a megapixel read${cells && k.perCell != null ? `, ${f(k.perCell, 1)} a cell's area` : ''}` : ''}), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
     ...depthLines(s.layers, s.motion),
     `- **illustrated index** ${f(s.illustrated.index, 2)} (0 photographic, 1 drawn): flat fills ${f(s.illustrated.parts.flat, 2)}, one line width ${f(s.illustrated.parts.lineWidth, 2)}, one form size ${f(s.illustrated.parts.formSize, 2)}, few octaves ${f(s.illustrated.parts.octaves, 2)}, few specks ${f(s.illustrated.parts.fewSpecks, 2)}, colour ignores structure ${f(s.illustrated.parts.colourIgnoresStructure, 2)}`,
   ];
@@ -977,7 +989,7 @@ export const COMPARE = [
   ['cells.thickOverCell', 'border thickness / cell', 2], ['cells.borderShare', 'border share of frame', 2],
   ['edges.types.double', 'double-line edges', 2], ['edges.types.halo', 'halo edges', 2], ['edges.width', 'edge width (% width)', 2], ['edges.lineCv', 'line width spread', 2],
   ['light.darkField', 'dark-field index', 2], ['light.edgeLight', 'light on borders (× share)', 2], ['light.speculars', 'specular highlights', 0], ['light.fringe.radialPx', 'fringe outward (px)', 2], ['light.hueSplit', 'colour split by structure', 2],
-  ['specks.n', 'specks a frame', 0], ['specks.satellites', 'satellites a frame', 0], ['specks.chain', 'specks in chains', 2],
+  ['specks.n', 'specks a frame', 0], ['specks.perMp', 'specks a megapixel read', 0], ['light.specularsPerMp', 'specular highlights a megapixel read', 0], ['specks.satellites', 'satellites a frame', 0], ['specks.chain', 'specks in chains', 2],
   ['layers.count', 'focus layers', 0], ['layers.sharpShare', 'sharp share', 2], ['motion.parallax', 'parallax speed ratio', 2], ['illustrated.index', 'illustrated index', 2],
 ];
 const at = (o, k) => k.split('.').reduce((v, p) => (v == null ? null : v[p]), o);
@@ -1015,22 +1027,28 @@ export function overlayPng(file, img, maps) {
  * physics read's summary) it marks the motion's kind there, so the physics
  * read's rotation line can say a glide is not a turn. `footage` is the
  * footage check's read: where it finds the source compressed past trusting its
- * detail, a colour fringe is not put down to a lens.
+ * detail, a colour fringe is not put down to a lens. `workWidth` is the width
+ * the stills are read at (640, or less where they are smaller): wider keeps
+ * the grain, thin walls and small highlights that tell a photograph from a
+ * drawing (PLAN R-51), at a cost that grows with the pixels.
  */
-export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null, footage = null } = {}) {
+export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null, footage = null, workWidth = 640 } = {}) {
   const frames = [], imgs = [];
   // `skip` (why, in words): the stills are not read, and the line says so
   // rather than "no still at a size the read needs". The motion layers still
   // run, cheap, from the samples: the physics read's motionKind needs them.
-  for (const s of skip ? [] : stills ?? []) { const img = toWork(s.px, s.W, s.H); imgs.push(img); frames.push(structureFrame(img, { keep: !frames.length && !!out })); }
+  for (const s of skip ? [] : stills ?? []) { const img = toWork(s.px, s.W, s.H, workWidth); imgs.push(img); frames.push(structureFrame(img, { keep: !frames.length && !!out })); }
   const layers = imgs.length ? sharpnessLayers(imgs) : null;
   const motion = lum?.length > 2 ? motionLayers(lum, { rate, cut }) : null;
   if (physics && motion) physics.motionKind = motion.kind;
-  const sum = frames.length ? structureSummary(frames, { layers, motion, source: { compressed: footage?.reliable?.detail === false ? footage.reliable.reason : null } }) : null;
+  const sum = frames.length ? structureSummary(frames, { layers, motion, sourceWidth: stills[0]?.srcW ?? stills[0]?.W ?? null, source: { compressed: footage?.reliable?.detail === false ? footage.reliable.reason : null } }) : null;
   if (out && frames[0]?.maps) { overlayPng(path.join(out, 'structure.png'), imgs[0], frames[0].maps); delete frames[0].maps; }
   if (skip) return { stills: 0, motion, skipped: skip, lines: ['## Structure and light', '', `- not read: ${skip}`] };
   return { ...(sum ?? { stills: 0, motion }), lines: structureLines(sum && { ...sum, motion }) };
 }
+
+/** `--work-width`'s value held to 160 to 7680 pixels; 640 for what is no number, as watch.mjs treats its other sizes. */
+export const workWidthOf = v => Math.max(160, Math.min(7680, Math.round(Number(v)) || 640));
 
 // ─── on its own: node scripts/watchstructure.mjs <video or image> … ──────────
 
@@ -1057,22 +1075,22 @@ function grab(ff, file, vf, args = [], out = []) {
 
 /**
  * Read a file: `stills` frames spread over the clip (one for an image) at up
- * to 1280 wide, and for a video the luminance samples the motion read needs,
+ * to 1280 wide (or `workWidth`, where that is wider), and for a video the luminance samples the motion read needs,
  * 10 a second at 320 wide pooled to 160, as watch.mjs keeps them.
  */
-export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = null, stills = 6, from = 0, to = null, out = null } = {}) {
+export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = null, stills = 6, from = 0, to = null, out = null, workWidth = 640 } = {}) {
   const pr = probe(ff, file);
   if (!pr.W) throw new Error(`no video stream in ${file}`);
   const cw = crop ? Math.round(pr.W * crop[2] / 2) * 2 : pr.W, ch = crop ? Math.round(pr.H * crop[3] / 2) * 2 : pr.H;
   const cf = crop ? `crop=${cw}:${ch}:${Math.round(pr.W * crop[0])}:${Math.round(pr.H * crop[1])},` : '';
-  const sw = Math.min(1280, cw), sh = Math.round(ch * sw / cw / 2) * 2;
+  const sw = Math.min(Math.max(1280, workWidth), cw), sh = Math.round(ch * sw / cw / 2) * 2;
   const frames = [];
   const isImage = IMAGE.test(file) || !pr.dur || pr.dur < 0.2;
   const end = Math.min(pr.dur ?? 0, to ?? Infinity);
   const times = isImage ? [null] : Array.from({ length: stills }, (_, i) => from + ((i + 0.5) / stills) * (end - from));
   for (const t of times) {
     const buf = grab(ff, file, `${cf}scale=${sw}:${sh}:flags=area`, t == null ? [] : ['-ss', String(t)], ['-frames:v', '1']);
-    if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh });
+    if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh, srcW: cw });
   }
   let lum = null, cut = null;
   if (!isImage) {
@@ -1088,7 +1106,7 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   // pixels (scaled down, the 8-pixel grid is gone).
   const blocks = frames.length && sw === cw ? measureBlockiness(frames, sw, sh) : null;
   const footage = { reliable: blocks >= 1.3 ? { detail: false, reason: `blockiness ${blocks.toFixed(2)} on 8 px grid` } : { detail: true } };
-  return structureRead(frames, { lum, rate: 10, cut, out, footage });
+  return structureRead(frames, { lum, rate: 10, cut, out, footage, workWidth });
 }
 
 // The basename test matters: a program that bundles a script importing
@@ -1108,12 +1126,13 @@ if (main) {
     else if (a === '--from') opt.from = +args[++i];
     else if (a === '--to') opt.to = +args[++i];
     else if (a === '--stills') opt.stills = +args[++i];
+    else if (a === '--work-width') opt.workWidth = workWidthOf(args[++i]);
     else if (a === '--json') opt.json = true;
     else if (a === '-h' || a === '--help') { files.length = 0; opt.help = true; break; }
     else files.push(a);
   }
   if (opt.help || !files.length) {
-    console.log('usage: node scripts/watchstructure.mjs <video or image> [--crop x,y,w,h] [--from s] [--to s] [--stills n] [--out dir] [--vs structure.json|design.json|dir] [--json]\n\nThe structure and light read on its own: cells and borders, edge profiles, light against structure, focus and motion layers, specks, and the illustrated index. --out writes structure.json and structure.png (the overlay) there; --vs prints a table against an earlier read.');
+    console.log('usage: node scripts/watchstructure.mjs <video or image> [--crop x,y,w,h] [--from s] [--to s] [--stills n] [--work-width px] [--out dir] [--vs structure.json|design.json|dir] [--json]\n\nThe structure and light read on its own: cells and borders, edge profiles, light against structure, focus and motion layers, specks, and the illustrated index. Stills are read at 640 wide; --work-width reads them wider, for fine detail. --out writes structure.json and structure.png (the overlay) there; --vs prints a table against an earlier read.');
     process.exit(files.length ? 0 : 2);
   }
   const res = [];

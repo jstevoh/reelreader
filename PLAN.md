@@ -674,12 +674,18 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   many strong edges qualified. Made dye pools: 0 of 85 edges, "not read". The takes: none read on
   three stills of six, 0.26 to 0.33 px on the rest. A planted 1.5% lens still reads 2.2 px, a 0.6%
   one 1.0, a clean honeycomb 0.00 on 260 of 264.
-- **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
-  tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
-  or a second pass at native size for speculars, specks and edge widths.
-- **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
-  specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
-  megapixel (or per cell) beside the raw count.
+- ~~**R-51**~~ shipped (2026-12-22): `--work-width <px>` (and `structureRead`'s `workWidth`) reads
+  the structure stills wider than 640, with the speck octaves going on down to one pixel there. A
+  1280 still holding 120 white points 2 px across reads 0 highlights at 640 and 120 at 1280, and its
+  hard edges 0.40% and 0.20% of the width. The default stays 640, since the cost grows with the
+  pixels; the section says when a still was scaled down and names the flag. On the way: a highlight
+  two pixels across is level over its middle pixels and was counted as two specks (120 points read
+  212, now 106; the rest sit on junctions).
+- ~~**R-52**~~ shipped (2026-12-22): specks and highlights are printed a megapixel read beside the
+  raw count (`specks.perMp`, `light.specularsPerMp`), and specks a cell's area where there are cells.
+  One field of dots whole and as a quarter of it: 156 and 35 specks a frame, 508 and 456 a megapixel;
+  160 and 38 highlights, 521 and 495. A megapixel is of the still as read, so two pictures compare
+  only when read at one pixel scale (`--work-width`, R-51).
 - ~~**R-53**~~ shipped (2026-12-22): the fringe now says whose it is. All of a still's edges are
   fitted at once (`fringeFit`) to a shift that grows outward (a lens) and one that is the same all
   over (tape or broadcast colour bleed, a film's colour records out of register): planes set 3 px
