@@ -28,6 +28,40 @@ moves through it, or a mirror join) and a **shake** (the whole picture jittering
 rate). Bubbles drawn as rings, letterbox bars, captions, a film's printed frame edge, a glide and a
 lamp's flicker are not faults and are not called one. New weights section `plate`.
 
+**People with no face showing** (PLAN R-160, new module `scripts/watchpeople.mjs`): someone seen
+from behind no longer reads as "no one in it". A small body detector (NanoDet, Apache 2.0, 3.8 MB,
+fetched once) looks at the frames where no face is found. New `people` line in the summary, `people`
+beside the scale read in the numbers, and shots sized "from a body, no face showing". Not run on
+liquid footage. New weights section `people`; `REELREADER_PEOPLE_MODEL` for an offline copy. The
+hook's score does not change.
+
+**Focus pulls and racks** (PLAN R-85, new module `scripts/watchfocus.mjs`): the summary's picture
+quality now says when focus is pulled off, pulled in or racked, with the times and how far the blur
+moved. `focus` and `quality.blurTrend` in design.json, new weights section `focus`. A picture with
+only soft edges can hide a pull, so "no pull or rack found" is not proof of none.
+
+**Cuts and dissolves** (PLAN R-82, R-84, R-125, docs/agreement.md): the default reader finds cuts into
+a fast shot, cuts to and from black, and most dissolves, moving shots included: 84 of 94 joins on
+two made reels, from 65. Shot counts and lengths can change on a clip read before. New keys in
+`weights.cuts`; `--cuts transnet` is unchanged.
+
+**What moved, the camera or the picture** (PLAN R-48, R-174): each shot in the camera read says what
+its motion came from, and how sure it is. A large moving subject reads "subject motion", a phone
+recording "scrolling screen", a wipe or a growing title "graphics moving"; a view under still
+panels says it "may be a game's view". New `source` and `trust` for each shot, `nonCamera` and
+`unsure` counts. Shots that are not the camera's no longer count toward "shots move".
+
+**Voices under music** (PLAN R-178): speech is heard under a score far more often, and plain speech for
+more of its length. `speechActiveShare` rises on most clips with talk, and `firstSpeechSec` can move
+earlier. New keys in `weights.audio`. An hour of sound takes about 17 s to read, from 2.
+
+**Titles read whole** (PLAN R-194, R-173, R-163): a growing or fading title is one piece with its full
+words, where it was split into many. Coloured text as bright as its ground, soft white on dark,
+outlined letters and big outlined clocks are found. A text reader that does not answer is reported
+("the reader did not answer") and tried again, where every title was dropped without a word. With
+Tesseract, a line one frame reads nothing in is read again from the mean of eight moments, so a
+caption over heavy grain no longer depends on which frame was picked.
+
 ## 0.8.0 (2026-12-22)
 
 Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and

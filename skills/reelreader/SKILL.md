@@ -139,7 +139,8 @@ as what a person feels. From the sheets and stills, write:
   happens. Take the size from `shots.csv`'s `scale` where it found a face and check it against
   the sheet: the detector is trained on people, so an animal's or a drawn face can read as a
   face, and an extreme close-up cut by the frame can read "no face". "No face" means wide or
-  no one in it: grade those shots yourself. Cross-check camera moves against the Motion section
+  no one in it: grade those shots yourself. "From a body, no face showing" is someone turned
+  away, sized by their body, which is rougher. Cross-check camera moves against the Motion section
   (camera share, zoom, roll).
 - **Subjects and setting**: who or what (described, never identified from a face), where,
   day or night, real or animated, graphics or text on screen.

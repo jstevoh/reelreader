@@ -88,6 +88,7 @@ const SIZES = Object.freeze({
   height: 360,      // lines every frame is decoded at
   cell: 6,          // pixels a side of a cell
   readHeight: 720,  // lines the frames a piece is read from are decoded at
+  meanFrames: 8,    // moments averaged for a piece Tesseract read nothing in
 });
 
 /**
@@ -99,8 +100,20 @@ export const textWeights = defineWeights('text', {
   across: 4,        // edges across (a vertical stroke) a cell needs, of 36 pixels
   down: 2,          // edges down (a horizontal stroke or a round) a cell needs
   contrast: 100,    // darkest to lightest in a cell
+  chroma: true,     // also measure edge steps and contrast in the largest RGB channel difference (catches low-luma-contrast coloured text, R-173)
   gap: 2,           // cells of gap closed along a line (a space between words)
   coarse: true,     // look again at half the size, for big letters (withCoarse)
+  calm: true,       // on a non-busy frame, look again with lower bars on a calm ground and for outlined/3D lines (R-163, R-173)
+  calmEdge: 30,     // edge step (0..255) for the calm-ground pass (muted text, soft white on dark wall, doubled 180-line strokes)
+  calmContrast: 55, // cell contrast (0..255) for the calm-ground pass
+  calmRatio: 3,     // a calm-pass line's median cell contrast must be at least this many times its surrounding ring's
+  calmRingBusy: 0.08, // at most this share of the surrounding ring's cells may be active at the calm bar
+  outlineMaxH: 0.26, // height ceiling for the outlined/tall line pass (a large corner clock on a 180-line source is ~0.22 of the frame)
+  minRowPairs: 8,   // opposite-edge pairs along a row (75th percentile) a candidate line needs (drops bubble rings and fractal wisps)
+  shortRowPairs: 4, // floor for short words of three or four letters when both polarities balance (shortPairBal)
+  shortMaxW: 24,    // widest box (cells, 144 px at 360 lines) eligible for the short-word pair floor (drops wide bubble clusters)
+  shortPairBal: 0.5, // weaker-to-stronger polarity pair count ratio a short-word box (under minRowPairs) needs; hollow bubble rings stay under 0.45
+  minStrokeInlier: 0.65, // share of opposite-edge stroke widths of the stronger polarity falling near the median width
   maxH: 0.2,        // a line's box is under this share of the frame's height...
   minH: 2,          // ...and at least this many cells tall...
   minW: 8,          // ...and this many wide (48 px at 360 lines: a word of three or four letters at caption size)
@@ -112,10 +125,14 @@ export const textWeights = defineWeights('text', {
   hardContrast: 180, // ...and this contrast (see findLines)
   same: 0.9,        // signatures this alike (Pearson's r) are the same words (sameWords)
   sameCell: 0.7,    // ...or, where two boxes overlap by sameOverlap or more, cell signatures this alike (sameCells)
+  sameInk: 0.7,     // ...or ink-trimmed resampled profiles this alike, so a growing title stays one piece (sameInk, R-194)
   sameOverlap: 0.5, // (intersection over union of the boxes)...
   sameCellW: 20,    // ...and both boxes at least this many cells wide (a line of words, not a speck of texture)
   minSeen: 2,       // samples a piece needs to count as text
   miss: 1,          // samples a piece may be missed and go on
+  backdateSec: 4,   // seconds before a piece's first sighting to check its box in earlier frames for a fade-in (R-173)
+  backdateCorr: 0.5, // signed-gradient correlation with the confirmed box needed to backdate a sample
+  backdateMin: 0.06, // relative edge energy (projection onto the confirmed box) needed so a blank frame never backdates
   minConf: 20,      // a reader's confidence (0..100) for a word to count (the reading as a whole is then judged on its mean)
   minLine: 60,      // a reading's mean confidence for it to be words at all (readWords)
   maxRead: 40,      // pieces read at most (the longest first)
@@ -159,22 +176,66 @@ export function textRate(span) {
 // ---------------------------------------------------------------- finding
 
 /**
- * The text lines in one grey frame: [{ x, y, w, h } in cells, profile: the
+ * The text lines in one frame: [{ x, y, w, h } in cells, profile: the
  * signature sameWords compares] with the frame's cell grid { cw, ch }.
+ * When `rgb` (RGB24, W*H*3) is supplied and `o.chroma` is true, edge steps
+ * and cell contrast also look at the largest RGB channel difference, so
+ * saturated low-luminance-contrast text (green on pale grey, R-173) reads
+ * cleanly alongside luminance text.
  */
-export function findLines(g, W, H, o = textNow()) {
+export function findLines(g, W, H, o = textNow(), rgb = null) {
   const C = o.cell, cw = Math.floor(W / C), ch = Math.floor(H / C);
-  let r = linesAt(g, W, H, C, cw, ch, o.edge, o.contrast, o);
+  const useRgb = o.chroma && rgb && rgb.length >= W * H * 3 ? rgb : null;
+  // Primary pass stays on luminance so colourful busy pictures (fractals,
+  // saturated noise) do not inflate `busy` or merge their chroma swirls into
+  // a luminance caption or title.
+  let r = linesAt(g, W, H, C, cw, ch, o.edge, o.contrast, o, null, 1);
   // A busy picture (noise, foliage, a fractal) is texty almost everywhere at
   // the usual step, and a caption on it joins the texture. Captions on busy
   // ground are drawn with a hard outline or on a bar so they can be read,
   // and so they are found again at a step only such edges reach.
   const busy = r.busy > o.busy;
-  if (busy) r = linesAt(g, W, H, C, cw, ch, o.hardEdge, o.hardContrast, o);
+  if (busy) {
+    r = linesAt(g, W, H, C, cw, ch, o.hardEdge, o.hardContrast, o, null, 1);
+    return { lines: r.lines, cw, ch };
+  }
   // A busy picture is not looked at again at half the size: its texture,
   // averaged, makes runs of texty cells there too (the zooming fractal of
   // watchtexttest (d) read "text" in every corner).
-  return { lines: o.coarse && !busy ? withCoarse(r.lines, g, W, H, o) : r.lines, cw, ch };
+  let out = o.coarse ? withCoarse(r.lines, g, W, H, o, null) : r.lines;
+  // On calm (non-busy) frames, also look for (a) tall outlined or 3D lines
+  // whose middle rows carry only vertical edges and top/bottom rows only
+  // horizontal edges, (b) chroma edges (saturated low-luma-contrast text like
+  // green on pale grey), (c) lower-contrast lines on a calm ground normalised
+  // against their surrounding ring, and (d) reach-2 edges for doubled
+  // low-resolution sources (a 180-line corner clock, R-163).
+  if (o.calm || useRgb) {
+    out = withCalmAndOutlined(out, g, W, H, C, cw, ch, o, useRgb);
+  }
+  return { lines: out, cw, ch };
+}
+
+/**
+ * Downsample a grey or RGB buffer by 2x (box filter).
+ */
+function halfGrey(g, W, H) {
+  const w2 = W >> 1, h2 = H >> 1, s = new Uint8Array(w2 * h2);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+    const i = 2 * y * W + 2 * x;
+    s[y * w2 + x] = (g[i] + g[i + 1] + g[i + W] + g[i + W + 1] + 2) >> 2;
+  }
+  return { buf: s, w: w2, h: h2 };
+}
+
+function halfRgb(rgb, W, H) {
+  const w2 = W >> 1, h2 = H >> 1, s = new Uint8Array(w2 * h2 * 3);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+    const i0 = (2 * y * W + 2 * x) * 3, i1 = i0 + 3, i2 = i0 + W * 3, i3 = i2 + 3, o = (y * w2 + x) * 3;
+    s[o] = (rgb[i0] + rgb[i1] + rgb[i2] + rgb[i3] + 2) >> 2;
+    s[o + 1] = (rgb[i0 + 1] + rgb[i1 + 1] + rgb[i2 + 1] + rgb[i3 + 1] + 2) >> 2;
+    s[o + 2] = (rgb[i0 + 2] + rgb[i1 + 2] + rgb[i2 + 2] + rgb[i3 + 2] + 2) >> 2;
+  }
+  return s;
 }
 
 /**
@@ -198,14 +259,11 @@ export function findLines(g, W, H, o = textNow()) {
  * Captions two or three cells tall are a cell or less at half size and are
  * not found there at all, so they are untouched.
  */
-function withCoarse(lines, g, W, H, o) {
-  const w2 = W >> 1, h2 = H >> 1, s = new Uint8Array(w2 * h2), C = o.cell;
-  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
-    const i = 2 * y * W + 2 * x;
-    s[y * w2 + x] = (g[i] + g[i + 1] + g[i + W] + g[i + W + 1] + 2) >> 2;
-  }
+function withCoarse(lines, g, W, H, o, rgb = null) {
+  const { buf: s, w: w2, h: h2 } = halfGrey(g, W, H), C = o.cell;
+  const srgb = rgb ? halfRgb(rgb, W, H) : null;
   const cw2 = Math.floor(w2 / C), ch2 = Math.floor(h2 / C);
-  let r = linesAt(s, w2, h2, C, cw2, ch2, o.edge, o.contrast, o);
+  const r = linesAt(s, w2, h2, C, cw2, ch2, o.edge, o.contrast, o, srgb, 1);
   if (r.busy > o.busy) return lines;
   const out = lines.slice();
   for (const c of r.lines) {
@@ -228,23 +286,483 @@ function withCoarse(lines, g, W, H, o) {
   return out;
 }
 
-function linesAt(g, W, H, C, cw, ch, edge, contrast, o) {
-  const texty = new Uint8Array(cw * ch), ex = new Uint8Array(W * H);
-  let n = 0;
-  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
-    let nx = 0, ny = 0, lo = 255, hi = 0;
-    for (let y = cy * C; y < cy * C + C; y++) {
-      const row = y * W, up = Math.max(0, y - 1) * W, dn = Math.min(H - 1, y + 1) * W;
-      for (let x = cx * C; x < cx * C + C; x++) {
-        const v = g[row + x];
-        if (v < lo) lo = v; if (v > hi) hi = v;
-        const l = g[row + Math.max(0, x - 1)], rr = g[row + Math.min(W - 1, x + 1)];
-        if (Math.abs(rr - l) >= edge) { nx++; ex[row + x] = 1; }
-        if (Math.abs(g[dn + x] - g[up + x]) >= edge) ny++;
+/**
+ * Pick the single channel (luminance, R, G, or B) with the strongest total
+ * edge energy inside a pixel box, so stroke-width and backdating checks see
+ * coloured text (green on pale grey) just as crisply as white on black.
+ */
+function bestChannel(g, rgb, W, H, x0, y0, x1, y1, reach = 1) {
+  if (!rgb) return g;
+  const sx0 = Math.max(reach, x0), sx1 = Math.min(W - reach, x1);
+  let best = -1, bestE = -1;
+  // c = 0 -> R, 1 -> G, 2 -> B, -1 -> luminance
+  let gE = 0;
+  for (let y = y0; y < y1; y += 2) {
+    const row = y * W;
+    for (let x = sx0; x < sx1; x += 2) gE += Math.abs(g[row + x + reach] - g[row + x - reach]);
+  }
+  bestE = gE;
+  for (let c = 0; c < 3; c++) {
+    let e = 0;
+    for (let y = y0; y < y1; y += 2) {
+      const row = y * W;
+      for (let x = sx0; x < sx1; x += 2) e += Math.abs(rgb[(row + x + reach) * 3 + c] - rgb[(row + x - reach) * 3 + c]);
+    }
+    if (e > bestE * 1.15) { bestE = e; best = c; }
+  }
+  if (best < 0) return g;
+  // A view of the one channel, read through pixAt; nothing is copied.
+  return { rgb, c: best, W, H };
+}
+
+const pixAt = (ch, i) => (ch.rgb ? ch.rgb[i * 3 + ch.c] : ch[i]);
+
+/**
+ * Opposite-edge pairs and stroke-width consistency inside a candidate box
+ * (cells). Walks every row across the box on the strongest channel, pairs
+ * rising and falling edge peaks up to maxSW pixels apart, and separates light
+ * strokes (+ then -) from dark strokes (- then +). Letters keep one stroke
+ * width along a row of several vertical strokes; hollow bubble rings and
+ * fractal wisps produce few pairs per row and/or chaotic widths.
+ */
+export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, reach = 1, rgb = null } = {}) {
+  const x0 = Math.max(0, box.x * cell), y0 = Math.max(0, box.y * cell);
+  const x1 = Math.min(W, (box.x + box.w) * cell), y1 = Math.min(H, (box.y + box.h) * cell);
+  const bh = y1 - y0, maxSW = Math.min(28, Math.max(10, Math.round(bh * 0.45)));
+  const ch = bestChannel(g, rgb, W, H, x0, y0, x1, y1, reach);
+  const sx0 = Math.max(reach, x0), sx1 = Math.min(W - reach, x1);
+  const pos = [], neg = [], rowPairs = [];
+  for (let y = y0; y < y1; y++) {
+    const row = y * W;
+    let lp = -1, ls = 0, cnt = 0;
+    for (let x = sx0; x < sx1; x++) {
+      const d = pixAt(ch, row + x + reach) - pixAt(ch, row + x - reach);
+      if (Math.abs(d) < edge) continue;
+      const xl = Math.max(0, x - 1 - reach), xr = Math.min(W - 1, x + 1 + reach);
+      const dL = pixAt(ch, row + Math.min(W - 1, x - 1 + reach)) - pixAt(ch, row + xl);
+      const dR = pixAt(ch, row + xr) - pixAt(ch, row + Math.max(0, x + 1 - reach));
+      if (Math.abs(d) < Math.abs(dL) || Math.abs(d) < Math.abs(dR)) continue;
+      const s = d > 0 ? 1 : -1;
+      if (lp >= 0 && s === -ls) {
+        const w = x - lp;
+        if (w >= 1 && w <= maxSW) { (ls > 0 ? pos : neg).push(w); cnt++; }
+        lp = -1; ls = 0;
+      } else { lp = x; ls = s; }
+    }
+    rowPairs.push(cnt);
+  }
+  const summ = arr => {
+    if (!arr.length) return { n: 0, median: 0, inlier: 0 };
+    const s = arr.slice().sort((a, b) => a - b), med = s[s.length >> 1];
+    const inlier = s.filter(v => v >= med * 0.5 && v <= Math.max(med * 1.6, med + 2)).length / s.length;
+    return { n: arr.length, median: med, inlier };
+  };
+  const ps = summ(pos), ns = summ(neg);
+  const rs = rowPairs.slice().sort((a, b) => a - b);
+  const p75RowPairs = rs.length ? rs[Math.floor(rs.length * 0.75)] : 0;
+  const medRowPairs = rs.length ? rs[rs.length >> 1] : 0;
+  const bestInlier = Math.max(ps.n >= 4 ? ps.inlier : 0, ns.n >= 4 ? ns.inlier : 0);
+  return { p75RowPairs, medRowPairs, bestInlier, pos: ps, neg: ns, total: pos.length + neg.length };
+}
+
+/**
+ * Whether a candidate box passes the opposite-edge pair and stroke-width
+ * consistency checks. Long lines need `o.minRowPairs` pairs per row (75th
+ * percentile). A short, strong-contrast word of three or four letters ("YES",
+ * "CAT", at least 4 cells tall and at most `o.shortMaxW` wide, reach 1) has
+ * fewer vertical strokes than that, yet keeps balanced stroke and counter-space
+ * pairs of both polarities; hollow bubble rings stay mostly one polarity
+ * (measured: 0 of 302 bubble boxes across 10 random seeds reach 0.5, against
+ * 0.61 to 0.99 for plain "YES"/"CAT" at 28 to 56 px tall and 0.66 to 0.93 for
+ * outlined ones), and fractal cusps fail the height and contrast bar.
+ */
+function strokeOk(g, W, H, box, o, edge, reach, rgb) {
+  const st = strokeStats(g, W, H, box, { cell: o.cell, edge, reach, rgb });
+  if (st.bestInlier < o.minStrokeInlier) return false;
+  if (st.p75RowPairs >= o.minRowPairs) return true;
+  if (reach !== 1 || edge < o.edge || box.h < 4 || box.w > o.shortMaxW || st.p75RowPairs < o.shortRowPairs) return false;
+  const bal = Math.min(st.pos.n, st.neg.n) / Math.max(1, st.pos.n, st.neg.n);
+  return bal >= o.shortPairBal;
+}
+
+/**
+ * Calmness of a box's surrounding ring (cells) relative to the box itself.
+ * Used to normalise local contrast on calm-ground and outlined-line passes so
+ * lower absolute bars apply only when the ground around the words is truly
+ * quiet (a pale grey card, a dark wall, smooth smoke) and never on foliage,
+ * foam, noise or a fractal.
+ */
+function ringCalm(box, contrastGrid, activeGrid, cw, ch, o) {
+  const x0 = box.x, y0 = box.y, x1 = box.x + box.w - 1, y1 = box.y + box.h - 1;
+  // Median contrast inside the box (from active cells so hollow interiors of
+  // big letters do not pull it down).
+  const inside = [], ring = [];
+  let ringActive = 0;
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    const p = cy * cw + cx;
+    if (activeGrid[p]) inside.push(contrastGrid[p]);
+  }
+  const pad = 3, gap = 1;
+  for (let cy = Math.max(0, y0 - pad); cy <= Math.min(ch - 1, y1 + pad); cy++) {
+    for (let cx = Math.max(0, x0 - pad); cx <= Math.min(cw - 1, x1 + pad); cx++) {
+      // Exclude the box itself and a 1-cell margin around it (outer stroke fringes).
+      if (cx >= x0 - gap && cx <= x1 + gap && cy >= y0 - gap && cy <= y1 + gap) continue;
+      const p = cy * cw + cx;
+      ring.push(contrastGrid[p]);
+      if (activeGrid[p]) ringActive++;
+    }
+  }
+  if (!inside.length || !ring.length) return { ok: false, ratio: 0, ringBusy: 1 };
+  inside.sort((a, b) => a - b); ring.sort((a, b) => a - b);
+  const medIn = inside[inside.length >> 1];
+  const medRing = Math.max(1, ring[ring.length >> 1]);
+  const ringBusy = ringActive / ring.length;
+  return { ok: ringBusy <= o.calmRingBusy && medIn >= o.calmRatio * medRing, ratio: medIn / medRing, ringBusy, medIn, medRing };
+}
+
+/**
+ * Compute cell edge counts and contrast for luminance only, without allocating
+ * a full-frame pixel edge map (profiles are computed directly over surviving
+ * candidate boxes via `boxProfileFrom`).
+ */
+function lumaGrid(g, W, H, C, cw, ch, edge, contrast, o) {
+  const nCells = cw * ch;
+  const texty = new Uint8Array(nCells);
+  const across = o.across, down = o.down;
+  let active = 0;
+  for (let cy = 0; cy < ch; cy++) {
+    const yStart = cy * C, yEnd = yStart + C, rowOff = cy * cw;
+    for (let cx = 0; cx < cw; cx++) {
+      const xStart = cx * C, xEnd = xStart + C;
+      let ylo = 255, yhi = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        const row = y * W;
+        for (let x = xStart; x < xEnd; x++) {
+          const v = g[row + x];
+          if (v < ylo) ylo = v;
+          if (v > yhi) yhi = v;
+        }
+      }
+      if (yhi - ylo < contrast) continue;
+      let nx = 0, ny = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        const row = y * W;
+        const up = (y > 0 ? y - 1 : 0) * W;
+        const dn = (y + 1 < H ? y + 1 : H - 1) * W;
+        for (let x = xStart; x < xEnd; x++) {
+          const xl = x > 0 ? x - 1 : 0, xr = x + 1 < W ? x + 1 : W - 1;
+          let dx = g[row + xl] - g[row + xr]; if (dx < 0) dx = -dx;
+          if (dx >= edge) nx++;
+          let dy = g[up + x] - g[dn + x]; if (dy < 0) dy = -dy;
+          if (dy >= edge) ny++;
+        }
+      }
+      if (nx >= across && ny >= down) {
+        texty[rowOff + cx] = 1;
+        active++;
       }
     }
-    if (nx >= o.across && ny >= o.down && hi - lo >= contrast) { texty[cy * cw + cx] = 1; n++; }
   }
+  return { texty, active, busy: active / nCells };
+}
+
+/**
+ * Compute reach-1 cell grids for the standard bar (when `rgb` is supplied) and
+ * the calm-ground bar (when `o.calm` is true) in a single pass over the frame,
+ * returning cell contrast `cellC` so reach-2 can skip flat cells immediately.
+ */
+function calmChromaGrids(g, W, H, C, cw, ch, o, rgb) {
+  const nCells = cw * ch;
+  const edge = o.edge, contrast = o.contrast, cEdge = o.calmEdge, cContrast = o.calmContrast;
+  const minContrast = o.calm ? Math.min(contrast, cContrast) : contrast;
+  const across = o.across, down = o.down;
+  const cellC = new Uint8Array(nCells);
+  const hx1 = new Uint8Array(nCells), hy1 = new Uint8Array(nCells), texty1 = new Uint8Array(nCells), either1 = new Uint8Array(nCells);
+  const hxC = o.calm ? new Uint8Array(nCells) : null;
+  const hyC = o.calm ? new Uint8Array(nCells) : null;
+  const textyC = o.calm ? new Uint8Array(nCells) : null;
+  const eitherC = o.calm ? new Uint8Array(nCells) : null;
+  let act1 = 0, actC = 0;
+  for (let cy = 0; cy < ch; cy++) {
+    const yStart = cy * C, yEnd = yStart + C, rowOff = cy * cw;
+    for (let cx = 0; cx < cw; cx++) {
+      const xStart = cx * C, xEnd = xStart + C;
+      let ylo = 255, yhi = 0, rlo = 255, rhi = 0, glo = 255, ghi = 0, blo = 255, bhi = 0;
+      if (rgb) {
+        for (let y = yStart; y < yEnd; y++) {
+          const row = y * W;
+          for (let x = xStart; x < xEnd; x++) {
+            const i = row + x, v = g[i], p = i * 3;
+            if (v < ylo) ylo = v; if (v > yhi) yhi = v;
+            const rv = rgb[p], gv = rgb[p + 1], bv = rgb[p + 2];
+            if (rv < rlo) rlo = rv; if (rv > rhi) rhi = rv;
+            if (gv < glo) glo = gv; if (gv > ghi) ghi = gv;
+            if (bv < blo) blo = bv; if (bv > bhi) bhi = bv;
+          }
+        }
+      } else {
+        for (let y = yStart; y < yEnd; y++) {
+          const row = y * W;
+          for (let x = xStart; x < xEnd; x++) {
+            const v = g[row + x];
+            if (v < ylo) ylo = v; if (v > yhi) yhi = v;
+          }
+        }
+      }
+      let c = yhi - ylo;
+      if (rgb) {
+        const rc = rhi - rlo, gc = ghi - glo, bc = bhi - blo;
+        if (rc > c) c = rc; if (gc > c) c = gc; if (bc > c) c = bc;
+      }
+      const p = rowOff + cx;
+      cellC[p] = c;
+      if (c < minContrast) continue;
+      let nx1 = 0, ny1 = 0, nxC = 0, nyC = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        const row = y * W;
+        const up = (y > 0 ? y - 1 : 0) * W;
+        const dn = (y + 1 < H ? y + 1 : H - 1) * W;
+        for (let x = xStart; x < xEnd; x++) {
+          const xl = x > 0 ? x - 1 : 0, xr = x + 1 < W ? x + 1 : W - 1;
+          let dx = g[row + xl] - g[row + xr]; if (dx < 0) dx = -dx;
+          let dy = g[up + x] - g[dn + x]; if (dy < 0) dy = -dy;
+          if (rgb && (dx < edge || dy < edge)) {
+            if (dx < edge) {
+              const pl = (row + xl) * 3, pr = (row + xr) * 3;
+              let d = rgb[pl] - rgb[pr]; if (d < 0) d = -d; if (d > dx) dx = d;
+              d = rgb[pl + 1] - rgb[pr + 1]; if (d < 0) d = -d; if (d > dx) dx = d;
+              d = rgb[pl + 2] - rgb[pr + 2]; if (d < 0) d = -d; if (d > dx) dx = d;
+            }
+            if (dy < edge) {
+              const pu = (up + x) * 3, pd = (dn + x) * 3;
+              let d = rgb[pu] - rgb[pd]; if (d < 0) d = -d; if (d > dy) dy = d;
+              d = rgb[pu + 1] - rgb[pd + 1]; if (d < 0) d = -d; if (d > dy) dy = d;
+              d = rgb[pu + 2] - rgb[pd + 2]; if (d < 0) d = -d; if (d > dy) dy = d;
+            }
+          }
+          if (dx >= cEdge) { nxC++; if (dx >= edge) nx1++; }
+          if (dy >= cEdge) { nyC++; if (dy >= edge) ny1++; }
+        }
+      }
+      if (c >= contrast) {
+        const h1 = nx1 >= across, v1 = ny1 >= down;
+        if (h1) hx1[p] = 1;
+        if (v1) hy1[p] = 1;
+        if (h1 || v1) either1[p] = 1;
+        if (h1 && v1) { texty1[p] = 1; act1++; }
+      }
+      if (o.calm && c >= cContrast) {
+        const hC = nxC >= across, vC = nyC >= down;
+        if (hC) hxC[p] = 1;
+        if (vC) hyC[p] = 1;
+        if (hC || vC) eitherC[p] = 1;
+        if (hC && vC) { textyC[p] = 1; actC++; }
+      }
+    }
+  }
+  return {
+    cellC,
+    g1: { hx: hx1, hy: hy1, texty: texty1, either: either1, cellC, active: act1, busy: act1 / nCells },
+    gc1: o.calm ? { hx: hxC, hy: hyC, texty: textyC, either: eitherC, cellC, active: actC, busy: actC / nCells } : null,
+  };
+}
+
+/**
+ * Reach-2 calm grid reusing `cellC` from reach-1 so flat cells (below
+ * `o.calmContrast`) are skipped with a single byte check.
+ */
+function calmGridReach2(g, W, H, C, cw, ch, o, rgb, cellC) {
+  const nCells = cw * ch, cEdge = o.calmEdge, cContrast = o.calmContrast;
+  const across = o.across, down = o.down;
+  const hx = new Uint8Array(nCells), hy = new Uint8Array(nCells), texty = new Uint8Array(nCells), either = new Uint8Array(nCells);
+  let active = 0;
+  for (let cy = 0; cy < ch; cy++) {
+    const yStart = cy * C, yEnd = yStart + C, rowOff = cy * cw;
+    for (let cx = 0; cx < cw; cx++) {
+      const p = rowOff + cx;
+      if (cellC[p] < cContrast) continue;
+      const xStart = cx * C, xEnd = xStart + C;
+      let nx = 0, ny = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        const row = y * W;
+        const up = (y >= 2 ? y - 2 : 0) * W;
+        const dn = (y + 2 < H ? y + 2 : H - 1) * W;
+        for (let x = xStart; x < xEnd; x++) {
+          const xl = x >= 2 ? x - 2 : 0, xr = x + 2 < W ? x + 2 : W - 1;
+          let dx = g[row + xl] - g[row + xr]; if (dx < 0) dx = -dx;
+          let dy = g[up + x] - g[dn + x]; if (dy < 0) dy = -dy;
+          if (rgb) {
+            const pl = (row + xl) * 3, pr = (row + xr) * 3;
+            let d = rgb[pl] - rgb[pr]; if (d < 0) d = -d; if (d > dx) dx = d;
+            d = rgb[pl + 1] - rgb[pr + 1]; if (d < 0) d = -d; if (d > dx) dx = d;
+            d = rgb[pl + 2] - rgb[pr + 2]; if (d < 0) d = -d; if (d > dx) dx = d;
+            const pu = (up + x) * 3, pd = (dn + x) * 3;
+            d = rgb[pu] - rgb[pd]; if (d < 0) d = -d; if (d > dy) dy = d;
+            d = rgb[pu + 1] - rgb[pd + 1]; if (d < 0) d = -d; if (d > dy) dy = d;
+            d = rgb[pu + 2] - rgb[pd + 2]; if (d < 0) d = -d; if (d > dy) dy = d;
+          }
+          if (dx >= cEdge) nx++;
+          if (dy >= cEdge) ny++;
+        }
+      }
+      const h = nx >= across, v = ny >= down;
+      if (h) hx[p] = 1;
+      if (v) hy[p] = 1;
+      if (h || v) either[p] = 1;
+      if (h && v) { texty[p] = 1; active++; }
+    }
+  }
+  return { hx, hy, texty, either, cellC, active, busy: active / nCells };
+}
+
+/**
+ * Compute a box's horizontal-edge column signature directly from the frame
+ * pixels (instead of writing a full-frame edge map on every pass).
+ */
+function boxProfileFrom(g, W, H, x0, y0, x1, y1, C, edge, rgb, reach) {
+  const w = x1 - x0 + 1;
+  const profile = new Float32Array(w * C);
+  const px0 = x0 * C, px1 = Math.min(W, (x1 + 1) * C);
+  const py0 = y0 * C, py1 = Math.min(H, (y1 + 1) * C);
+  for (let y = py0; y < py1; y++) {
+    const row = y * W;
+    for (let x = px0; x < px1; x++) {
+      const xl = x >= reach ? x - reach : 0, xr = x + reach < W ? x + reach : W - 1;
+      let dx = g[row + xl] - g[row + xr]; if (dx < 0) dx = -dx;
+      if (rgb && dx < edge) {
+        const pl = (row + xl) * 3, pr = (row + xr) * 3;
+        let d = rgb[pl] - rgb[pr]; if (d < 0) d = -d; if (d > dx) dx = d;
+        d = rgb[pl + 1] - rgb[pr + 1]; if (d < 0) d = -d; if (d > dx) dx = d;
+        d = rgb[pl + 2] - rgb[pr + 2]; if (d < 0) d = -d; if (d > dx) dx = d;
+      }
+      if (dx >= edge) profile[x - px0]++;
+    }
+  }
+  return profile;
+}
+
+/**
+ * Calm-ground and outlined/3D line passes on non-busy frames:
+ *  1) outlined/tall pass at normal bar (reach 1): catches 3D & hollow outlined
+ *     titles whose middle rows have only vertical edges and top/bottom rows
+ *     only horizontal edges (R-173), merging horizontally adjacent words on
+ *     the same band;
+ *  2) calm-ground pass at (calmEdge, calmContrast), first reach 1 (soft white
+ *     on a dark wall, muted green on pale grey) and then reach 2 (doubled
+ *     180-line corner clock, R-163), keeping only boxes whose surrounding ring
+ *     is calm and whose strokes are consistent.
+ */
+function withCalmAndOutlined(lines, g, W, H, C, cw, ch, o, rgb) {
+  const out = lines.slice();
+  const addBox = (L, replaceInside = false) => {
+    const touch = out.filter(f => f.x < L.x + L.w && L.x < f.x + f.w && f.y < L.y + L.h && L.y < f.y + f.h);
+    if (!touch.length) { out.push(L); return; }
+    const inside = f => f.x >= L.x - 1 && f.x + f.w <= L.x + L.w + 1 && f.y >= L.y - 1 && f.y + f.h <= L.y + L.h + 1;
+    if (replaceInside && touch.every(inside) && (L.h > Math.max(...touch.map(f => f.h)) || L.w > touch.reduce((a, f) => a + f.w, 0))) {
+      for (const f of touch) out.splice(out.indexOf(f), 1);
+      out.push(L);
+    }
+  };
+  const { cellC, g1, gc1 } = calmChromaGrids(g, W, H, C, cw, ch, o, rgb);
+  if (g1.busy <= o.busy) {
+    if (rgb) {
+      for (const L of linesFromGrid(g1.texty, g, W, H, C, cw, ch, o.edge, o, rgb, 1, (b) => ringCalm(b, cellC, g1.either, cw, ch, o).ok)) addBox(L, false);
+    }
+    if (o.calm) {
+      for (const L of outlinedFrom(g1, g, W, H, C, cw, ch, o, o.edge, 1, rgb)) addBox(L, true);
+    }
+  }
+  if (!o.calm) return out;
+  if (gc1.busy <= o.busy) {
+    const r1 = linesFromGrid(gc1.texty, g, W, H, C, cw, ch, o.calmEdge, o, rgb, 1, (b) => ringCalm(b, cellC, gc1.either, cw, ch, o).ok);
+    for (const L of r1) addBox(L, false);
+    for (const L of outlinedFrom(gc1, g, W, H, C, cw, ch, o, o.calmEdge, 1, rgb)) addBox(L, true);
+  }
+  const gc2 = calmGridReach2(g, W, H, C, cw, ch, o, rgb, cellC);
+  if (gc2.busy <= o.busy) {
+    const r2 = linesFromGrid(gc2.texty, g, W, H, C, cw, ch, o.calmEdge, o, rgb, 2, (b) => ringCalm(b, cellC, gc2.either, cw, ch, o).ok);
+    for (const L of r2) addBox(L, false);
+    for (const L of outlinedFrom(gc2, g, W, H, C, cw, ch, o, o.calmEdge, 2, rgb)) addBox(L, true);
+  }
+  return out;
+}
+
+/**
+ * Find tall lines where cells may hold either vertical OR horizontal edges,
+ * provided the joined component holds enough of both, sits in a calm ring,
+ * and passes the stroke-width / opposite-edge pair check.
+ */
+function outlinedFrom(gr, g, W, H, C, cw, ch, o, edge, reach, rgb) {
+  const n = cw * ch, either = gr.either;
+  // Close small gaps horizontally (o.gap) to keep letters of one word joined.
+  const closed = new Uint8Array(n);
+  for (let cy = 0; cy < ch; cy++) {
+    const row = cy * cw;
+    let last = -1;
+    for (let cx = 0; cx < cw; cx++) {
+      if (!either[row + cx]) continue;
+      closed[row + cx] = 1;
+      if (last >= 0 && cx - last - 1 <= o.gap) for (let k = last + 1; k < cx; k++) closed[row + k] = 1;
+      last = cx;
+    }
+  }
+  const lab = new Uint8Array(n), stack = [], comps = [];
+  for (let p0 = 0; p0 < n; p0++) {
+    if (!closed[p0] || lab[p0]) continue;
+    let x0 = cw, x1 = -1, y0 = ch, y1 = -1, nhx = 0, nhy = 0, ne = 0;
+    lab[p0] = 1; stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop(), x = p % cw, y = (p - x) / cw;
+      if (either[p]) { ne++; if (gr.hx[p]) nhx++; if (gr.hy[p]) nhy++; }
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+        const q = ny * cw + nx;
+        if (closed[q] && !lab[q]) { lab[q] = 1; stack.push(q); }
+      }
+    }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    // Allow slightly taller boxes (big corner clock / 3D title) and require both directions.
+    if (h < 4 || h > o.outlineMaxH * ch || w < 4 || ne < 6) continue;
+    if (nhx / ne < 0.2 || nhy / ne < 0.15) continue;
+    comps.push({ x: x0, y: y0, w, h, nhx, nhy, ne });
+  }
+  // Merge horizontally adjacent word/digit-pair components on the same vertical
+  // band (a space in a big title or between "02" and "37" is up to ~0.85 of
+  // the height, wider than o.gap = 2 cells).
+  comps.sort((a, b) => a.x - b.x);
+  const merged = [];
+  for (const c of comps) {
+    const prev = merged.find(m => {
+      const oy = Math.min(m.y + m.h, c.y + c.h) - Math.max(m.y, c.y);
+      const gap = c.x - (m.x + m.w);
+      return oy >= 0.6 * Math.min(m.h, c.h) && gap >= -2 && gap <= Math.min(10, Math.max(o.gap, Math.round(0.85 * Math.min(m.h, c.h)))) && (c.x + c.w - m.x) <= 0.9 * cw;
+    });
+    if (prev) {
+      const nx0 = Math.min(prev.x, c.x), ny0 = Math.min(prev.y, c.y);
+      const nx1 = Math.max(prev.x + prev.w, c.x + c.w), ny1 = Math.max(prev.y + prev.h, c.y + c.h);
+      prev.x = nx0; prev.y = ny0; prev.w = nx1 - nx0; prev.h = ny1 - ny0;
+      prev.nhx += c.nhx; prev.nhy += c.nhy; prev.ne += c.ne;
+    } else merged.push({ ...c });
+  }
+  const out = [];
+  for (const b of merged) {
+    if (b.w < o.minW || b.w < o.aspect * b.h) continue;
+    if (!ringCalm(b, gr.cellC, either, cw, ch, o).ok) continue;
+    if (!strokeOk(g, W, H, b, o, edge, reach, rgb)) continue;
+    out.push({ x: b.x, y: b.y, w: b.w, h: b.h, profile: boxProfileFrom(g, W, H, b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, C, edge, rgb, reach) });
+  }
+  return out;
+}
+
+function linesAt(g, W, H, C, cw, ch, edge, contrast, o, rgb = null, reach = 1) {
+  const gr = lumaGrid(g, W, H, C, cw, ch, edge, contrast, o);
+  const lines = linesFromGrid(gr.texty, g, W, H, C, cw, ch, edge, o, rgb, reach, null);
+  return { lines, busy: gr.busy };
+}
+
+function linesFromGrid(texty, g, W, H, C, cw, ch, edge, o, rgb, reach, extraOk) {
   // Close small gaps along each row, so the words of a line join, then keep
   // only runs at least TEXT.run cells long: a line of text is a long run,
   // texture is scattered short ones that would otherwise chain a caption to
@@ -284,14 +802,15 @@ function linesAt(g, W, H, C, cw, ch, edge, contrast, o) {
     }
     const w = x1 - x0 + 1, h = y1 - y0 + 1;
     if (h < o.minH || h > o.maxH * ch || w < o.minW || w < o.aspect * h || t / (w * h) < o.fill) continue;
+    const box = { x: x0, y: y0, w, h };
+    if (extraOk && !extraOk(box)) continue;
+    if (!strokeOk(g, W, H, box, o, edge, reach, rgb)) continue;
     // The line's signature: strong edges across, counted down each pixel
     // column of its box. The same words keep it whatever moves behind them;
     // the next caption in the same place does not.
-    const profile = new Float32Array(w * C);
-    for (let y = y0 * C; y < (y1 + 1) * C; y++) for (let x = x0 * C; x < (x1 + 1) * C; x++) profile[x - x0 * C] += ex[y * W + x];
-    lines.push({ x: x0, y: y0, w, h, profile });
+    lines.push({ x: x0, y: y0, w, h, profile: boxProfileFrom(g, W, H, x0, y0, x1, y1, C, edge, rgb, reach) });
   }
-  return { lines, busy: n / (cw * ch) };
+  return lines;
 }
 
 /**
@@ -361,6 +880,91 @@ export function sameCells(a, b, C = TEXT.cell) {
   return best;
 }
 
+/**
+ * The same words after trimming both profiles to their ink's extent (first to
+ * last column with edge energy) and resampling to a fixed width (48 bins),
+ * lightly smoothed ([1, 2, 1] / 4). Pearson's r.
+ * Why (PLAN R-194): a growing title tracked by `sameWords` or `sameCells`
+ * drifts against the cell grid as it scales, and switches between full-size
+ * and half-size boxes whose border padding jumps by a cell at a time. The
+ * ink's extent stays fixed in normalized [0, 1] coordinates whatever the
+ * scale or cell alignment, while different words in the same place still
+ * have unrelated stroke positions (measured on watchtexttest (j) grow: 0.78
+ * to 0.94 on consecutive pairs, against -0.49 to 0.00 between cap1/cap2/cap3).
+ */
+export function sameInk(a, b, bins = 48) {
+  const norm = p => {
+    let lo = 0, hi = p.length - 1;
+    while (lo < hi && p[lo] === 0) lo++;
+    while (hi > lo && p[hi] === 0) hi--;
+    const len = hi - lo + 1;
+    if (len < 4) return null;
+    const o = new Float32Array(bins), k = len / bins;
+    for (let i = 0; i < bins; i++) {
+      const s0 = lo + i * k, s1 = lo + (i + 1) * k;
+      let sum = 0;
+      for (let j = Math.floor(s0); j < Math.ceil(s1) && j <= hi; j++) sum += p[j] * (Math.min(s1, j + 1) - Math.max(s0, j));
+      o[i] = sum / k;
+    }
+    const sm = new Float32Array(bins);
+    for (let i = 0; i < bins; i++) sm[i] = (o[Math.max(0, i - 1)] + 2 * o[i] + o[Math.min(bins - 1, i + 1)]) / 4;
+    return sm;
+  };
+  const A = norm(a.profile), B = norm(b.profile);
+  return A && B ? pearson(A, B) : 0;
+}
+
+/**
+ * Signed-gradient normalized cross-correlation between a reference frame
+ * patch and an earlier frame at the exact same cell box: returns { r, proj }
+ * where `proj = dot(ref, cur) / dot(ref, ref)` estimates the earlier frame's
+ * relative edge amplitude (opacity) on that logo or title. A smooth shifting
+ * background contributes zero gradient; a logo fading in at 10% opacity
+ * keeps the exact same gradient directions at every edge, giving r >= 0.85
+ * while proj stays near 0.10.
+ */
+function gradMatch(refCh, curCh, W, H, x0, y0, x1, y1) {
+  let dot = 0, nr = 0, nc = 0;
+  for (let y = Math.max(1, y0); y < Math.min(H - 1, y1); y++) {
+    const row = y * W, up = (y - 1) * W, dn = (y + 1) * W;
+    for (let x = Math.max(1, x0); x < Math.min(W - 1, x1); x++) {
+      const rx = pixAt(refCh, row + x + 1) - pixAt(refCh, row + x - 1);
+      const ry = pixAt(refCh, dn + x) - pixAt(refCh, up + x);
+      if (rx === 0 && ry === 0) continue;
+      const cx = pixAt(curCh, row + x + 1) - pixAt(curCh, row + x - 1);
+      const cy = pixAt(curCh, dn + x) - pixAt(curCh, up + x);
+      dot += rx * cx + ry * cy;
+      nr += rx * rx + ry * ry;
+      nc += cx * cx + cy * cy;
+    }
+  }
+  if (nr <= 0 || nc <= 0) return { r: 0, proj: 0 };
+  return { r: dot / Math.sqrt(nr * nc), proj: dot / nr };
+}
+
+/**
+ * Backdate a confirmed piece's first sighting by checking its box in earlier
+ * frames (newest to oldest) for the same signed-gradient pattern. Stops at
+ * the first frame that falls below `o.backdateCorr` or `o.backdateMin`, or at
+ * `minT` (so a replacement caption never backdates into the previous piece).
+ */
+export function backdateBox(box, refFrame, earlierFrames, W, H, o = textNow(), minT = -Infinity) {
+  const C = o.cell;
+  const x0 = Math.max(1, box.x * C), y0 = Math.max(1, box.y * C);
+  const x1 = Math.min(W - 1, (box.x + box.w) * C), y1 = Math.min(H - 1, (box.y + box.h) * C);
+  const refCh = bestChannel(refFrame.g, o.chroma ? refFrame.rgb : null, W, H, x0, y0, x1, y1, 1);
+  let earliest = null;
+  for (let k = earlierFrames.length - 1; k >= 0; k--) {
+    const f = earlierFrames[k];
+    if (f.t < minT - 1e-6) break;
+    const curCh = refCh.rgb && f.rgb ? { rgb: f.rgb, c: refCh.c, W, H } : f.g;
+    const m = gradMatch(refCh, curCh, W, H, x0, y0, x1, y1);
+    if (m.r >= o.backdateCorr && m.proj >= o.backdateMin) earliest = f.t;
+    else break;
+  }
+  return earliest;
+}
+
 function stretch(p, n) {
   if (p.length === n) return p;
   const o = new Float32Array(n), k = p.length / n;
@@ -371,6 +975,30 @@ function stretch(p, n) {
     o[i] = s / k;
   }
   return o;
+}
+
+/**
+ * Whether the narrower line's cell-column edge profile sits inside the wider
+ * line's at the aligned horizontal offset (shifts of one cell either way).
+ * Used when a fragment of a growing title (e.g. its last word) meets the full
+ * line on the next frame: IoU is low, yet the overlapping sub-slice matches
+ * the exact same letters (0.896 on a two-line trailer title's first word-to-
+ * full-line transition).
+ */
+function sameSub(a, b, C = TEXT.cell) {
+  const [sm, lg] = a.w <= b.w ? [a, b] : [b, a];
+  const oy = Math.min(sm.y + sm.h, lg.y + lg.h) - Math.max(sm.y, lg.y);
+  const ox = Math.min(sm.x + sm.w, lg.x + lg.w) - Math.max(sm.x, lg.x);
+  if (sm.w < 12 || oy < 0.5 * sm.h || ox < 0.8 * sm.w) return 0;
+  const bins = p => { const n = Math.floor(p.length / C), o = new Float32Array(n); for (let i = 0; i < n * C; i++) o[(i / C) | 0] += p[i]; return o; };
+  const A = bins(sm.profile), B = bins(lg.profile);
+  let best = 0;
+  for (let d = -1; d <= 1; d++) {
+    const start = sm.x + d - lg.x;
+    if (start < 0 || start + A.length > B.length) continue;
+    best = Math.max(best, pearson(A, B.subarray(start, start + A.length)));
+  }
+  return best;
 }
 
 function pearson(A, B) {
@@ -396,25 +1024,51 @@ const overlap = (a, b) => {
  * seen fewer than TEXT.minSeen times are dropped. Returns [{ from, to, seen,
  * box (cells), at (index of the sample its box was widest in) }].
  */
-export function trackPieces(samples, step, o = textNow()) {
+/**
+ * Incremental tracker backing trackPieces so textRead can backdate each piece
+ * the moment it hits `minSeen`, using only a small streaming ring buffer of
+ * recent frames instead of holding a whole long clip in memory.
+ */
+function createTracker(step, o = textNow(), onConfirm = null) {
   const open = [], done = [];
-  samples.forEach((s, i) => {
+  const push = (s, i) => {
     const used = new Set();
     for (const pc of open) {
       let best = -1, bs = 0;
       s.lines.forEach((l, k) => {
+        if (used.has(k)) return;
         const ov = overlap(pc.last, l);
-        if (used.has(k) || ov < 0.3) return;
-        let j = sameWords(pc.last, l, o.cell);
-        // Coarser where the boxes nearly coincide: the same words grown or
-        // faded a little (sameCells says why).
-        if (j < o.same && ov >= o.sameOverlap && Math.min(pc.last.w, l.w) >= o.sameCellW) { const c = sameCells(pc.last, l, o.cell); if (c >= o.sameCell) j = o.same * c; }
-        if (j >= o.same * o.sameCell && j > bs && (j >= o.same || (ov >= o.sameOverlap && Math.min(pc.last.w, l.w) >= o.sameCellW))) { bs = j; best = k; }
+        let j = 0, subMatch = false;
+        if (ov >= 0.3) {
+          j = sameWords(pc.last, l, o.cell);
+          // Coarser where the boxes nearly coincide: the same words grown or
+          // faded a little (sameCells says why), or trimmed to the ink's extent
+          // so a growing title stays one piece as it scales (sameInk, R-194).
+          const big = ov >= o.sameOverlap && Math.min(pc.last.w, l.w) >= o.sameCellW;
+          if (j < o.same && big) {
+            const c = sameCells(pc.last, l, o.cell);
+            const ink = sameInk(pc.last, l);
+            if (c >= o.sameCell || ink >= o.sameInk) j = o.same * Math.max(c, ink);
+          }
+          if (!(j >= o.same * Math.min(o.sameCell, o.sameInk) && (j >= o.same || big))) j = 0;
+        }
+        if (j === 0) {
+          const sub = sameSub(pc.last, l, o.cell);
+          if (sub >= o.sameCell) { j = o.same * sub; subMatch = true; }
+        }
+        if (j > bs && (j >= o.same || subMatch || ov >= o.sameOverlap)) { bs = j; best = k; }
       });
       if (best >= 0) {
         const l = s.lines[best]; used.add(best);
         pc.last = l; pc.lastI = i; pc.seen++; pc.to = s.t + step;
-        if (l.w > pc.box.w) { pc.box = { x: l.x, y: l.y, w: l.w, h: l.h }; pc.at = i; }
+        if (l.w > pc.box.w) { pc.box = { x: l.x, y: l.y, w: l.w, h: l.h }; pc.at = i; pc.best = l; }
+        if (onConfirm && pc.seen === o.minSeen && !pc.backdated) {
+          pc.backdated = true;
+          const prev = [...open, ...done].filter(q => q !== pc && q.lastI < pc.firstI && overlap(q.box, pc.box) >= 0.3);
+          const minT = prev.length ? Math.max(...prev.map(q => q.to)) : -Infinity;
+          const t0 = onConfirm(pc, i, minT);
+          if (t0 != null && t0 < pc.from) pc.from = t0;
+        }
       }
     }
     for (let k = open.length - 1; k >= 0; k--) if (i - open[k].lastI > o.miss) done.push(...open.splice(k, 1));
@@ -441,13 +1095,125 @@ export function trackPieces(samples, step, o = textNow()) {
       chain.seen++;
       // Across a sample missed between them (TEXT.miss, as within a piece),
       // it starts where the one before ended: the text was up all along.
-      open.push({ from: before ? Math.min(s.t, before.to) : s.t, to: s.t + step, seen: 1, last: l, lastI: i, box: { x: l.x, y: l.y, w: l.w, h: l.h }, at: i, chain });
+      open.push({ from: before ? Math.min(s.t, before.to) : s.t, firstI: i, to: s.t + step, seen: 1, first: l, last: l, best: l, lastI: i, box: { x: l.x, y: l.y, w: l.w, h: l.h }, at: i, chain });
     });
     for (const pc of open) if (pc.lastI === i && pc.seen > 1) pc.chain.seen++;
-  });
-  done.push(...open);
-  return done.filter(p => p.seen >= o.minSeen || p.chain.seen >= o.minSeen).sort((a, b) => a.from - b.from)
-    .map(({ from, to, seen, box, at }) => ({ from, to, seen, box, at }));
+  };
+  const finish = () => {
+    done.push(...open);
+    const kept = done.filter(p => p.seen >= o.minSeen || p.chain.seen >= o.minSeen);
+    // Drop a single-sample orphan that sat inside another kept piece's span
+    // and box (e.g. a growing title missed for one sample and bridged across
+    // TEXT.miss, while the skipped sample opened a 1-sample chained piece
+    // inside the same box, R-194).
+    const clean = kept.filter(p => !(p.seen === 1 && kept.some(q => q !== p && q.seen > 1 && q.from <= p.from + 1e-6 && q.to >= p.to - 1e-6 && overlap(q.box, p.box) >= o.sameOverlap)));
+    return clean.sort((a, b) => a.from - b.from);
+  };
+  return { push, finish };
+}
+
+export function trackPieces(samples, step, o = textNow()) {
+  const tr = createTracker(step, o);
+  samples.forEach((s, i) => tr.push(s, i));
+  return mergeSameLine(tr.finish(), step, o).map(({ from, to, seen, box, at }) => ({ from, to, seen, box, at }));
+}
+
+/**
+ * Merge overlapping pieces that belong to the same physical line of text:
+ *  1) Simultaneous overlap: two pieces up in the same frame (strict time
+ *     overlap) on the same vertical band whose horizontal overlap covers at
+ *     least half the narrower box. A growing title whose letters dip past the
+ *     edge bar leaves sub-fragments on the same row while the full line is
+ *     found on other samples; they are literally the same ink.
+ *  2) Back-to-back continuation of the same ink: two pieces touching or at
+ *     most `o.miss` samples apart whose endpoint boxes overlap by
+ *     `o.sameOverlap` and whose signatures match by `sameWords`, `sameCells`
+ *     or `sameInk` (so a fragment temporarily swallowed by the full line
+ *     rejoins itself before simultaneous merging pulls it into the full line).
+ * Sequential different captions (zero strict time overlap, unrelated
+ * signatures) and stacked lines (zero vertical overlap) are never merged.
+ */
+function mergeSameLine(raw, step, o = textNow()) {
+  if (raw.length < 2) return raw;
+  const n = raw.length, parent = raw.map((_, i) => i);
+  const root = i => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const join = (i, j) => { const a = root(i), b = root(j); if (a !== b) parent[b] = a; };
+  const sameBand = (A, B) => {
+    const oy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
+    const ox = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x);
+    return oy >= 0.5 * Math.min(A.h, B.h) && ox >= 0.5 * Math.min(A.w, B.w);
+  };
+  const sameEp = (a, b) => {
+    if (!a || !b) return false;
+    if (sameSub(a, b, o.cell) >= o.sameCell) return true;
+    if (overlap(a, b) < o.sameOverlap) return false;
+    if (sameWords(a, b, o.cell) >= o.same) return true;
+    return Math.min(a.w, b.w) >= o.sameCellW && (sameCells(a, b, o.cell) >= o.sameCell || sameInk(a, b) >= o.sameInk);
+  };
+  // Pass 1: join back-to-back fragments with matching endpoint ink (checked on
+  // the original unmerged pieces so unrelated sequential captions cannot chain).
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = raw[i], b = raw[j];
+    const gap = Math.max(a.from, b.from) - Math.min(a.to, b.to);
+    if (gap > step * (o.miss + 0.01) || gap < -1e-6) continue;
+    const epA = a.from <= b.from ? a.last : b.last;
+    const epB = a.from <= b.from ? b.first : a.first;
+    if (sameEp(epA, epB)) join(i, j);
+  }
+  // Pass 2: iterate simultaneous same-line overlap to a fixed point so a wide
+  // line absorbs all fragments sharing frames with it (and transitively with
+  // the back-to-back continuation from Pass 1).
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const groups = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = root(i);
+      if (!groups.has(r)) groups.set(r, { r, from: raw[i].from, to: raw[i].to, box: raw[i].box, best: raw[i].best ?? raw[i].last ?? raw[i].first, w: raw[i].box.w });
+      else {
+        const g = groups.get(r);
+        if (raw[i].from < g.from) g.from = raw[i].from;
+        if (raw[i].to > g.to) g.to = raw[i].to;
+        if (raw[i].box.w > g.w) { g.w = raw[i].box.w; g.box = raw[i].box; g.best = raw[i].best ?? raw[i].last ?? raw[i].first; }
+      }
+    }
+    const list = [...groups.values()];
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      const ovT = Math.min(a.to, b.to) - Math.max(a.from, b.from);
+      if (ovT > 1e-6 && sameBand(a.box, b.box)) {
+        join(a.r, b.r);
+        changed = true;
+      } else if (ovT >= -step * (o.miss + 0.01) && sameBand(a.box, b.box) && a.best && b.best && sameSub(a.best, b.best, o.cell) >= o.sameCell) {
+        join(a.r, b.r);
+        changed = true;
+      }
+    }
+  }
+  const by = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = root(i);
+    if (!by.has(r)) by.set(r, []);
+    by.get(r).push(raw[i]);
+  }
+  const out = [];
+  for (const ms of by.values()) {
+    if (ms.length === 1) { out.push(ms[0]); continue; }
+    // Prefer the widest box (the whole line over any sub-fragment), breaking
+    // ties by sample count.
+    const best = ms.reduce((p, q) => (q.box.w > p.box.w || (q.box.w === p.box.w && q.seen > p.seen) ? q : p));
+    out.push({
+      from: Math.min(...ms.map(m => m.from)),
+      to: Math.max(...ms.map(m => m.to)),
+      seen: ms.reduce((s, m) => s + m.seen, 0),
+      box: { ...best.box },
+      at: best.at,
+      first: best.first,
+      last: best.last,
+      best: best.best,
+    });
+  }
+  return out.sort((a, b) => a.from - b.from);
 }
 
 /**
@@ -521,10 +1287,17 @@ function run(argv) {
     const req = $.VNRecognizeTextRequest.alloc.init;
     req.recognitionLevel = 0; req.usesLanguageCorrection = true;
     const h = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(f), $({}));
-    h.performRequestsError($([req]), null);
-    const res = req.results, words = [], confs = [];
-    for (let i = 0; i < (res ? res.count : 0); i++) {
-      const c = res.objectAtIndex(i).topCandidates(1).objectAtIndex(0);
+    const ok = h.performRequestsError($([req]), null);
+    const res = req.results;
+    if (!ok || !res) {
+      out.push(JSON.stringify({ text: '', conf: 0, error: 'request failed' }));
+      continue;
+    }
+    const words = [], confs = [];
+    for (let i = 0; i < res.count; i++) {
+      const cands = res.objectAtIndex(i).topCandidates(1);
+      if (!cands || cands.count === 0) continue;
+      const c = cands.objectAtIndex(0);
       words.push(c.string.js); confs.push(Math.round(c.confidence * 100));
     }
     out.push(JSON.stringify({ text: words.join(' '), conf: confs.length ? Math.min(...confs) : 0 }));
@@ -532,14 +1305,61 @@ function run(argv) {
   return out.join('\\n');
 }`;
 
+/** Minimal 5x7 bitmap glyphs for the Vision control crop ("READ"). */
+const CTRL_WORD = 'READ';
+const CTRL_FONT = {
+  R: [30, 17, 17, 30, 20, 18, 17],
+  E: [31, 16, 16, 30, 16, 16, 31],
+  A: [14, 17, 17, 31, 17, 17, 17],
+  D: [28, 18, 17, 17, 17, 18, 28],
+};
+
+/**
+ * Draw a crisp known-good word (black on white) sent alongside every Vision
+ * batch. When Vision returns empty for every piece at once, the control tells
+ * "Vision ran and saw no letters" (control read) apart from "Vision silently
+ * gave nothing back" (control unread, seen when macOS Vision is busy or
+ * blocked by a sandbox).
+ */
+function writeControlPng(file) {
+  const s = 6, pad = 24, gw = CTRL_WORD.length * 6 - 1;
+  const W = gw * s + 2 * pad, H = 7 * s + 2 * pad;
+  const rgb = Buffer.alloc(W * H * 3, 255);
+  [...CTRL_WORD].forEach((ch, idx) => {
+    const g = CTRL_FONT[ch];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r] & (16 >> c))
+      for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
+        const x = pad + (idx * 6 + c) * s + dx, y = pad + r * s + dy, p = (y * W + x) * 3;
+        rgb[p] = rgb[p + 1] = rgb[p + 2] = 0;
+      }
+  });
+  savePng(file, W, H, rgb);
+}
+
+const OCR_MIN_TIMEOUT_MS = 15000;
+const OCR_PER_CROP_MS = 3000;
+
 /** The reader this machine has: 'vision' (macOS), 'tesseract' (on PATH), or null; REELREADER_OCR picks or turns it off. */
 export function findReader(env = process.env, platform = process.platform) {
+  return candidateReaders(env, platform)[0] ?? null;
+}
+
+/**
+ * Ordered list of readers to try: when REELREADER_OCR is unset, macOS tries
+ * Vision first and keeps Tesseract (if on PATH) as a fallback when Vision
+ * fails after retrying once; when REELREADER_OCR pins one reader, only that
+ * reader is used so callers and tests get what they asked for.
+ */
+function candidateReaders(env = process.env, platform = process.platform) {
   const want = (env.REELREADER_OCR ?? '').toLowerCase();
-  if (want === 'off' || want === 'none') return null;
-  if ((want === 'vision' || !want) && platform === 'darwin' && whichBin('osascript', env)) return { kind: 'vision' };
-  const t = whichBin('tesseract', env);
-  if (t && want !== 'vision') return { kind: 'tesseract', bin: t };
-  return null;
+  if (want === 'off' || want === 'none') return [];
+  const out = [];
+  if ((want === 'vision' || !want) && platform === 'darwin' && whichBin('osascript', env)) out.push({ kind: 'vision' });
+  if (want === 'tesseract' || !want) {
+    const t = whichBin('tesseract', env);
+    if (t) out.push({ kind: 'tesseract', bin: t });
+  }
+  return out;
 }
 
 /**
@@ -579,18 +1399,18 @@ export function tesseractLangs(bin, env = process.env) {
   return langsFor.get(bin);
 }
 
-/** Tesseract on one PNG as a single block: { text, conf } from its TSV, words at minConf and over. */
-function tesseract(bin, file, minConf) {
-  const r = spawnSync(bin, [file, 'stdout', '-l', tesseractLangs(bin), '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true, env: tesseractEnv() });
-  if (r.status !== 0) return { text: '', conf: 0 };
+/** Tesseract on one PNG as a single block: { text, conf, failed } from its TSV, words at minConf and over. */
+function tesseract(bin, file, minConf, env = process.env, timeoutMs = OCR_MIN_TIMEOUT_MS) {
+  const r = spawnSync(bin, [file, 'stdout', '-l', tesseractLangs(bin, env), '--psm', '6', '-c', 'tessedit_create_tsv=1'], { encoding: 'utf8', windowsHide: true, timeout: timeoutMs, env: tesseractEnv(env) });
+  if (r.error || r.signal || r.status !== 0) return { text: '', conf: 0, failed: true, reason: r.error?.code || r.signal || `exit ${r.status}` };
   const words = [], confs = [];
-  for (const line of r.stdout.split(/\r?\n/).slice(1)) {
+  for (const line of String(r.stdout ?? '').split(/\r?\n/).slice(1)) {
     const c = line.split('\t');
     if (c.length < 12 || !c[11].trim()) continue;
     const conf = Number(c[10]);
     if (conf >= minConf && /[\p{L}\p{N}]/u.test(c[11])) { words.push(c[11].trim()); confs.push(conf); }
   }
-  return { text: words.join(' '), conf: confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0 };
+  return { text: words.join(' '), conf: confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0, failed: false };
 }
 
 /** A grey crop scaled `k` times up (bilinear) with a margin of `pad` pixels of its border's median grey. */
@@ -643,51 +1463,140 @@ export function binarised(img) {
 
 const greyPng = (file, img) => { const rgb = Buffer.alloc(img.W * img.H * 3); for (let i = 0; i < img.g.length; i++) rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = img.g[i]; savePng(file, img.W, img.H, rgb); };
 
+/** Run macOS Vision via osascript on `files` plus a control crop, telling failure apart from "no letters". */
+function runVision(files, dir, env, o, timeoutMs) {
+  const js = path.join(dir, 'vision.js');
+  if (!fs.existsSync(js)) fs.writeFileSync(js, VISION_JS);
+  const ctrlFile = path.join(dir, 'control.png');
+  if (!fs.existsSync(ctrlFile)) writeControlPng(ctrlFile);
+  const timeout = timeoutMs ?? Math.max(OCR_MIN_TIMEOUT_MS, (files.length + 1) * OCR_PER_CROP_MS);
+  const r = spawnSync('osascript', ['-l', 'JavaScript', js, ...files, ctrlFile], { encoding: 'utf8', maxBuffer: 1 << 24, timeout, env });
+  if (r.error || r.signal || r.status !== 0) {
+    return { failed: true, reason: r.error?.code || r.signal || `exit ${r.status}` };
+  }
+  const lines = String(r.stdout ?? '').trim().split('\n').filter(Boolean);
+  if (lines.length !== files.length + 1) {
+    return { failed: true, reason: `short answer (${lines.length} of ${files.length + 1})` };
+  }
+  const parsed = [];
+  for (const l of lines) {
+    try {
+      const v = JSON.parse(l);
+      if (v && v.error) return { failed: true, reason: String(v.error) };
+      if (!v || typeof v.text !== 'string' || typeof v.conf !== 'number') return { failed: true, reason: 'bad answer' };
+      parsed.push({ text: v.conf >= o.minConf ? v.text : '', conf: v.conf });
+    } catch {
+      return { failed: true, reason: 'bad answer' };
+    }
+  }
+  const reads = parsed.slice(0, files.length);
+  const ctrl = parsed[files.length];
+  const anyRead = reads.some(x => /[\p{L}\p{N}]/u.test(x.text));
+  const ctrlRead = ctrl.conf >= o.minLine && /read/i.test(ctrl.text.replace(/[^a-z]/gi, ''));
+  if (!anyRead && !ctrlRead) {
+    return { failed: true, reason: 'empty answer with control unread' };
+  }
+  return { failed: false, reads };
+}
+
+/** Run Tesseract on `todo`'s binarised crops, returning failed if every call errored or timed out. */
+function runTesseract(bin, files, env, o, timeoutMs) {
+  const timeout = timeoutMs ?? OCR_MIN_TIMEOUT_MS;
+  const reads = files.map(f => tesseract(bin, f, o.minConf, env, timeout));
+  const failedCount = reads.filter(r => r.failed).length;
+  if (reads.length && failedCount === reads.length) {
+    return { failed: true, reason: reads[0].reason || 'tesseract failed' };
+  }
+  return { failed: false, reads };
+}
+
 /**
- * The words of each piece that has a `crop` ({ g, w, h }). Sets `words` on
- * each (a string, '' for none read) and returns the reader's name, or null
- * when there is none (the pieces keep `words: null`).
+ * Like readWords, but returns `{ reader, failed, reason }` so textRead can
+ * tell "no reader installed/requested" apart from "the reader did not answer".
+ * When a reader fails (timeout, crash, malformed output, or Vision returning
+ * empty for every piece with the control unread), it retries once, then falls
+ * back to the next candidate reader if there is one; otherwise every piece is
+ * left unread (`words: null`).
  */
-export function readWords(pieces, { env = process.env, platform = process.platform, o = textNow() } = {}) {
-  const reader = findReader(env, platform);
-  if (!reader) return null;
+export function runReadWords(pieces, { env = process.env, platform = process.platform, o = textNow(), timeoutMs } = {}) {
+  const readers = candidateReaders(env, platform);
+  if (!readers.length) return { reader: null, failed: false };
+  const todo = pieces.filter(p => p.crop).sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, o.maxRead);
+  if (!todo.length) return { reader: readers[0].kind, failed: false };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reelreader-text-'));
   try {
-    const todo = pieces.filter(p => p.crop).sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, o.maxRead);
-    // Vision reads the grey crop as it is; Tesseract gets the four binarised
-    // pictures (binarised) and the best-trusted reading wins.
-    const per = reader.kind === 'vision' ? 1 : 4, files = [];
-    todo.forEach((p, i) => {
-      const u = upscale(p.crop.g, p.crop.w, p.crop.h, p.crop.h < 60 ? 2 : 1);
-      (per === 1 ? [u] : binarised(u)).forEach((img, j) => { const f = path.join(dir, `p${i}-${j}.png`); greyPng(f, img); files.push(f); });
-    });
-    let reads;
-    if (reader.kind === 'vision') {
-      const js = path.join(dir, 'vision.js'); fs.writeFileSync(js, VISION_JS);
-      const r = spawnSync('osascript', ['-l', 'JavaScript', js, ...files], { encoding: 'utf8', maxBuffer: 1 << 24 });
-      if (r.status !== 0) return null;
-      reads = r.stdout.trim().split('\n').map(l => { try { const v = JSON.parse(l); return { text: v.conf >= o.minConf ? v.text : '', conf: v.conf }; } catch { return { text: '', conf: 0 }; } });
-    } else reads = files.map(f => tesseract(reader.bin, f, o.minConf));
+    let visionFiles = null, tessFiles = null;
+    const getVisionFiles = () => {
+      if (!visionFiles) {
+        visionFiles = [];
+        todo.forEach((p, i) => {
+          const u = upscale(p.crop.g, p.crop.w, p.crop.h, p.crop.h < 60 ? 2 : 1);
+          const f = path.join(dir, `v${i}.png`);
+          greyPng(f, u);
+          visionFiles.push(f);
+        });
+      }
+      return visionFiles;
+    };
+    const getTessFiles = () => {
+      if (!tessFiles) {
+        tessFiles = [];
+        todo.forEach((p, i) => {
+          const u = upscale(p.crop.g, p.crop.w, p.crop.h, p.crop.h < 60 ? 2 : 1);
+          binarised(u).forEach((img, j) => {
+            const f = path.join(dir, `t${i}-${j}.png`);
+            greyPng(f, img);
+            tessFiles.push(f);
+          });
+        });
+      }
+      return tessFiles;
+    };
     // Fewer than three letters or digits in all, or a mean confidence under
     // TEXT.minLine, is a reader guessing at a texture, not words: on the made
     // clips every false find read at 29 to 48 and every true line at 77 to 96.
     const enough = r => r.conf >= o.minLine && (r.text.match(/[\p{L}\p{N}]/gu) ?? []).length >= 3;
-    todo.forEach((p, i) => {
-      const best = reads.slice(i * per, (i + 1) * per).filter(enough).sort((a, b) => b.conf - a.conf)[0];
-      p.words = best ? best.text.replace(/\s+/g, ' ').trim() : '';
-      p.conf = best ? Math.round(best.conf) : 0;
-    });
-    return reader.kind;
-  } finally { if (env.REELREADER_TEXT_KEEP) process.stderr.write(`text crops kept in ${dir}\n`); else fs.rmSync(dir, { recursive: true, force: true }); }
+    let lastReason = '';
+    for (const reader of readers) {
+      const per = reader.kind === 'vision' ? 1 : 4;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = reader.kind === 'vision'
+          ? runVision(getVisionFiles(), dir, env, o, timeoutMs)
+          : runTesseract(reader.bin, getTessFiles(), env, o, timeoutMs);
+        if (!res.failed) {
+          todo.forEach((p, i) => {
+            const best = res.reads.slice(i * per, (i + 1) * per).filter(enough).sort((a, b) => b.conf - a.conf)[0];
+            p.words = best ? best.text.replace(/\s+/g, ' ').trim() : '';
+            p.conf = best ? Math.round(best.conf) : 0;
+          });
+          return { reader: reader.kind, failed: false };
+        }
+        lastReason = res.reason;
+      }
+    }
+    return { reader: null, failed: true, reason: lastReason };
+  } finally {
+    if (env.REELREADER_TEXT_KEEP) process.stderr.write(`text crops kept in ${dir}\n`);
+    else fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The words of each piece that has a `crop` ({ g, w, h }). Sets `words` on
+ * each (a string, '' for none read) and returns the reader's name, or null
+ * when there is none or the reader did not answer (the pieces keep `words: null`).
+ */
+export function readWords(pieces, opts = {}) {
+  return runReadWords(pieces, opts).reader;
 }
 
 // ---------------------------------------------------------------- the whole read
 
-/** Decode grey frames at `rate` a second and call onFrame(g, i, W, H) for each. */
-function decodeGrey({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame) {
+/** Decode RGB24 frames at `rate` a second and call onFrame(g, rgb, i, W, H) for each. */
+function decodeFrames({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame) {
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-      `${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=gray`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1']);
+      `${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
     let err = '', W = 0, buf = Buffer.alloc(0), i = 0;
     p.stderr.on('data', d => {
       err += d;
@@ -696,55 +1605,91 @@ function decodeGrey({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame)
     p.stdout.on('data', d => {
       buf = buf.length ? Buffer.concat([buf, d]) : d;
       if (!W) return;
-      const size = W * height;
-      while (buf.length >= size) { onFrame(buf.subarray(0, size), i++, W, height); buf = buf.subarray(size); }
+      const size = W * height * 3;
+      while (buf.length >= size) {
+        const rgb = buf.subarray(0, size);
+        const g = new Uint8Array(W * height);
+        for (let k = 0; k < g.length; k++) g[k] = (77 * rgb[k * 3] + 150 * rgb[k * 3 + 1] + 29 * rgb[k * 3 + 2] + 128) >> 8;
+        onFrame(g, rgb, i++, W, height);
+        buf = buf.subarray(size);
+      }
     });
     p.on('close', code => (code === 0 ? resolve(i) : reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`))));
   });
 }
 
 /**
- * Grey frames at `times` (seconds, absolute; `from` is where the decode
- * starts), `height` lines, in one decode: [{ g, W, H }] in the order asked,
- * null for a time past the end. watchscale's framesAt in grey.
+ * Frames at `times` (seconds, absolute; `from` is where the decode starts),
+ * `height` lines, in one decode: [{ g, W, H }] in the order asked, null for
+ * a time past the end. Keeps ffmpeg's raw Y plane (`format=gray`), which
+ * matches what Tesseract expects on high-contrast/noisy captions; when a crop
+ * has low luminance spread, `rgbAt` fetches the RGB frame for its strongest
+ * colour channel.
  */
-function greyAt({ ff, seek, pre = '', from = 0, times, height }) {
+function framesAtFmt({ ff, seek, pre = '', from = 0, times, height, fmt = 'gray' }) {
   const rel = times.map(t => Math.max(0, t - from));
   const uniq = [...new Set(rel.map(t => t.toFixed(3)))];
   const sel = anyOf(uniq.map(t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`));
+  const bpp = fmt === 'rgb24' ? 3 : 1;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-      `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${height}:flags=lanczos,format=gray,showinfo`,
-      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1']);
+      `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${height}:flags=lanczos,format=${fmt},showinfo`,
+      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', fmt, 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));
     p.stderr.on('data', d => (err += d));
     p.on('close', code => {
       if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`));
       const m = /Output #0[\s\S]*?Video: rawvideo[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err);
-      const W = m ? +m[1] : 0, H = m ? +m[2] : 0, size = W * H;
+      const W = m ? +m[1] : 0, H = m ? +m[2] : 0, size = W * H * bpp;
       const pts = [...err.matchAll(/\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)/g)].map(x => Number(x[1]));
       const b = Buffer.concat(chunks), frames = [];
-      for (let i = 0; size && i < Math.min(pts.length, Math.floor(b.length / size)); i++) frames.push({ t: pts[i], g: b.subarray(i * size, (i + 1) * size), W, H });
+      for (let i = 0; size && i < Math.min(pts.length, Math.floor(b.length / size)); i++) {
+        const slice = b.subarray(i * size, (i + 1) * size);
+        frames.push(fmt === 'rgb24' ? { t: pts[i], rgb: slice, W, H } : { t: pts[i], g: slice, W, H });
+      }
       resolve(rel.map(t => frames.find(f => f.t >= t - 1e-3) ?? null));
     });
   });
 }
+const greyAt = args => framesAtFmt({ ...args, fmt: 'gray' });
+const rgbAt = args => framesAtFmt({ ...args, fmt: 'rgb24' });
 
 /**
  * The on-screen text read for one watch. `ff`, `seek`, `pre`, `from`, `span`
  * as watch.mjs decodes with. Returns { pieces, ...textSummary, reader,
  * rate, lines } (lines for summary.md).
  */
-export async function textRead({ ff, seek, pre = '', from = 0, span, env = process.env, platform = process.platform, o = textNow() }) {
+export async function textRead({ ff, seek, pre = '', from = 0, span, env = process.env, platform = process.platform, o = textNow(), timeoutMs }) {
   const t0 = Date.now(), rate = textRate(span), step = 1 / rate;
   const samples = []; let W = 0, cw = 0, ch = 0;
-  await decodeGrey({ ff, seek, pre, rate, height: o.height }, (g, i, w, h) => {
-    const f = findLines(g, w, h, o);
+  const ring = [], ringCap = o.backdateSec > 0 ? Math.ceil(o.backdateSec * rate) + o.minSeen + o.miss + 2 : 0;
+  const tracker = createTracker(step, o, ringCap > 0 ? (pc, curI, minT) => {
+    const cur = ring.find(f => f.i === curI);
+    if (!cur) return null;
+    const earlier = ring.filter(f => f.i < pc.firstI);
+    return earlier.length ? backdateBox(pc.box, cur, earlier, W, o.height, o, minT) : null;
+  } : null);
+  await decodeFrames({ ff, seek, pre, rate, height: o.height }, (g, rgb, i, w, h) => {
+    const f = findLines(g, w, h, o, rgb);
     W = w; cw = f.cw; ch = f.ch;
-    samples.push({ t: from + i * step, lines: f.lines, cw: f.cw, ch: f.ch });
+    const t = from + i * step;
+    if (ringCap > 0) {
+      // Reuse the evicted RGB buffer so long clips do not churn allocations.
+      let rgbCopy = null;
+      if (o.chroma) {
+        const reused = ring.length >= ringCap ? ring[0].rgb : null;
+        if (reused && reused.length === rgb.length) { reused.set(rgb); rgbCopy = reused; }
+        else rgbCopy = Uint8Array.from(rgb);
+      }
+      if (ring.length >= ringCap) ring.shift();
+      ring.push({ i, t, g, rgb: rgbCopy });
+    }
+    const sample = { t, lines: f.lines, cw: f.cw, ch: f.ch };
+    samples.push(sample);
+    tracker.push(sample, i);
   });
-  const raw = trackPieces(samples, step, o);
+  const raw = mergeSameLine(tracker.finish(), step, o);
   const pieces = raw.map(p => ({
     from: round(p.from), to: round(Math.min(p.to, from + span)), seconds: round(Math.min(p.to, from + span) - p.from),
     box: { x: round(p.box.x / cw), y: round(p.box.y / ch), w: round(p.box.w / cw), h: round(p.box.h / ch) },
@@ -759,6 +1704,7 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
   blocks.forEach((bl, k) => { if (bl.members.length > 1) for (const m of bl.members) m.block = k; });
   sameKind(pieces);
   let reader = findReader(env, platform)?.kind ?? null;
+  let readerFailed = false;
   if (reader && pieces.length) {
     // The words are read from the frame decoded again at twice the lines
     // (TEXT.readHeight), at the sample where each piece was widest: a caption
@@ -772,6 +1718,7 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
     // carries the block's words; the summary says them once.
     const todo = blocks.slice().sort((a, b) => b.seconds - a.seconds).slice(0, o.maxRead);
     const frames = await greyAt({ ff, seek, pre, from, times: todo.map(p => p._t), height: o.readHeight });
+    const lowLuma = [];
     todo.forEach((p, i) => {
       const f = frames[i]; if (!f) return;
       const sx = f.W / W, sy = f.H / o.height, b = p._cells, C = o.cell;
@@ -784,20 +1731,89 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
       // and the cartoon's "$100" (a line 6 cells tall) lost its feet.
       const lineH = b.h / (p.members?.length ?? 1);
       const mx = 3 * C, my = Math.max(1.5, lineH / 3) * C;
-      p.crop = cropOf(f.g, f.W, f.H, Math.round((b.x * C - mx) * sx), Math.round((b.y * C - my) * sy), Math.round(((b.x + b.w) * C + mx) * sx), Math.round(((b.y + b.h) * C + my) * sy));
+      const x0 = Math.round((b.x * C - mx) * sx), y0 = Math.round((b.y * C - my) * sy);
+      const x1 = Math.round(((b.x + b.w) * C + mx) * sx), y1 = Math.round(((b.y + b.h) * C + my) * sy);
+      p._rect = { x0, y0, x1, y1 };
+      p.crop = cropOf(f.g, f.W, f.H, x0, y0, x1, y1);
+      if (o.chroma) {
+        const s = Array.from(p.crop.g).sort((u, v) => u - v);
+        if (s[Math.floor(0.99 * (s.length - 1))] - s[Math.floor(0.01 * (s.length - 1))] < 90) lowLuma.push({ p, f, x0, y0, x1, y1 });
+      }
     });
-    reader = readWords(todo, { env, platform, o });
+    if (lowLuma.length) {
+      const rframes = await rgbAt({ ff, seek, pre, from, times: lowLuma.map(x => x.p._t), height: o.readHeight });
+      lowLuma.forEach(({ p, f, x0, y0, x1, y1 }, k) => {
+        const rf = rframes[k]; if (!rf) return;
+        const ch = bestChannel(f.g, rf.rgb, rf.W, rf.H, Math.max(0, x0), Math.max(0, y0), Math.min(rf.W, x1), Math.min(rf.H, y1), 1);
+        if (ch.rgb) p.crop = cropOf(ch, rf.W, rf.H, x0, y0, x1, y1);
+      });
+    }
+    const readRes = runReadWords(todo, { env, platform, o, timeoutMs });
+    reader = readRes.reader;
+    readerFailed = readRes.failed;
+    // A line Tesseract reads nothing in is read once more from the mean of
+    // several moments while it is up: letters hold still and grain does not.
+    // One frame of heavy noise is a matter of luck (the made noisy caption
+    // read as nothing at two of eight noise seeds).
+    const again = reader === 'tesseract' && o.meanFrames > 1 ? todo.filter(p => p.crop && p.words === '') : [];
+    if (again.length) {
+      const asks = again.map(p => {
+        const t0 = Math.max(...p.members.map(m => m.from)), t1 = Math.min(...p.members.map(m => m.to));
+        return t1 > t0 ? Array.from({ length: o.meanFrames }, (_, k) => t0 + (t1 - t0) * (0.1 + 0.8 * k / (o.meanFrames - 1))) : [];
+      });
+      const got = await greyAt({ ff, seek, pre, from, times: asks.flat(), height: o.readHeight });
+      let at = 0;
+      const second = [];
+      again.forEach((p, i) => {
+        const fs_ = got.slice(at, at += asks[i].length).filter(Boolean);
+        if (fs_.length < 2) return;
+        const { x0, y0, x1, y1 } = p._rect, crops = fs_.map(f => cropOf(f.g, f.W, f.H, x0, y0, x1, y1));
+        const g = Buffer.alloc(crops[0].g.length);
+        for (let k = 0; k < g.length; k++) { let v = 0; for (const c of crops) v += c.g[k]; g[k] = Math.round(v / crops.length); }
+        second.push({ p, q: { from: p.members[0].from, to: p.members[0].to, crop: { ...crops[0], g } } });
+      });
+      if (second.length && !runReadWords(second.map(x => x.q), { env, platform, o, timeoutMs }).failed) {
+        for (const { p, q } of second) if (q.words) { p.words = q.words; p.conf = q.conf; }
+      }
+    }
     for (const bl of blocks) for (const m of bl.members) { m.words = bl.words ?? null; if (bl.conf != null) m.conf = bl.conf; }
   }
   for (const p of pieces) { delete p._t; delete p._cells; }
-  const kept = reader ? pieces.filter(p => p.words == null || p.words) : pieces;
+  const keptRaw = reader ? pieces.filter(p => p.words == null || p.words) : pieces;
   for (const p of pieces) delete p.crop;
+  const kept = reader ? dropSubWordDuplicates(keptRaw, step, o) : keptRaw;
   if (reader && kept.length !== pieces.length) { classify(kept, span); sameKind(kept); }
   const times = samples.map(s => s.t);
   const sum = textSummary(kept, times, step, from, span);
-  const out = { ...sum, pieces: kept, dropped: pieces.length - kept.length, reader, rate, width: W, seconds: round((Date.now() - t0) / 1000) };
+  const out = { ...sum, pieces: kept, dropped: pieces.length - kept.length, reader, ...(readerFailed ? { readerFailed: true } : {}), rate, width: W, seconds: round((Date.now() - t0) / 1000) };
   out.lines = textLines(out);
   return out;
+}
+
+/**
+ * Drop a shorter piece whose read words are a whole-word substring of a
+ * longer piece up at overlapping or adjacent times on the same vertical band
+ * (a fragment of a growing title read alongside its complete title block).
+ */
+function dropSubWordDuplicates(pieces, step, o) {
+  if (pieces.length < 2) return pieces;
+  const norm = s => (s ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const toks = pieces.map(p => norm(p.words));
+  const drop = new Set();
+  for (let i = 0; i < pieces.length; i++) {
+    if (toks[i].length < 3 || drop.has(i)) continue;
+    const a = pieces[i];
+    for (let j = 0; j < pieces.length; j++) {
+      if (i === j || drop.has(j) || toks[j].length <= toks[i].length) continue;
+      const b = pieces[j];
+      const gap = Math.max(a.from, b.from) - Math.min(a.to, b.to);
+      if (gap > step * (o.miss + 0.01)) continue;
+      const oy = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
+      if (oy < 0.5 * Math.min(a.box.h, b.box.h)) continue;
+      if (` ${toks[j]} `.includes(` ${toks[i]} `)) { drop.add(i); break; }
+    }
+  }
+  return drop.size ? pieces.filter((_, i) => !drop.has(i)) : pieces;
 }
 
 const round = x => Math.round(x * 1000) / 1000;
@@ -845,11 +1861,19 @@ export function textBlocks(pieces) {
   });
 }
 
-function cropOf(g, W, H, x0, y0, x1, y1) {
+function cropOf(ch, W, H, x0, y0, x1, y1) {
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
   const w = x1 - x0, h = y1 - y0;
   const c = Buffer.alloc(w * h);
-  for (let y = 0; y < h; y++) g.copy(c, y * w, (y0 + y) * W + x0, (y0 + y) * W + x1);
+  if (ch.rgb) {
+    const { rgb, c: k } = ch;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) c[y * w + x] = rgb[((y0 + y) * W + x0 + x) * 3 + k];
+  } else {
+    for (let y = 0; y < h; y++) {
+      const start = (y0 + y) * W + x0;
+      c.set(ch.subarray(start, start + w), y * w);
+    }
+  }
   return { g: c, w, h };
 }
 
@@ -866,7 +1890,7 @@ export function textLines(r) {
   const head = `- on-screen text: up ${pct(r.share)} of the time, first at ${stamp(r.firstAt)}; ${kinds}; covers ${pct(r.coverage.mean)} of the frame while up (most ${pct(r.coverage.max)})`
     + (r.captions ? `; burned-in captions, ${r.captionCount} of them, up ${pct(r.captionShare)} of the time` : '')
     + (marks ? `; a corner mark up throughout` : '')
-    + (r.reader ? '' : '; words not read (no reader: macOS Vision, or Tesseract on PATH)');
+    + (r.reader ? '' : r.readerFailed ? '; words not read: the reader did not answer' : '; words not read (no reader: macOS Vision, or Tesseract on PATH)');
   const lines = [head];
   if (r.reader) {
     // The lines of one block carry its words each: said once, at the first.

@@ -284,7 +284,7 @@ export const KNOWN_CLIPS = [
   {
     name: 'focus-pull', about: 'a held shot whose focus is pulled off it: the blur growing evenly from 0 to 4 px over 6 s',
     shots: [{ secs: 6, seed: 61, cam: still, blur: t => (4 * t) / 6 }],
-    answer: { focusPull: { from: 0, to: 4 }, open: { focusPull: 'R-85' } },
+    answer: { focusPull: { from: 0, to: 4 } },
   },
   {
     name: 'exposure', about: 'a held shot brightening steadily from 40% to 130% of its exposure over 6 s (a lamp coming up)',

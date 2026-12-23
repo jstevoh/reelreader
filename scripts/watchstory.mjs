@@ -348,7 +348,7 @@ export function storyBrief(ev) {
     ...(ev.peak != null ? [`- intensity peak at ${stamp(ev.peak)}, calmest at ${stamp(ev.calm)} (cuts, motion and loudness together: a candidate climax and rest, not proof of one)`] : []),
     ...(ev.best ? [`- best moment ${stamp(ev.best.from)} to ${stamp(ev.best.to)}, its frame at ${stamp(ev.best.at)}`] : []),
     '',
-    '| shot | in | out | length | after | scale (from faces) | camera |',
+    `| shot | in | out | length | after | ${ev.shots.some(s => /from a body/.test(s.scale ?? '')) ? 'scale (from faces or body)' : 'scale (from faces)'} | camera |`,
     '|---|---|---|---|---|---|---|',
     ...ev.shots.map(s => `| ${s.n} | ${stamp(s.start)} | ${stamp(s.end)} | ${s.length.toFixed(1)} s | ${s.after} | ${s.scale ?? ''} | ${s.move ?? ''} |`),
     '',

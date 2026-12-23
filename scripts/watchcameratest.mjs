@@ -48,7 +48,7 @@
  * minute.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -208,6 +208,463 @@ for (const rate of [2, 4, 10]) {
     m.parts.map(p => `${p.from.toFixed(2)}–${p.to.toFixed(2)} ${p.move}`).join('; '));
   const crash = readMade(tex, t => ({ ...C0, z: Math.exp(0.3 * t) }), { rate: 4, secs: 3 });
   check('(h) a crash zoom about the centre, growing 30% a second, is still a push in', crash.move === 'push in' && !crash.squeezes.length, crash.move);
+}
+
+// ─── (i) non-camera motion (PLAN R-48, R-174) ───────────────────────────────
+// Motion that is not a camera's: a subject growing or crossing a still
+// background, a subject filling a narrow 9:16 frame, a scrolling feed with a
+// fixed header and pauses, text growing on a flat card, wipes over a static
+// scene, and a game HUD over a moving view. Each shot records { source, trust }
+// and only 'camera' (and 'unsure', marked) counts in "N of M shots move".
+import { cameraRead } from './watchcamera.mjs';
+{
+  const back = texture(29);
+  const sampleAt = (t, cx, cy, z = 1, th = 0, w = W, h = H) => {
+    const hw = w / 2, hh = h / 2, d = new Uint8Array(hw * hh), c = Math.cos(th), s = Math.sin(th);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      const X = (2 * (x + 0.5) - w / 2) / z, Y = (2 * (y + 0.5) - h / 2) / z;
+      const sx = Math.max(0, Math.min(TW - 2, cx + c * X - s * Y)), sy = Math.max(0, Math.min(TH - 2, cy + s * X + c * Y));
+      const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0, p = y0 * TW + x0;
+      d[y * hw + x] = Math.round(t[p] * (1 - fx) * (1 - fy) + t[p + 1] * fx * (1 - fy) + t[p + TW] * (1 - fx) * fy + t[p + TW + 1] * fx * fy);
+    }
+    return { w: hw, h: hh, d };
+  };
+  const readFrames = (F, { rate = 4, secs = 5, text = null, footage = null } = {}) => {
+    const times = F.map((_, k) => k / rate);
+    const track = cameraTrack(F, { times, rate });
+    return cameraRead({ track, shots: { shots: [{ n: 1, start: 0, end: secs }] }, end: secs, text, footage });
+  };
+  const paintSubj = (s, cx, cy, r) => {
+    const hw = s.w, hh = s.h;
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy < r * r) s.d[y * hw + x] = Math.round(40 + 30 * Math.sin(dx / 2) * Math.cos(dy / 2) + 150 * ((Math.floor((dx + 200) / 3) + Math.floor((dy + 200) / 3)) & 1));
+    }
+  };
+  const paintWatermark = s => {
+    const hw = s.w;
+    for (let y = 4; y < 14; y++) for (let x = hw - 26; x < hw - 6; x++) s.d[y * hw + x] = (x === hw - 26 || x === hw - 7 || y === 4 || y === 13 || ((x >> 1) & 1)) ? 245 : 30;
+  };
+  const paintCaption = s => {
+    const hw = s.w, hh = s.h;
+    for (let y = hh - 18; y < hh - 8; y++) for (let x = 40; x < hw - 40; x++) {
+      const g = (x - 40) % 14;
+      if (g < 10 && (y === hh - 18 || y === hh - 9 || (x & 2) === 0)) s.d[y * hw + x] = 245;
+    }
+  };
+  const rate = 4;
+  const ffCodec = findFfmpeg();
+  const codecDir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchcamera-crf-'));
+  let codecSeq = 0;
+  // Encode half-size luminance frames upscaled 2x through libx264 at `crf`
+  // and decode back, pooling 2x2 back to half size just as watch.mjs does.
+  // Keeps every non-camera check honest against H.264 quantization, ringing
+  // and keyframe noise rather than resting on uncompressed pictures.
+  const encodeDecode = (F, crf, fps = rate) => {
+    const hw = F[0].w, hh = F[0].h, w = hw * 2, h = hh * 2;
+    const raw = Buffer.alloc(F.length * w * h);
+    for (let k = 0; k < F.length; k++) {
+      const d = F[k].d, off = k * w * h;
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        const v = d[y * hw + x];
+        raw[off + (2 * y) * w + 2 * x] = v;
+        raw[off + (2 * y) * w + 2 * x + 1] = v;
+        raw[off + (2 * y + 1) * w + 2 * x] = v;
+        raw[off + (2 * y + 1) * w + 2 * x + 1] = v;
+      }
+    }
+    const id = ++codecSeq;
+    const rawPath = path.join(codecDir, `in-${id}.raw`);
+    const mp4 = path.join(codecDir, `c-${id}-${crf}.mp4`);
+    fs.writeFileSync(rawPath, raw);
+    const enc = spawnSync(ffCodec, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${w}x${h}`, '-r', String(fps), '-i', rawPath,
+      '-c:v', 'libx264', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-preset', 'veryfast', mp4], { maxBuffer: 1 << 24 });
+    if (enc.status !== 0) throw new Error(`libx264 crf ${crf} failed: ${String(enc.stderr)}`);
+    const dec = spawnSync(ffCodec, ['-hide_banner', '-loglevel', 'error', '-i', mp4, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 26 });
+    if (dec.status !== 0) throw new Error(`decode crf ${crf} failed: ${String(dec.stderr)}`);
+    const out = [];
+    const nF = Math.floor(dec.stdout.length / (w * h));
+    for (let k = 0; k < nF; k++) {
+      const d = new Uint8Array(hw * hh), base = k * w * h;
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        const p = base + 2 * y * w + 2 * x;
+        d[y * hw + x] = (dec.stdout[p] + dec.stdout[p + 1] + dec.stdout[p + w] + dec.stdout[p + w + 1] + 2) >> 2;
+      }
+      out.push({ w: hw, h: hh, d });
+    }
+    fs.rmSync(rawPath, { force: true });
+    fs.rmSync(mp4, { force: true });
+    return out;
+  };
+  const codecs = [null, 23, 30];
+  const tagOf = crf => (crf == null ? '' : ` [libx264 crf ${crf}]`);
+
+  // Baseline reads captured before these checks were added:
+  const show = (name, r, before) => {
+    const s = r.shots[0];
+    return `before "${before}" → after "${s.move}" [${s.source}, trust ${s.trust?.toFixed(2)}, moving ${r.moving}, unsure ${r.unsure}]`;
+  };
+
+  // 1. Subject growing over a still background
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, s = sampleAt(tex, C0.cx, C0.cy), r = 36 + 3 * t, z = Math.exp(0.1 * t);
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        const dx = x - s.w / 2, dy = y - s.h / 2;
+        if (dx * dx + dy * dy < r * r) {
+          const sx = Math.max(0, Math.min(TW - 2, C0.cx + (dx * 2) / z)), sy = Math.max(0, Math.min(TH - 2, C0.cy + (dy * 2) / z));
+          s.d[y * s.w + x] = Math.round(back[Math.floor(sy) * TW + Math.floor(sx)]);
+        }
+      }
+      F.push(s);
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) subject growing over a still background reads subject motion${tagOf(crf)}`, s.source === 'subject' && s.move === 'subject motion' && r.moving === 0, show('grow', r, 'still, then push in'));
+    }
+  }
+
+  // 2. Large subject crossing a still background
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, s = sampleAt(tex, C0.cx, C0.cy), sx0 = 60 + 10 * t;
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        const dx = x - sx0, dy = y - s.h / 2;
+        if ((dx / 68) ** 2 + (dy / 38) ** 2 < 1) {
+          const u = Math.max(0, Math.min(TW - 2, C0.cx + dx * 2)), v = Math.max(0, Math.min(TH - 2, C0.cy + dy * 2));
+          s.d[y * s.w + x] = Math.round(back[Math.floor(v) * TW + Math.floor(u)]);
+        }
+      }
+      F.push(s);
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) large subject crossing a still background reads subject motion${tagOf(crf)}`, s.source === 'subject' && s.move === 'subject motion' && r.moving === 0, show('cross', r, 'pan left'));
+    }
+  }
+
+  // 3. Narrow 9:16 subject filling the width (growing and sliding)
+  {
+    const Fg = [], Fs = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, sg = sampleAt(tex, C0.cx, C0.cy, 1, 0, 180, 320), ss = sampleAt(tex, C0.cx, C0.cy, 1, 0, 180, 320), z = Math.exp(0.1 * t);
+      for (let y = 0; y < sg.h; y++) for (let x = 0; x < sg.w; x++) {
+        const dx = x - sg.w / 2, dy = y - sg.h / 2;
+        if (Math.abs(dy) < 52 + 2 * t && Math.abs(dx) < 42) {
+          const u = Math.max(0, Math.min(TW - 2, C0.cx + (dx * 2) / z)), v = Math.max(0, Math.min(TH - 2, C0.cy + (dy * 2) / z));
+          sg.d[y * sg.w + x] = Math.round(back[Math.floor(v) * TW + Math.floor(u)]);
+        }
+        if (Math.abs(dy) < 56 && Math.abs(dx) < 42) {
+          const u = Math.max(0, Math.min(TW - 2, C0.cx + dx * 2 - 14 * t)), v = Math.max(0, Math.min(TH - 2, C0.cy + dy * 2));
+          ss.d[y * ss.w + x] = Math.round(back[Math.floor(v) * TW + Math.floor(u)]);
+        }
+      }
+      Fg.push(sg); Fs.push(ss);
+    }
+    for (const crf of codecs) {
+      const rg = readFrames(crf == null ? Fg : encodeDecode(Fg, crf), { secs });
+      const rs = readFrames(crf == null ? Fs : encodeDecode(Fs, crf), { secs });
+      check(`(i) 9:16 subject growing reads subject motion${tagOf(crf)}`, rg.shots[0].source === 'subject' && rg.moving === 0, show('9:16 grow', rg, 'push in'));
+      check(`(i) 9:16 subject sliding reads subject motion${tagOf(crf)}`, rs.shots[0].source === 'subject' && rs.moving === 0, show('9:16 slide', rs, 'pan left'));
+    }
+  }
+
+  // 4. Scrolling feed with fixed header and pauses of exact stillness
+  {
+    const F = [], secs = 6;
+    const scrollY = t => (t < 1 ? 0 : t < 3 ? (t - 1) * 35 : t < 4 ? 70 : 70 + (t - 4) * 35);
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, hw = W / 2, hh = H / 2, d = new Uint8Array(hw * hh).fill(240), sy = scrollY(t);
+      for (let y = 0; y < hh; y++) {
+        if (y < 14) {
+          for (let x = 0; x < hw; x++) d[y * hw + x] = y === 13 ? 160 : (y >= 4 && y <= 9 && x >= 10 && x <= 70 && ((x >> 2) & 1) ? 30 : 230);
+        } else {
+          const wy = Math.floor(y + sy), card = wy % 28;
+          for (let x = 8; x < hw - 8; x++) if (card >= 2 && card <= 24) {
+            let v = 252;
+            if (card === 2 || card === 24 || x === 8 || x === hw - 9) v = 190;
+            else if (card >= 6 && card <= 9 && x >= 16 && x <= 110 && ((x >> 1) & 1)) v = 40;
+            else if (card >= 13 && card <= 16 && x >= 16 && x <= 130 && ((x + wy) & 3) === 0) v = 90;
+            else if (card >= 6 && card <= 20 && x >= 120 && x <= 140) v = (x + wy) & 2 ? 120 : 180;
+            d[y * hw + x] = v;
+          }
+        }
+      }
+      F.push({ w: hw, h: hh, d });
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) scrolling feed with fixed header and pauses reads scrolling screen${tagOf(crf)}`, s.source === 'screen' && s.move === 'scrolling screen' && r.moving === 0, show('scroll', r, 'tilt down'));
+    }
+  }
+
+  // 4b. Fast-flick phone feed with NO footer (fixed header, photo cards on
+  //     white, two fast eased flicks exceeding flowField's ±24 px range).
+  {
+    const F = [], secs = 6, fw = 180, fh = 320;
+    const ease = u => u * u * (3 - 2 * u);
+    const scrollY = t => (t < 0.75 ? 0 : t < 1.75 ? 120 * ease((t - 0.75) / 1.0) : t < 3.25 ? 120 : t < 4.25 ? 120 + 120 * ease((t - 3.25) / 1.0) : 240);
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, hw = fw / 2, hh = fh / 2, d = new Uint8Array(hw * hh).fill(248), sy = scrollY(t);
+      for (let y = 0; y < hh; y++) {
+        if (y < 14) {
+          for (let x = 0; x < hw; x++) d[y * hw + x] = y === 13 ? 110 : (y >= 4 && y <= 9 && x >= 10 && x <= 50 && ((x >> 1) & 1) ? 245 : 75);
+        } else {
+          const wy = Math.floor(y + sy), idx = Math.floor(wy / 68), local = wy - idx * 68;
+          if (local >= 4 && local <= 60) {
+            for (let x = 6; x < hw - 6; x++) {
+              let v = 252;
+              if (local === 4 || local === 60 || x === 6 || x === hw - 7) v = 195;
+              else if (local >= 8 && local <= 46 && x >= 10 && x < hw - 10) {
+                const tx = ((x + idx * 97) * 3) % (TW - 4), ty = ((local + idx * 131) * 3) % (TH - 4);
+                v = Math.round(tex[ty * TW + tx]);
+              } else if (local >= 50 && local <= 54 && x >= 10 && x <= 68 && ((x >> 1) & 1)) v = 45;
+              d[y * hw + x] = v;
+            }
+          }
+        }
+      }
+      F.push({ w: hw, h: hh, d });
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) fast-flick feed with no footer reads scrolling screen${tagOf(crf)}`, s.source === 'screen' && s.move === 'scrolling screen' && r.moving === 0, show('feed no footer', r, 'handheld tilt/roll'));
+    }
+  }
+
+  // 4c. Horizontal carousel under a fixed header and static lower UI band
+  {
+    const F = [], secs = 6, hw = W / 2, hh = H / 2;
+    const scrollX = t => (t < 1 ? 0 : t < 2.5 ? 90 * ((t - 1) / 1.5) : t < 3.5 ? 90 : 90 + 90 * ((t - 3.5) / 1.5));
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, d = new Uint8Array(hw * hh).fill(245), sx = scrollX(t);
+      for (let y = 0; y < hh; y++) {
+        if (y < 14) {
+          for (let x = 0; x < hw; x++) d[y * hw + x] = y === 13 ? 130 : (y >= 4 && y <= 9 && x >= 12 && x <= 68 && ((x >> 1) & 1) ? 30 : 225);
+        } else if (y >= hh - 16) {
+          for (let x = 0; x < hw; x++) d[y * hw + x] = y === hh - 16 ? 130 : (y >= hh - 11 && y <= hh - 6 && x >= 20 && x <= 140 && ((x >> 2) & 1) ? 45 : 230);
+        } else if (y >= 20 && y < hh - 20) {
+          for (let x = 0; x < hw; x++) {
+            const wx = Math.floor(x + sx), card = Math.floor(wx / 46), lx = wx - card * 46;
+            if (lx >= 3 && lx <= 41) {
+              if (lx === 3 || lx === 41 || y === 20 || y === hh - 21) d[y * hw + x] = 175;
+              else {
+                const tx = ((lx + card * 113) * 3) % (TW - 4), ty = ((y + card * 71) * 3) % (TH - 4);
+                d[y * hw + x] = Math.round(tex[ty * TW + tx]);
+              }
+            }
+          }
+        }
+      }
+      F.push({ w: hw, h: hh, d });
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) horizontal carousel under fixed header/footer reads scrolling screen${tagOf(crf)}`, s.source === 'screen' && s.move === 'scrolling screen' && r.moving === 0, show('carousel', r, 'pan right'));
+    }
+  }
+
+  // 4d. Scrolling feed with a small video playing in one card
+  {
+    const F = [], secs = 6, hw = W / 2, hh = H / 2;
+    const scrollY = t => (t < 1.25 ? 0 : t < 2.5 ? (t - 1.25) * 44 : t < 3.75 ? 55 : 55 + (t - 3.75) * 44);
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, d = new Uint8Array(hw * hh).fill(245), sy = scrollY(t);
+      for (let y = 0; y < hh; y++) {
+        if (y < 14) {
+          for (let x = 0; x < hw; x++) d[y * hw + x] = y === 13 ? 120 : (y >= 4 && y <= 9 && x >= 10 && x <= 70 && ((x >> 1) & 1) ? 35 : 225);
+        } else {
+          const wy = Math.floor(y + sy), idx = Math.floor(wy / 38), local = wy - idx * 38;
+          for (let x = 8; x < hw - 8; x++) if (local >= 2 && local <= 34) {
+            if (local === 2 || local === 34 || x === 8 || x === hw - 9) d[y * hw + x] = 185;
+            else if (idx === 1 && local >= 5 && local <= 31 && x >= 22 && x <= 74) {
+              // Playing video inside card 1 (moves continuously even during pauses).
+              const tx = Math.max(0, Math.min(TW - 2, Math.floor(200 + x * 2 + 48 * t)));
+              const ty = Math.max(0, Math.min(TH - 2, Math.floor(200 + local * 2 + 20 * Math.sin(t * 2))));
+              d[y * hw + x] = Math.round(back[ty * TW + tx]);
+            } else if (local >= 6 && local <= 30 && x >= 14 && x < hw - 14) {
+              const tx = ((x + idx * 89) * 3) % (TW - 4), ty = ((local + idx * 127) * 3) % (TH - 4);
+              d[y * hw + x] = Math.round(tex[ty * TW + tx]);
+            }
+          }
+        }
+      }
+      F.push({ w: hw, h: hh, d });
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) feed with a small video playing in it reads scrolling screen${tagOf(crf)}`, s.source === 'screen' && s.move === 'scrolling screen' && r.moving === 0, show('feed+video', r, 'tilt down'));
+    }
+  }
+
+  // 5. Text growing on a flat card
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, hw = W / 2, hh = H / 2, d = new Uint8Array(hw * hh).fill(28), sc = Math.exp(0.12 * t);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        const lx = (x - hw / 2) / sc, ly = (y - hh / 2) / sc;
+        if (Math.abs(ly) < 10 && Math.abs(lx) < 42) {
+          const gx = Math.floor(lx + 42), gy = Math.floor(ly + 10), ch = gx % 9;
+          if (ch < 7 && (gy < 3 || gy > 16 || ch < 2 || (ch >= 4 && ch < 6) || (gy >= 8 && gy <= 11))) d[y * hw + x] = 240;
+        }
+      }
+      F.push({ w: hw, h: hh, d });
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) text growing on a flat card reads graphics moving${tagOf(crf)}`, s.source === 'graphics' && s.move === 'graphics moving' && r.moving === 0, show('text card', r, 'handheld: pan left and pull out, then pull out, then push in'));
+    }
+  }
+
+  // 6. Motion-graphics wipes (textured panel, solid flat panel, and diagonal wipe)
+  {
+    const Ft = [], Fs = [], Fd = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, st = sampleAt(tex, C0.cx, C0.cy), ss = sampleAt(tex, C0.cx, C0.cy), sd = sampleAt(tex, C0.cx, C0.cy);
+      const edge = t * 32, dEdge = 25 + t * 40;
+      for (let y = 0; y < st.h; y++) for (let x = 0; x < st.w; x++) {
+        if (x < edge) {
+          const sx = Math.max(0, Math.min(TW - 2, C0.cx + (x - edge) * 2 + 200)), sy = Math.max(0, Math.min(TH - 2, C0.cy + y * 2 - st.h));
+          st.d[y * st.w + x] = Math.round(back[Math.floor(sy) * TW + Math.floor(sx)]);
+          ss.d[y * ss.w + x] = 35;
+        } else if (x < edge + 3) { st.d[y * st.w + x] = 245; ss.d[y * ss.w + x] = 245; }
+        if (x + y < dEdge) {
+          const sx = Math.max(0, Math.min(TW - 2, C0.cx + (x - dEdge / 2) * 2 + 120)), sy = Math.max(0, Math.min(TH - 2, C0.cy + y * 2 - sd.h));
+          sd.d[y * sd.w + x] = Math.round(back[Math.floor(sy) * TW + Math.floor(sx)]);
+        } else if (x + y < dEdge + 3) sd.d[y * sd.w + x] = 245;
+      }
+      Ft.push(st); Fs.push(ss); Fd.push(sd);
+    }
+    for (const crf of codecs) {
+      const rt = readFrames(crf == null ? Ft : encodeDecode(Ft, crf), { secs });
+      const rs = readFrames(crf == null ? Fs : encodeDecode(Fs, crf), { secs });
+      const rd = readFrames(crf == null ? Fd : encodeDecode(Fd, crf), { secs });
+      check(`(i) textured wipe over a static scene reads graphics moving${tagOf(crf)}`, rt.shots[0].source === 'graphics' && rt.shots[0].move === 'graphics moving' && rt.moving === 0, show('wipe textured', rt, 'still, then pan left and pull out, then pan left'));
+      check(`(i) solid flat wipe over a static scene reads graphics moving${tagOf(crf)}`, rs.shots[0].source === 'graphics' && rs.shots[0].move === 'graphics moving' && rs.moving === 0, show('wipe solid', rs, 'static'));
+      check(`(i) diagonal wipe over a static scene reads graphics moving${tagOf(crf)}`, rd.shots[0].source === 'graphics' && rd.shots[0].move === 'graphics moving' && rd.moving === 0, show('wipe diag', rd, 'camera'));
+    }
+  }
+
+  // 7. HUD over a moving view (lowers trust, marked unsure, says may be a game's view)
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, s = sampleAt(tex, C0.cx + 0.08 * W * t, C0.cy), hw = s.w, hh = s.h;
+      for (let y = 6; y < 18; y++) for (let x = 6; x < 34; x++) s.d[y * hw + x] = (x === 6 || x === 33 || y === 6 || y === 17 || ((x + y) & 3) === 0) ? 245 : 30;
+      for (let y = 6; y < 26; y++) for (let x = hw - 30; x < hw - 6; x++) s.d[y * hw + x] = (x === hw - 30 || x === hw - 7 || y === 6 || y === 25 || ((x >> 1) ^ (y >> 1)) & 1) ? 235 : 40;
+      for (let d = -5; d <= 5; d++) if (Math.abs(d) > 1) { s.d[Math.floor(hh / 2) * hw + Math.floor(hw / 2) + d] = 250; s.d[(Math.floor(hh / 2) + d) * hw + Math.floor(hw / 2)] = 250; }
+      F.push(s);
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(i) HUD over a moving view lowers trust and marks it unsure${tagOf(crf)}`, s.source === 'unsure' && s.trust < 0.5 && /may be a game's view/.test(s.move) && r.moving === 1 && r.unsure === 1 && /1 unsure/.test(r.lines[0]), show('HUD', r, 'pan right'));
+    }
+  }
+
+  // ─── (j) reverse cases (must stay camera moves) & liquid footage ──────────
+  // Crane shot tilting down a building with flat black letterbox bars: must
+  // NOT read as a scrolling screen (camera or unsure is right).
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, s = sampleAt(tex, C0.cx, C0.cy + 0.06 * W * t), hw = s.w, hh = s.h;
+      const bar = Math.round(hh * 0.12);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        if (y < bar || y >= hh - bar) s.d[y * hw + x] = 0;
+        else {
+          // Building floors and window mullions move up together as the camera tilts down.
+          const wy = Math.floor(y + 0.06 * (W / 2) * t);
+          const floorLine = ((wy % 14) + 14) % 14 < 2;
+          const windowPane = ((wy % 14) + 14) % 14 >= 4 && ((wy % 14) + 14) % 14 <= 10 && (((x % 16) + 16) % 16 >= 3 && ((x % 16) + 16) % 16 <= 12);
+          if (floorLine) s.d[y * hw + x] = Math.min(255, s.d[y * hw + x] + 35);
+          else if (windowPane) s.d[y * hw + x] = Math.max(0, s.d[y * hw + x] - 30);
+        }
+      }
+      F.push(s);
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(j) crane shot tilting down building with letterbox bars is not scrolling screen${tagOf(crf)}`, s.source !== 'screen' && (s.source === 'camera' || s.source === 'unsure') && /tilt down/.test(s.move), show('crane+letterbox', r, 'tilt down'));
+    }
+  }
+  // Train window view with a fixed textured frame on all four sides: must NOT
+  // read as a scrolling screen (camera or unsure is right).
+  {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, s = sampleAt(tex, C0.cx + 0.10 * W * t, C0.cy), hw = s.w, hh = s.h;
+      const by = Math.round(hh * 0.10), bx = Math.round(hw * 0.09);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        if (y < by || y >= hh - by || x < bx || x >= hw - bx) {
+          const rivet = ((x % 12 === 0 || y % 12 === 0) ? 35 : 0);
+          const grain = ((x * 7 + y * 13) & 3) * 8;
+          const trim = (y === by - 1 || y === hh - by || x === bx - 1 || x === hw - bx) ? 140 : 0;
+          s.d[y * hw + x] = trim || (38 + rivet + grain);
+        }
+      }
+      F.push(s);
+    }
+    for (const crf of codecs) {
+      const r = readFrames(crf == null ? F : encodeDecode(F, crf), { secs }), s = r.shots[0];
+      check(`(j) train window view with fixed frame all round is not scrolling screen${tagOf(crf)}`, s.source !== 'screen' && (s.source === 'camera' || s.source === 'unsure'), show('train window', r, 'pan right'));
+    }
+  }
+  for (const [name, fn, want, before] of [
+    ['pan right', t => ({ cx: C0.cx + 0.08 * W * t, cy: C0.cy }), m => m === 'pan right', 'pan right'],
+    ['tilt up', t => ({ cx: C0.cx, cy: C0.cy - 0.06 * W * t }), m => m === 'tilt up', 'tilt up'],
+    ['push in', t => ({ cx: C0.cx, cy: C0.cy, z: Math.exp(0.06 * t) }), m => m === 'push in', 'push in'],
+    ['roll clockwise', t => ({ cx: C0.cx, cy: C0.cy, th: 6 * DEG * t }), m => /roll clockwise/.test(m), 'roll clockwise'],
+    ['handheld', t => { const j = hand(t); return { cx: C0.cx + j.x, cy: C0.cy + j.y }; }, m => m === 'handheld, no move', 'handheld, no move'],
+  ]) {
+    const F = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, c = fn(t), s = sampleAt(tex, c.cx, c.cy, c.z ?? 1, c.th ?? 0);
+      paintSubj(s, 30 + 22 * t, 45, 22);
+      F.push(s);
+    }
+    const r = readFrames(F, { secs }), s = r.shots[0];
+    check(`(j) real ${name} with crossing subject stays camera`, s.source === 'camera' && want(s.move), show(`${name}+subj`, r, before));
+  }
+  {
+    const Fw = [], Fc = [], Fb = [], Fs = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate;
+      const sw = sampleAt(tex, C0.cx + 0.08 * W * t, C0.cy); paintWatermark(sw); Fw.push(sw);
+      const sc = sampleAt(tex, C0.cx + 0.08 * W * t, C0.cy); paintCaption(sc); Fc.push(sc);
+      const sb = sampleAt(tex, C0.cx + 0.08 * W * t, C0.cy); paintWatermark(sb); paintCaption(sb); Fb.push(sb);
+      const ss = sampleAt(tex, C0.cx + 0.08 * W * t, C0.cy); for (let y = 0; y < Math.floor(ss.h * 0.55); y++) for (let x = 0; x < ss.w; x++) ss.d[y * ss.w + x] = 200; Fs.push(ss);
+    }
+    const rw = readFrames(Fw, { secs, text: { pieces: [{ from: 0, to: 5, kind: 'mark', box: { x: 0.83, y: 0.04, w: 0.14, h: 0.12 } }] } });
+    const rc = readFrames(Fc, { secs, text: { pieces: [{ from: 0, to: 5, kind: 'caption', box: { x: 0.25, y: 0.78, w: 0.5, h: 0.14 } }] } });
+    const rb = readFrames(Fb, { secs });
+    const rs = readFrames(Fs, { secs });
+    check('(j) real pan right with watermark stays camera', rw.shots[0].source === 'camera' && rw.shots[0].move === 'pan right', show('pan+watermark', rw, 'pan right'));
+    check('(j) real pan right with caption stays camera', rc.shots[0].source === 'camera' && rc.shots[0].move === 'pan right', show('pan+caption', rc, 'pan right'));
+    check('(j) real pan right with watermark and caption (no text read) stays camera', rb.shots[0].source === 'camera' && rb.shots[0].move === 'pan right', show('pan+both', rb, 'pan right'));
+    check('(j) real pan right over low-texture sky stays camera', rs.shots[0].source === 'camera' && rs.shots[0].move === 'pan right', show('pan+sky', rs, 'pan right'));
+  }
+  {
+    const Fl = [], Fp = [], secs = 5;
+    for (let k = 0; k < rate * secs; k++) {
+      const t = k / rate, hw = W / 2, hh = H / 2, dl = new Uint8Array(hw * hh), dp = new Uint8Array(hw * hh);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+        // Multi-directional flowing liquid (no net camera move)
+        const ul = x + 3 * Math.sin(y / 9 + t * 2.1), vl = y + 3 * Math.cos(x / 9 - t * 1.9);
+        dl[y * hw + x] = Math.round(tex[Math.max(0, Math.min(TH - 1, Math.floor(C0.cy + (vl - hh / 2) * 2))) * TW + Math.max(0, Math.min(TW - 1, Math.floor(C0.cx + (ul - hw / 2) * 2)))]);
+        // Flowing liquid under a real pan right
+        const up = x + 0.08 * hw * t + 3 * Math.sin(y / 10 + t * 2), vp = y + 3 * Math.cos(x / 10 + t * 2);
+        dp[y * hw + x] = Math.round(tex[Math.max(0, Math.min(TH - 1, Math.floor(C0.cy + (vp - hh / 2) * 2))) * TW + Math.max(0, Math.min(TW - 1, Math.floor(C0.cx + (up - hw / 2) * 2)))]);
+      }
+      Fl.push({ w: hw, h: hh, d: dl }); Fp.push({ w: hw, h: hh, d: dp });
+    }
+    const rl = readFrames(Fl, { secs }), rp = readFrames(Fp, { secs });
+    check('(j) flowing liquid does not read as a camera move', rl.moving === 0, show('liquid', rl, 'static'));
+    check('(j) real pan right over flowing liquid stays camera pan right', rp.shots[0].source === 'camera' && rp.shots[0].move === 'pan right', show('liquid+pan', rp, 'pan right'));
+  }
+  fs.rmSync(codecDir, { recursive: true, force: true });
 }
 
 // ─── (g) end to end ─────────────────────────────────────────────────────────
