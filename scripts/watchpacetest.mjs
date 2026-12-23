@@ -121,6 +121,13 @@ async function overallChecks() {
   const r2 = Array.from({ length: 120 }, (_, k) => { const t = k / 4; return { t, motion: t >= 10 && t < 22 ? 0.2 : 2 + Math.sin(t), lum: 0.5, colour: 0.5, cut: Math.abs(t - 16) < 1e-9 }; });
   const o2 = overall({ rows: r2, rate: 4 });
   check('(g) a rest ends at a cut', o2.arc.rest != null && o2.arc.rest <= 7, `rest ${o2.arc.rest} s at ${o2.arc.restAt}`);
+  // R-49: the light in six stretches, as a film would hold it. The first is the test set's own
+  // (the open movie's six sixths), which read "darkens".
+  const lit = six => overall({ rows: Array.from({ length: 120 }, (_, k) => ({ t: k / 4, motion: 1 + 0.2 * Math.sin(k), lum: six[Math.floor(k / 20)], colour: 0.5 })), rate: 4 }).lines[0].match(/From start to end it [^.]*\./)?.[0] ?? '';
+  const said = { film: lit([0.676, 0.549, 0.528, 0.371, 0.41, 0.544]), dip: lit([0.68, 0.6, 0.31, 0.31, 0.5, 0.64]), dark: lit([0.7, 0.65, 0.6, 0.5, 0.45, 0.4]), bright: lit([0.3, 0.3, 0.4, 0.4, 0.55, 0.6]), swell: lit([0.3, 0.4, 0.7, 0.7, 0.4, 0.3]), wobble: lit([0.5, 0.53, 0.48, 0.52, 0.47, 0.5]), held: lit([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]) };
+  check('(g) light that falls and comes back is not called a darkening', /darkens to about 0:17 and then comes part of the way back/.test(said.film) && /darkens to about 0:\d+ and then comes back\./.test(said.dip) && /brightens to about 0:\d+ and then comes back\./.test(said.swell), JSON.stringify(said));
+  check('(g) a one-way change of light still is, and a held or wobbling light says nothing', said.dark === 'From start to end it darkens.' && said.bright === 'From start to end it brightens.' && !said.wobble && !said.held);
+  check('(g) the strongest moment is named as the motion\'s', /Its motion is strongest about two thirds through/.test(o.lines[0]) && !/strongest moment/.test(o.lines[0]));
 }
 
 function rowsFor(span, { cuts, motion, loud }) {

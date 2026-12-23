@@ -134,6 +134,27 @@ const burstAt = at => (r, t) => { if (t >= at && t < at + 12) Object.assign(r, {
   const edge = bestMoment(edgeRows, { rate: RATE });
   check('(c) a cut just inside the start moves the window onto it', edge.from === 51.5 && edge.cuts === 0, `${edge.from}, ${edge.cuts} cuts`);
 
+  // (c2) An edited film (R-180): a cut every 3 s, busy and coloured, but for one long shot of
+  // dark, still fog from 60 to 74 s, coloured (a blue cast) and near blank. It has no cut
+  // inside, and it is the weakest stretch of the film.
+  const fog = t => t >= 60 && t < 74;
+  const mix = Array.from({ length: 64 }, () => 1 / 64), blank = Array.from({ length: 64 }, (_, i) => (i === 5 ? 1 : 0));
+  const film = bestMoment(rowsOf(120, RATE, (r, t) => {
+    Object.assign(r, fog(t) ? { motion: 0.3, colour: 0.3, dark: 0.7, hist: blank } : { motion: 1 + 0.3 * Math.sin(t), colour: 0.55 + 0.1 * Math.sin(t / 9), hist: mix });
+    if (near(t % 3, 0, 0.01) && (!fog(t) || t === 60) && t > 0) r.cut = true;
+  }), { rate: RATE });
+  check('(c2) a film cut every 3 s: the one long blank shot is not its best moment', film.to <= 62 || film.from >= 72, `${film.from}-${film.to}: ${film.why}`);
+  check('(c2) and it opens on a cut or well inside a shot, never on a blink of the one before', (() => { const into = film.from % 3; return into < 1e-6 || into <= 2; })() && film.cuts <= 4, `${film.from}, ${film.cuts} cuts inside`);
+  const inFog = bestMoment(rowsOf(120, RATE, (r, t) => {
+    burstAt(70)(r, t); r.hist = mix;
+    if (t >= 74 && t < 76) Object.assign(r, { colour: 0.95, dark: 0, hist: blank });
+  }), { rate: RATE });
+  check('(c2) its still is not a near-blank frame while the window has another', inFog.from === 70 && (inFog.at < 74 || inFog.at >= 76), `still ${inFog.at}`);
+  const allBlank = bestMoment(rowsOf(120, RATE, (r, t) => { burstAt(70)(r, t); r.hist = blank; }), { rate: RATE });
+  check('(c2) a clip of one flat colour throughout still gives its frame', allBlank.from === 70 && allBlank.at >= 70 && allBlank.at < 82, `still ${allBlank.at}`);
+  const talk = bestMoment(rowsOf(120, RATE, (r, t) => { const s = t >= 40 && t < 52; r.loud = s ? -10 : -40 + (t % 3); if (s) { r.motion = 0.49; r.colour = 0.123; } }), { rate: RATE });
+  check('(c2) a window chosen for its sound says so when its motion and colour are under the clip\'s', near(talk.from, 40, 2) && /, louder[a-z ]* than the clip's usual,/.test(talk.why), `${talk.from}: ${talk.why}`);
+
   // (d) Lengths.
   const short = bestMoment(rowsOf(6, RATE), { rate: RATE });
   check('(d) a 6 s clip is all of it', short.from === 0 && near(short.to, 6, 1e-9), `${short.from}-${short.to}`);
