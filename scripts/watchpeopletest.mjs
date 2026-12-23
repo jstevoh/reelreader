@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findFfmpeg, watchVideo } from './watch.mjs';
-import { INPUT_H, loadDetector, modelBytes, runOnnx, scaleRead, scaleSummary } from './watchscale.mjs';
+import { INPUT_H, conv1x1Wasm, loadDetector, modelBytes, runOnnx, scaleRead, scaleSummary } from './watchscale.mjs';
 import {
   INPUT_SIZE,
   NUM_CLASSES,
@@ -50,6 +50,7 @@ import {
   nms,
   peopleLines,
   peopleRead,
+  preprocessFrame,
 } from './watchpeople.mjs';
 import { hookRead } from './watchhook.mjs';
 import { storyBrief } from './watchstory.mjs';
@@ -131,6 +132,43 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-people-'));
   check('(a) 5D channel-shuffle Transpose copies contiguous blocks correctly',
     tr.shape.join('x') === '1x2x2x1x2' && Array.from(tr.data).join(',') === '10,11,30,31,20,21,40,41',
     Array.from(tr.data).join(', '));
+
+  // Conv 1x1 SIMD kernel edge cases: M/P tails, with/without bias, none/Relu/LeakyRelu.
+  const wasmBytes = conv1x1Wasm();
+  let wasmOk = typeof WebAssembly === 'object' && WebAssembly.validate(wasmBytes);
+  let maxSimdErr = 0;
+  if (wasmOk) {
+    const mem = new WebAssembly.Memory({ initial: 4 });
+    const f32 = new Float32Array(mem.buffer);
+    const { k } = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), { m: { mem } }).exports;
+    for (const M of [1, 3, 4, 5]) for (const C of [1, 4, 5]) for (const P of [1, 3, 4, 5, 15, 16, 17, 33]) {
+      const X = Float32Array.from({ length: C * P }, (_, i) => ((i * 37) % 19 - 9) * 0.13);
+      const W = Float32Array.from({ length: M * C }, (_, i) => ((i * 23) % 17 - 8) * 0.17);
+      const B = Float32Array.from({ length: M }, (_, i) => (i % 5 - 2) * 0.21);
+      for (const useBias of [false, true]) for (const act of [0, 1, 2]) {
+        const xp = 16;
+        const wp = (xp + X.length * 4 + 15) & ~15;
+        const bp = useBias ? ((wp + W.length * 4 + 15) & ~15) : 0;
+        const yp = ((useBias ? bp + M * 4 : wp + W.length * 4) + 15) & ~15;
+        f32.set(X, xp >> 2);
+        f32.set(W, wp >> 2);
+        if (useBias) f32.set(B, bp >> 2);
+        k(xp, wp, bp, yp, M, C, P, act, 0.1);
+        for (let m = 0; m < M; m++) for (let p = 0; p < P; p++) {
+          let s = useBias ? B[m] : 0;
+          for (let c = 0; c < C; c++) s += W[m * C + c] * X[c * P + p];
+          if (act === 1 && s < 0) s = 0;
+          else if (act === 2 && s < 0) s *= 0.1;
+          const err = Math.abs(f32[(yp >> 2) + m * P + p] - s);
+          if (err > maxSimdErr) maxSimdErr = err;
+        }
+      }
+    }
+    check('(a) Conv 1x1 SIMD kernel matches scalar reference on M/P tails, bias and activations',
+      maxSimdErr <= 1e-5, `max err ${maxSimdErr.toExponential(2)}, ${wasmBytes.length} bytes`);
+  } else {
+    console.log('not run: Conv 1x1 SIMD kernel check skipped (WebAssembly SIMD unavailable)');
+  }
 }
 
 // ─── (b) hand-worked dflDecode, nms, decodeNanodet ──────────────────────────
@@ -402,6 +440,203 @@ if (model) {
   }
   const meanMs = msList.reduce((a, b) => a + b, 0) / msList.length;
   console.log(`timing: mean ${meanMs.toFixed(0)} ms/frame over ${msList.length} frames (input ${INPUT_SIZE}x${INPUT_SIZE})`);
+
+  // Plain JavaScript reference runner (pre-optimization path) kept here so
+  // every raw NanoDet output tensor is verified within 1e-4 on real photos
+  // and a made noise frame, and so before/after times come from one run.
+  const refT = (shape, data = new Float32Array(shape.reduce((a, b) => a * b, 1))) => ({ shape, data });
+  const refAs = t => (t.shape ? t : { shape: t.dims, dims: t.dims, data: t.data });
+  const refConv = (x, w, b, at) => {
+    const [, C, H, W] = x.shape, [M, Cg, KH, KW] = w.dims;
+    const gr = at.group ?? 1, [sh, sw] = at.strides ?? [1, 1], [pt, pl] = at.pads ?? [0, 0, 0, 0];
+    const [dh, dw] = at.dilations ?? [1, 1];
+    const pb = (at.pads ?? [0, 0, 0, 0])[2], pr = (at.pads ?? [0, 0, 0, 0])[3];
+    const OH = Math.floor((H + pt + pb - (KH - 1) * dh - 1) / sh) + 1, OW = Math.floor((W + pl + pr - (KW - 1) * dw - 1) / sw) + 1;
+    const y = refT([1, M, OH, OW]), X = x.data, Y = y.data, Wt = w.data, Mg = M / gr, plane = OH * OW;
+    if (KH === 1 && KW === 1 && sh === 1 && sw === 1 && pt === 0 && pl === 0 && gr === 1) {
+      const B = 512, acc = new Float32Array(4 * B);
+      for (let m0 = 0; m0 < M; m0 += 4) {
+        const mn = Math.min(4, M - m0);
+        for (let p0 = 0; p0 < plane; p0 += B) {
+          const n = Math.min(B, plane - p0);
+          for (let j = 0; j < 4; j++) acc.fill(j < mn && b ? b.data[m0 + j] : 0, j * B, j * B + n);
+          for (let c = 0; c < C; c++) {
+            const k0 = Wt[m0 * C + c], k1 = mn > 1 ? Wt[(m0 + 1) * C + c] : 0, k2 = mn > 2 ? Wt[(m0 + 2) * C + c] : 0, k3 = mn > 3 ? Wt[(m0 + 3) * C + c] : 0;
+            const xin = c * plane + p0;
+            for (let p = 0; p < n; p++) {
+              const v = X[xin + p];
+              acc[p] += k0 * v; acc[B + p] += k1 * v; acc[2 * B + p] += k2 * v; acc[3 * B + p] += k3 * v;
+            }
+          }
+          for (let j = 0; j < mn; j++) Y.set(acc.subarray(j * B, j * B + n), (m0 + j) * plane + p0);
+        }
+      }
+      return y;
+    }
+    if (gr === C && M === C && Cg === 1 && KH === 3 && KW === 3 && dh === 1 && dw === 1 && pt === 1 && pl === 1 && pb === 1 && pr === 1) {
+      const PW = W + 2, pad = new Float32Array((H + 2) * PW);
+      for (let c = 0; c < C; c++) {
+        for (let yy = 0; yy < H; yy++) pad.set(X.subarray((c * H + yy) * W, (c * H + yy + 1) * W), (yy + 1) * PW + 1);
+        const k = Wt.subarray(c * 9, c * 9 + 9), bias = b ? b.data[c] : 0, base = c * plane;
+        const [k0, k1, k2, k3, k4, k5, k6, k7, k8] = k;
+        for (let oy = 0; oy < OH; oy++) {
+          const r0 = oy * sh * PW, r1 = r0 + PW, r2 = r1 + PW, orow = base + oy * OW;
+          for (let ox = 0; ox < OW; ox++) {
+            const i = ox * sw;
+            Y[orow + ox] = bias + k0 * pad[r0 + i] + k1 * pad[r0 + i + 1] + k2 * pad[r0 + i + 2]
+              + k3 * pad[r1 + i] + k4 * pad[r1 + i + 1] + k5 * pad[r1 + i + 2]
+              + k6 * pad[r2 + i] + k7 * pad[r2 + i + 1] + k8 * pad[r2 + i + 2];
+          }
+        }
+      }
+      return y;
+    }
+    for (let m = 0; m < M; m++) {
+      const base = m * plane, bias = b ? b.data[m] : 0;
+      Y.fill(bias, base, base + plane);
+      const c0 = Math.floor(m / Mg) * Cg;
+      for (let c = 0; c < Cg; c++) {
+        const xin = (c0 + c) * H * W;
+        for (let ky = 0; ky < KH; ky++) for (let kx = 0; kx < KW; kx++) {
+          const k = Wt[((m * Cg + c) * KH + ky) * KW + kx];
+          if (k === 0) continue;
+          const kxd = kx * dw, kyd = ky * dh;
+          const ox0 = Math.max(0, Math.ceil((pl - kxd) / sw)), ox1 = Math.min(OW, Math.floor((W - 1 + pl - kxd) / sw) + 1);
+          for (let oy = 0; oy < OH; oy++) {
+            const iy = oy * sh - pt + kyd;
+            if (iy < 0 || iy >= H) continue;
+            const row = xin + iy * W - pl + kxd, orow = base + oy * OW;
+            for (let ox = ox0; ox < ox1; ox++) Y[orow + ox] += k * X[row + ox * sw];
+          }
+        }
+      }
+    }
+    return y;
+  };
+  const refRunOnnx = (g, input) => {
+    const env = new Map([[g.inputs.find(n => !g.init.has(n)), input]]);
+    const get = n => env.get(n) ?? (g.init.has(n) ? refAs(g.init.get(n)) : undefined);
+    for (const nd of g.nodes) {
+      const [a, b, c, d] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
+      let y;
+      switch (nd.op) {
+        case 'Conv': y = refConv(a, b, c, at); break;
+        case 'LeakyRelu': { const al = at.alpha ?? 0.01; y = refT(a.shape); for (let i = 0; i < a.data.length; i++) y.data[i] = a.data[i] >= 0 ? a.data[i] : al * a.data[i]; break; }
+        case 'Sigmoid': { y = refT(a.shape); for (let i = 0; i < a.data.length; i++) y.data[i] = 1 / (1 + Math.exp(-a.data[i])); break; }
+        case 'Add': { y = refT(a.shape); for (let i = 0; i < y.data.length; i++) y.data[i] = a.data[i] + b.data[i]; break; }
+        case 'MaxPool': {
+          const [, C, H, W] = a.shape, [kh, kw] = at.kernel_shape, [sh, sw] = at.strides ?? [kh, kw], [pt, pl, pb, pr] = at.pads ?? [0, 0, 0, 0];
+          const OH = Math.floor((H + pt + pb - kh) / sh) + 1, OW = Math.floor((W + pl + pr - kw) / sw) + 1;
+          y = refT([1, C, OH, OW]);
+          for (let ch = 0; ch < C; ch++) for (let oy = 0; oy < OH; oy++) for (let ox = 0; ox < OW; ox++) {
+            let m = -Infinity;
+            for (let ky = 0; ky < kh; ky++) { const iy = oy * sh - pt + ky; if (iy < 0 || iy >= H) continue; for (let kx = 0; kx < kw; kx++) { const ix = ox * sw - pl + kx; if (ix < 0 || ix >= W) continue; m = Math.max(m, a.data[(ch * H + iy) * W + ix]); } }
+            y.data[(ch * OH + oy) * OW + ox] = m;
+          }
+          break;
+        }
+        case 'Resize': {
+          const [, C, H, W] = a.shape, sz = Array.from(d.data), OH = sz[2], OW = sz[3];
+          y = refT([1, C, OH, OW]);
+          const ys = new Float32Array(OH), y0s = new Int32Array(OH), y1s = new Int32Array(OH);
+          const xs = new Float32Array(OW), x0s = new Int32Array(OW), x1s = new Int32Array(OW);
+          for (let oy = 0; oy < OH; oy++) { const v = OH > 1 ? Math.max(0, Math.min(H - 1, (oy + 0.5) * (H / OH) - 0.5)) : 0; const i0 = Math.floor(v); y0s[oy] = i0; y1s[oy] = Math.min(H - 1, i0 + 1); ys[oy] = v - i0; }
+          for (let ox = 0; ox < OW; ox++) { const v = OW > 1 ? Math.max(0, Math.min(W - 1, (ox + 0.5) * (W / OW) - 0.5)) : 0; const i0 = Math.floor(v); x0s[ox] = i0; x1s[ox] = Math.min(W - 1, i0 + 1); xs[ox] = v - i0; }
+          for (let ch = 0; ch < C; ch++) for (let oy = 0; oy < OH; oy++) {
+            const r0 = (ch * H + y0s[oy]) * W, r1 = (ch * H + y1s[oy]) * W, fy = ys[oy], orow = (ch * OH + oy) * OW;
+            for (let ox = 0; ox < OW; ox++) { const x0 = x0s[ox], x1 = x1s[ox], fx = xs[ox]; y.data[orow + ox] = (a.data[r0 + x0] * (1 - fx) + a.data[r0 + x1] * fx) * (1 - fy) + (a.data[r1 + x0] * (1 - fx) + a.data[r1 + x1] * fx) * fy; }
+          }
+          break;
+        }
+        case 'Split': {
+          const s = a.shape, ax = at.axis < 0 ? at.axis + s.length : at.axis;
+          const sizes = at.split?.length ? at.split : Array(nd.outputs.length).fill(s[ax] / nd.outputs.length);
+          const outer = s.slice(0, ax).reduce((p, v) => p * v, 1), inner = s.slice(ax + 1).reduce((p, v) => p * v, 1);
+          const outs = sizes.map(sz => { const ns = [...s]; ns[ax] = sz; return refT(ns); });
+          let src = 0;
+          for (let o = 0; o < outer; o++) for (let k = 0; k < sizes.length; k++) { const n = sizes[k] * inner; outs[k].data.set(a.data.subarray(src, src + n), o * n); src += n; }
+          nd.outputs.forEach((name, k) => env.set(name, outs[k]));
+          continue;
+        }
+        case 'Concat': {
+          const xs = nd.inputs.map(get), s0 = xs[0].shape, ax = at.axis < 0 ? at.axis + s0.length : at.axis;
+          const outer = s0.slice(0, ax).reduce((p, v) => p * v, 1), inner = s0.slice(ax + 1).reduce((p, v) => p * v, 1);
+          const shape = [...s0]; shape[ax] = xs.reduce((p, x) => p + x.shape[ax], 0);
+          y = refT(shape);
+          let o = 0;
+          for (let i = 0; i < outer; i++) for (const x of xs) { const n = x.shape[ax] * inner, src = i * n; for (let j = 0; j < n; j++) y.data[o++] = x.data[src + j]; }
+          break;
+        }
+        case 'Transpose': {
+          const s = a.shape, perm = at.perm, ns = perm.map(p => s[p]), n = s.length;
+          y = refT(ns);
+          const st = new Array(n); st[n - 1] = 1; for (let i = n - 2; i >= 0; i--) st[i] = st[i + 1] * s[i + 1];
+          const idx = new Array(n).fill(0);
+          for (let o = 0; o < y.data.length; o++) {
+            let src = 0; for (let i = 0; i < n; i++) src += idx[i] * st[perm[i]];
+            y.data[o] = a.data[src];
+            for (let i = n - 1; i >= 0; i--) { if (++idx[i] < ns[i]) break; idx[i] = 0; }
+          }
+          break;
+        }
+        case 'Reshape': {
+          const want = Array.from(b.data), total = a.data.length;
+          const known = want.reduce((p, v, i) => p * (v === -1 ? 1 : v === 0 ? a.shape[i] : v), 1);
+          y = refT(want.map((v, i) => (v === -1 ? total / known : v === 0 ? a.shape[i] : v)), a.data);
+          break;
+        }
+        default: throw new Error(`refRunOnnx: operator ${nd.op} not covered`);
+      }
+      env.set(nd.outputs[0], y);
+    }
+    return Object.fromEntries(g.outputs.map(n => [n, env.get(n)]));
+  };
+
+  // Exact raw output parity on portrait.jpg, profile.jpg and a made noise frame
+  const noisePx = rgb(['-f', 'lavfi', '-i', 'color=c=gray:s=640x360,noise=alls=80:allf=t'], 568, INPUT_H);
+  const parityFrames = [
+    ['portrait.jpg', rgb(['-i', PORTRAIT], 260, 330), 260, 330],
+    ['profile.jpg', rgb(['-i', PROFILE], 180, INPUT_H), 180, INPUT_H],
+    ['noise 568x320', noisePx, 568, INPUT_H],
+  ];
+  for (const [label, px, W, H] of parityFrames) {
+    const pre = preprocessFrame(px, W, H, INPUT_SIZE);
+    const got = runOnnx(model, pre.tensor);
+    const ref = refRunOnnx(model, pre.tensor);
+    let maxErr = 0, badShape = '';
+    for (const name of model.outputs) {
+      if (got[name].shape.join('x') !== ref[name].shape.join('x')) { badShape = `${name}: ${got[name].shape} != ${ref[name].shape}`; break; }
+      const gd = got[name].data, rd = ref[name].data;
+      for (let i = 0; i < gd.length; i++) {
+        const e = Math.abs(gd[i] - rd[i]);
+        if (e > maxErr) maxErr = e;
+      }
+    }
+    check(`(e) raw NanoDet outputs match reference within 1e-4 on ${label}`,
+      !badShape && maxErr <= 1e-4, badShape || `max abs diff ${maxErr.toExponential(2)} across ${model.outputs.length} tensors`);
+  }
+
+  // Printed before/after median of 9 on a 568x320 frame (not asserted tightly).
+  const med = arr => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  detectPeople(model, noisePx, 568, INPUT_H);
+  {
+    const pre0 = preprocessFrame(noisePx, 568, INPUT_H, INPUT_SIZE);
+    refRunOnnx(model, pre0.tensor);
+  }
+  const beforeMs = [], afterMs = [];
+  for (let r = 0; r < 9; r++) {
+    let ts = performance.now();
+    const pre = preprocessFrame(noisePx, 568, INPUT_H, INPUT_SIZE);
+    const out = refRunOnnx(model, pre.tensor);
+    decodeNanodet(out, { scale: pre.scale, ox: pre.ox, oy: pre.oy, W: 568, H: INPUT_H });
+    beforeMs.push(performance.now() - ts);
+
+    ts = performance.now();
+    detectPeople(model, noisePx, 568, INPUT_H);
+    afterMs.push(performance.now() - ts);
+  }
+  const bMed = med(beforeMs), aMed = med(afterMs);
+  console.log(`timing (568x320, median of 9): before ${bMed.toFixed(1)} ms, after ${aMed.toFixed(1)} ms (${(bMed / aMed).toFixed(2)}x faster)`);
 
   // Talking-head shot: body detector is skipped on every frame where a face is found.
   let faceDet = null;

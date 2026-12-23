@@ -236,7 +236,7 @@ line says how many were found turned away. `weights.profile.on: false` turns it 
 offline, `REELREADER_PEOPLE_MODEL`) looks for people seen from behind or turned away. The `people`
 line gives the share of the running time with a person in it and how many were seen without a
 face, and a shot sized by a body says so ("medium, from a body, no face showing"). It adds about
-half a second for each such frame, counts crowds low, and does not run on liquid light, where it
+a twentieth of a second for each such frame, counts crowds low, and does not run on liquid light, where it
 takes glowing round forms for bodies. `weights.people.on: false` turns it off.
 
 **Cuts by TransNet V2.** `--cuts transnet` has TransNet V2 (Souček and Lokoč 2020, MIT licence,

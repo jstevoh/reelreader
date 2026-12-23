@@ -388,8 +388,8 @@ misreads on liquid footage. In order within each group, groups in order.
   which were set on faces. Left open:
   - **R-340** a crowd is counted low: the launch crowd reads "up to 2 in a frame". The model sees
     416 pixels, so small people are lost; tiles would find more, at more time.
-  - **R-341** it takes about half a second a frame in plain JavaScript, so a long clip with no
-    faces is slow. The cut model's WebAssembly kernel may help; not tried.
+  - ~~**R-341**~~ shipped (this PR): 318 ms a frame in plain JavaScript, 52 ms with a small
+    WebAssembly kernel for the 1x1 layers, the same outputs to 0.00002. The face models use it too.
   - **R-342** glowing round liquid scores up to 0.80 as a person, above a real one at 0.57, so the
     read is skipped on liquid. With `--general` forced on a liquid show it can still claim people.
   - **R-343** a body cut by the frame's edge cannot be sized by height alone; the box's shape only

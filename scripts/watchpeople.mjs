@@ -30,7 +30,11 @@
  * Operators added to watchscale.mjs for this graph: LeakyRelu, Split
  * (multi-output), padded MaxPool, and bilinear Resize with pytorch_half_pixel
  * coordinates and an explicit sizes input. Channel shuffle transposes
- * ([0, 2, 1, 3, 4]) also gained a contiguous block-copy fast path there.
+ * ([0, 2, 1, 3, 4]) also gained a contiguous block-copy fast path there,
+ * pointwise 1x1 convolutions run through a small WebAssembly 128-bit SIMD
+ * kernel (with a plain JavaScript fallback), adjacent Conv + Relu/LeakyRelu
+ * nodes fuse, and the 3x3 RGB stem, padded 3x3 MaxPool and Concat have fast
+ * paths.
  *
  * Calibration and liquid art false alarms. Measured on the repository's
  * test images and made pictures (letterboxed BGR with zero padding before
@@ -68,13 +72,16 @@
  * while leaving head-and-shoulders boxes uncapped. A scale read from a body
  * is always labelled as such ("medium, from a body, no face showing").
  *
- * Persistence and cost. In general footage a body counts for a shot only when
- * bodies are found in at least half the frames looked at in that shot, and in
- * at least two frames where there are two or more, keeping single-frame false
- * alarms rare. In scaleRead, the body detector runs only on frames where no
- * face was found (a face already counts as a person), so a talking-head clip
- * pays no extra inference time; and when the footage is read as liquid, the
- * body detector is not loaded or run at all, and design.json records why.
+ * Persistence and cost. One 568x320 frame takes about 52 ms median (down from
+ * about 318 ms before the WebAssembly SIMD pointwise kernel, Conv+LeakyRelu
+ * fusion and the 3x3 stem/MaxPool/Concat fast paths). In general footage a
+ * body counts for a shot only when bodies are found in at least half the
+ * frames looked at in that shot, and in at least two frames where there are
+ * two or more, keeping single-frame false alarms rare. In scaleRead, the body
+ * detector runs only on frames where no face was found (a face already counts
+ * as a person), so a talking-head clip pays no extra inference time; and when
+ * the footage is read as liquid, the body detector is not loaded or run at
+ * all, and design.json records why.
  */
 
 import { modelBytes, readOnnx, runOnnx } from './watchscale.mjs';
