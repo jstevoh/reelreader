@@ -1,6 +1,6 @@
 /**
  * Blinking detail: rims, spots and lines that go light and dark in step while
- * the picture's own light holds steady (PLAN R-312, scripts/watch.mjs).
+ * the picture's own light holds steady (PLAN R-318, scripts/watch.mjs).
  *
  * What was asked: the person judging blind duels of liquid light clips wrote,
  * three times in one round, that bubble rims "go light and dark constantly"
@@ -45,7 +45,7 @@
  *
  * What it does not see: spots that blink out of step with one another. They
  * cancel in the whole frame, and in a tile a blinking bubble could not be told
- * from one passing by (PLAN R-313).
+ * from one passing by (PLAN R-319).
  *
  * It is a fault finder, not a taste: a blink can be meant. The line says so
  * with its rate, which is what finds the cause (2 a second is a 120 BPM beat).

@@ -87,7 +87,7 @@ export function batchItems(source, { listPlaylist = defaultPlaylist } = {}) {
 
 function defaultPlaylist(url) {
   const y = ytdlp();
-  if (!y) throw new Error('--batch with a link needs yt-dlp (`brew install yt-dlp`, `winget install yt-dlp.yt-dlp`, or `python3 -m pip install yt-dlp`)');
+  if (!y) throw new Error('--batch with a link needs yt-dlp (`brew install yt-dlp`, `winget install yt-dlp.yt-dlp`, or `python3 -m pip install "yt-dlp[default]"`)');
   const r = spawnSync(y[0], [...y.slice(1), '--flat-playlist', '--dump-single-json', '--no-warnings', url], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60_000 });
   if (r.status !== 0) throw new Error(`--batch: yt-dlp could not list ${url}: ${(r.stderr || '').trim().split('\n').slice(-2).join(' ')}`);
   const j = JSON.parse(r.stdout);

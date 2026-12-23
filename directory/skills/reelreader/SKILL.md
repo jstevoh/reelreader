@@ -67,7 +67,9 @@ Claude Code, Codex and Antigravity: where it says Claude, read the agent running
 9. **Rights and fetching.** Analyse only videos the person has the right to: their own
    footage, films they licensed or were sent, Creative Commons or public domain. YouTube
    serves the video only to a home connection; from a cloud machine the tool saves four
-   stills and prints a one-line fetch to run at home. Never ask for cookies (they are a
+   stills and prints a one-line fetch to run at home. When a fetch fails, pass on the reason
+   and the fix it prints; after a bot check, stop fetching from YouTube for an hour or more.
+   Several links: `reelreader fetch list.txt --out DIR`. Never ask for cookies (they are a
    login). Vimeo cannot be fetched: ask for a screen recording or the file.
 
 ## Run it

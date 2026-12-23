@@ -73,7 +73,7 @@ pairs, and is not to be used for sorting. Where both agreed on two versions of o
 right 17 of 19 times, which was noticed afterwards and needs a round of its own.
 
 What the round did give was the person's notes on what they saw. Those became reads: rims that blink
-(PLAN R-312), more than one kind of movement at once, texture.
+(PLAN R-318), more than one kind of movement at once, texture.
 
 If you try it on your own picks, write its guesses down **before** the person picks, and score them. Its picks are a model's:
 `duel --score` prints them beside the person's and never adds them to the standing.

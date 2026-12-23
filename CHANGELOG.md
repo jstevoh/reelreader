@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
+command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
+A failed link is now named from everything yt-dlp said, warnings included, with the command that
+fixes it: a stale yt-dlp used to surface as "Requested format is not available", as if the video
+were at fault. A dropped connection or a 403 is tried once more. YouTube links are 20 seconds
+apart, `--batch` included, and once YouTube asks this machine to stop, the run's other YouTube
+links are left alone. The pip line is now `"yt-dlp[default]"`, which brings the solver YouTube needs.
+
 `reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
 from their duels, guesses a new round before they see it, and names the pairs it would learn the
 most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
@@ -34,7 +42,7 @@ only on footage read as liquid; `--waves` or `--no-waves` (`waves: true` or `fal
 is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and
 whether the regions head the same way at the same speed.
 
-**Blinking detail** (PLAN R-312). New module `scripts/watchblink.mjs`, weights section `blink`,
+**Blinking detail** (PLAN R-318). New module `scripts/watchblink.mjs`, weights section `blink`,
 design.json `blink`, a summary line, and a report section when something is found: rims, thin lines
 and small spots that go light and dark in step, one to five times a second, while the picture's
 light holds steady. It reads up to three stretches of 8 s at 30 pictures a second, 1.6 s each on a

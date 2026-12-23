@@ -1,5 +1,5 @@
 /**
- * Known answers for the blinking detail read (scripts/watchblink.mjs, PLAN R-312).
+ * Known answers for the blinking detail read (scripts/watchblink.mjs, PLAN R-318).
  *
  *   (a) on lines made here: a tone's rate, depth and share; noise and a slow
  *       drift have none.

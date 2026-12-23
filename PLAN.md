@@ -230,7 +230,13 @@ misreads on liquid footage. In order within each group, groups in order.
     won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
     drops or ribbons were level. Label them in the next rounds. Perhaps to be kept apart like macro and
     room: edited films against single takes.
-- ~~**R-312**~~ shipped (this PR): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
+- ~~**R-312**~~ shipped: fetching that says why it failed (`scripts/watchfetch.mjs`, docs/fetching.md).
+  Of 25 of yt-dlp's failure messages, 4 got an explanation before, always "the address", which was
+  wrong for an age check and a guess for a 403; now all 25 are named (`watchfetchtest.mjs` a). Setup check, one retry for what can pass, a pause between YouTube
+  links, and none after the bot check. `reelreader fetch` for a list, resumable.
+- **R-313** open, from R-312: how much the 20 s pause buys is not measured. The bot check came after
+  about ten downloads with no pause; note where it comes with one, from ordinary use, not by probing.
+- ~~**R-318**~~ shipped (this PR): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
   clips it finds all 14 that share the blinking setting, at 2.0 a second, and none of the 2 versions
@@ -238,7 +244,7 @@ misreads on liquid footage. In order within each group, groups in order.
   pulses, and says that. Tried and dropped: whole-frame regularity alone (waves passing are as
   regular; the tiles' shared moment tells them apart), rates over 5 a second and shallow ones at the
   key frames' rate (the encoder's own pulse, found by the made clips).
-- **R-313** spots that blink out of step with each other: they cancel in the whole frame, and in a tile
+- **R-319** spots that blink out of step with each other: they cancel in the whole frame, and in a tile
   one blinking bubble could not be told from one passing. Needs the bubble followed.
 - ~~**R-314**~~ shipped (this PR): kinds of movement at once (`scripts/watchkinds.mjs`). Notes in round
   two praised "two different types of movement" and "movement that is not just flow", and the
