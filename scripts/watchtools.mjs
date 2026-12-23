@@ -105,5 +105,5 @@ export function cmdLine(words) {
 
 /** What to install, said for the system it runs on. */
 export const INSTALL = WINDOWS
-  ? 'Install: `winget install Gyan.FFmpeg yt-dlp.yt-dlp`, then open a new terminal; or `python -m pip install yt-dlp imageio-ffmpeg`.'
-  : 'Install: `brew install ffmpeg yt-dlp` on a Mac; `sudo apt-get install ffmpeg` on Debian or Ubuntu; in a cloud session `python3 -m pip install yt-dlp imageio-ffmpeg`.';
+  ? 'Install: `winget install Gyan.FFmpeg yt-dlp.yt-dlp`, then open a new terminal; or `python -m pip install "yt-dlp[default]" imageio-ffmpeg`.'
+  : 'Install: `brew install ffmpeg yt-dlp` on a Mac; `sudo apt-get install ffmpeg` on Debian or Ubuntu; in a cloud session `python3 -m pip install "yt-dlp[default]" imageio-ffmpeg`.';

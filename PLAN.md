@@ -226,6 +226,12 @@ misreads on liquid footage. In order within each group, groups in order.
     won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
     drops or ribbons were level. Label them in the next rounds. Perhaps to be kept apart like macro and
     room: edited films against single takes.
+- ~~**R-312**~~ shipped: fetching that says why it failed (`scripts/watchfetch.mjs`, docs/fetching.md).
+  Of 25 of yt-dlp's failure messages, 4 got an explanation before, always "the address", which was
+  wrong for an age check and a guess for a 403; now all 25 are named (`watchfetchtest.mjs` a). Setup check, one retry for what can pass, a pause between YouTube
+  links, and none after the bot check. `reelreader fetch` for a list, resumable.
+- **R-313** open, from R-312: how much the 20 s pause buys is not measured. The bot check came after
+  about ten downloads with no pause; note where it comes with one, from ordinary use, not by probing.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of
