@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-23)
 
 About forty known misreads fixed at once, and batches and comparisons that use more than one core.
 No existing argument changed, but some default readings do: each says so below.
