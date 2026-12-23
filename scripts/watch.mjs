@@ -11,6 +11,7 @@
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
  *   reelreader taste --evidence evidence.json picks.json [--guess duels.json] [--next 16]
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader fetch LINK|PLAYLIST|LIST.txt [--out DIR] [--wait 20]  |  fetch --check
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
@@ -70,7 +71,7 @@
  * the thread, or use a mirror (archive.org keeps many).
  *
  * Needs ffmpeg (and yt-dlp for a URL). `brew install ffmpeg yt-dlp` on a Mac;
- * in a cloud session `python3 -m pip install yt-dlp imageio-ffmpeg`, which
+ * in a cloud session `python3 -m pip install "yt-dlp[default]" imageio-ffmpeg`, which
  * brings a static ffmpeg this finds on its own.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -112,6 +113,7 @@ import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
 import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
+import { checkSetup, command as fetchCommand, failureLines, isList, isYoutube, runFetch } from './watchfetch.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
 import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
@@ -289,33 +291,22 @@ function download(url, dir) {
   const y = findYtDlp();
   if (!y) fail(`a URL needs yt-dlp. ${INSTALL}`, 2);
   const help = spawnSync(y[0], [...y.slice(1), '--help'], { encoding: 'utf8' }).stdout ?? '';
-  const args = [...y.slice(1), ...fetchArgs(dir, help)];
-  // A fetch into a folder used before must not pick last time's file.
-  for (const f of fs.readdirSync(dir)) if (f.startsWith('source.')) fs.rmSync(path.join(dir, f), { force: true });
   console.log(`fetching ${url}`);
-  const r = spawnSync(y[0], [...args, url], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15 * 60_000 });
-  const files = fs.readdirSync(dir).filter(f => f.startsWith('source.') && !/\.(json|part|ytdl|jpg|png|webp)$/.test(f));
-  if (r.status !== 0 || !files.length) {
-    const err = (r.stderr || '').trim().split('\n').filter(l => /ERROR/.test(l)).join('\n') || (r.stderr || '').slice(-600);
-    if (/not a bot|Sign in to confirm|HTTP Error 403/.test(err)) {
+  const { files, failed, tries } = runFetch(y, fetchArgs(dir, help), url, dir);
+  if (failed) {
+    // The setup is read only when it could be the reason (scripts/watchfetch.mjs, R-312).
+    const lines = failureLines(url, failed, { tries, ...(failed.setup && isYoutube(url) ? checkSetup(y) : {}) });
+    // YouTube refused the video, and serves its stills to anyone. Not when it asked an earlier
+    // link of this run to stop: then nothing more is asked of it.
+    if (isYoutube(url) && ['wall', 'limit', 'refused'].includes(failed.kind)) {
       const thumbs = youtubeThumbs(url, dir);
-      fail([
-        err,
-        '',
-        ...(thumbs.length ? [
-          `The four stills YouTube serves to anyone came through instead (not the video: a cover`,
-          `frame and three frames from about a quarter, half and three quarters in):`,
-          ...thumbs.map(f => `  ${f}`),
-          '',
-        ] : []),
-        'watch: YouTube refused the video to this machine. It does that to cloud and',
-        'datacenter addresses; it is not this machine\'s network setting. Ways round it:',
-        ...fetchElsewhere(url),
+      if (thumbs.length) lines.push('', 'The four stills YouTube serves to anyone came through instead (not the video: a cover',
+        'frame and three frames from about a quarter, half and three quarters in):', ...thumbs.map(f => `  ${f}`));
+      lines.push('', 'Ways round it:', ...fetchElsewhere(url),
         '  2. ask for the file: a screen recording or a download you have the right to;',
-        '  3. look for a mirror (archive.org keeps many YouTube uploads).',
-      ].join('\n'));
+        '  3. look for a mirror (archive.org keeps many YouTube uploads).');
     }
-    fail(err);
+    fail(lines.join('\n'));
   }
   return { file: pickSource(dir, files), info: readInfo(path.join(dir, 'source.mkv')) ?? readInfo(path.join(dir, files[0])) };
 }
@@ -2045,6 +2036,13 @@ if (main) {
       // One person's taste learned from those picks (scripts/watchtaste.mjs, R-301).
       if (verb === 'taste' && !fs.existsSync(verb)) process.exit(await (await import('./watchtaste.mjs')).command(process.argv.slice(3)));
       if (verb === 'duel' && !fs.existsSync(verb)) process.exit(await (await import('./watchduel.mjs')).command(process.argv.slice(3)));
+      // Links fetched to a folder, spaced out, with the reason when one fails (scripts/watchfetch.mjs, R-312).
+      if (verb === 'fetch' && !fs.existsSync(verb)) {
+        const y = findYtDlp();
+        if (!y) fail(`fetch needs yt-dlp. ${INSTALL}`, 2);
+        const { batchItems } = await import('./watchbatch.mjs');
+        process.exit(await fetchCommand(process.argv.slice(3), { y, download, list: a => (/^https?:/i.test(a) && !isList(a) ? [a] : batchItems(a).map(it => it.input)) }));
+      }
       // Every read's weights and thresholds, as a config to edit (scripts/watchweights.mjs, R-150).
       if (verb === 'weights' && !fs.existsSync(verb)) process.exit(await (await import('./watchweights.mjs')).command(process.argv.slice(3)));
       // Where a clip stands among clips of its own kind, as percentiles (scripts/watchcompare.mjs, R-130).
