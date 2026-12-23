@@ -43,6 +43,10 @@
  * first cue; `droppedRepeats` says how many went, so a reader knows the file
  * needed it.
  *
+ * That took the loop out of the counts and left it in the story brief, where
+ * it reads as dialogue. transcriptDoubts says where the file itself looks
+ * wrong, for the brief, the summary and design.json `subtitles.doubts`.
+ *
  * Quarters by words, not by time. A type-token ratio (distinct words over
  * words) falls as the sample grows: 100 words of anything have a higher one
  * than 400 words of the same speaker. Quarters of equal time would compare a
@@ -99,8 +103,8 @@
 import { defineWeights } from './watchweights.mjs';
 
 /** The bars: shares and counts a fit could move. Word lists are below, as constants (watchweights.mjs: lists change what a measure means). */
-export const scriptWeights = defineWeights('script', { minWords: 40, introShare: 0.15, repeatRun: 3 },
-  'the script arc read from subtitles: the fewest words for quarters, the intro share, a repeated-line run');
+export const scriptWeights = defineWeights('script', { minWords: 40, introShare: 0.15, repeatRun: 3, heldSec: 15, heldWordsPerSec: 1 },
+  'the script arc read from subtitles: the fewest words for quarters, the intro share, a repeated-line run, a line held too long');
 
 /** English function words left out of the content-word sets (new vocabulary, callbacks). */
 export const STOP = new Set(`the and you that was for are with his her they this have from one had not but what all were when there can
@@ -172,6 +176,42 @@ export function dropRepeats(cues, run) {
   return { cues: out, dropped };
 }
 
+/**
+ * Where a transcript is probably not what was said (PLAN R-191): the two
+ * marks speech-to-text leaves over music or silence.
+ *
+ *   loop   the same words in `repeatRun` (3) or more cues in a row.
+ *   held   one line up for longer than `heldSec` (15 s) at under
+ *          `heldWordsPerSec` (1) words a second. Speech runs at two to three,
+ *          so "Okay." across 28 s was not said across 28 s. The pace is asked
+ *          as well as the length because a file cut by paragraph has honest
+ *          cues of half a minute, full of words.
+ *
+ * Cues with no spoken words ("[music]") claim nothing and are passed over. A
+ * chorus can be a true loop, so every reader is told "may", never "is".
+ * Returns [{ kind, from, to, text, times }] in file order; nothing is removed.
+ * On Tears of Steel's first transcript: "I heard you." 11 times, 2:27 to 3:18,
+ * and six more; on its corrected one, two short lines held 30 and 28 s, which
+ * the correction had missed.
+ */
+export function transcriptDoubts(cues, w = scriptWeights()) {
+  const all = (cues ?? []).filter(c => c && Number.isFinite(c.from) && Number.isFinite(c.to));
+  const said = all.map(c => wordsOf(spokenText(c.text))), run = Math.max(2, w.repeatRun), out = [];
+  for (let i = 0, j; i < all.length; i = j) {
+    const key = said[i].join(' ');
+    for (j = i + 1; key && j < all.length && said[j].join(' ') === key; j++);
+    if (key && j - i >= run) { out.push({ kind: 'loop', from: all[i].from, to: all[j - 1].to, text: all[i].text, times: j - i }); continue; }
+    for (let k = i; k < j; k++) {
+      const len = all[k].to - all[k].from;
+      if (said[k].length && len > w.heldSec && said[k].length < w.heldWordsPerSec * len) out.push({ kind: 'held', from: all[k].from, to: all[k].to, text: all[k].text, times: 1 });
+    }
+  }
+  return out;
+}
+
+/** What a doubt is, in words: `the same line 15 times in a row`, `one line held 28 s`. */
+export const doubtWords = d => (d.kind === 'loop' ? `the same line ${d.times} times in a row` : `one line held ${Math.round(d.to - d.from)} s`);
+
 const count = (re, s) => (s.match(re) ?? []).length;
 const ttr = ws => (ws.length ? new Set(ws).size / ws.length : null);
 const keys = ws => new Set(ws.map(contentKey).filter(Boolean));
@@ -241,7 +281,8 @@ export function scriptArc(cues, { duration = null, weights = scriptWeights() } =
 /** design.json's `subtitles`: where the words came from, and the arc. */
 export function subtitlesRead(subs, { duration = null } = {}) {
   if (!subs?.cues) return null;
-  return { source: subs.source ?? null, arc: scriptArc(subs.cues, { duration }) };
+  const doubts = transcriptDoubts(subs.cues);
+  return { source: subs.source ?? null, arc: scriptArc(subs.cues, { duration }), ...(doubts.length ? { doubts } : {}) };
 }
 
 const pct = x => (x == null ? '–' : `${Math.round(x * 100)}%`);
@@ -250,9 +291,12 @@ const pct = x => (x == null ? '–' : `${Math.round(x * 100)}%`);
 export function scriptLines(sub) {
   const a = sub?.arc;
   if (!a) return [];
-  if (!a.words) return [`- script (${sub.source ?? 'subtitles'}): no spoken words in the file`];
+  const at = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const ds = sub.doubts ?? [];
+  const doubt = ds.length ? [`- the transcript may be wrong at ${ds.slice(0, 6).map(d => `${at(d.from)} to ${at(d.to)} (${doubtWords(d)})`).join(', ')}${ds.length > 6 ? `, and ${ds.length - 6} more` : ''}: speech-to-text does this over music or silence`] : [];
+  if (!a.words) return [`- script (${sub.source ?? 'subtitles'}): no spoken words in the file`, ...doubt];
   const rep = a.droppedRepeats ? `; ${a.droppedRepeats} repeated lines left out (a transcript's loop?)` : '';
   const fluff = a.introFluffHits ? `intro housekeeping: ${a.introFluff.map(f => `"${f}"`).join(', ')}` : 'no intro housekeeping';
-  if (a.q1Ttr == null) return [`- script (${sub.source ?? 'subtitles'}): ${a.words} words, ${a.totalWpm ?? '–'} a minute, too few for an arc; ${fluff}${rep}`];
-  return [`- script (${sub.source ?? 'subtitles'}): ${a.words} words, ${a.totalWpm} a minute, first word at ${a.firstWordSec} s; new words in Q2 ${pct(a.q2NewVocabRate)}, in Q3-Q4 ${pct(a.lateNewVocabRate)}; Q1's words back in Q4 ${pct(a.q1Q4CallbackRate)}; variety Q1-Q4 ${[a.q1Ttr, a.q2Ttr, a.q3Ttr, a.q4Ttr].map(x => x.toFixed(2)).join(' ')}; signposts ${a.signpostRatePer1k}, fillers ${a.fillerRatePer1k} per 1000 words; ${fluff}${rep}`];
+  if (a.q1Ttr == null) return [`- script (${sub.source ?? 'subtitles'}): ${a.words} words, ${a.totalWpm ?? '–'} a minute, too few for an arc; ${fluff}${rep}`, ...doubt];
+  return [`- script (${sub.source ?? 'subtitles'}): ${a.words} words, ${a.totalWpm} a minute, first word at ${a.firstWordSec} s; new words in Q2 ${pct(a.q2NewVocabRate)}, in Q3-Q4 ${pct(a.lateNewVocabRate)}; Q1's words back in Q4 ${pct(a.q1Q4CallbackRate)}; variety Q1-Q4 ${[a.q1Ttr, a.q2Ttr, a.q3Ttr, a.q4Ttr].map(x => x.toFixed(2)).join(' ')}; signposts ${a.signpostRatePer1k}, fillers ${a.fillerRatePer1k} per 1000 words; ${fluff}${rep}`, ...doubt];
 }

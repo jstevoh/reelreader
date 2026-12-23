@@ -102,6 +102,7 @@ Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 
 | `arc.motionDrop`, `arc.cutsDrop` | 0.5, 0.5 | A window with this share of the opening's motion, or of its cut rate, or less, is named. |
 | `arc.silenceRise` | 0.3 | A window whose silent share is this much (0 to 1) above the opening's is named. |
 | `arc.darker` | 0.6 | A window with this share of the opening's median brightness, or less, is named. |
+| `arc.rollGround`, `arc.rollMatch` | 0.6, 0.75 | A late window is an end-credit roll only with this share of the picture one flat ground, and its words matching half a second later, moved up, at this correlation. |
 
 ### `audio`: voice and music from the sound alone (`watchaudio.mjs`)
 
@@ -128,7 +129,9 @@ enough.
 | `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
-| `audio.shockDb` | 10 | A second louder than the one before by this many dB or more is a shock (`audioShockRatePm`, rises only). |
+| `audio.shockDb` | 10 | A second louder than the second before it by this many dB or more, wherever the pair falls, is a shock (`audioShockRatePm`, rises only). |
+| `audio.joltOverDb` | 6 | A shock that lands this many dB over the clip's usual second is a jolt, named with its time in the comfort line. |
+| `audio.lraWide`, `audio.peakDbtp` | 20, -1 | The comfort line names a loudness range over `lraWide` LU and a true peak over `peakDbtp` dBTP. |
 
 ### `cadence`: repeated, skipped and missing frames at the full frame rate (`watchcadence.mjs`)
 
@@ -146,6 +149,8 @@ Every frame is decoded at 64×36 grey; a hitch is one frame that breaks the film
 | `cadence.cutRatio`, `cadence.cutPct` | 6, 8 | A step over `cutRatio ×` the local one and over `cutPct` % is a cut, not a skip. |
 | `cadence.window` | 7 | The local step is the median over this many frames either side. |
 | `cadence.patternShare` | 0.2 | When repeats are this share of the judged frames, held pictures are the film's rhythm (30 fps in a 60 fps file), and only longer runs count. |
+| `cadence.holdSec`, `cadence.holdMaxSec` | 0.2, 1 | In a picture too slow to judge frame by frame, a stop of at least `holdSec` s and at most `holdMaxSec` s is a hold (longer is a freeze). |
+| `cadence.holdLow`, `cadence.holdSteady` | 0.25, 0.5 | ...where the change over `holdSec` falls under `holdLow ×` its usual, while each stretch either side keeps at least `holdSteady ×` it. |
 
 ### `camera`: camera moves (`watchcamera.mjs`)
 
@@ -443,6 +448,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `platform.loudness.peakDbtp` | -1 | True peaks over this may clip in the platform's encode. |
 | `platform.boxUnder` | 0.25 | A box (an overlay, a text) this share or more under the app's buttons or caption is named. |
 | `platform.clearShare` | 0.4 | Crowded when the clear middle holds under this share of its fair share of the picture's detail. |
+| `platform.textSec` | 1 | On-screen text up for less than this many seconds is not held against the safe zones. |
+| `platform.faceTime` | 0.25 | The main face counts as under the app when `boxUnder` of it is, in this share of the frames with a face. |
 
 ### `quality`: picture quality (`watchquality.mjs`)
 
@@ -455,6 +462,7 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.tapeLines`, `quality.tapeAcross`, `quality.tapeCells` | 300, 2.5, 0.3 | Tape lines are named in `## Footage` at this many short horizontal lines a megapixel, `tapeAcross` times as many as vertical ones, in `tapeCells` of the frame's 16 by 9 cells (R-179). |
 | `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
 | `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
+| `quality.darkShare`, `quality.blowShare` | 0.25, 0.25 | The comfort line under Picture quality names the dark, or the near white, from this share of samples. |
 
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
@@ -499,6 +507,7 @@ means and stay in the code.
 | `script.minWords` | 40 | Under this many words the quarters (type-token ratios, new words, callbacks) are null. |
 | `script.introShare` | 0.15 | Housekeeping phrases are counted in this first share of the words. |
 | `script.repeatRun` | 3 | A run of this many identical lines in a row (a transcript's loop) keeps its first. |
+| `script.heldSec`, `script.heldWordsPerSec` | 15, 1 | A line up longer than this many seconds, at fewer words a second than this, is flagged as a likely transcript error. |
 
 ### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
 

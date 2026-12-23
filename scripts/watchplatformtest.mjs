@@ -11,6 +11,12 @@
  *       480x854 soft; a burnt-in caption in the bottom tenth sits under every
  *       vertical app's caption, the same box in the middle under none; a 16:9
  *       clip's bottom caption, letterboxed in the middle of a phone, is clear.
+ *       A 1920x800 scope film fits YouTube, letterboxed at full width, and a
+ *       1280x534 one is small (R-189). The text read's pieces and the faces
+ *       are held against the same zones: captions low in the frame are
+ *       counted and quoted, a face low in most looks is named, and captions
+ *       mid-screen, a blink of text, a corner mark and a face that dips once
+ *       are clear (R-136).
  *   (b) end to end, two made 540x960 clips of 6 s with a test pattern on
  *       black and a 997 Hz tone (BS.1770: a full-scale 997 Hz sine reads
  *       -3.01 LUFS, so amplitude A reads -3.01 + 20 log10 A):
@@ -25,6 +31,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { platformRead, detailAcc, GX, GY } from './watchplatform.mjs';
 import { clipAudio } from './watchffmpeg.mjs';
@@ -75,6 +82,35 @@ const say = x => (x ? `${x.ok ? 'ok' : 'not ok'}: ${x.got}${x.note ? `; ${x.note
   check('(a) the same box in the middle: clear on all three', ['shorts', 'tiktok', 'reels'].every(p => C(capMid, p, 'safe zone').ok), say(C(capMid, 'tiktok', 'safe zone')));
   const wideCap = platformRead({ ...base, w: 1920, h: 1080, stored: '1920x1080', overlays: [{ x: 0.1, y: 0.86, w: 0.8, h: 0.08 }] });
   check('(a) a 16:9 clip\'s bottom caption, letterboxed mid-phone: clear on Reels', C(wideCap, 'reels', 'safe zone').ok, say(C(wideCap, 'reels', 'safe zone')));
+
+  // R-189: a scope film at its own size is not a fault; a small one is.
+  const scope = platformRead({ ...base, w: 1920, h: 800, stored: '1920x800' });
+  check('(a) 1920x800 on YouTube: fits, letterboxed at full width, nothing upscaled', scope.platforms.youtube.fits && C(scope, 'youtube', 'resolution').ok && /letterboxed, plays at full width/.test(C(scope, 'youtube', 'aspect').note), `${say(C(scope, 'youtube', 'aspect'))} | ${say(C(scope, 'youtube', 'resolution'))}`);
+  check('(a) ... and still the wrong shape for a phone', !C(scope, 'reels', 'aspect').ok && !C(scope, 'shorts', 'aspect').ok, say(C(scope, 'reels', 'aspect')));
+  const smallScope = platformRead({ ...base, w: 1280, h: 534, stored: '1280x534' });
+  check('(a) 1280x534: the shape is fine, the size is not', C(smallScope, 'youtube', 'aspect').ok && !C(smallScope, 'youtube', 'resolution').ok, say(C(smallScope, 'youtube', 'resolution')));
+  const narrow = platformRead({ ...base, w: 1280, h: 960, stored: '1280x960' });
+  check('(a) 4:3 on YouTube keeps its bars at the sides and its size fault', !C(narrow, 'youtube', 'aspect').ok && !C(narrow, 'youtube', 'resolution').ok, say(C(narrow, 'youtube', 'aspect')));
+
+  // R-136: the text read's pieces and the scale read's faces against the zones.
+  const cap = (from, y, extra = {}) => ({ x: 0.15, y, w: 0.6, h: 0.05, kind: 'caption', words: `line at ${from}`, from, seconds: 2, ...extra });
+  const V = ['shorts', 'tiktok', 'reels'];
+  const caps = platformRead({ ...base, textBoxes: [cap(0, 0.5), cap(2, 0.88), cap(4, 0.88)] });
+  check('(a) two captions of three in the bottom tenth: named, counted, with the words', V.every(p => !C(caps, p, 'safe zone').ok && /2 of 3 captions under the app's caption \(the most covered, at 0:02 "line at 2", 100%\)/.test(C(caps, p, 'safe zone').note)) && C(caps, 'reels', 'safe zone').textUnderUi === '2 of 3', say(C(caps, 'reels', 'safe zone')));
+  const clearCaps = platformRead({ ...base, textBoxes: [cap(0, 0.5), cap(2, 0.45), cap(4, 0.88, { seconds: 0.4 }), cap(5, 0.02, { kind: 'mark', x: 0.02, w: 0.1 })] });
+  check('(a) captions in the middle, a blink of one low and a corner mark: clear', V.every(p => C(clearCaps, p, 'safe zone').ok), say(C(clearCaps, 'shorts', 'safe zone')));
+  const twice = platformRead({ ...base, overlays: [{ x: 0.15, y: 0.88, w: 0.6, h: 0.05 }], textBoxes: [cap(2, 0.88)] });
+  check('(a) a burnt-in caption found by both reads is said once', !/still overlay/.test(C(twice, 'reels', 'safe zone').note) && /the caption under/.test(C(twice, 'reels', 'safe zone').note), say(C(twice, 'reels', 'safe zone')));
+  const wideCaps = platformRead({ ...base, w: 1920, h: 1080, stored: '1920x1080', textBoxes: [cap(2, 0.88)] });
+  check('(a) a 16:9 clip\'s low caption, letterboxed mid-phone: clear on Reels', C(wideCaps, 'reels', 'safe zone').ok, say(C(wideCaps, 'reels', 'safe zone')));
+  // The picture read was the middle of a file with bars top and bottom: its own bottom is mid-screen.
+  const barred = platformRead({ ...base, crop: { x: 0, y: 0.34, w: 1, h: 0.32 }, textBoxes: [cap(2, 0.88)] });
+  check('(a) a caption low in a picture whose bars were cut off sits mid-screen: clear', V.every(p => C(barred, p, 'safe zone').ok), say(C(barred, 'reels', 'safe zone')));
+  const face = (y, h = 0.2) => ({ x: 0.3, y, w: 0.35, h });
+  const lowFace = platformRead({ ...base, faceBoxes: [face(0.7), face(0.7), face(0.3)] });
+  check('(a) a face low in the frame in two of three looks: named', V.every(p => /the main face is .* under the app's caption in 67% of the frames with a face/.test(C(lowFace, p, 'safe zone').note)), say(C(lowFace, 'tiktok', 'safe zone')));
+  const midFace = platformRead({ ...base, faceBoxes: [...Array(9).fill(face(0.25)), face(0.7)] });
+  check('(a) a face in the upper middle that dips once in ten: clear', V.every(p => C(midFace, p, 'safe zone').ok) && C(midFace, 'reels', 'safe zone').faceUnderUi === 0.1, say(C(midFace, 'reels', 'safe zone')));
   const lowDetail = detailAcc(); lowDetail.n = 1;
   for (let gy = Math.floor(GY * 0.8); gy < GY; gy++) for (let gx = 0; gx < GX; gx++) lowDetail.grid[gy * GX + gx] = 1;
   const low = platformRead({ ...base, detail: lowDetail });
@@ -100,6 +136,18 @@ async function read(name, y, amp) {
   const out = path.join(dir, `${name}-out`);
   const r = await watchVideo(clip(name, y, amp), { out, rate: 4, frames: 12, quiet: true, liquid: false, report: false, faces: false, metricsOnly: true });
   return { r: r.platform, dj: JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8')).platform, summary: fs.readFileSync(path.join(out, 'summary.md'), 'utf8') };
+}
+// A face through the whole watch (R-136): the test portrait low in a vertical
+// frame, and in its upper middle, on a plain ground.
+for (const [name, y, clear] of [['low', 620, false], ['upper', 200, true]]) {
+  const file = path.join(dir, `face-${name}.webm`), out = path.join(dir, `face-${name}-out`);
+  const p = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=540x960:r=10:d=4', '-i', path.join(path.dirname(fileURLToPath(import.meta.url)), 'testdata', 'portrait.jpg'),
+    '-filter_complex', `[1:v]scale=-2:300[f];[0:v][f]overlay=(W-w)/2:${y}`, '-c:v', 'libvpx', '-b:v', '1M', file], { encoding: 'utf8' });
+  if (p.status !== 0) throw new Error(p.stderr);
+  const r = await watchVideo(file, { out, rate: 4, frames: 6, quiet: true, liquid: false, report: false, text: false, cadence: false, metricsOnly: true });
+  const z = C(r.platform, 'reels', 'safe zone');
+  check(`(b) a face ${name} in the frame: ${clear ? 'clear of the app' : 'named as under the caption'}`, clear ? z.faceUnderUi === 0 && !/main face/.test(z.note ?? '') : z.faceUnderUi === 1 && /the main face .* under the app's caption in 100%/.test(z.note), `${z.faceUnderUi}; ${z.note ?? ''}`);
+  check(`(b) ... and design.json's scale keeps no boxes`, !('boxes' in JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8')).scale));
 }
 if (!audio) check('(b) ffmpeg has a sound encoder for the clips', false, 'neither libvorbis nor libopus');
 else {

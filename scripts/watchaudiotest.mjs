@@ -66,7 +66,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fft, audioRead, audioLines, audioComfort, silentTrack } from './watchaudio.mjs';
+import { fft, audioRead, audioLines, audioComfort, comfortLines, silentTrack } from './watchaudio.mjs';
 import { measureLoudness } from './watchplatform.mjs';
 
 let total = 0, failed = 0;
@@ -237,6 +237,22 @@ let speechA;
   const step = audioComfort(toPcm(gen(12, (t, i) => sq(Math.floor(t / 2) % 2 ? -20 : -40)(t, i))));
   check('l: -40 and -20 dBFS by turns every 2 s: 3 rises in 12 s, 15 a minute, the drops not counted; spread 10 dB', step.audioShockRatePm === 15 && near(step.rmsStdDb, 10, 0.05), show(step));
   check('l: under two seconds: no shock rate and no spread', audioComfort(toPcm(gen(1.5, sq(-20)))).audioShockRatePm === null);
+  // R-213: a 12 dB step wherever it lands in the file's seconds. On whole
+  // seconds the one at 5.5 s read 9.3 and 2.7 dB: no shock.
+  const at = s => audioComfort(toPcm(gen(12, t => sq(t < s ? -32 : -20)(t, Math.round(t * SR)))));
+  const on = at(5), mid = at(5.5), rate = x => x.audioShockRatePm;
+  check('l: a 12 dB step at 5.0 s and at 5.5 s is one shock each', rate(on) === 5 && rate(mid) === 5, `${rate(on)} and ${rate(mid)} a minute`);
+  const swell = audioComfort(toPcm(gen(12, t => sq(-32 + 12 * Math.max(0, Math.min(1, (t - 3.5) / 4)))(t, Math.round(t * SR)))));
+  check('l: the same 12 dB over four seconds is a swell, no shock', rate(swell) === 0, show(swell));
+  // A jolt is a shock over the clip's own level: a sting is named, a talker
+  // going on after a pause is not, though both are rises.
+  const talk = gen(20, t => (t > 8 && t < 9.4 ? 0 : voice(t)));
+  const pause = audioComfort(toPcm(talk)), sting = audioComfort(toPcm(talk.map((x, i) => (i / SR > 14.4 && i / SR < 15.6 ? sq(-5)(0, i) : x))), { integrated: -20, truePeak: -5, lra: 6 }, undefined, 60);
+  check('l: a talk that stops for 1.4 s and goes on: a rise, no jolt', rate(pause) === 3 && pause.audioJolts.length === 0, show(pause));
+  check('l: a sting over the talk at 14.4 s, in a span from 1:00: one jolt at 1:14.4', sting.audioJolts.length === 1 && near(sting.audioJolts[0].t, 74.4, 0.15), show(sting));
+  const line = comfortLines(sting)[0], calm = comfortLines({ ebur128Lufs: -16, ebur128LraLu: 7, truePeakDbfs: -1.5, audioShockRatePm: 0, audioJolts: [] })[0], rough = comfortLines({ ebur128Lufs: -24, ebur128LraLu: 23, truePeakDbfs: 0.3, audioShockRatePm: 0, audioJolts: [] })[0];
+  check('l: the comfort line names the jolt and its time (R-212)', /1 sudden jump well over the usual level, at 1:14\.\d \(\+\d+ dB\)/.test(line) && !/wide range|may clip/.test(line), line);
+  check('l: it names nothing of an ordinary master, and a wide range and a hot peak where they are', /nothing to reach for/.test(calm) && /wide range.*over -1 dBTP/.test(rough) && comfortLines(null).length === 0, `${calm} | ${rough}`);
   const { findFfmpeg, watchVideo } = await import('./watch.mjs');
   const ff = findFfmpeg();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-comfort-'));
@@ -248,6 +264,7 @@ let speechA;
   const r = await watchVideo(film, { out: path.join(dir, 'o'), report: false, faces: false, quiet: true, liquid: false });
   const a = JSON.parse(fs.readFileSync(path.join(r.out, 'design.json'), 'utf8')).audio;
   check('l: design.json audio carries them, beside the voice read', near(a?.ebur128Lufs, -21.1, 0.3) && near(a.truePeakDbfs, -18.1, 0.3) && a.ebur128LraLu < 1 && a.audioShockRatePm === 0 && a.rmsStdDb < 0.5 && 'speechActiveShare' in a, show(a));
+  check('l: summary.md has the comfort line', /^- loudness comfort: -2[01]\.\d* LUFS, range [\d.]+ LU, true peak -1[78]/m.test(fs.readFileSync(path.join(r.out, 'summary.md'), 'utf8')), fs.readFileSync(path.join(r.out, 'summary.md'), 'utf8').match(/- loudness comfort.*/)?.[0] ?? 'none');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

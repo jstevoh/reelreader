@@ -88,9 +88,9 @@ import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
 import { hookRead, hookLines, hookOut, hookSection, hookWeights, hookTelemetry } from './watchhook.mjs';
 import { deadStretchRead, deadLines } from './watchdead.mjs';
-import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
+import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines, platformSection } from './watchplatform.mjs';
 import { endingRead } from './watchending.mjs';
-import { cadenceRead, cadenceLines } from './watchcadence.mjs';
+import { cadenceRead, cadenceLines, cadenceSection } from './watchcadence.mjs';
 import { textureRead, textureLines } from './watchtexture.mjs';
 import { wavesFile, wavesLines } from './watchwaves.mjs';
 import { blinkRead, blinkLines, blinkSection } from './watchblink.mjs';
@@ -113,8 +113,8 @@ import { textRead, textOut } from './watchtext.mjs';
 import { movementAcc, movementFrame, movementRead, movementOut, movementSection } from './watchmovement.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead, workWidthOf } from './watchstructure.mjs';
-import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread, dropoutRead } from './watchquality.mjs';
-import { audioRead, audioLines, audioComfort, silentTrack } from './watchaudio.mjs';
+import { qualityRead, qualityLines, qualityWeights, comfortRead, comfortLine, lumaSpread, dropoutRead } from './watchquality.mjs';
+import { audioRead, audioLines, audioComfort, comfortLines, silentTrack } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { checkSetup, command as fetchCommand, failureLines, isList, isYoutube, runFetch } from './watchfetch.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
@@ -780,21 +780,7 @@ async function watch() {
   // EBU R128 loudness, range and true peak: one ebur128 pass, for the
   // platform read and the audio read's comfort numbers (audioComfort).
   const ebu = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
-  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu) } : null;
-
-  // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
-  // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
-  // The shape is the stored size as a player shows it: turned by a phone's
-  // rotation flag, and stretched by a display aspect when the header has one
-  // (the decoded frames are cropped and scaled for the reads, so not those).
-  const platform = (() => {
-    let [sw, sh] = pr.stored.split('x').map(Number);
-    const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
-    let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
-    if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
-    const ln = ebu && { integrated: silent ? null : ebu.integrated, truePeak: ebu.truePeak };
-    return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [] });
-  })();
+  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu, undefined, opt.from) } : null;
 
   // Hard cuts. Motion alone cannot find them: liquid footage changes
   // smoothly however fast it moves, and a fast pour changes more every
@@ -1109,7 +1095,7 @@ async function watch() {
     try { texture = await textureRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
     catch (e) { texture = { error: String(e.message ?? e).split('\n')[0] }; }
   }
-  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
@@ -1186,6 +1172,22 @@ async function watch() {
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
+  // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
+  // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
+  // The shape is the stored size as a player shows it: turned by a phone's
+  // rotation flag, and stretched by a display aspect when the header has one
+  // (the decoded frames are cropped and scaled for the reads, so not those).
+  // After the text and scale reads: their boxes are held against the safe
+  // zones (R-136).
+  const platform = (() => {
+    let [sw, sh] = pr.stored.split('x').map(Number);
+    const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
+    let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
+    if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
+    const ln = ebu && { integrated: silent ? null : ebu.integrated, truePeak: ebu.truePeak };
+    return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [],
+      textBoxes: text && !text.error ? text.pieces.map(p => ({ ...p.box, kind: p.kind, words: p.words, from: p.from, seconds: p.seconds })) : [], faceBoxes: shotScale?.boxes ?? [], crop: c });
+  })();
   // Frame cadence: repeated, skipped and missing frames at the file's own
   // frame rate, which the samples above are too far apart to see (R-166,
   // scripts/watchcadence.mjs). Its own decode of every frame, small; like the
@@ -1309,6 +1311,7 @@ async function watch() {
       : silent ? `- sound: no sound; the track is silent (median ${silent.medianDb.toFixed(0)} dB, at most ${silent.peakDb.toFixed(0)}), so nothing is read from it`
       : loud ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB, too even or too short to hold the motion against` : '- sound: no audio track',
     ...audioLines(audio),
+    ...comfortLines(audio),
     ...deadLines(deadStretches, stamp),
     ...cadenceLines(cadence, stamp),
     ...blinkLines(blink),
@@ -1359,7 +1362,7 @@ async function watch() {
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, qualityWeights()), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), blinkSection(blink), slowSection(slow, rows, rate, opt.from)].filter(Boolean),
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), blinkSection(blink), slowSection(slow, rows, rate, opt.from), cadenceSection(cadence, opt.from), platformSection(platform)].filter(Boolean),
         sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
