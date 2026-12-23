@@ -1256,14 +1256,16 @@ async function watch() {
   // watched span: words cost nothing to read (R-210, scripts/watchscript.mjs).
   const subtitles = subtitlesRead(subs, { duration: pr.duration });
   // Story sheets: every shot's first, middle and last frame (R-72).
-  const sPicks = storyPicks(rows, shots);
+  // On the film's own frames, not the samples (R-187): the same decode, at another rate.
+  const sFps = Math.min(pr.fps ?? 30, 120);
+  const sPicks = storyPicks(rows, shots, { fps: sFps, from: opt.from, exact: shots.frameExact || cuts.length === dissolves.length });
   let storySheets = [];
   if (sPicks.length && !opt.metricsOnly) {
     const { tw: stw, th: sth } = storyTileSize(w, h);
     const ks = [...new Set(sPicks.map(p => p.k))].sort((a, b) => a - b);
     const sTiles = [];
     try {
-      await decode(`${pre}${sampleAt(rate)},select='${anyOf(ks.map(k => `eq(n,${k})`))}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
+      await decode(`${pre}${sampleAt(sFps)},select='${anyOf(ks.map(k => `eq(n,${k})`))}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
       storySheets = writeStorySheets({ picks: sPicks, tiles: sTiles, out, label, writePng });
     } catch { storySheets = []; }
   }

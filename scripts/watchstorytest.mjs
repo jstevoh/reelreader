@@ -145,6 +145,55 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     CRITIQUE_SECTIONS.every((s, i, a) => brief.indexOf(`## ${s.title} (`) > (i ? brief.indexOf(`## ${a[i - 1].title} (`) : 0)) && /no transcript: report no dialogue/.test(brief) && brief.includes('| 8 | 0:20.0 | 0:22.0 |'));
 }
 
+// ─── (g2) story sheets on the film's own frames (R-187) ─────────────────────
+{
+  // A long film's samples, half a second apart, and its 24 fps frames: shot 2 is 0.5 s (one
+  // sample), shot 3 is 1.2 s (two or three), shot 4 ends in a 1 s dissolve centred at 8.
+  const rows = Array.from({ length: 24 }, (_, k) => ({ t: k / 2, fade: k === 15 || k === 16 || k === 17 }));
+  const shots = { shots: [
+    { n: 1, start: 0, end: 3.25, startsWith: 'start' }, { n: 2, start: 3.25, end: 3.75, startsWith: 'cut' }, { n: 3, start: 3.75, end: 4.95, startsWith: 'cut' },
+    { n: 4, start: 4.95, end: 8, startsWith: 'cut' }, { n: 5, start: 8, end: 11.5, startsWith: 'dissolve' }, { n: 6, start: 11.5, end: 11.99, startsWith: 'cut' },
+  ] };
+  const old = storyPicks(rows, shots), p = storyPicks(rows, shots, { fps: 24 }), of = (q, n) => q.filter(x => x.shot === n);
+  check('(g2) every shot has its three pictures, where the samples left grey cells', shots.shots.slice(0, 5).every(s => of(p, s.n).map(x => x.role).join() === 'in,mid,out'),
+    `cells filled per shot: samples ${shots.shots.map(s => of(old, s.n).length)}, frames ${shots.shots.map(s => of(p, s.n).length)}`);
+  check('(g2) each picture is inside its own shot, the last a frame or more before the cut', p.every(x => { const s = shots.shots[x.shot - 1]; return x.t >= s.start - 1e-6 && x.t <= s.end - 1 / 24 + 1e-6; }), of(p, 3).map(x => x.t.toFixed(3)).join());
+  check('(g2) a shot that ends in a dissolve ends before the mix, and the next starts after it', of(old, 4).at(-1).t === 7.5 && of(p, 4).at(-1).t < 7 + 1e-6 && of(p, 5)[0].t >= 9 - 1e-6, `last of 4: samples ${of(old, 4).at(-1).t}, frames ${of(p, 4).at(-1).t.toFixed(2)}; first of 5 ${of(p, 5)[0].t.toFixed(2)}`);
+  check('(g2) nothing is asked for past the film\'s last known frame', p.every(x => x.t <= 11.5 + 1e-6));
+  const loose = storyPicks(rows, shots, { fps: 24, exact: false });
+  check('(g2) cuts known only to a sample keep a sample\'s distance from the end', of(loose, 1).at(-1).t <= 2.75 && of(loose, 3).at(-1).t <= 4.45, of(loose, 1).at(-1).t.toFixed(2));
+  const tiny = storyPicks(rows, { shots: [{ n: 1, start: 0, end: 2, startsWith: 'start' }, { n: 2, start: 2, end: 2 + 1 / 24, startsWith: 'cut' }, { n: 3, start: 2 + 1 / 24, end: 2 + 4 / 24, startsWith: 'cut' }, { n: 4, start: 2 + 4 / 24, end: 11, startsWith: 'cut' }] }, { fps: 24 });
+  check('(g2) a one-frame flash shows that frame, a three-frame shot all three', of(tiny, 2).map(x => x.k).join() === '48' && of(tiny, 3).map(x => x.k).join() === '49,50,51', JSON.stringify(tiny.slice(3, 7)));
+}
+{
+  // The same drawn: six flat-coloured shots (a moving square, so none is a frozen picture) of
+  // 0.6 to 2 s at two samples a second. Every cell must hold its own shot's colour.
+  const bin = findFfmpeg();
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'reelreader-storysheet-'));
+  const cols = [[200, 40, 40], [40, 180, 40], [50, 60, 210], [220, 200, 40], [200, 60, 200], [40, 190, 200]], lens = [2, 0.88, 1.12, 1.08, 1, 2];
+  const film = path.join(d, 'shots.mp4');
+  const src = cols.map((c, i) => `color=c=0x${c.map(v => v.toString(16).padStart(2, '0')).join('')}:s=320x180:r=25:d=${lens[i]}[c${i}];color=c=white:s=24x24:r=25:d=${lens[i]}[w${i}];[c${i}][w${i}]overlay=x=8+${40}*t:y=4[v${i}]`).join(';');
+  const mk = spawnSync(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex', `${src};${cols.map((_, i) => `[v${i}]`).join('')}concat=n=${cols.length}:v=1[o]`, '-map', '[o]', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '14', film], { encoding: 'utf8' });
+  if (mk.status !== 0) throw new Error(mk.stderr);
+  const out = path.join(d, 'out');
+  const r = await watchVideo(film, { out, rate: 2, frames: 6, quiet: true, faces: false, cadence: false, text: false, liquid: false });
+  const pngs = fs.readdirSync(out).filter(f => /^story-\d+\.png$/.test(f)).sort();
+  const cells = [];
+  let row = 0;
+  for (const f of pngs) {
+    const [W, H] = [fs.readFileSync(path.join(out, f)).readUInt32BE(16), fs.readFileSync(path.join(out, f)).readUInt32BE(20)];
+    const px = spawnSync(bin, ['-hide_banner', '-loglevel', 'error', '-i', path.join(out, f), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 28 }).stdout;
+    const { tw, th } = storyTileSize(320, 180);
+    for (let y = 0; y + th <= H; y += th + 4, row++) for (let c = 0; c < 3; c++) {
+      const i = ((y + Math.round(th * 0.75)) * W + c * (tw + 4) + (tw >> 1)) * 3, got = [px[i], px[i + 1], px[i + 2]];
+      const near = cols.map(q => Math.hypot(...q.map((v, j) => v - got[j])));
+      cells.push({ row, c, is: Math.min(...near) < 40 ? near.indexOf(Math.min(...near)) : 'grey' });
+    }
+  }
+  check('(g2) drawn: all eighteen cells hold their own shot, none grey, none the next shot\'s', r.shots.shots.length === 6 && cells.length === 18 && cells.every(x => x.is === x.row), `${r.shots.shots.length} shots; ${cells.map(x => x.is).join('')}`);
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 // ─── (g) story sheets ─────────────────────────────────────────────────────────
 {
   const rate = 10, rows = Array.from({ length: 60 }, (_, k) => ({ t: k / rate, fade: k >= 40 && k < 44 }));
@@ -210,6 +259,17 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
   const line = t => b.split('\n').find(l => l.startsWith(`- ## ${t} (`)) ?? '';
   check('(i) Judgment asks each suggested change for its why, its cost and its kind of claim', /says why/.test(line('Judgment')) && /costs/.test(line('Judgment')) && /measured .* seen .* hypothesis to test/.test(line('Judgment')), line('Judgment').slice(0, 120));
   check('(i) Form and style asks for the first-middle-last morph check on generated clips', /first, middle and last frame/.test(line('Form and style')) && /splits or merges/.test(line('Form and style')), line('Form and style').slice(-140));
+}
+
+// ─── (j) measures to check by eye ────────────────────────────────────────────
+// PLAN R-71: a critique took the camera read of a moving subject, and "no face", as facts.
+{
+  const shot = (n, scale, move) => ({ n, start: n - 1, end: n, length: 1, after: 'cut', scale, move });
+  const b = shots => storyBrief({ from: 0, end: 3, hasSound: false, sections: [], peak: null, calm: null, opening: null, best: null, speech: null, shots });
+  const both = b([shot(1, 'no face', 'static'), shot(2, 'close-up', 'tilt up and push in')]), none = b([shot(1, 'close-up', 'static'), shot(2, 'medium', 'not read'), shot(3, null, null)]), cam = b([shot(1, 'medium', 'pan right')]);
+  check('(j) a camera move and a shot with no size are marked to check on the sheet', /scale \(from faces; check on the sheet\) \| camera \(check on the sheet\) \|/.test(both) && /Check on the sheet before you say either as fact:\n- camera moves: .*\n- scale: /.test(both));
+  check('(j) nothing to check, nothing said', !/check on the sheet/i.test(none) && none.includes('| scale (from faces) | camera |'));
+  check('(j) only the camera when only the camera is in doubt', /before you say it as fact/.test(cam) && !/"no face"/.test(cam) && cam.includes('| scale (from faces) | camera (check on the sheet) |'));
 }
 
 // ─── (f) end to end ───────────────────────────────────────────────────────────

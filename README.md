@@ -227,7 +227,8 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 (`~/Library/Caches/reelreader` on a Mac, `~/.cache/reelreader` elsewhere, or
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
-with no face reads "wide, or no one in it". Where YuNet finds no face, a second small model
+with no face has no size: it reads "no face" and is left out of the close, medium and wide
+shares. A frame wider than 16:9 is sized as it plays, letterboxed on a 16:9 screen. Where YuNet finds no face, a second small model
 (Ultra-Light-Fast-Generic-Face-Detector, MIT licence, 1.6 MB, fetched and checked the same way;
 offline, `REELREADER_PROFILE_MODEL`) looks for a face turned away, in profile; a find counts
 only when its shot holds a person and a face is beside it a moment before or after, and the faces

@@ -467,28 +467,34 @@ misreads on liquid footage. In order within each group, groups in order.
   in `.scroll`, its two sentence columns wrap (`td.prose`): 1034 px at 1280. watchreporttest (j)
   fails any section table outside a scrolling box.
 
-- **R-46** shot scale counts a shot with no face found as wide. On the testset's
-  `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
-  74%), roughly the reverse of the clip: shot 2 (0:00.7, a medium close-up, face plain) reads "no
-  face", shot 6 (0:13.5, an extreme close-up behind flowers) and shot 7 (0:15.6, a top-down
-  medium) read wide. YuNet misses most cartoon faces. A shot with no face should be "unknown" and
-  left out of the close/medium/wide shares (R-20's learned scale model would then fill it).
-- **R-47** a shot that moves from wide to close is graded by its closest frame for all its
-  length: shot 3 opens wide (the character small by a tree) and ends close, reads "close-up" and
-  gives 26% of the running time to close. Grade by the time at each scale within the shot.
+- ~~**R-46**~~ shipped (2026-12-22): a shot with no face found is unknown, not wide. It is counted apart
+  (`counts.unknown`, `coarse: 'unknown'`) and left out of the close, medium and wide shares, which are
+  now of the time a face could be sized; `unknownShare` is the rest. The test set's `general-film.mp4`
+  (a cartoon the detector mostly misses): before "1 medium shot, 7 wide shots (medium 20%, wide 80%)",
+  after "1 medium shot", 7 with no size. The hook reads the opening's faces, not shot sizes, and the
+  batch and compare reads do not use them. R-20's learned scale model would size the unknown ones.
+- ~~**R-47**~~ shipped (2026-12-22): the running time at each size is counted by the frames looked at, not
+  given whole to the shot's one size, and a shot that ends at another size than it began says so ("shot
+  1 goes from full to close-up", in the summary, the story brief and the report). A made 8 s push in from
+  a face 8.5% of the height to 45% in its last two seconds: before wide 100%, after wide 75%, medium 13%,
+  close 13%. A face that hovers at a line (34 to 36%) is not a move. Frames before any face is found are
+  unknown, not the size that follows.
 - **R-48** camera moves call a large moving subject the camera: the same clip reads "2 handheld"
   in a CG film, and shots 3, 6 and 7 (the character walking into the lens, rising behind
   flowers, rolling on grass) read as tilt, push in and pull out with shake. Shot 8's pan right
   is right. Fit the camera to the background only (outside the largest moving region), or say
   "subject motion" when the fit holds only on the subject.
-- **R-49** the Overall contradicts itself on the same clip: "strongest at 0:06, about a third of
-  the way in", while the best moment is 0:08 to 0:20 (frame 0:17.9) and the intensity peak
-  0:17.5. "Rests longest at 0:09, for 4 s" runs across the 0:11.3 cut. "From start to end it
-  darkens" for a brightness of 0.68, 0.31 in the middle, 0.64 at the end (a dip, not a darkening).
-- **R-71 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
-  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
-  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
-  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
+- ~~**R-49**~~ shipped (2026-12-22): the Overall names the motion ("Its motion is strongest about a third of
+  the way in, at 0:06"), so it no longer reads as the best moment (12 s of motion, colour, light and
+  sound) or the intensity peak (cuts, motion and loudness), which are other measures at other times. A
+  rest already ended at a cut (R-180). The light and colour are read in sixths too: the test set's film
+  (0.68, 0.55, 0.53, 0.37, 0.41, 0.54) read "darkens", now "darkens to about 0:12 and then comes part of
+  the way back"; a one-way change still reads "darkens", a wobble under a step says nothing.
+- ~~**R-71**~~ shipped (2026-12-22): the story brief marks what a known gap still covers. When a clip has a
+  camera move its column is headed "check on the sheet" and a line above the table says a large moving
+  subject can read as one (R-48, R-174, open); when a shot has no size the scale column says the same.
+  A clip with neither says nothing. The list is `CHECK_ON_SHEET` in watchstory.mjs: take the camera's
+  entry out when R-48 and R-174 close.
 - R-9 follow-ups, found while building it: (a) whip pans: a smeared pair has no blocks to
   match and reads "not read"; a burst of unmatched pairs between two fast pans is the sign,
   for R-10. (b) Parallax would tell a dolly from a zoom and a truck from a pan (the near
@@ -586,10 +592,13 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   (0.14, 0, 0.86, 0.61) and the coloured panels behind TelevisionClip_480P-3c64's presenter. Groups
   of the clip in which the edge holds do not tell them from a game's HUD (at least 5 of 8 groups:
   70% of the board's edge points, 59% of a minimap's).
-- **R-180** (part shipped: a rest ends at a cut or a dissolve (made check: calm 10 to 22 s with a cut at 16 reads 6 s, not 12; spring-90s before "rests longest at 0:24, for 14 s" across the 0:24.3 dissolve, after 0:25 for 13 s). Open: the best moment and its frame in dark fog, not reproduced without TransNet's cuts) the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
-  near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
-  (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
-  23 s" runs across real cuts at 0:17 and 0:31.
+- ~~**R-180**~~ shipped (2026-12-22, the rest across a cut before it): the best moment is no longer the
+  weakest stretch. Each cut inside the 12 s cost 0.15 of a 0 to 1 score, so in a film that cuts every few
+  seconds a long quiet shot could win for having no cut. A cut now costs only past the number the clip's
+  usual window holds (or within a second of either end), and a window ranking under the clip's average is
+  taken only when there is no other. 200 made films cut every 3 s around one 14 s shot of dark fog: the
+  best moment reached into the fog in 21 before, 0 after. Its still is never a near-blank frame while the
+  window has another, and the reason says when sound or light is what lifts it.
 - **R-181** (part shipped: dark, low-contrast footage is stretched to full range before TransNet V2 (`stretchLevels`, only when the 1st to 99th percentile spans under 192 levels, gain at most 3): the five made 1 s dissolves between Spring shots, before 2 of 5 found and a false cut at 24.2 s, after 5 of 5 within 0.1 s of their centres, the 2 real cuts kept, no false one; the known-answer reel unchanged. Open: the Sintel montage read with the rules, the fade to black and back read as two dissolves) dissolves on dark animation: TransNet finds 2 of 5 made 1 s dissolves between Spring
   shots (4.5 and 20.5 s found; 8.5, 12.5 and 16.5 missed, the 8.5 one plainly visible as the girl
   fading into the trees). The made reels (R-84) had TransNet at 0.98; dark, low-contrast footage
@@ -631,19 +640,21 @@ LATER" at 0:42.5, the title at 1:07, "SIMULATION READY", "MEMORY OVERWRITE", "PL
 at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title cards 0:00 to
 0:08 called frozen pictures (R-176, shipped on main after 0.3.6: recheck on the next release).
 
-- **R-187** story sheets: grey cells and the next shot's frame. Every shot under about 1.5 s gets
-  a blank grey middle frame (shots 49, 72, 76, 77, 86, 107, 111 and 115), shot 108 (0.5 s, 8:03.5)
-  grey first and last frames, and the same shots read camera "not read". The last frame of a shot
-  is often the next shot's first (shots 4, 48, 70, 75, 85, 90, 123: e.g. shot 70 ends 6:04.5 on
-  the woman soldier, who is shot 71). The brief's reader sees the wrong picture for the shot's
-  end. Take the last frame a frame before the cut, and the middle of a short shot from its own
-  frames.
-- **R-188** shot scale reads one step too close on a 2.39:1 frame. Over-the-shoulder close-ups
-  on the bridge (shots 56 to 60, 68 and 70, a sharp face over a blurred shoulder) read "extreme
-  close-up"; shot 130 (9:12.9), a close-up with the hair and chin inside the frame, reads "face
-  99% of the frame's height". Face height over frame
-  height was set on 16:9 frames: a scope frame is 25% shorter for the same framing. Measure
-  against the width too, or the frame's 16:9 equivalent.
+- ~~**R-187**~~ shipped (2026-12-22): story sheets take their frames from the film's own, not from the
+  run's samples (two a second on a long film). Every shot of three frames or more has its three pictures,
+  the first and last 0.1 s inside it (`story.inset`), a dissolve at either end stepped past. Made shots at
+  two samples a second, 3.25, 0.5, 1.2, 3 and 3.5 s: before 3, 1, 2, 3, 3 cells filled, after 3 each; the
+  shot before a dissolve ended on a frame of the mix, now before it. Six drawn shots of 0.9 to 2 s:
+  all eighteen cells hold their own shot.
+- ~~**R-188**~~ shipped (2026-12-22): a frame wider than 16:9 is sized as it plays, letterboxed on a 16:9
+  screen (the face against 9/16 of the width), so a 2.39:1 file and the same film with its bars baked in
+  read alike: a made face at 68% of a 2.39:1 frame, before "extreme close-up", after "close-up", as the
+  letterboxed copy always read. The face's own share of the frame's height is still what is printed.
+  4:3, square and 9:16 are unchanged, measured by their height: the size says how much of a person the
+  frame shows, and a tall frame shows as many heads as its height holds. Anamorphic files use their shown
+  shape. A shot's face cut by the scope frame itself (over 81% of its height) is still an extreme
+  close-up. Not checked: the film this was seen on (bridge shots 56 to 70, and shot 130, whose face read 99%
+  of the height with the hair and chin in frame, which looks like a wrong box rather than a wrong scale).
 - **R-189** platform fit calls a scope film's own frame a fault: "resolution (1920x800; want
   1920x1080; under 1080 on the short side: upscaled by the app)" for YouTube. YouTube plays
   1920x800 letterboxed at full width; nothing is upscaled. Say "letterboxed, plays at full width"
@@ -657,9 +668,14 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   over a stretch with no speech: "I heard you" fifteen times, 2:27 to 3:18) went straight into
   the brief. Flag a run of the same line three or more times, and a line held over 15 s, as "the
   transcript may be wrong here".
-- **R-192** small wording faults: "camera: 68 of 124 shots move" in a run of 133 shots (the
-  camera read's own shot count, not said); "cuts read by TransNet V2 ... in 14113 frames (434 s)"
-  for a 588 s clip (R-183's line, recheck on the next release).
+- ~~**R-192**~~ shipped (2026-12-22): the camera line says when it could not read every shot: "68 of 124
+  shots it could read (of the run's 133) move". The TransNet line's 434 s was its reading time and says
+  so since R-183 ("14113 frames (588.0 s of video, read in 434 s)").
+- **R-366** TransNet's cut times drift on film rates. `decodeSmall` (watchtransnet.mjs) reads the frame
+  rate from ffmpeg's printed line, which rounds 24000/1001 to "23.98", and a cut's time is its frame over
+  that: frame 14,000 is put at 583.82 s and is at 583.92, 0.1 s or two frames early at ten minutes, 0.6 s at
+  an hour. Worked out from the arithmetic, not seen on a film. Take the times from the frames
+  (showinfo) or the rate as a fraction from ffprobe. The story sheets' 0.1 s inset covers ten minutes of it.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
@@ -1331,11 +1347,10 @@ spec of five bottlenecks, each checked against the code before it was taken:
   170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
   file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
   Linux, and (b) still holds the window arithmetic exact on an exact length.)
-- **R-251** the profile model's probes in a shot with no frontal face went from two of three to
-  two of two (3bdf099, for CI's timing on watchscaletest (g)). YuNet's own sampling (R-172, a
-  frame a second) is untouched, and the selfie, music video and cartoon read the same faces
-  (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
-  its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
+- ~~**R-251**~~ shipped (2026-12-22): two probes that must both hit did lose people. A made 10 s shot, turned
+  away for 6 s: before faces on screen 0%, after 60%. Over every place an unbroken stretch of a half to
+  three quarters of a 5 to 30 frame shot can sit, the two went on for 27%, the old two of three for 84%;
+  now, when the two disagree, the middle frame decides: 99%. A shot with no one in it still costs two.
 - **R-252** the owner's Mac runs all eight Mac test parts (two Node versions × four) at once,
   so a timed check there reads its machine's load: watchscaletest (g) read 9.1 s for 15 frames
   (0.61 s a frame, over the 0.6 limit) on main's push run for 0.4.0, and 3.2 s (0.21) when the

@@ -374,9 +374,9 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `overall.arc.settleMid` | 1.1 | Settles: the middle at most this × the first. |
 | `overall.arc.swellRatio` | 1.25 | Swells: the middle this × the higher end; dips: this × under the lower. |
 | `overall.surges`, `overall.steady` | 0.6, 0.25 | Smoothed motion's spread over its mean: over `surges` "in surges", under `steady` "steadily". |
-| `overall.peakOver`, `overall.peakWhole` | 1.8, 0.75 | The strongest moment is named past this × the median, where at least `peakWhole` of its window is read. |
+| `overall.peakOver`, `overall.peakWhole` | 1.8, 0.75 | The strongest motion is named past this × the median, where at least `peakWhole` of its window is read. |
 | `overall.restDiv`, `overall.restSec` | 3, 2 | The longest rest: under p90 / `restDiv`, at least `restSec` seconds. |
-| `overall.lumDrift`, `overall.colourDrift` | 0.08, 0.15 | First third to last: brightens or darkens past `lumDrift`, gains or loses colour past `colourDrift`. |
+| `overall.lumDrift`, `overall.colourDrift` | 0.08, 0.15 | First third to last: brightens or darkens past `lumDrift`, gains or loses colour past `colourDrift`; a return by as much says it came back. |
 | `overall.syncWith`, `overall.syncApart` | 0.4, 0.2 | Motion and music: "goes with" from `syncWith`, "its own time" under `syncApart`. |
 | `overall.peakMoved`, `overall.syncMoved` | 0.25, 0.2 | Between two reads: the peak moved this share of the film, the sync this much. |
 
@@ -485,6 +485,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `scale.faceShare` | 0.5 | A shot has a face when at least this share of its frames do. |
 | `scale.every`, `scale.maxFrames` | 1, 300 | Faces are looked for one frame every `every` seconds (at least three a shot), spread wider so a film never costs more than `maxFrames` detections (R-172). |
 | `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
+| `scale.wider` | 1.78 (16:9) | A frame wider than this shape (width over height) has its faces measured as it plays, letterboxed on a screen of this shape, not against its own shorter height (R-188). |
+| `scale.moveRatio` | 1.5 | A shot is said to go from one size to another when its first and last faces are in different sizes (close, medium, wide) and differ in height by at least this ratio (R-47). |
 
 ### `script`: the script's arc from subtitles (`watchscript.mjs`)
 
@@ -632,6 +634,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 |---|---|---|
 | `story.citeSlack` | 0.25 | A cited time may sit this many seconds past either end of the clip. |
 | `story.reach` | 0.2 | A one-shot clip's Synopsis must reach this share of the span from each end. |
+| `story.inset` | 0.1 | A story sheet's first and last frame of a shot are taken this many seconds inside it (less in a very short shot). |
 | `story.closer.longShots`, `story.closer.minShot`, `story.closer.apart` | 3, 2, 1 | Look-closer stills: the middles of the `longShots` longest shots of at least `minShot` seconds, kept `apart` seconds apart. |
 
 ### `structure`: edge profiles, the illustrated index, the cells' words (`watchstructure.mjs`)
