@@ -629,10 +629,17 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   floor out, as carried does (47v-5), or compare under the floor as held.
 - **47x-9** the overall read against itself: run two takes of one look and mark which sentences
   hold between takes, as 47x-2 did for the words. No check of its own yet.
-- **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
-  (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
-  every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
-  flips sign every few samples), each with a made bad take in the test set.
+- ~~**R-4 fault and jitter reads**~~ halo, seam and shake shipped (R-320, this PR), beside the freeze
+  and the whole-plate turn shipped before (`scripts/watchplate.mjs`, `watchplatetest.mjs`, 36 checks).
+  On made films the code had not been tuned on: a ring round every form read on 95% of the strong
+  edges, a join at 62.5% across read at 63%, a jitter read as a shake; nothing false on five other
+  made films or seven real clips. Open:
+  - **R-321** drained (the picture emptying to black or a flat field) is still not read.
+  - **R-322** a mirror join is looked for upright and level only, not at a slant; one symmetric form
+    in the middle of the frame could pass for one.
+  - **R-323** a seam feathered over more than about 2 px, a halo under 1 px or over 4% of the width,
+    and a shake during a quick pan are missed.
+  - **R-324** no real render with one of these faults has been read yet, only made ones.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
 - **R-75** the dark-field index reads a true dark-field picture as bright field when its rims

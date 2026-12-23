@@ -11,6 +11,13 @@ and says so. Rows gain `form` (% of the width, null when there is too little con
 stays, down to about 0.3% of the frame, is said with its time, colour, size and place, and kept in
 `design.json` as `arrivals`. New weights section `arrive`.
 
+**Faults of a liquid render** (PLAN R-320, `scripts/watchplate.mjs`): three more faults are named in
+the summary when they are there, and kept in `design.json` as `plate`: a **halo** (a ring of one
+width round nearly every form), a **seam** (a straight line that holds its place while the picture
+moves through it, or a mirror join) and a **shake** (the whole picture jittering, with its size and
+rate). Bubbles drawn as rings, letterbox bars, captions, a film's printed frame edge, a glide and a
+lamp's flicker are not faults and are not called one. New weights section `plate`.
+
 **Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
 command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
 A failed link is now named from everything yt-dlp said, warnings included, with the command that
