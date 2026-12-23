@@ -387,6 +387,18 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `pace.paceRatio` | 1.33 | A section is quick or slow when its average shot is this ratio off the clip's. |
 | `pace.curve.windowDiv`, `pace.curve.windowMinSec` | 10, 5 | The intensity curve's windows: a tenth of the span, 5 s at least. |
 
+### `people`: people (bodies) seen without a face (`watchpeople.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `people.on` | true | Runs the body detector on frames where no face was found (skipped in liquid mode, where liquid light shows trigger false bodies). `false` skips it. |
+| `people.minScore` | 0.55 | Person-class confidence bar (calibrated above every made liquid-like texture tested, max 0.481, while keeping the test profile image at 0.571). |
+| `people.nmsIou` | 0.45 | Non-maximum suppression overlap bar for person boxes. |
+| `people.personShare` | 0.5 | Share of a shot's frames that must hold a body to count bodies in that shot (and at least two frames where the shot has two or more). |
+| `people.from.extremeCloseUp`, `people.from.closeUp`, `people.from.mediumCloseUp`, `people.from.medium`, `people.from.full` | 0.96, 0.9, 0.7, 0.4, 0.2 | Body box height (a share of the frame's) where each shot size begins when no face is found. Under `full` is a long shot. |
+| `people.fullAspect` | 0.5 | Width-to-height ratio at or below which a body box is capped at `full` (standing bodies are about 0.3 to 0.45 wide for their height; the test profile image is 0.618, the test portrait is 0.770). |
+| `people.closeAspect` | 0.85 | Width-to-height ratio below which a body box is capped at `medium close-up` (head and shoulders alone are near 1 or wider; the test portrait pasted at face share 0.45 is 0.924). |
+
 ### `physics`: the rigid turn, the flow words, the gap steps, the technique guesses (`watchphysics.mjs`)
 
 The block match's own bars are how the flow is measured and stay in the code.

@@ -381,11 +381,19 @@ misreads on liquid footage. In order within each group, groups in order.
   fix for Shorts, 3 for TikTok, 4 for Reels, 2 for YouTube) and design.json has `platform`, but
   report.html has no such section and no word of it (grep for "Shorts" or "TikTok": 0 hits).
   A person reading the page never sees it. It needs a report section with a source label (R-79).
-- **R-160** people seen from behind read as "no one in it". The same sample's shot 13
-  (2:26.6–2:38.8) is a crowd and a man with a film camera, backs to the lens, filling the
-  foreground. Shot scale reads it "wide, no face found" and faces read 0% of the running time,
-  which is right for faces but wrong for people. A person (body) detector beside the face
-  detector would let shot scale and screen time count people whose faces are not shown.
+- ~~**R-160**~~ shipped (this PR): people seen from behind read as "no one in it"
+  (`scripts/watchpeople.mjs`). A body detector (NanoDet, Apache 2.0) runs on the frames with no
+  face. On eight clips kept back from the build: people found in 4 of 4 with people (0 of 4
+  before), none claimed in 4 of 4 empty scenes. It never feeds the liquid vote or the hook score,
+  which were set on faces. Left open:
+  - **R-340** a crowd is counted low: the launch crowd reads "up to 2 in a frame". The model sees
+    416 pixels, so small people are lost; tiles would find more, at more time.
+  - **R-341** it takes about half a second a frame in plain JavaScript, so a long clip with no
+    faces is slow. The cut model's WebAssembly kernel may help; not tried.
+  - **R-342** glowing round liquid scores up to 0.80 as a person, above a real one at 0.57, so the
+    read is skipped on liquid. With `--general` forced on a liquid show it can still claim people.
+  - **R-343** a body cut by the frame's edge cannot be sized by height alone; the box's shape only
+    caps it, so a near shot of a back can read a size too wide.
 - **R-161** a mounted camera shaken by what it films reads as handheld. The same sample's
   remote cameras on the launch tower (shots 1 to 12) are bolted down and shaken by the launch.
   reelreader calls 6 of 15 shots handheld. Shake that rises and falls with the picture's own

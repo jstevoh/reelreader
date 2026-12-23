@@ -26,6 +26,13 @@ twice moved, a move to no preference included (R-307).
 clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
 and the taste model does not learn from picks across them. Without the file nothing changes.
 
+**People with no face showing** (PLAN R-160, new module `scripts/watchpeople.mjs`): someone seen
+from behind no longer reads as "no one in it". A small body detector (NanoDet, Apache 2.0, 3.8 MB,
+fetched once) looks at the frames where no face is found. New `people` line in the summary, `people`
+beside the scale read in the numbers, and shots sized "from a body, no face showing". Not run on
+liquid footage. New weights section `people`; `REELREADER_PEOPLE_MODEL` for an offline copy. The
+hook's score does not change.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

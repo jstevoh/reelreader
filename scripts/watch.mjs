@@ -1134,7 +1134,7 @@ async function watch() {
   // missing model does, { error, lines }.
   let shotScale = null;
   if (opt.faces) {
-    try { shotScale = await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from, expressions: opt.expressions }); }
+    try { shotScale = await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from, expressions: opt.expressions, liquid }); }
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }

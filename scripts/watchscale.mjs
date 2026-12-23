@@ -100,6 +100,7 @@ import { anyOf } from './watchffmpeg.mjs';
 import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
 import { defineWeights } from './watchweights.mjs';
 import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
+import { bodyScaleOf, detectPeople, loadPeople, peopleLines, peopleRead, peopleWeights } from './watchpeople.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -360,31 +361,110 @@ function conv(x, w, b, at) {
 
 function maxPool(x, at) {
   const [, C, H, W] = x.shape, [kh, kw] = at.kernel_shape, [sh, sw] = at.strides ?? [kh, kw];
-  if ((at.pads ?? []).some(p => p) || at.ceil_mode) throw new Error('padded MaxPool not run here');
-  const OH = Math.floor((H - kh) / sh) + 1, OW = Math.floor((W - kw) / sw) + 1, y = T([1, C, OH, OW]);
+  const [pt, pl, pb, pr] = at.pads ?? [0, 0, 0, 0];
+  if (at.ceil_mode) throw new Error('MaxPool with ceil_mode not run here');
+  const OH = Math.floor((H + pt + pb - kh) / sh) + 1, OW = Math.floor((W + pl + pr - kw) / sw) + 1, y = T([1, C, OH, OW]);
+  // Out-of-bounds taps are skipped (ONNX MaxPool pads with -Infinity).
   for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) for (let ox = 0; ox < OW; ox++) {
     let m = -Infinity;
-    for (let ky = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++) m = Math.max(m, x.data[(c * H + oy * sh + ky) * W + ox * sw + kx]);
+    for (let ky = 0; ky < kh; ky++) {
+      const iy = oy * sh - pt + ky;
+      if (iy < 0 || iy >= H) continue;
+      for (let kx = 0; kx < kw; kx++) {
+        const ix = ox * sw - pl + kx;
+        if (ix < 0 || ix >= W) continue;
+        m = Math.max(m, x.data[(c * H + iy) * W + ix]);
+      }
+    }
     y.data[(c * OH + oy) * OW + ox] = m;
   }
   return y;
 }
 
-function resize(x, scales, at) {
-  if (at.mode !== 'nearest') throw new Error(`Resize mode ${at.mode} not run here`);
-  const [, C, H, W] = x.shape, fy = scales[2], fx = scales[3];
-  const OH = Math.floor(H * fy), OW = Math.floor(W * fx), y = T([1, C, OH, OW]);
-  // asymmetric coordinates, floor: output pixel o reads input floor(o / f).
-  for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) {
-    const iy = Math.min(H - 1, Math.floor(oy / fy));
-    for (let ox = 0; ox < OW; ox++) y.data[(c * OH + oy) * OW + ox] = x.data[(c * H + iy) * W + Math.min(W - 1, Math.floor(ox / fx))];
+function resize(x, scales, sizes, at) {
+  const [, C, H, W] = x.shape;
+  const OH = sizes?.length ? sizes[2] : Math.floor(H * scales[2]);
+  const OW = sizes?.length ? sizes[3] : Math.floor(W * scales[3]);
+  const y = T([1, C, OH, OW]);
+  if (at.mode === 'nearest') {
+    const fy = sizes?.length ? OH / H : scales[2], fx = sizes?.length ? OW / W : scales[3];
+    // asymmetric coordinates, floor: output pixel o reads input floor(o / f).
+    for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) {
+      const iy = Math.min(H - 1, Math.floor(oy / fy));
+      for (let ox = 0; ox < OW; ox++) y.data[(c * OH + oy) * OW + ox] = x.data[(c * H + iy) * W + Math.min(W - 1, Math.floor(ox / fx))];
+    }
+    return y;
   }
-  return y;
+  if (at.mode === 'linear') {
+    if (at.coordinate_transformation_mode && at.coordinate_transformation_mode !== 'pytorch_half_pixel') {
+      throw new Error(`Resize coordinate_transformation_mode ${at.coordinate_transformation_mode} not run here`);
+    }
+    // Bilinear Resize with pytorch_half_pixel coordinates (used by NanoDet's
+    // feature pyramid, watchpeople.mjs): output pixel o maps to
+    // (o + 0.5) * (in / out) - 0.5, clamped to [0, in - 1].
+    const ys = new Float32Array(OH), y0s = new Int32Array(OH), y1s = new Int32Array(OH);
+    const xs = new Float32Array(OW), x0s = new Int32Array(OW), x1s = new Int32Array(OW);
+    for (let oy = 0; oy < OH; oy++) {
+      const v = OH > 1 ? Math.max(0, Math.min(H - 1, (oy + 0.5) * (H / OH) - 0.5)) : 0;
+      const i0 = Math.floor(v); y0s[oy] = i0; y1s[oy] = Math.min(H - 1, i0 + 1); ys[oy] = v - i0;
+    }
+    for (let ox = 0; ox < OW; ox++) {
+      const v = OW > 1 ? Math.max(0, Math.min(W - 1, (ox + 0.5) * (W / OW) - 0.5)) : 0;
+      const i0 = Math.floor(v); x0s[ox] = i0; x1s[ox] = Math.min(W - 1, i0 + 1); xs[ox] = v - i0;
+    }
+    const X = x.data, Y = y.data;
+    for (let c = 0; c < C; c++) {
+      const cin = c * H * W, cout = c * OH * OW;
+      for (let oy = 0; oy < OH; oy++) {
+        const r0 = cin + y0s[oy] * W, r1 = cin + y1s[oy] * W, fy = ys[oy], orow = cout + oy * OW;
+        for (let ox = 0; ox < OW; ox++) {
+          const x0 = x0s[ox], x1 = x1s[ox], fx = xs[ox];
+          Y[orow + ox] = (X[r0 + x0] * (1 - fx) + X[r0 + x1] * fx) * (1 - fy) + (X[r1 + x0] * (1 - fx) + X[r1 + x1] * fx) * fy;
+        }
+      }
+    }
+    return y;
+  }
+  throw new Error(`Resize mode ${at.mode} not run here`);
+}
+
+/** Split tensor `x` along `axis` into pieces of lengths `sizes` (used by NanoDet). */
+function split(x, axis, sizes) {
+  const s = x.shape, ax = axis < 0 ? axis + s.length : axis;
+  const outer = s.slice(0, ax).reduce((p, v) => p * v, 1);
+  const inner = s.slice(ax + 1).reduce((p, v) => p * v, 1);
+  const outs = sizes.map(sz => { const ns = [...s]; ns[ax] = sz; return T(ns); });
+  const X = x.data;
+  let src = 0;
+  for (let o = 0; o < outer; o++) {
+    for (let k = 0; k < sizes.length; k++) {
+      const n = sizes[k] * inner;
+      outs[k].data.set(X.subarray(src, src + n), o * n);
+      src += n;
+    }
+  }
+  return outs;
 }
 
 function transpose(x, perm) {
   const s = x.shape, ns = perm.map(p => s[p]), y = T(ns), n = s.length;
   const st = new Array(n); st[n - 1] = 1; for (let i = n - 2; i >= 0; i--) st[i] = st[i + 1] * s[i + 1];
+  // When trailing axes keep their original order (as in channel shuffle
+  // [0, 2, 1, 3, 4], which NanoDet runs 16 times), copy whole contiguous runs
+  // instead of one float at a time.
+  let tail = n;
+  while (tail > 0 && perm[tail - 1] === tail - 1) tail--;
+  const block = tail < n ? ns.slice(tail).reduce((a, b) => a * b, 1) : 1;
+  if (block > 1 && tail > 0) {
+    const outer = y.data.length / block, idx = new Array(tail).fill(0);
+    const X = x.data, Y = y.data;
+    for (let o = 0; o < outer; o++) {
+      let src = 0; for (let i = 0; i < tail; i++) src += idx[i] * st[perm[i]];
+      Y.set(X.subarray(src, src + block), o * block);
+      for (let i = tail - 1; i >= 0; i--) { if (++idx[i] < ns[i]) break; idx[i] = 0; }
+    }
+    return y;
+  }
   const idx = new Array(n).fill(0);
   for (let o = 0; o < y.data.length; o++) {
     let src = 0; for (let i = 0; i < n; i++) src += idx[i] * st[perm[i]];
@@ -446,7 +526,7 @@ export function runOnnx(g, input) {
   const env = new Map([[g.inputs.find(n => !g.init.has(n)), input]]);
   const get = n => env.get(n) ?? (g.init.has(n) ? asTensor(g.init.get(n)) : undefined);
   for (const nd of g.nodes) {
-    const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
+    const [a, b, c, d] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
     let y;
     switch (nd.op) {
       case 'Conv': {
@@ -456,6 +536,7 @@ export function runOnnx(g, input) {
         break;
       }
       case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
+      case 'LeakyRelu': { const al = at.alpha ?? 0.01; y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] >= 0 ? A[i] : al * A[i]; break; }
       case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
       // Add, Sub, Mul and Div of two tensors the same size, or of a tensor
       // and one number (the profile model's box decoding ends in these).
@@ -464,7 +545,14 @@ export function runOnnx(g, input) {
       case 'Mul': y = binary(a, b, (p, q) => p * q); break;
       case 'Div': y = binary(a, b, (p, q) => p / q); break;
       case 'MaxPool': y = maxPool(a, at); break;
-      case 'Resize': y = resize(a, Array.from(c.data), at); break;
+      case 'Resize': y = resize(a, c?.data?.length ? Array.from(c.data) : null, d?.data?.length ? Array.from(d.data) : null, at); break;
+      case 'Split': {
+        const ax = at.axis ?? 0, norm = ax < 0 ? ax + a.shape.length : ax;
+        const sizes = at.split?.length ? at.split : Array(nd.outputs.length).fill(a.shape[norm] / nd.outputs.length);
+        const outs = split(a, norm, sizes);
+        nd.outputs.forEach((name, k) => env.set(name, outs[k]));
+        continue;
+      }
       case 'Transpose': y = transpose(a, at.perm); break;
       // PRelu, Flatten and Gemm are the expression model's (watchfaces.mjs:
       // MobileFaceNet, a per-channel PRelu after most Convs and one Gemm at
@@ -674,7 +762,7 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
  * decode the picture again. Returns the summary { counts, closest, widest,
  * lines } or, with no detector to be had, { error, lines }.
  */
-export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, profile = null, expressions = false, exprModel = null }) {
+export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, profile = null, people = null, expressions = false, exprModel = null, liquid = false }) {
   const t0 = Date.now();
   let g = detector;
   if (!g) {
@@ -695,6 +783,14 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // the config) the read goes on with YuNet alone and says so.
   let prof = null, profError = null;
   if (profileWeights().on) { try { prof = profile ?? await loadProfile({ env }); } catch (e) { profError = e.message; } }
+  // The body detector (watchpeople.mjs, R-160), for people seen from behind
+  // or turned away where no face is found. Not run on liquid footage (real
+  // liquid light shows mistake glowing round forms for bodies; design.json
+  // records why). Offline or turned off means one line saying why, never a
+  // lost watch.
+  let ppl = null, pplError = null;
+  const pplSkip = liquid ? 'liquid footage: the body detector is not run on liquid light shows, where it mistakes glowing round forms for bodies' : null;
+  if (!liquid && peopleWeights().on) { try { ppl = people ?? await loadPeople({ env }); } catch (e) { pplError = e.message; } }
   const shotAt = t => list.findIndex(s => t >= s.start - 1e-6 && t < s.start + s.length);
   let k = 0;
   const perShot = [];
@@ -716,15 +812,60 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const all = [...new Set(frames.filter(Boolean))];
   const tp = Date.now(), profRuns = prof ? profilePass(prof, all) : 0, profSec = (Date.now() - tp) / 1000;
   const unconfirmed = prof ? confirmProfiles(all, { share: scaleWeights().faceShare }) : 0;
+  // Run the body detector only on frames where no face was found (a face is a
+  // person already), so a talking-head clip pays no extra inference time.
+  const tb = Date.now();
+  let pplRuns = 0;
+  if (ppl) {
+    for (const f of all) {
+      if (f.faces?.length) continue;
+      if (f.people === undefined) { f.people = detectPeople(ppl, f.px, f.W, f.H); pplRuns++; }
+    }
+  }
+  const pplSec = (Date.now() - tb) / 1000;
+  const pplSum = ppl
+    ? { ...peopleRead(list, perShot), runs: pplRuns, seconds: pplSec }
+    : pplSkip
+      ? { skipped: pplSkip }
+      : { error: pplError ?? 'turned off (weights.people.on)' };
   for (let s = 0; s < list.length; s++) {
     const ff_ = perShot[s];
     if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
     const found = ff_.map(f => f.faces);
     const r = shotScaleFrom(found, ff_[0].H);
-    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
+    // By shot number: a shot with no decoded frame has no row, so an index would slip.
+    const ps = ppl ? pplSum.perShot.find(p => p.n === list[s].n) ?? null : null;
+    if (r.name === 'no face' && ps?.body != null) {
+      const bs = bodyScaleOf(ps.body, ps.bodyAspect);
+      Object.assign(list[s], {
+        scale: `${bs.name}, from a body, no face showing`,
+        coarse: bs.coarse,
+        scaleFrom: 'body',
+        face: null,
+        faces: 0,
+        faceIn: found.filter(x => x.length).length / found.length,
+        body: ps.body,
+        bodyAspect: ps.bodyAspect,
+        peopleCount: ps.peopleCount,
+        seenFromBehind: ps.seenFromBehind,
+      });
+    } else {
+      Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
+      if (ps) Object.assign(list[s], { body: ps.body, bodyAspect: ps.bodyAspect, peopleCount: ps.peopleCount, seenFromBehind: ps.seenFromBehind });
+    }
   }
   const openFaces = of.map(f => f.faces);
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
+  if (ppl && of.length) {
+    const openBodyHits = of.filter(f => !f.faces?.length && f.people?.length);
+    const openBar = peopleWeights().personShare;
+    const openNeed = openBar <= 0 ? 0 : Math.max(of.length >= 2 ? 2 : 1, Math.ceil(of.length * openBar));
+    if (openBodyHits.length > 0 && openBodyHits.length >= openNeed) {
+      opening.hasPerson = true;
+      opening.personCount = Math.max(...of.map(f => Math.max(f.faces?.length ?? 0, f.people?.length ?? 0)));
+      opening.maxBodyHeight = Math.max(...openBodyHits.flatMap(f => f.people.map(p => p.h / f.H)));
+    }
+  }
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
   if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (q.h > p.h ? q : p)).kps)?.toward).length / of.length;
@@ -735,7 +876,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
   faces.profile = prof ? { runs: profRuns, seconds: profSec, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
   const sum = scaleSummary(list, opening);
-  return { ...sum, faces, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
+  return { ...sum, faces, people: pplSum, lines: [...sum.lines, ...faceLines(faces), ...peopleLines(pplSum)], seconds: (Date.now() - t0) / 1000 };
 }
 
 /**
@@ -788,11 +929,21 @@ export function scaleSummary(list, opening = null) {
   const counts = { close: 0, medium: 0, wide: 0 }, byName = {};
   for (const s of graded) { counts[s.coarse]++; byName[s.scale] = (byName[s.scale] ?? 0) + 1; }
   const withFace = graded.filter(s => s.face);
-  const closest = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
+  const fromBody = graded.filter(s => s.scaleFrom === 'body');
+  const closestFace = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
+  const closestBody = !closestFace && fromBody.length ? fromBody.reduce((a, b) => ((b.body ?? 0) > (a.body ?? 0) ? b : a)) : null;
   const total = graded.reduce((a, s) => a + s.length, 0) || 1;
   const timeShare = c => graded.filter(s => s.coarse === c).reduce((a, s) => a + s.length, 0) / total;
-  const res = { counts, byName, closest: closest && { n: closest.n, start: closest.start, face: closest.face, scale: closest.scale },
-    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, noFace: byName['no face'] ?? 0, graded: graded.length,
+  const res = { counts, byName,
+    closest: closestFace
+      ? { n: closestFace.n, start: closestFace.start, face: closestFace.face, scale: closestFace.scale }
+      : closestBody
+        ? { n: closestBody.n, start: closestBody.start, face: null, body: closestBody.body, scale: closestBody.scale, scaleFrom: 'body' }
+        : null,
+    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') },
+    noFace: byName['no face'] ?? 0,
+    ...(fromBody.length ? { fromBody: fromBody.length } : {}),
+    graded: graded.length,
     // Of the shots with no size, those where the detector did find a face,
     // in fewer than half the frames looked at (scaleWeights().faceShare):
     // "no face found" was said of them too, beside a face line that counted
@@ -805,6 +956,10 @@ export function scaleSummary(list, opening = null) {
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const pct = v => `${Math.round(v * 100)}%`;
+const scalePhrase = scale => {
+  const s = scale.replace(/^(full|long)(?=$|,)/, '$1 shot');
+  return `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;
+};
 
 /** The summary's line for the scale read. */
 export function scaleLines(r) {
@@ -817,8 +972,13 @@ export function scaleLines(r) {
   const some = r.someFace ?? 0, nobody = r.noFace - some;
   const none = (nobody > 0 ? `; ${nobody} of the wide ${nobody > 1 ? 'have' : 'has'} no face found (wide, or no one in it; an extreme close-up cut by the frame can read so too)` : '')
     + (some > 0 ? `; ${some} ${some > 1 ? 'shots have' : 'shot has'} a face in under half of ${some > 1 ? 'their' : 'its'} frames, too seldom to size the shot by` : '');
-  const closest = r.closest ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, a ${r.closest.scale} (face ${pct(r.closest.face)} of the frame's height)` : '';
-  return [`- shot scale (from faces): ${n === 1 ? 'one shot, ' : ''}${bits} (${time})${closest}${none}`];
+  const closest = r.closest
+    ? (r.closest.scaleFrom === 'body'
+      ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (body ${pct(r.closest.body)} of the frame's height)`
+      : `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (face ${pct(r.closest.face)} of the frame's height)`)
+    : '';
+  const how = r.fromBody ? `from faces; ${r.fromBody} from a body, no face showing` : 'from faces';
+  return [`- shot scale (${how}): ${n === 1 ? 'one shot, ' : ''}${bits} (${time})${closest}${none}`];
 }
 
 /** For design.json. */
