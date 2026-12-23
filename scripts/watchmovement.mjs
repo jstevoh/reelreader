@@ -50,6 +50,7 @@
  *    an edited film gets its new things for nothing.
  */
 import { similarityFit } from './watchcamera.mjs';
+import { handRead, handClause } from './watchhand.mjs';
 import { esc } from './watchreport.mjs';
 import { defineWeights } from './watchweights.mjs';
 
@@ -148,7 +149,7 @@ export function splitField(all, { blocks, aspect, step, dt = 1 }, w = movementWe
   const sp = own.map(v => Math.hypot(v.u, v.w));
   let su = 0, sw = 0, sum = 0;
   own.forEach((v, i) => { su += v.u; sw += v.w; sum += sp[i]; });
-  return { glide: isCamera ? glide : 0, rigid, own, speed: quant(sp, 0.5) ?? 0, fast: quant(sp, 0.9) ?? 0, alive: sp.filter(x => x >= w.moving).length / Math.max(1, blocks),
+  return { glide: isCamera ? glide : 0, rigid, fit: isCamera ? fit : null, dt, own, speed: quant(sp, 0.5) ?? 0, fast: quant(sp, 0.9) ?? 0, alive: sp.filter(x => x >= w.moving).length / Math.max(1, blocks),
     oneWay: sum > 0 ? Math.hypot(su, sw) / sum : null, followed: vs.length / Math.max(1, blocks) };
 }
 
@@ -227,7 +228,7 @@ export function arrivals(grids, { rate, cut = [], skip = [], from = 0 }, a = mov
 const longest = (events, from, to) => { let at = from, best = 0; for (const e of events) { best = Math.max(best, e.from - at); at = Math.max(at, e.to); } return Math.max(best, to - at); };
 
 /** The read. `acc.fields` is `[{ k, vs }]`; `cut[k]` sample k starts a shot, `skip[k]` a title or a freeze. */
-export function movementRead(acc, { rate, W, H, cut = [], skip = [], from = 0, what = 'the liquid' }, w = movementWeights()) {
+export function movementRead(acc, { rate, W, H, cut = [], skip = [], from = 0, what = 'the liquid', frames = null, mask = null }, w = movementWeights()) {
   const hw = W >> 1, hh = H >> 1, nx = Math.floor(hw / 8) - 2, ny = Math.floor(hh / 8) - 2, blocks = Math.max(1, nx * ny), step = 800 / hw, aspect = H / W;
   // Over a second a quick flow leaves the search or tears its blocks apart, over a
   // quarter it can be followed; a slow one needs the second, or the codec's
@@ -258,10 +259,11 @@ export function movementRead(acc, { rate, W, H, cut = [], skip = [], from = 0, w
   const sp = F.map(f => Math.log2(f.speed + 0.25)), half = Math.max(1, Math.round(1 / Math.max(1e-6, F[1].t - F[0].t) / 2));
   const soft = sp.map((_, i) => mean(sp.slice(Math.max(0, i - half), i + half + 1)));
   const gliding = F.filter(f => f.glide > 0);
+  const mover = gliding.length / F.length >= 0.05 ? handRead({ fields: F, quick, frames, grids: acc.grids, mask, rate, W, H, cut, skip, what }) : null;
   const out = {
     liquid: { followed: quant(F.map(f => f.followed), 0.5), speed: quant(F.map(f => f.speed), 0.5), fast: quant(F.map(f => f.fast), 0.5), alive: quant(F.map(f => f.alive), 0.5), swirl: quant(swirl, 0.5), oneWay: quant(F.map(f => f.oneWay), 0.5), steady: quant(steady, 0.5), breath: quant(soft, 0.9) - quant(soft, 0.1) },
     camera: { glideShare: gliding.length / F.length, glide: gliding.length ? quant(gliding.map(f => f.glide), 0.5) : 0, rigid: quant(F.map(f => f.rigid), 0.5) },
-    arrivals: a, what, series: F.map(f => ({ t: f.t, liquid: f.speed, camera: f.glide })),
+    mover, arrivals: a, what, series: F.map(f => ({ t: f.t, liquid: f.speed, camera: f.glide })),
   };
   out.lines = movementLines(out, w);
   return out;
@@ -282,7 +284,7 @@ export function movementLines(r, w = movementWeights()) {
     if (L.steady != null) how.push(`${band(L.steady, W.steady, ['always changing its course', 'changing its course slowly', 'a standing current'])} (${L.steady.toFixed(2)} like itself ${w.steadySec} s on)`);
     if (L.breath != null) how.push(`${band(L.breath, W.breath, ['an even pace', 'some rise and fall', 'it surges and rests'])} (${f1(L.breath)} doublings)`);
     out.push(`- how it flows: ${how.join('; ')}`);
-    out.push(`- camera or ${it.replace(/^the /, '')}: ${C.glideShare < 0.05 ? `${it}; the whole picture does not glide` : `the whole picture glides ${pct(C.glideShare)} of the time at ${f1(C.glide)}% of the width a second (a camera, or the plate itself moved), its own part ${f1(L.speed)}`}`);
+    out.push(`- camera or ${it.replace(/^the /, '')}: ${C.glideShare < 0.05 ? `${it}; the whole picture does not glide` : `the whole picture glides ${pct(C.glideShare)} of the time at ${f1(C.glide)}% of the width a second (${handClause(r.mover)}), its own part ${f1(L.speed)}`}`);
   }
   if (a) {
     const own = a.events.filter(e => !e.cut);

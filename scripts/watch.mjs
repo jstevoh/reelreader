@@ -1033,7 +1033,6 @@ async function watch() {
   // Plate fault reads (PLAN R-4: halo, hard seam, shaking plate), reusing
   // stills, Pass 1's seam accumulator and phys.frames with no extra decode.
   const plateRes = plateRead(plate, { stills: qStills, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), mask, W: w, H: h });
-  phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
     for (const k of ['edgeWidth', 'scaleX', 'scaleY', 'forms']) {
@@ -1191,7 +1190,8 @@ async function watch() {
   arrive.frames.length = 0;
   // How the liquid flows, whether the camera is doing it, and how often something
   // new appears (R-300, scripts/watchmovement.mjs), on the physics read's own fields.
-  const movement = movementRead(move, { rate, W: w, H: h, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), from: opt.from, what: liquid ? 'the liquid' : 'the subject' });
+  const movement = movementRead(move, { rate, W: w, H: h, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), from: opt.from, what: liquid ? 'the liquid' : 'the subject', frames: phys.frames, mask });
+  phys.frames.length = 0;
   // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
   const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
   // The evidence a critique is written from and checked against, and the brief (R-69).

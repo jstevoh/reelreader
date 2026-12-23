@@ -188,8 +188,18 @@ misreads on liquid footage. In order within each group, groups in order.
   - **R-303** a quick boil under a flickering lamp cannot be followed by matching blocks (4 to 6% of
     the frame on one real show, 14 to 32% on two more). Following it needs every frame, or a
     trained flow model.
-  - **R-304** a plate slid or turned by hand reads as a glide: one rigid motion looks the same
-    whoever makes it. An arrival smaller than a cell (4% of the width) is not seen.
+  - ~~**R-304** a plate slid or turned by hand reads as a glide~~ shipped (this PR,
+    `scripts/watchhand.mjs`): the camera line says the plate likely moved when an off-centre light or
+    a border holds still while the picture slides under it, or the liquid carries on after the plate
+    stops. Otherwise it says it cannot tell, and why. It never says it was the camera: a plate with
+    its own shading, slid by hand, is the same picture as a camera passing over a lit one. A
+    camera's own dark corners read as a fixed lamp at first (12 of 12 made glides called the plate),
+    so a centred, even falloff proves nothing (now 0 of 18). Small arrivals are R-328.
+    - **R-334** made pictures only: none of the five real clips read had a whole-picture glide, so
+      no real hand-moved plate has been read yet.
+    - **R-335** a lamp fixed to the camera but well off its centre reads as a lamp in the room, so a
+      handheld glide with one could be called the plate.
+    - **R-336** a lamp off centre only across the slide, not along it, is missed (cannot tell).
 - ~~**R-301**~~ shipped (this PR): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
   docs/taste.md), a Gaussian process on one person's picks over the movement read and a video
   model's fingerprint of each clip (V-JEPA 2 ViT-L, MIT; DINOv2 base, Apache 2.0, for the look).

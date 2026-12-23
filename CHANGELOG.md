@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**A plate moved by hand** (PLAN R-304, `scripts/watchhand.mjs`): when the whole picture glides, the
+camera line now says the plate likely moved if a fixed light, a fixed border or the liquid's own
+carry-on shows it, and otherwise says it cannot tell and why. It never claims the camera moved, since
+the picture cannot prove that. Kept in `design.json` as `movement.mover`. New weights section `hand`.
+
 **Focus layers that count depth** (PLAN 47q-3): the structure read measures blur at each edge, so a
 sharp layer in front of a blurred one reads as two layers, and soft forms, shaded drops and grain on
 one plane read as one. Several stills are read one at a time, so two shots of different sharpness are

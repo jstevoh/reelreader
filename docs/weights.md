@@ -336,6 +336,21 @@ length and rises (a config that breaks either is an error).
 | `freeze.read.blackBelow` | 0.02 | A sample darker than this on average is black, not a held picture: a fade held black under the sound is not a freeze (R-176). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
+### `hand`: plate moved by hand against a camera glide (`watchhand.mjs`)
+
+Over spans where the picture glides or turns rigidly, asks what stays fixed to
+the frame and what travels with the picture.
+
+| Key | Default | What it does |
+|---|---|---|
+| `hand.minShift`, `hand.spanSec`, `hand.targetShift` | 2.5, 3, 8 | Least rigid shift (% of width) for a pair to be judged, longest chained span (s) built for slow glides, and the shift (% of width) a chained span aims for. |
+| `hand.overlay.gradMin`, `hand.overlay.staticRatio`, `hand.overlay.maxShare` | 7, 0.55, 0.25 | Internal burnt-in overlay guard: temporal-mean gradient (grey levels/px) and ratio of mean-image gradient to mean per-frame gradient above which an edge is masked; past `maxShare` of the frame it is the scene, not an overlay. |
+| `hand.light.fixedAmp`, `hand.light.fixedTrackRms`, `hand.light.fixedR2`, `hand.light.fixedAsymR2` | 0.12, 0.02, 0.45, 0.1 | Fixed off-centre lamp (`plate`): least spatial spread of the fixed 2D quadratic illumination field reconstructed from tracked brightness shifts, least predicted tracked brightness change (log units), least R² of that fixed field across all gliding pairs, and least extra R² over a centred concave-down symmetric dome (separates an off-centre lamp from lens vignetting or an on-camera lamp). |
+| `hand.light.litMin`, `hand.light.minPatches`, `hand.light.lampAmp`, `hand.light.lampR2`, `hand.light.meanR2`, `hand.light.lampCorrMS`, `hand.light.chromaMax`, `hand.light.minStay`, `hand.light.moveScore`, `hand.light.maxFixedR2` | 12, 26, 0.25, 0.34, 0.28, 0.5, 0.5, 0.03, 0.7, 0.3 | Travelling smooth neutral light (`light.travels` fact, never a vote): luminance floor for lit pixels, least of the 40 macro-patches that must be lit, least smooth spread of lit p90, least adjusted quadratic R² on lit p90 and mean, least mean-vs-spread correlation, maximum pairwise RMS spread difference between the zero-mean log-R, log-G and log-B domes relative to their mean spread (rejects coloured dye gradients), least stay-put residual, least normalised move advantage, and maximum fixed-lamp R². |
+| `hand.border.darkMax`, `hand.border.litMin`, `hand.border.minShare`, `hand.border.maxShare`, `hand.border.minPred`, `hand.border.minActive`, `hand.border.occMin` | 14, 25, 0.06, 0.8, 0.015, 0.004, 0.7 | Fixed dark-surround border or lit disc (`plate` only): 0-255 grey ceiling for a dark neighbourhood, lit-pixel floor for active boundary crossings, min/max temporal-mean dark share of the frame, least swept boundary share, least active lit-crossing share, and least share of crossings clipped to dark behind the fixed border. |
+| `hand.slosh.pushMin`, `hand.slosh.winSec`, `hand.slosh.maxRigid`, `hand.slosh.minSpeed`, `hand.slosh.minAlign`, `hand.slosh.minShare` | 2.5, 1.5, 0.55, 0.8, 0.5, 0.45 | Liquid slosh after a push stops (`plate`): least glide speed before the stop (% width/s), seconds watched after the stop, maximum rigidity of the post-stop flow (rules out a camera easing to a halt), least forward flow surge (% width/s), least directional alignment, and least share of blocks moving forward (bulk liquid, not one small object). |
+| `hand.path.revDot` | -0.5 | Supporting path read (never decides alone): cosine under which two glides count as a reversal. |
+
 ### `hook`: one score for the opening (`watchhook.mjs`)
 
 Four parts, each scored 0 to 1, weighted and summed to a score out of 100.
