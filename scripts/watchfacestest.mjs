@@ -36,7 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { loadDetector, detectFaces } from './watchscale.mjs';
-import { EXPR_MODEL, EXPRESSIONS, TEMPLATE, EXPR_MIN_PX, headTurn, similarity, alignedInput, expressionOf, loadExpressions, faceRead, faceLines } from './watchfaces.mjs';
+import { EXPR_MODEL, EXPRESSIONS, TEMPLATE, EXPR_MIN_PX, headTurn, similarity, alignedInput, expressionOf, loadExpressions, faceRead, faceLines, faceScore } from './watchfaces.mjs';
 import { runOnnx } from './watchscale.mjs';
 import { readMode } from './watchmode.mjs';
 
@@ -134,6 +134,11 @@ const px = rgb('null', 260, 330), [face] = detectFaces(g, px, 260, 330);
   check('(f) screen time weighted by shot length: (2 + 6/3) of 8 s', near(r.screenTime, 0.5, 1e-9) && near(r.screenSeconds, 4, 1e-9) && r.framesWithFace === 4 && r.frames === 6 && r.mostFaces === 2, JSON.stringify({ s: r.screenTime, n: r.framesWithFace }));
   check('(f) turned to the camera in 3 of the 4 frames with a face', near(r.toward.share, 0.75, 1e-9) && r.toward.frames === 4 && r.perShot[0].toward === 1 && r.perShot[1].toward === 0, JSON.stringify(r.toward));
   check('(f) no expression asked, none read', r.expressions === null);
+  // YuNet's own score (PLAN R-81): the largest face's, the middle one over the frames with a face; a profile find is another model's.
+  const s = (h, score, profile) => ({ ...f(h), score, ...(profile ? { profile } : {}) });
+  const sc = [[s(100, 0.95), s(40, 0.76)], [s(100, 0.8)], [], [s(90, 0.9)], [s(120, 0.99, true)]];
+  check('(f) the detector\'s score: the largest face\'s, the median over frames, profile finds left out, null for none', near(faceScore(sc), 0.9, 1e-9) && faceScore([[], [s(120, 0.99, true)]]) === null
+    && near(faceRead(shots, [[fr(sc[0])], [fr(sc[1])]]).score, 0.875, 1e-9) && near(faceRead(shots, [[fr(sc[0])], [fr(sc[1])]]).perShot[1].score, 0.8, 1e-9), String(faceScore(sc)));
   const line = faceLines(r)[0] ?? '';
   check('(f) the line', /^- faces: on screen 50% of the running time \(4\.0 s; 4 of 6 frames .* up to 2 in a frame\); the largest face turned to the camera in 75% of 4 frames/.test(line), line);
   // A face under EXPR_MIN_PX is never given to the model.
