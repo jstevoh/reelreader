@@ -14,7 +14,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order: R-86 a freeze across a key frame, R-85 a focus pull, 47p-5f the refit
+The top five, in order: R-86 a freeze across a key frame, ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -75,7 +75,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
-| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
+| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice; R-85 read since), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-130 | niche benchmarks: `reelreader benchmark` makes a reference set from a folder or a batch, `reelreader compare … --against` places a clip among it as percentiles per measure (pace, shots, beat, motion, colour, loops, card) | ~~shipped~~ this PR |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
@@ -117,13 +117,18 @@ misreads on liquid footage. In order within each group, groups in order.
   change is under a key frame's re-send, when the picture is still again straight after (on a
   soft texture the re-send was under the bar and the freeze read 2.6 to 5.5 s). Check: the reel's
   `freeze` (open; take that off when this ships).
-- **R-85** a focus pull is not read. The known-answer reel's `focus-pull` (a held shot whose blur
-  grows evenly from 0 to 4 px over 6 s; its re-blur ratio, measured on the encoded file, rises
-  0.35 to 0.55) says nothing about focus: the quality read keeps one median blur over its
-  stills, and the focus layers read pools every still. A blur per sample (the re-blur ratio on
-  the 320-wide frames the first pass decodes), its trend per shot, and a line "focus pulled off
-  (blur 0.35 → 0.55 over 6 s)" or "racked" when two layers trade sharpness. Check: the reel's
-  `focus-pull` (its answer is marked open; take that off when this ships).
+- ~~**R-85**~~ shipped (this PR): focus pulls and racks (`scripts/watchfocus.mjs`). The re-blur ratio
+  is taken on every sample, across and down, on an 8×6 grid, and read inside each shot. The reel's
+  `focus-pull` passes and is no longer marked open. On eight picture sets kept back from the build
+  (five clips each: a pull in, a pull off, a rack, no change, dimming only) it found 21 of 24
+  moves and claimed none on the 16 without one. The focus was moved by a made blur, not by a lens.
+  Left open:
+  - **R-344** a soft-edged picture hides a pull: all 3 misses were one soft liquid film, and an
+    earlier set of soft clips read 2 of 12. The ratio is already high there and has little room.
+  - **R-345** a dissolve the cut rules miss can read as a pull (one liquid film of 18, 16.9 to
+    19.9 s). The cut reads in R-84 find that dissolve; check again once both are in.
+  - **R-346** no real lens pull has been tried: a rack that breathes (the frame grows as focus moves)
+    may be turned down by the zoom guard.
 - **R-82** hard cuts missed that PySceneDetect and TransNet V2 both find (R-78's made reels,
   `docs/agreement.md`): 28 of 33. A cut into a fast shot is judged against the larger side's
   median motion (reel A 7.7 s: change 30 at the cut, about 36 needed, because the new shot moves 6 to

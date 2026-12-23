@@ -33,6 +33,11 @@ beside the scale read in the numbers, and shots sized "from a body, no face show
 liquid footage. New weights section `people`; `REELREADER_PEOPLE_MODEL` for an offline copy. The
 hook's score does not change.
 
+**Focus pulls and racks** (PLAN R-85, new module `scripts/watchfocus.mjs`): the summary's picture
+quality now says when focus is pulled off, pulled in or racked, with the times and how far the blur
+moved. `focus` and `quality.blurTrend` in design.json, new weights section `focus`. A picture with
+only soft edges can hide a pull, so "no pull or rack found" is not proof of none.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

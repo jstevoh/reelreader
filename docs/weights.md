@@ -295,6 +295,39 @@ length and rises (a config that breaks either is an error).
 | `faces.exprMinPx` | 32 | The smallest face (box height in pixels at 320 high) whose expression is read. |
 | `faces.exprMax` | 60 | At most this many faces go to the expression model, spread over the frames. |
 
+### `focus`: focus pulls and racks over time (`watchfocus.mjs`)
+
+The 8×6 block grid and the 9-pixel Crete box are how the measure is defined
+and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `focus.smoothSec` | 0.5 | Moving-average smoothing window (s) after a 3-sample median spike filter. |
+| `focus.reversal` | 0.025 | Minimum turn-back (re-blur ratio) to reverse a leg in the zig-zag rule. |
+| `focus.minRise` | 0.08 | Minimum change in whole-frame blur ratio for a focus pull event. |
+| `focus.minSec` | 0.5 | Minimum duration (s) of a focus pull or rack leg. |
+| `focus.minDirRise` | 0.04 | Minimum change in the smaller of the horizontal and vertical blur ratios. |
+| `focus.dirBalance` | 0.35 | Minimum ratio of the smaller directional change to the larger (rejects directional motion blur while allowing pulls on anisotropic detail such as text). |
+| `focus.minBlockTex` | 0.008 | Upper cap for the mean neighbour luminance difference (0 to 1) required for a block to count as textured. |
+| `focus.minTexFloor` | 0.002 | Lower floor for the noise-relative block texture bar on very clean dark or low-contrast frames. |
+| `focus.noiseTexMult` | 2 | Multiplier on the frame's median Immerkaer noise estimate for the block texture bar (clamped to `minTexFloor`–`minBlockTex`). |
+| `focus.blockMinRise` | 0.03 | Minimum change in both directions inside a block to vote for a whole-frame pull. |
+| `focus.minAgreeShare` | 0.6 | Minimum share of textured blocks agreeing in both directions for a whole-frame pull. |
+| `focus.contSec` | 0.3 | Spacing (s) between neighbouring samples checked for coarse luminance continuity all through a leg. |
+| `focus.minContCorr` | 0.8 | Minimum Pearson correlation of coarse 8×6 block luminances between samples `contSec` apart all through a leg. |
+| `focus.minCoarseStd` | 0.015 | Below this spatial std of coarse block luminances, there is no layout to correlate. |
+| `focus.minHalfRatio` | 0.3 | Minimum change in the half-size re-blur ratio as a fraction of the whole-frame blur change, in the same direction (rejects enlargement of sharp texture). |
+| `focus.maxZoomGain` | 0.06 | Maximum correlation gain from radially scaling the start frame's 8×6 coarse grid to match the end frame (rejects push-ins and pull-outs even without a camera track). |
+| `focus.minZoomCorr` | 0.85 | Minimum scaled-grid correlation required before `maxZoomGain` rejects a leg as a zoom (avoids false hits on rearranging footage). |
+| `focus.maxLogZoom` | 0.2 | Maximum absolute cumulative log-scale (`|ln(zoom)|`) from the camera track over a leg (rejects push-ins even on soft footage). |
+| `focus.maxWrongGradLog` | 0.15 | Maximum log change in mean gradient strength allowed in the wrong optical direction (rejects darkening with clipping that mimics sharpening). |
+| `focus.minRackBlocks` | 4 | Minimum textured blocks in each trading group (softening and sharpening) for a rack. |
+| `focus.minRackShare` | 0.15 | Minimum share of textured blocks in each trading group for a rack. |
+| `focus.minRackActiveShare` | 0.55 | Minimum combined share of textured blocks softening or sharpening during a rack (rejects rearranging scenes where only a scattering of blocks drift). |
+| `focus.rackBlockRise` | 0.045 | Minimum change in both directions inside a block to join a rack's softening or sharpening group. |
+| `focus.rackMinSwing` | 0.08 | Minimum swing between the softening and sharpening groups' mean blur across a rack leg. |
+| `focus.minBlockPx` | 64 | Minimum unmasked pixels in a block for it to be used. |
+
 ### `footage`: black bars, title cards, still overlays (`watchfootage.mjs`)
 
 | Key | Default | What it does |

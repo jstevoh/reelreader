@@ -111,6 +111,7 @@ import { movementAcc, movementFrame, movementRead, movementOut, movementSection 
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
 import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
+import { focusFrame, focusRead, focusLines } from './watchfocus.mjs';
 import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { checkSetup, command as fetchCommand, failureLines, isList, isYoutube, runFetch } from './watchfetch.mjs';
@@ -645,6 +646,7 @@ async function watch() {
   // first frame (watchquality.mjs lumaSpread; the tail bound once, not a
   // weights getter a frame).
   const spread = [], spreadTail = qualityWeights().contrastTail;
+  const focusFrames = [];
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
   for (let k = 0; k < sampled.length; k++) {
@@ -716,6 +718,8 @@ async function watch() {
       thumbs.push(thumb(cur, W, H));
     }
     if (!isTitle[k]) design.push(designFrame(px, W, H, pacc, mask));
+    try { focusFrames.push(isTitle[k] ? null : focusFrame(cur, W, H, mask)); }
+    catch { focusFrames.push(null); }
     physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
     movementFrame(px, W, H, move, { mask });
     const col = Buffer.alloc(H * 3);
@@ -1021,6 +1025,13 @@ async function watch() {
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;
   const qual = qualityRead(qStills, { lum: rows.map(r => r.lum), skip: rows.map(r => !!(r.cut || r.fade || r.title)) });
+  // Focus over time (PLAN R-85): pulls off, pulls in and racks inside each
+  // shot from the per-sample 320-wide re-blur frames. A failure costs this
+  // line and never the watch.
+  let focus = null;
+  try { focus = focusRead({ frames: focusFrames, rows, rate, camera: camTrack }); }
+  catch (e) { focus = { events: [], blurTrend: null, samples: 0, shotsRead: 0, error: String(e.message ?? e).split('\n')[0] }; }
+  focusFrames.length = 0;
   phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
@@ -1031,7 +1042,8 @@ async function watch() {
   }
   ds.physics = ps;
   ds.structure = st;
-  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread) };
+  ds.focus = focus;
+  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread), blurTrend: focus?.blurTrend ?? null };
   // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
@@ -1061,7 +1073,7 @@ async function watch() {
   }
   const mode = readMode({ forced, how, info, m: cueM });
   const liquid = mode.liquid;
-  const designOut = [...designLines(ds, { liquid }), '', ...stLines, '', ...qualityLines(qual, footage), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const designOut = [...designLines(ds, { liquid }), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
