@@ -293,18 +293,20 @@ const unclocked = o => { const j = structuredClone(o); for (const p of STOPWATCH
 const design = d => JSON.stringify(unclocked(JSON.parse(fs.readFileSync(path.join(d, 'design.json'), 'utf8'))));
 {
   const into = path.join(dir, 'batch-jobs'), names = ['batch.md', 'batch.csv', 'batch.json', 'index.html', 'rate.html'];
-  // The broken file's row quotes ffmpeg, which prints an address of its own memory, another every run.
+  // The broken file's row quotes ffmpeg, which prints an address of its own memory, another every run
+  // (0x7f…, and on Windows the digits alone, which the first Windows run read as a difference).
   const once = async (jobs, onLog) => {
     const log = console.log, said = [];
     fs.rmSync(into, { recursive: true, force: true });
     console.log = s => { said.push(String(s)); onLog?.(String(s)); };
     let r;
     try { r = await runBatch(folder, { out: into, rate: 4, frames: 6, faces: false, structure: false, metricsOnly: true, jobs }, watchVideo, { ff }); } finally { console.log = log; }
-    return { r, said: said.join('\n'), files: names.map(n => fs.readFileSync(path.join(into, n), 'utf8').replace(/ @ 0x[0-9a-f]+\]/g, ']')), designs: r.rows.filter(x => !x.error).map(x => [x.key, design(path.join(into, x.key))]).sort() };
+    return { r, said: said.join('\n'), files: names.map(n => fs.readFileSync(path.join(into, n), 'utf8').replace(/ @ (0x)?[0-9a-f]{6,}\]/gi, ']')), designs: r.rows.filter(x => !x.error).map(x => [x.key, design(path.join(into, x.key))]).sort() };
   };
   const one = await once(1), two = await once(2);
   const off = names.filter((n, i) => one.files[i] !== two.files[i]);
-  check('(l) two at once: the batch\'s five files are the serial run\'s to the byte', !off.length && two.r.rows.length === 4 && !!two.r.rows.at(-1).error, off.join(', '));
+  check('(l) two at once: the batch\'s five files are the serial run\'s to the byte', !off.length && two.r.rows.length === 4 && !!two.r.rows.at(-1).error,
+    off.map(n => { const a = one.files[names.indexOf(n)], b = two.files[names.indexOf(n)]; let k = 0; while (a[k] === b[k]) k++; return `${n} at ${k}: ${JSON.stringify(a.slice(Math.max(0, k - 40), k + 60))} | ${JSON.stringify(b.slice(Math.max(0, k - 40), k + 60))}`; }).join('; '));
   check('(l) …and so is every clip\'s design.json but for its stopwatches', two.designs.length === 3 && JSON.stringify(one.designs) === JSON.stringify(two.designs));
   check('(l) …and what is printed', one.said === two.said, two.said.split('\n').slice(0, 4).join(' '));
   if (process.platform === 'win32') console.log('skip (l): a killed process, no pgrep on Windows');
