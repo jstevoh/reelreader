@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**No machine's folder in the code** (PLAN R-390): `reelreader fetch` told a Homebrew yt-dlp by the name
+of Homebrew's folder, which a project that scans its tools for baked-in paths refuses. It now goes by
+the Cellar every Homebrew has. The advice it gives is the same.
+
 **A plate moved by hand** (PLAN R-304, `scripts/watchhand.mjs`): when the whole picture glides, the
 camera line now says the plate likely moved if a fixed light, a fixed border or the liquid's own
 carry-on shows it, and otherwise says it cannot tell and why. It never claims the camera moved, since

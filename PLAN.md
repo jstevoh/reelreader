@@ -248,6 +248,8 @@ misreads on liquid footage. In order within each group, groups in order.
   Of 25 of yt-dlp's failure messages, 4 got an explanation before, always "the address", which was
   wrong for an age check and a guess for a 403; now all 25 are named (`watchfetchtest.mjs` a). Setup check, one retry for what can pass, a pause between YouTube
   links, and none after the bot check. `reelreader fetch` for a list, resumable.
+- ~~**R-390**~~ shipped (unreleased): `updateCommand` named Homebrew's own folder, which a consumer's
+  scan for baked-in machine paths refused (ChromaGlass, on 0.8.0). A Cellar says the same on all three Homebrews.
 - **R-313** open, from R-312: how much the 20 s pause buys is not measured. The bot check came after
   about ten downloads with no pause; note where it comes with one, from ordinary use, not by probing.
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
