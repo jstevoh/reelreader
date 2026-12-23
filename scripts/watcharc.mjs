@@ -60,6 +60,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { audioWeights } from './watchaudio.mjs';
 
 /** Where the windows sit and how they are pictured: how the probe is made, not a judgement, so not weights. */
 export const ARC = Object.freeze({ openSec: 25, windowSec: 15, midAt: 0.48, lateAt: 0.85, fps: 1.5, width: 320 });
@@ -226,8 +227,12 @@ export function arcLines(arc, stamp = s => `${Math.floor(s / 60)}:${String(Math.
   const { open, mid, late } = arc.windows;
   const three = (k, f = v => v) => [open, mid, late].map(w => (w?.[k] == null ? '–' : f(w[k]))).join(', ');
   const when = [open, mid, late].map(w => `${stamp(w.from)}-${stamp(w.from + w.len)}`).join(', ');
+  // With no window louder than silence there is no loudness to follow (PLAN
+  // R-73): a film with no track read "loudness –, –, –", a silent track three
+  // times ebur128's floor.
+  const heard = [open, mid, late].some(w => w?.lufs != null && w.lufs > audioWeights().heardDb);
   const lines = [
-    `- arc (three windows across the whole ${stamp(arc.duration)}: ${when}): loudness ${three('lufs', v => `${v} LUFS`)}; motion ${three('motionMean', v => v.toFixed(2))}; cuts a minute ${three('cutsPerMin')}; silence ${three('silenceShare', v => `${Math.round(v * 100)}%`)}; brightness ${three('lumaMed')} of 255`,
+    `- arc (three windows across the whole ${stamp(arc.duration)}: ${when}): ${heard ? `loudness ${three('lufs', v => `${v} LUFS`)}; ` : ''}motion ${three('motionMean', v => v.toFixed(2))}; cuts a minute ${three('cutsPerMin')}; ${heard ? `silence ${three('silenceShare', v => `${Math.round(v * 100)}%`)}; ` : ''}brightness ${three('lumaMed')} of 255`,
   ];
   for (const f of arc.flags ?? []) lines.push(`- arc: ${f.label} against the opening: ${f.said.join(', ')}`);
   return lines;

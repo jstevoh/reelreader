@@ -58,6 +58,9 @@ const near = (a, b, tol) => a != null && Math.abs(a - b) <= tol;
   check('(a) parsed: the summary\'s loudness, not the running lines\' (-23.4, LRA 5.2), and a peak of -inf is null', p.lufs === -23.4 && p.lraLu === 5.2 && p.truePeakDbfs === null, JSON.stringify(p));
   check('(a) parsed: silence from the start to 1.5 s, and from 9 s to the end: 25%', p.silenceShare === 0.25, p.silenceShare);
   const noAudio = parseArcWindow(out, '', 10);
+  const windowsOf = lufs => ({ duration: 200, windows: Object.fromEntries(['open', 'mid', 'late'].map((n, i) => [n, { from: i * 60, len: 25, lufs, silenceShare: lufs == null ? null : 1, motionMean: 2, cutsPerMin: 0, lumaMed: 90 }])) });
+  check('(a) the line leaves loudness and silence out with no track, and with a silent one at the -70 LUFS floor; keeps them with sound (R-73)',
+    !/loudness|silence/.test(arcLines(windowsOf(null))[0]) && !/loudness|silence/.test(arcLines(windowsOf(-70))[0]) && /loudness -23 LUFS.*silence/.test(arcLines(windowsOf(-23))[0]), arcLines(windowsOf(-70))[0]);
   check('(a) no sound: loudness and silence null', noAudio.lufs === null && noAudio.silenceShare === null, JSON.stringify(noAudio));
 
   const d = arcDrift({ open: { lufs: -20, motionMean: 4, cutsPerMin: 0, silenceShare: 0, lumaMed: 100 }, mid: { lufs: -26, motionMean: 1, cutsPerMin: 6, silenceShare: 0.5, lumaMed: 50 }, late: null });

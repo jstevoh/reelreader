@@ -40,6 +40,11 @@
  *   (j) end to end: a 12 s film made with ffmpeg, a tone for 4 s then the
  *       speech, watched; design.json has audio with first speech near 4 s
  *       and summary.md the voice line; a film with no sound has audio null;
+ *   (m) a track with nothing to hear (silentTrack, R-73): digital silence, and
+ *       hiss at -64 dB with one click, are silent; the same hiss under one
+ *       spoken second, and a quiet room at -45 dB, are not; end to end, a film
+ *       with the hiss for its track says "no sound" and no sentence about
+ *       music, a beat or loudness, and its audio is null;
  *   (l) loudness comfort (audioComfort, v0.4.0 item 3): a steady tone has
  *       no shock and no spread; a tone stepping between -40 and -20 dBFS
  *       every 2 s over 12 s has three rises of 20 dB (15 a minute; the
@@ -61,7 +66,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fft, audioRead, audioLines, audioComfort } from './watchaudio.mjs';
+import { fft, audioRead, audioLines, audioComfort, silentTrack } from './watchaudio.mjs';
 import { measureLoudness } from './watchplatform.mjs';
 
 let total = 0, failed = 0;
@@ -205,7 +210,23 @@ let speechA;
   const m = await watchVideo(mute, { out: path.join(dir, 'o2'), ...quiet });
   const dm = JSON.parse(fs.readFileSync(path.join(m.out, 'design.json'), 'utf8'));
   check('j: a film with no sound has audio null and no voice line', dm.audio === null && !/voice and music/.test(fs.readFileSync(path.join(m.out, 'summary.md'), 'utf8')), show(dm.audio));
+  // (m) end to end: the hiss of a film transfer with no sound of its own.
+  const hiss = path.join(dir, 'hiss.mp4');
+  mk(['-f', 'lavfi', '-i', 'anoisesrc=r=48000:a=0.0027:d=12:seed=3', '-c:a', 'aac', '-b:a', '128k', '-shortest'], hiss);
+  const h = await watchVideo(hiss, { out: path.join(dir, 'o3'), ...quiet });
+  const hs = fs.readFileSync(path.join(h.out, 'summary.md'), 'utf8').split('\n');
+  const said = hs.filter(l => !l.startsWith('|') && !/docs\/platforms\.md/.test(l) && /music|beat|loudness|voice/i.test(l) && !/no sound|silent/.test(l));
+  check('m: a film whose track is hiss at about -64 dB says "no sound", and nothing of music, a beat or loudness', h.silentTrack && near(h.silentTrack.medianDb, -64, 3) && h.audio === null && h.sync === null && hs.some(l => /^- sound: no sound; the track is silent/.test(l)) && !said.length, `${show(h.silentTrack)} ${said.join(' | ')}`);
+  check('m: the film with speech is not silent, nor is one with no track', r.silentTrack === null && m.silentTrack === null);
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// (m) which tracks hold nothing to hear
+{
+  const lv = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+  check('m: digital silence, and -64 dB hiss with one click, are silent', silentTrack(lv(60, () => -80), 10)?.peakDb === -80 && silentTrack(lv(2100, k => (k === 900 ? -20 : -64)), 10)?.medianDb === -64);
+  check('m: one spoken second in 210 s of hiss is a sound; so is a room at -45 dB', silentTrack(lv(2100, k => (k >= 900 && k < 910 ? -25 : -64)), 10) === null && silentTrack(lv(100, () => -45), 10) === null);
+  check('m: no track at all is not a silent one', silentTrack(null, 10) === null && silentTrack([], 10) === null);
 }
 
 // (l) loudness comfort

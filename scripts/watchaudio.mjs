@@ -88,7 +88,7 @@ export const audioWeights = defineWeights('audio', {
   modMinDepth: 6, modMinRatio: 0.5, syllableLoHz: 3, syllableHiHz: 8, modTopHz: 15, periodicMax: 0.6,
   fillGapSec: 0.2, minSpeechSec: 0.25, holdSec: 1.5,
   voiceShareMin: 0.02, clippedShareMin: 0.001,
-  shockDb: 10,
+  shockDb: 10, heardDb: -50, heardSec: 0.5,
 }, 'voice and music from the sound alone (watchaudio.mjs)');
 
 const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
@@ -257,6 +257,28 @@ export function audioRead(pcm, { loud = null, w = audioWeights() } = {}) {
     silenceShare: r3((F - loudIdx.length) / F),
     clippingShare: Math.round((clipped / pcm.length) * 1e5) / 1e5,
   };
+}
+
+/**
+ * Whether a track holds anything to hear. `loud` is the track's level in dB of
+ * full scale, one value a sample, `rate` samples a second. Null when it does;
+ * else { medianDb, peakDb }: a silent track, which every read then treats as
+ * no sound at all (PLAN R-73). The Apollo 11 launch reel's transfer carries a
+ * track of nothing but its own noise (median -64 dB over 210 s) and read "the
+ * motion keeps its own time, apart from the music"; a phone or an editor
+ * writes a track of digital silence and got a hook score of 0 for sound, a
+ * beat looked for and a loudness to fix.
+ *
+ * Why time over a level and not the median: a mostly quiet film with one
+ * spoken line has a silent median and is not a silent film. `heardDb` is the
+ * level the dead-stretch read calls silent; `heardSec` in all over it is
+ * enough to be a sound, so a splice's click or a plug's pop is not.
+ */
+export function silentTrack(loud, rate, w = audioWeights()) {
+  if (!loud?.length) return null;
+  if (loud.filter(x => x > w.heardDb).length / rate >= w.heardSec) return null;
+  const s = [...loud].sort((a, b) => a - b);
+  return { medianDb: s[s.length >> 1], peakDb: s.at(-1) };
 }
 
 /** One line for summary.md, or none without a read. */
