@@ -52,6 +52,11 @@ fs.mkdirSync(here);
   check('(a) the config beside the scripts is the install\'s own and keeps its map', beside.settingsMap === path.join(here, 'beside.mjs') && !beside.settingsMapSkipped, beside.settingsMap);
 }
 
+{
+  const file = path.join(dir, 'faults.json'), load = faults => { fs.writeFileSync(file, JSON.stringify({ faults })); try { return loadConfig({ file, fresh: true, env: {}, cwd: dir, here: dir }).faults; } catch (e) { return e.message; } };
+  check('(a) the notes\' fault words come from the config, and a list that is not one is an error', load({ freezes: ['hängt'] }).freezes?.[0] === 'hängt' && /faults should be/.test(load({ freezes: 'hängt' })) && /faults should be/.test(load(['hängt'])), String(load({ freezes: 'hängt' })).slice(-60));
+}
+
 // ─── (b) the fetch line quotes every configured path ─────────────────────────
 if (process.platform === 'win32') console.log('skip (b): no bash on Windows');
 else {
