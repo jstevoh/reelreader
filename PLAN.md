@@ -1698,7 +1698,10 @@ Space, a liquids benchmark, the directory and community listings, the site's car
     one~~ (shipped, this PR): with Tesseract, a line read as nothing is read again from the mean of
     eight moments. The made caption reads at 8 of 8 noise patterns, from 6; five films with no text
     still read none; a real title a made reel's read had dropped is found. macOS Vision is not given
-    the second look, since it did not need it on these clips.
+    the second look, since it did not need it on these clips. On Linux too (Tesseract
+    5.3.4, 2026-12-23): 8 of 8, and nothing read in noise alone.
+  - ~~**R-356**~~ shipped (2026-12-23): words read on Linux went untested while the owner's Mac was awake,
+    because only the Node 20 job, skipped then, had Tesseract. The Node 22 job has it now.
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
   whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~

@@ -41,7 +41,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Tesseract here too (PLAN R-356): this job always runs, and the Node 20 one
+      # that had it is skipped while the owner's Mac is awake, so words read on
+      # Linux went untested on most pull requests.
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
       - run: node scripts/testparts.mjs ${{ matrix.part }}/4
   # Node 20 runs on the owner's Mac when it is awake (test-mac below), and here
   # only when it is not, or for a fork's pull request (whose `mac` job is
