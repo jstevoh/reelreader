@@ -74,6 +74,21 @@ export const MEASURES = [
   { id: 'uniqueShare', label: 'frames not repeated', unit: '%', d: 0, get: r => (r.uniqueShare == null ? null : 100 * r.uniqueShare), lo: 'more repetition', hi: 'less repetition' },
   { id: 'loopScore', label: 'loop score', unit: '', d: 2, get: r => r.loopScore, lo: 'loops less cleanly', hi: 'loops more cleanly' },
   { id: 'score', label: 'report card score', unit: '', d: 1, get: r => r.score, lo: 'lower card', hi: 'higher card' },
+  // How a liquid moves and looks (R-197): the flow read's own numbers (watchphysics.mjs, the
+  // columns of its REAL_SHOWS rows) and the card's design ones. Without them a liquid take
+  // compared with real shows was placed on pace, colour and loops alone, the measures of an
+  // edit, and two takes that flowed nothing alike read the same. Each is in the units its own
+  // section prints, so a percentile here and a line in summary.md say the same thing.
+  { id: 'own', label: 'own flow speed', unit: '%/s', d: 1, get: r => r.physics?.own, lo: 'slower flow', hi: 'faster flow' },
+  { id: 'carried', label: 'carried by the flow', unit: '', d: 2, get: r => r.physics?.carried, lo: 'more change in place', hi: 'more carried' },
+  { id: 'turnover', label: 'turnover', unit: 's', d: 1, get: r => r.physics?.turnover, lo: 'more churning', hi: 'more stately' },
+  { id: 'wholeShare', label: 'whole-picture share of motion', unit: '', d: 2, get: r => r.physics?.wholeShare, lo: 'more of its own flow', hi: 'more whole-picture motion' },
+  { id: 'lifetime', label: 'form lifetime', unit: 's', d: 1, get: r => r.read?.lifetime, lo: 'shorter-lived forms', hi: 'longer-lived forms' },
+  { id: 'spectrum', label: 'detail spectrum slope', unit: '', d: 2, get: r => r.read?.spectrum, lo: 'smoother, less fine detail', hi: 'more fine detail' },
+  { id: 'forms', label: 'forms a frame', unit: '', d: 0, get: r => r.read?.forms, lo: 'fewer forms', hi: 'more forms' },
+  { id: 'scaleX', label: 'form size', unit: '% of width', d: 1, get: r => r.read?.scaleX, lo: 'smaller forms', hi: 'larger forms' },
+  { id: 'coloured', label: 'coloured share of the frame', unit: '', d: 2, get: r => r.read?.coloured, lo: 'less of it coloured', hi: 'more of it coloured' },
+  { id: 'blackMean', label: 'near-black share', unit: '', d: 2, get: r => r.read?.blackMean, lo: 'less dark ground', hi: 'more dark ground' },
 ];
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
