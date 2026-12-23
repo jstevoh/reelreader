@@ -47,7 +47,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
+import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, scaleMargin, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
 import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
 import { loadProfile } from './watchprofile.mjs';
 
@@ -137,6 +137,11 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   check('(e) the largest face, median over the frames with one', near(shotScaleFrom([[box(100), box(30)], [box(110)], [box(90)]], 320).face, 100 / 320, 1e-9));
   check('(e) a face in one frame of three does not count', shotScaleFrom([[box(150)], [], []], 320).name === 'no face');
   check('(e) a face in two frames of three does', shotScaleFrom([[box(150)], [], [box(140)]], 320).name === 'close-up');
+  // How sure each size is (PLAN R-81): on a line 0, clear of every line more, whichever line is nearest.
+  const mg = (face, faceIn = 1) => scaleMargin({ face, faceIn });
+  check('(e) the margin: 0 on a size\'s line, larger away from it, held down by a face in barely half the frames, 1 with no face at all',
+    near(mg(0.35), 0, 1e-9) && near(mg(0.36), 0.01 / 0.35, 1e-9) && mg(0.45) > mg(0.36) && near(mg(0.45, 0.55), 0.1, 1e-9) && mg(null, 0) === 1 && near(mg(null, 0.4), 0.2, 1e-9),
+    `0.35 ${mg(0.35)}, 0.36 ${mg(0.36).toFixed(3)}, 0.45 ${mg(0.45).toFixed(3)}, 0.45 in 55% ${mg(0.45, 0.55).toFixed(3)}, none ${mg(null, 0)}, in 40% ${mg(null, 0.4).toFixed(3)}`);
   // One a second, spread evenly, at least three (PLAN R-172: three a shot
   // was a three-frame sample of a one-shot clip); one in a short shot; and
   // as far apart as asked (scaleRead spreads a long film).
@@ -204,6 +209,9 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   check('(g) shots.csv carries the scale and the face height', /,scale,face_height$/.test(csv[0]) && csv[2].includes(',close-up,0.4'), `${csv[0]} | ${csv[2]}`);
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
   check('(g) design.json carries the read and each shot\'s scale', dj.scale?.counts?.medium === 2 && dj.shots.shots[4].scale === 'medium close-up');
+  const d5 = dj.shots.shots;
+  check('(g) …with YuNet\'s score and the margin on every sized shot, no score on the one with no face (R-81)', d5.every((s, i) => (made[i][0] == null ? s.faceScore === null : s.faceScore >= 0.75 && s.faceScore <= 1) && s.scaleMargin >= 0 && s.scaleMargin <= 1) && dj.scale.faces.score >= 0.75,
+    d5.map(s => `${s.scale} ${s.faceScore?.toFixed(3) ?? '-'} margin ${s.scaleMargin?.toFixed(2)}`).join(', '));
   const out2 = path.join(tmp, 'out2');
   const t1 = Date.now();
   const r2 = await watchVideo(film, { out: out2, rate: 4, frames: 12, quiet: true, liquid: false, report: false, faces: false });

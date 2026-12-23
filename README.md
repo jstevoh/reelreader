@@ -142,7 +142,7 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 ```
 reelreader <file or URL> [--out DIR] [--from S] [--to S] [--crop x,y,w,h]
 reelreader <file> --vs <reference>          # the gaps against a reference, biggest first
-reelreader --before A --after B             # what changed between two films
+reelreader --before A --after B             # what changed between two films (both read at once where there is room; --jobs 1: in turn)
 reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
@@ -160,6 +160,7 @@ reelreader <file> --no-frame-exact          # cut times to the sample (no second
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
+reelreader --batch <folder> --jobs 3        # three clips at once, each in its own process; the same files as in turn
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
@@ -244,6 +245,7 @@ second on four cores (a third of PyTorch's speed), so it is off unless asked for
 on with the rules' cuts and says so. On old tape, where a switch between feeds leaves a few frames of torn
 picture and the network fires on the tear and again on the settle, the two are folded into one cut,
 and a tear that returns to the same picture is no cut at all (weights `transnet.dropout`).
+To keep it on, put `"cuts": "transnet"` in your config; `--cuts own` turns it off for one run.
 
 **Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
 `faces` line and design.json's `scale.faces` give how much of the running time a face is on
@@ -311,6 +313,7 @@ FILE`, or `$REELREADER_CONFIG`):
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
 | `faults` | your own words for faults in rating notes, by fault: `{ "freezes": ["einfrieren"] }`, or a new fault of your own | the English list |
+| `cuts` | `own` (reelreader's rules) or `transnet` (TransNet V2, above), used only from a config named with `--config` or `$REELREADER_CONFIG` | `own` |
 | `weights` | your own numbers for any read's weights and thresholds (the card's bands, cut bars, voice gates...), used only from a config named with `--config` or `$REELREADER_CONFIG`; `reelreader weights` prints every default, [docs/weights.md](docs/weights.md) lists them | the defaults in the code |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).

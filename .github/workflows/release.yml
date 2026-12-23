@@ -21,8 +21,9 @@ name: release
 # the whole suite in parts on Linux, Windows and the Mac) has already run every
 # test on the very commit being released, so running them all again here, one
 # after another, only adds about 35 minutes. With reuse_ci the job does not run
-# them a second time: it waits for test.yml's run on this commit to finish and
-# stops unless that run passed. Off, and on a tag push, the tests run here as before.
+# them a second time: it waits for test.yml's run on this commit for as long as
+# that run is queued or running, and stops at once when it fails
+# (scripts/releasewait.mjs says why it is not a clock). Off, and on a tag push, the tests run here as before.
 on:
   workflow_dispatch:
     inputs:
@@ -58,16 +59,7 @@ jobs:
         if: ${{ inputs.reuse_ci }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 1 90); do
-            read -r STATUS CONCL URL <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" --jq '.workflow_runs[0] | "\(.status // "none") \(.conclusion // "none") \(.html_url // "")"')"
-            if [ "$STATUS" = completed ]; then
-              if [ "$CONCL" = success ]; then echo "CI passed on $GITHUB_SHA: $URL"; exit 0; fi
-              echo "::error::CI on $GITHUB_SHA ended $CONCL: $URL"; exit 1
-            fi
-            echo "CI on $GITHUB_SHA: $STATUS, waiting ($i/90)"; sleep 30
-          done
-          echo "::error::no finished CI run on $GITHUB_SHA after 45 minutes"; exit 1
+        run: node scripts/releasewait.mjs
       - name: Every channel carries this version (npm, the Claude Code, Codex and Antigravity plugins read from this commit)
         run: node scripts/agentfiles.mjs --check
       - name: Skill zip (the skill folder with its scripts inside; npm test unzipped and ran the same build)

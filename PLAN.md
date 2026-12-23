@@ -92,12 +92,14 @@ misreads on liquid footage. In order within each group, groups in order.
 ### Cuts, freezes and focus: misses with a known answer
 
 - **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-124, R-125 and R-126 below.
-- **R-124 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
-  a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
-  ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
-  second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
-  the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
-  the module's memory, are the next steps if it is too slow.
+- **R-124 TransNet V2 on by config, and speed on the Mac.** The config half shipped (2026-12-23):
+  `"cuts": "transnet"` in a config named with `--config` or `$REELREADER_CONFIG` keeps it on,
+  `--cuts own` is over it, a config only found in the folder is told of and not obeyed (as
+  `weights`), any other word is an error; and a batch, which dropped `--cuts` without a word,
+  passes it on (watchconfigtest (c)). Left: its speed was measured only on four cloud cores (about
+  26 frames a second with decoding, a third of the PyTorch port's); time it on the owner's Mac and
+  say so in the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's
+  input in the module's memory, are the next steps if it is too slow.
 - **R-126 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
   one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
@@ -279,9 +281,9 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-272** a longer sit. A duel is 20 s from the middle, so a film's build, its return and
   whether it can hold a room are not asked. A second page: two minutes each, one question ("when
   would you have looked away?"), fed by the slow-change read when it lands.
-- **R-273** the duel page has no browser check in CI (as R-25): by hand in Chromium at phone
-  width and landscape, 2026-12-22 (a pick locked until both played, kept over a reload, saved,
-  scored).
+- ~~**R-273**~~ shipped (2026-12-22) with R-25: watchpagetest.mjs drives duels.html in Chrome at
+  phone width by touch (a pick locked until both clips played, a dragged bar not counted, kept over
+  a reload, the saved file's shape). Landscape is still by hand only.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
@@ -411,14 +413,16 @@ misreads on liquid footage. In order within each group, groups in order.
   needs real clips marked as banded to set a bar on.
   Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
   with no bin); it reads grey now.
-- **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
-  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
-  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
-  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
-  Chromium with touch.
-- **R-25** the rating page's script is checked here only through its text and by hand in a
-  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
-  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
+- ~~**R-21**~~ shipped (2026-12-22): while a text box has the focus, a press on any control of
+  rate.html keeps it there (`preventDefault` on `pointerdown`), so the tap lands. Chromium by touch
+  never lost the tap itself (mark saved with the fault in), so watchpagetest.mjs stands the phone
+  in: a click whose own tap took the focus out of a text box is swallowed. With that, the mark, a
+  canon's mark and Pin were lost before and land after; a tap on no control still closes the
+  keyboard. The duel page's own-words box had the same fault (a pick lost) and the same fix. Not
+  yet seen on a real iPhone.
+- ~~**R-25**~~ shipped (2026-12-22): `scripts/watchpagetest.mjs`, 21 checks on rate.html and
+  duels.html in the machine's own Chrome over `--remote-debugging-pipe`, so no dependency and Node
+  20 too. No browser: SKIPPED, and SKIP (not ok) in testparts' list; on Linux CI that is a failure.
 
 ### Shots and story misreads
 
@@ -826,7 +830,7 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 
 ### Our own tooling
 
-- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+- ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
@@ -877,9 +881,14 @@ from, narrative reads, advanced mode on the user's own models, other languages a
   labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
   R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
   (story.md first), from the same table.
-- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
-  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
-  threshold; the mode read has how far past each threshold it is. Carry each to the label.
+- **R-81** confidence where the reads have one but do not report it. Faces and shot scale shipped
+  (2026-12-22), in design.json only: each shot's `faceScore` (YuNet's score for the largest face,
+  the median over its frames; profile finds, another model's, left out) and `scaleMargin` (how far
+  the size fell from the nearest line that would have named another, 0 on it, 1 clear), and
+  `scale.faces.score`, per shot too. On watchscaletest's made film: full 0.886 and 0.25, close-up
+  0.940 and 0.24, medium 0.929 and 0.29, no face none and 1. A margin, not a probability: how often
+  a low one is wrong is unmeasured. Left: the cut detector's margin over its threshold, the mode
+  read's over each of its own, and carrying any of them to the label.
 
 ### Narrative reads (research in `docs/narrative.md`)
 
@@ -1158,13 +1167,20 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   8.1)". Resuming where it left off reads 2.4 on release: no lurch. watchshotstest (g), 3 new.
   Gap: tried only on made clips and the user's figures; the bars want a look on real footage
   with holds (a held title, a hold-frame edit) for false alarms.
-- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
-  --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
-  which run on one thread, so Promise.all over the two reads would not help. Worker threads for
-  the two reads, skipping the second read when the two streams hash the same, and a `--fast`
-  preset (pacing, loudness, timeline and sheets only) would. Measure first.
-- **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
-  single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips). Measured first
+  (2026-12-23, a 12 s 1080x1920 clip profiled): 59% of the clock is JavaScript on one thread with
+  its garbage collection (quantile's sort 13%, the block match 8%, blur 6%, colour 5%), 12% calls
+  that stop it for ffmpeg, 29% waiting. Shipped: the two reads side by side in a process each
+  (`scripts/watchworker.mjs`), by itself with two cores and 6 GB, `--jobs 1` in turn; 61.5 s became
+  37.3 on two 480x300 takes watched to 6 s, one run each at raised priority on a busy four-core
+  machine, 0.6 GB at the peak against 0.4 (two 1080x1920 clips 1.6 GB). design.json is the serial
+  run's to the byte but for the reads' own stopwatches. The same file twice is read once (watchbatchtest
+  (m)); two files alike under two names are still read twice, their names being in every file.
+  Left: a `--fast` preset (pacing, loudness, timeline and sheets only), and the block match.
+- ~~**R-117**~~ shipped (2026-12-23): `--batch --jobs N`, each clip in a process of its own: three
+  takes to 6 s, numbers only, 63.0 s in turn and 30.1 with three (as above, one run each). Rows,
+  files and what is printed are the serial run's (watchbatchtest (l)); a clip whose process dies
+  costs its own row. One by one unless asked. A batch has no resume, before or now.
 - ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
   each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
   splits or merges, a face or lettering that changes shape), and ask every suggested change in

@@ -97,7 +97,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { anyOf } from './watchffmpeg.mjs';
-import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
+import { faceRead, faceLines, faceScore, headTurn, loadExpressions } from './watchfaces.mjs';
 import { defineWeights } from './watchweights.mjs';
 import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
 
@@ -141,6 +141,18 @@ export function scaleOf(share) {
   const from = scaleWeights().from;
   if (from !== scalesFor) { scalesFor = from; scalesNow = scalesOf(from); }
   return scalesNow.find(s => share >= s.from);
+}
+
+/**
+ * How far a graded shot fell from the nearest line that would have given it
+ * another size (R-81): 0 on a line, 1 as far as twice the line or more. The
+ * lines are where each size begins and, for every shot, the share of its frames
+ * that must hold a face (a shot with no face in any frame is 1). Not a
+ * probability: nobody has measured how often a margin of 0.1 is wrong.
+ */
+export function scaleMargin({ face, faceIn }) {
+  const { from, faceShare } = scaleWeights(), off = (v, bar) => Math.min(1, Math.abs(v - bar) / bar);
+  return Math.min(off(faceIn, faceShare), ...(face ? Object.values(from).map(bar => off(face, bar)) : []));
 }
 
 // ---------------------------------------------------------------- the model file
@@ -724,6 +736,8 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
   }
   const openFaces = of.map(f => f.faces);
+  // How sure each is, for design.json (R-81).
+  for (const [s, x] of list.entries()) if (x.scale) Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: scaleMargin(x) });
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.

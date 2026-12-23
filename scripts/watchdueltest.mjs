@@ -31,8 +31,8 @@
  *       scores from the command line; a clip in both sets, one entry alone, a
  *       bad picks file and an unknown flag each exit 2 with a reason.
  *
- * The page's own script is checked by hand in a browser (PLAN R-25: CI has
- * none); (g) holds what can be read from its text.
+ * The page's own script is driven in a browser by watchpagetest.mjs (PLAN
+ * R-273); (g) holds what can be read from its text.
  */
 import fs from 'node:fs';
 import os from 'node:os';

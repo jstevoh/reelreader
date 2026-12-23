@@ -180,11 +180,25 @@ const topOf = probs => Object.entries(probs).reduce((p, q) => (q[1] > p[1] ? q :
 
 const largest = fs => (fs.length ? fs.reduce((p, q) => (q.h > p.h ? q : p)) : null);
 
+const median = v => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+
+/**
+ * YuNet's own score for the faces the reads rest on (R-81): the median, over
+ * the frames with one, of the largest face's score (the geometric mean of its
+ * class and object scores). It runs from the detector's bar (weights
+ * `scale.minScore`, 0.75) to 1, so 0.76 is a face the bar only just let in. A
+ * face only the profile model found has another model's score, on another scale,
+ * and is left out; null when no frame has a YuNet face.
+ */
+export function faceScore(frameFaces) {
+  return median(frameFaces.map(fs => largest(fs.filter(f => !f.profile))?.score).filter(v => v != null));
+}
+
 /**
  * Screen time, head turn and (with `expr`, the expression model) expression
  * from the frames the shot scale read looked at. `shots` is the shot list
  * (each { n, start, length }); `perShot[s]` the frames of shot s, each
- * { px, W, H, faces }. Returns { frames, framesWithFace, screenTime,
+ * { px, W, H, faces }. Returns { score, frames, framesWithFace, screenTime,
  * screenSeconds, mostFaces, toward, expressions, perShot }.
  */
 export function faceRead(shots, perShot, { expr = null, exprError = null } = {}) {
@@ -203,7 +217,7 @@ export function faceRead(shots, perShot, { expr = null, exprError = null } = {})
     const turns = hit.map(f => { const big = largest(f.faces); return big.profile ? { toward: false, margin: 1, profile: true } : headTurn(big.kps); }).filter(Boolean);
     profileFrames += hit.filter(f => f.faces.every(x => x.profile)).length;
     judged.push(...turns);
-    rows.push({ n: shots[s].n, face: hit.length / fr.length, toward: turns.length ? turns.filter(t => t.toward).length / turns.length : null, _hit: hit });
+    rows.push({ n: shots[s].n, face: hit.length / fr.length, toward: turns.length ? turns.filter(t => t.toward).length / turns.length : null, score: faceScore(hit.map(f => f.faces)), _hit: hit });
   }
   const toward = judged.length ? {
     share: judged.filter(t => t.toward).length / judged.length, frames: judged.length,
@@ -232,6 +246,7 @@ export function faceRead(shots, perShot, { expr = null, exprError = null } = {})
     } else expressions = { faces: 0, of: 0 };
   }
   return {
+    score: faceScore(rows.flatMap(r => r._hit.map(f => f.faces))),
     frames, framesWithFace: withFace, profileFrames, screenTime: total ? onScreen / total : 0, screenSeconds: onScreen, mostFaces, toward, expressions,
     perShot: rows.map(({ _hit, ...r }) => r),
   };
