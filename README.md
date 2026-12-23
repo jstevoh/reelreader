@@ -142,7 +142,7 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 ```
 reelreader <file or URL> [--out DIR] [--from S] [--to S] [--crop x,y,w,h]
 reelreader <file> --vs <reference>          # the gaps against a reference, biggest first
-reelreader --before A --after B             # what changed between two films
+reelreader --before A --after B             # what changed between two films (both read at once where there is room; --jobs 1: in turn)
 reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
@@ -159,6 +159,7 @@ reelreader <file> --no-frame-exact          # cut times to the sample (no second
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
+reelreader --batch <folder> --jobs 3        # three clips at once, each in its own process; the same files as in turn
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page

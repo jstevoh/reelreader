@@ -13,7 +13,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { watchVideo, writePng, label } from './watch.mjs';
 import { compareReads } from './watchwords.mjs';
-import { loadConfig } from './watchconfig.mjs';
+import { loadConfig, useConfig } from './watchconfig.mjs';
+import { useWeights } from './watchweights.mjs';
+import { rethrow, roomForTwo, runJobs } from './watchworker.mjs';
 import { compareOverall } from './watchoverall.mjs';
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -195,6 +197,39 @@ function writePairs(file, b, a) {
 }
 
 /**
+ * The two reads (R-116). Side by side in a process each where there is room
+ * (watchworker.mjs roomForTwo), one after the other here with `jobs: 1` or
+ * where there is not: the files and the results are the same either way, but
+ * for the stopwatch fields (`seconds`). The same file or link given twice is
+ * read once, and its folder copied: a person checking that the comparison
+ * says "nothing changed" was paying for the whole read again to learn it.
+ */
+async function readBoth(before, after, shared, out) {
+  const dirs = ['before', 'after'].map(d => path.join(out, d));
+  const real = f => (/^https?:/i.test(f) ? f : fs.existsSync(f) ? fs.realpathSync(f) : null);
+  if (real(String(before)) && real(String(before)) === real(String(after)) && path.basename(String(before)) === path.basename(String(after))) {
+    const b = await watchVideo(before, { ...shared, out: dirs[0] });
+    fs.rmSync(dirs[1], { recursive: true, force: true });
+    fs.cpSync(dirs[0], dirs[1], { recursive: true });
+    const moved = s => s.split(dirs[0]).join(dirs[1]);
+    // The summary names its own folder's files.
+    const sum = path.join(dirs[1], 'summary.md');
+    if (fs.existsSync(sum)) fs.writeFileSync(sum, moved(fs.readFileSync(sum, 'utf8')));
+    const walk = v => (typeof v === 'string' ? moved(v) : Array.isArray(v) ? v.map(walk) : v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v);
+    if (!shared.quiet) console.log(`\nafter: the same file as before, read once (${dirs[1]} is a copy)\n`);
+    return [b, walk(b)];
+  }
+  const want = shared.jobs > 0 ? shared.jobs : roomForTwo() ? 2 : 1;
+  if (want < 2) return [await watchVideo(before, { ...shared, out: dirs[0] }), await watchVideo(after, { ...shared, out: dirs[1] })];
+  const rs = await runJobs([before, after].map((input, i) => ({ kind: 'watch', input, options: { ...shared, out: dirs[i] } })), { n: 2, stopOnError: true });
+  const bad = rs.find(r => r?.error && r.error.message !== 'stopped') ?? rs.find(r => !r || r.error);
+  if (bad) await rethrow(bad.error);
+  // A read here leaves its config and weights in force for the comparison that follows; so must this.
+  useConfig(shared.config || null); useWeights(shared.weights || null);
+  return rs.map(r => r.value);
+}
+
+/**
  * Watch `before` and `after` with the same options into `opts.out/before` and
  * `opts.out/after`, compare them in just-noticeable steps, and write
  * `diff.md`, `diff-timeline.png` and `pairs.png`.
@@ -205,8 +240,7 @@ export async function watchPair(before, after, opts = {}) {
   fs.mkdirSync(out, { recursive: true });
 
   const shared = { ...opts, vs: '', keep: '', before: '', after: '' };
-  const b = await watchVideo(before, { ...shared, out: path.join(out, 'before') });
-  const a = await watchVideo(after, { ...shared, out: path.join(out, 'after') });
+  const [b, a] = await readBoth(before, after, shared, out);
   const diff = compareReads(b, a);
   // The whole film before and after, and how the overall feel changed (47x-8): the owner asked
   // how the show felt, not only which measures moved.

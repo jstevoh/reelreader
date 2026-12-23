@@ -10,7 +10,7 @@
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
  *   reelreader taste --evidence evidence.json picks.json [--guess duels.json] [--next 16]
- *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip] [--jobs N]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
@@ -117,7 +117,7 @@ import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -197,6 +197,8 @@ function parseArgs(argv) {
     else if (a === '--rank') opt.rank = v();
     // The batch's table and data alone: no rate.mp4 copied a clip for the rating page.
     else if (a === '--no-rate-clip') opt.rateClip = false;
+    // Clips read at once in processes of their own: a batch's (one by one unless asked), or a pair's two (together where there is room; watchworker.mjs, R-116, R-117).
+    else if (a === '--jobs') { opt.jobs = Number(v()); if (!Number.isInteger(opt.jobs) || opt.jobs < 1) fail('--jobs wants a whole number above 0', 2); }
     // The group a batch's clips are rated in ("take", "real show"): the refit fits and checks within groups (47p-5j).
     else if (a === '--group') opt.group = v();
     else if (a === '--refit') opt.refit = true;

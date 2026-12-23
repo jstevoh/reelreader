@@ -1042,13 +1042,20 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   8.1)". Resuming where it left off reads 2.4 on release: no lurch. watchshotstest (g), 3 new.
   Gap: tried only on made clips and the user's figures; the bars want a look on real footage
   with holds (a held title, a hold-frame edit) for false alarms.
-- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
-  --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
-  which run on one thread, so Promise.all over the two reads would not help. Worker threads for
-  the two reads, skipping the second read when the two streams hash the same, and a `--fast`
-  preset (pacing, loudness, timeline and sheets only) would. Measure first.
-- **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
-  single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips). Measured first
+  (2026-12-23, a 12 s 1080x1920 clip profiled): 59% of the clock is JavaScript on one thread with
+  its garbage collection (quantile's sort 13%, the block match 8%, blur 6%, colour 5%), 12% calls
+  that stop it for ffmpeg, 29% waiting. Shipped: the two reads side by side in a process each
+  (`scripts/watchworker.mjs`), by itself with two cores and 6 GB, `--jobs 1` in turn; 61.5 s became
+  37.3 on two 480x300 takes watched to 6 s, one run each at raised priority on a busy four-core
+  machine, 0.6 GB at the peak against 0.4 (two 1080x1920 clips 1.6 GB). design.json is the serial
+  run's to the byte but for the reads' own stopwatches. The same file twice is read once (watchbatchtest
+  (m)); two files alike under two names are still read twice, their names being in every file.
+  Left: a `--fast` preset (pacing, loudness, timeline and sheets only), and the block match.
+- ~~**R-117**~~ shipped (2026-12-23): `--batch --jobs N`, each clip in a process of its own: three
+  takes to 6 s, numbers only, 63.0 s in turn and 30.1 with three (as above, one run each). Rows,
+  files and what is printed are the serial run's (watchbatchtest (l)); a clip whose process dies
+  costs its own row. One by one unless asked. A batch has no resume, before or now.
 - ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
   each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
   splits or merges, a face or lettering that changes shape), and ask every suggested change in

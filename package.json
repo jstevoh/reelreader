@@ -96,6 +96,7 @@
     "scripts/watchtools.mjs",
     "scripts/watchweights.mjs",
     "scripts/watchwords.mjs",
+    "scripts/watchworker.mjs",
     "skills/",
     "agents/",
     "commands/",

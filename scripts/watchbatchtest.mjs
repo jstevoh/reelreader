@@ -47,6 +47,15 @@
  *       then holds no picture, page or video (R-120);
  *   (k) with no --rate every clip is watched at BATCH_RATE (4 a second), so
  *       motion compares across clip lengths (R-121); a --rate given is kept.
+ *   (l) --jobs 2 (R-117): the same clips read two at once leave the files one
+ *       by one leaves, byte for byte but for the reads' own stopwatches (and
+ *       the memory address in ffmpeg's words about the broken file), the
+ *       broken file's row included, and are announced in order; a clip whose
+ *       process is killed costs its own row, and the ones after it are read;
+ *   (m) --before/--after (R-116): the two reads side by side give the same
+ *       design.json, diff.md and result as one after the other; the same file
+ *       twice is read once, its copy naming its own folder; a file that is
+ *       not there fails as it did, with its exit code.
  *
  * Mutants (each tried by hand, 2026-11-28, and each turned this red): the fit
  * always used (f), the held-out clips fitted on (f), the moments dropped on
@@ -54,6 +63,7 @@
  * (a). In the sound shard for its ffmpeg. About twenty seconds.
  */
 
+import assert from 'node:assert';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -261,6 +271,59 @@ check('(h) the table gains the marks and each clip\'s themes; batch.md the theme
   await runBatch(folder, { out: path.join(dir, 'batch-rate10'), quiet: true, rateClip: false, rate: 10 }, stub, { ff });
   const n = seen.length / 2;
   check('(k) no --rate: every clip of a batch is watched at 4 a second; --rate 10 is kept', BATCH_RATE === 4 && n >= 3 && seen.slice(0, n).every(r => r === 4) && seen.slice(n).every(r => r === 10), JSON.stringify(seen));
+}
+
+// ─── (l) clips at once ──────────────────────────────────────────────────────
+// The reads time themselves; nothing else in a design.json may depend on how it was run.
+const STOPWATCH = [['scale', 'seconds'], ['scale', 'faces', 'profile', 'seconds'], ['text', 'seconds'], ['arcProbe', 'seconds'], ['cutReader', 'seconds']];
+const unclocked = o => { const j = structuredClone(o); for (const p of STOPWATCH) { const at = p.slice(0, -1).reduce((q, k) => q?.[k], j); if (at) delete at.seconds; } return j; };
+const design = d => JSON.stringify(unclocked(JSON.parse(fs.readFileSync(path.join(d, 'design.json'), 'utf8'))));
+{
+  const into = path.join(dir, 'batch-jobs'), names = ['batch.md', 'batch.csv', 'batch.json', 'index.html', 'rate.html'];
+  // The broken file's row quotes ffmpeg, which prints an address of its own memory, another every run.
+  const once = async (jobs, onLog) => {
+    const log = console.log, said = [];
+    fs.rmSync(into, { recursive: true, force: true });
+    console.log = s => { said.push(String(s)); onLog?.(String(s)); };
+    let r;
+    try { r = await runBatch(folder, { out: into, rate: 4, frames: 6, faces: false, structure: false, metricsOnly: true, jobs }, watchVideo, { ff }); } finally { console.log = log; }
+    return { r, said: said.join('\n'), files: names.map(n => fs.readFileSync(path.join(into, n), 'utf8').replace(/ @ 0x[0-9a-f]+\]/g, ']')), designs: r.rows.filter(x => !x.error).map(x => [x.key, design(path.join(into, x.key))]).sort() };
+  };
+  const one = await once(1), two = await once(2);
+  const off = names.filter((n, i) => one.files[i] !== two.files[i]);
+  check('(l) two at once: the batch\'s five files are the serial run\'s to the byte', !off.length && two.r.rows.length === 4 && !!two.r.rows.at(-1).error, off.join(', '));
+  check('(l) …and so is every clip\'s design.json but for its stopwatches', two.designs.length === 3 && JSON.stringify(one.designs) === JSON.stringify(two.designs));
+  check('(l) …and what is printed', one.said === two.said, two.said.split('\n').slice(0, 4).join(' '));
+  if (process.platform === 'win32') console.log('skip (l): a killed process, no pgrep on Windows');
+  else {
+    // The first process dies once the first clip has begun.
+    let killed = 0;
+    const hurt = await once(2, s => { if (!killed && s.startsWith('[2/')) killed = setTimeout(() => { const pid = Number(spawnSync('pgrep', ['-P', String(process.pid), '-f', 'watch-worker'], { encoding: 'utf8' }).stdout.split('\n')[0]); if (pid) process.kill(pid, 'SIGKILL'); }, 300); });
+    const bad = hurt.r.rows.filter(x => x.error);
+    check('(l) a killed process costs its own clip, with the reason, and the rest are read', bad.length === 2 && bad.some(x => /process ended.*SIGKILL/.test(x.error)) && hurt.r.rows.filter(x => !x.error).length === 2, bad.map(x => `${x.key}: ${x.error.split('\n')[0]}`).join('; '));
+  }
+}
+
+// ─── (m) before and after, side by side ─────────────────────────────────────
+{
+  const { watchPair } = await import('./watchpair.mjs');
+  const A = path.join(folder, 'a-fast cuts.webm'), B = path.join(folder, 'b-vivid.webm'), into = path.join(dir, 'pair');
+  const once = async (x, y, jobs) => {
+    fs.rmSync(into, { recursive: true, force: true });
+    const r = await watchPair(x, y, { out: into, quiet: true, rate: 4, frames: 6, faces: false, structure: false, report: false, jobs });
+    return { r, diff: fs.readFileSync(path.join(into, 'diff.md'), 'utf8'), designs: ['before', 'after'].map(d => design(path.join(into, d))), files: ['before', 'after'].map(d => fs.readdirSync(path.join(into, d)).join()) };
+  };
+  const one = await once(A, B, 1), two = await once(A, B, 2);
+  check('(m) side by side: design.json, diff.md and the folders are the serial run\'s', one.designs.join() === two.designs.join() && one.diff === two.diff && one.files.join() === two.files.join(), two.diff.split('\n')[5]);
+  let why = '';
+  try { assert.deepStrictEqual(unclocked(two.r.after), unclocked(one.r.after)); assert.deepStrictEqual(unclocked(two.r.before), unclocked(one.r.before)); } catch (e) { why = e.message.split('\n').slice(0, 12).join(' '); }
+  check('(m) …and so is what a program gets back, every array of its kind', !why, why);
+  const same = await once(A, A, 0);
+  const sum = fs.readFileSync(path.join(into, 'after', 'summary.md'), 'utf8');
+  check('(m) one file twice: read once, the copy whole and naming its own folder, nothing changed', same.files[0] === same.files[1] && same.designs[0] === same.designs[1] && same.r.after.out === path.join(into, 'after') && same.r.after.timeline === path.join(into, 'after', 'timeline.png') && !sum.includes(path.join(into, 'before')) && sum.includes(path.join(into, 'after')) && same.r.before.out === path.join(into, 'before'), same.diff.split('\n')[5]);
+  let e = null;
+  try { await once(A, path.join(folder, 'none.webm'), 2); } catch (x) { e = x; }
+  check('(m) a file that is not there fails with its own reason and code', /no such file .*none\.webm/.test(e?.message ?? '') && e.code === 2, `${e?.code} ${e?.message}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
