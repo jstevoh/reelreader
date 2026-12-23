@@ -47,7 +47,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { structureFrame, structureSummary, structureLines, structureRead, readFile, classifyProfile, illustrated, hueSplit, suppressSpecks, speckNeighbours } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
-import { toWork, blur } from './watchimage.mjs';
+import { toWork, blur, findDisc } from './watchimage.mjs';
 
 let fails = 0, oks = 0;
 const ok = (cond, msg) => { if (cond) { oks++; console.log(`ok    ${msg}`); } else { fails++; console.log(`FAIL  ${msg}`); } };
@@ -312,6 +312,28 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
   ok(/scaled from 1280 wide .*--work-width 1280/.test(low.lines.join('\n')) && !/scaled from/.test(full.lines.join('\n')), 'the summary says when a still was scaled down, and which flag reads it whole');
 }
 
+// ─── a round dish in a black frame (47q-2) ──────────────────────────────────
+{
+  // The same light honeycomb, whole and seen through a disc in a black frame,
+  // once whole and once cut by the frame's top and bottom, with a bright glass
+  // rim. Read as a full frame, the black corners are a fifth to a half of it.
+  const px = (fn, w = W, h = H) => { const b = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.set(fn(x, y), (y * w + x) * 3); return { px: b, W: w, H: h }; };
+  const seedsD = hexSeeds(64), scene = (x, y) => (wallDist(seedsD, x, y) < 4 ? INK : LIGHT);
+  const through = (cx, cy, r) => px((x, y) => { const d = Math.hypot(x - cx, y - cy); return d > r ? [2, 2, 2] : d > r - 3 ? [250, 180, 160] : scene(x, y); });
+  const open = structureRead([px(scene)]), dish = structureRead([through(320, 240, 215)]), cut = structureRead([through(330, 236, 290)]);
+  ok(open.dish === undefined && !/round dish/.test(open.lines.join('\n')), 'the honeycomb filling the frame: no dish');
+  for (const [name, s, r] of [['whole', dish, 215], ['cut by the top and bottom', cut, 290]]) {
+    ok(s.dish && Math.abs(s.dish.across * W - 2 * 0.97 * r) < 6 && /round dish in a black frame/.test(s.lines.join('\n')), `a dish ${name}: found, ${f2(s.dish?.across * W)} px across less its rim (${f2(2 * 0.97 * r)})`);
+    ok(s.cells.tiling === 1 && Math.abs(s.cells.diam / open.cells.diam - 1) < 0.05 && s.cells.mu2 < 0.3, `its cells: ${f2(s.cells.diam)}% across, μ2 ${f2(s.cells.mu2)} (the open frame's ${f2(open.cells.diam)} and ${f2(open.cells.mu2)})`);
+    ok(Math.abs(s.light.darkField - open.light.darkField) < 0.08 && Math.abs(s.cells.borderShare - open.cells.borderShare) < 0.06, `dark-field index ${f2(s.light.darkField)}, borders ${f2(s.cells.borderShare)} of the picture (${f2(open.light.darkField)} and ${f2(open.cells.borderShare)})`);
+    ok(s.light.speculars <= 2 && s.specks.n <= open.specks.n + 6, `nothing of the rim counted: ${s.light.speculars} highlights, ${s.specks.n} specks (${open.specks.n} in the open frame)`);
+  }
+  // Pictures on black that are not discs keep the whole frame.
+  const balls = (list, ring = 0) => toWork(px((x, y) => { const q = list.find(([a, b, r]) => Math.hypot(a - x, b - y) < r); return q && (!ring || Math.hypot(q[0] - x, q[1] - y) > q[2] - ring) ? [220, 220, 220] : [3, 3, 3]; }).px, W, H);
+  for (const [name, i] of [['three lit balls on black', balls([[150, 240, 110], [400, 150, 90], [480, 350, 100]])], ['one great ring on black', balls([[320, 240, 200]], 8)], ['a raft of bubbles on black', balls(hexSeeds(60).filter(([x, y]) => x > 60 && y > 60 && x < 580 && y < 420).map(([x, y]) => [x, y, 27]), 6)],
+    ['an oval', toWork(px((x, y) => (((x - 320) / 280) ** 2 + ((y - 240) / 200) ** 2 < 1 ? [200, 150, 90] : [3, 3, 3])).px, W, H)]]) ok(findDisc(i) === null, `${name}: no dish`);
+}
+
 // ─── many specks: the grid against the pair loops it replaced ────────────────
 // An emailed review of 0.3.9 found the read at full CPU for one to three
 // minutes on ten-second clips of crisp footage: the suppression and the
@@ -468,6 +490,8 @@ const texture = (seed, w = W, h = H) => { const r = rng(seed), L = new Float32Ar
     for (const clip of ['general-film.mp4', 'good-take.mp4']) {
       const rd = readFile(path.join(ts, clip)), txt = rd.lines.join('\n');
       ok(rd.cells.whole >= 3 && rd.cells.tiling < 0.5 && rd.cells.thickOverCell > 0.5, `${clip}: ${rd.cells.whole} regions a still but ${f2(rd.cells.tiling)} of the stills a tiling ("borders" ${f2(rd.cells.thickOverCell)} of a region, angles ${f2(rd.cells.angleDev)}° off 120°)`);
+      // The takes are a dish in a black frame (47q-2); the film fills its own.
+      ok(clip === 'good-take.mp4' ? Math.abs(rd.dish?.across - 0.709) < 0.02 && rd.light.fringe?.kind !== 'lens' : !rd.dish, `${clip}: ${rd.dish ? `a round dish, ${f2(rd.dish.across)} of the width across (0.71, the disc less its rim), and no lens in its colours` : 'no dish'}`);
       ok(/\*\*cells\*\*: no cell structure/.test(txt) && !/\*\*borders\*\*/.test(txt) && !/border cores|nodes where borders meet/.test(txt), `${clip}: the summary says "no cell structure" and names no borders, cores or nodes`);
     }
   }

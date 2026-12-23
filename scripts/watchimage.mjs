@@ -222,6 +222,113 @@ export function hcv(r, g, b) {
   return [(hh * 60 + 360) % 360, c, mx];
 }
 
+/**
+ * The round lit picture inside a black frame, or null: { cx, cy, r } in
+ * pixels of the working frame.
+ *
+ * Why (PLAN 47q-2): a liquid show's dish, a microscope's or a telescope's
+ * field and a peephole vignette are discs, and the black corners round them
+ * were read as part of the picture: the disc's rim as its strongest border
+ * and the corners as its smoothest ground. The autocrop sees rectangles only.
+ * The disc may be cut by the frame's sides (a dish framed wide loses its top
+ * and bottom), so it is fitted to the outline rather than taken from the lit
+ * box.
+ *
+ * It has to be plainly a disc, since a picture on black (bubbles lit from the
+ * side, one lit ball among others) must not be cropped to a circle that is
+ * not there: all four corners dark; the lit part's outline, seen from the
+ * frame's four sides, on one circle for three points in four; the circle's
+ * arc seen on both sides of its centre; under 1% of what lies outside it
+ * lit; most of what lies inside lit; and at least 0.6 of the frame's shorter
+ * side across.
+ * The brightest channel is what is held to dark, not the luminance: a violet
+ * dye at full strength is 0.1 in luminance.
+ */
+export function findDisc({ w, h, R, G, B }) {
+  const V = p => Math.max(R[p], G[p], B[p]), cs = Math.max(4, Math.round(0.04 * w));
+  let bg = 0;
+  for (const [x0, y0] of [[0, 0], [w - cs, 0], [0, h - cs], [w - cs, h - cs]]) {
+    const c = [];
+    for (let y = y0; y < y0 + cs; y++) for (let x = x0; x < x0 + cs; x++) c.push(V(y * w + x));
+    const m = median(c);
+    if (m > 0.12) return null;
+    bg = Math.max(bg, m);
+  }
+  const T = bg + 0.06, lit = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) lit[p] = V(p) > T ? 1 : 0;
+  // The outline: from each side, the first of three lit pixels in a row.
+  const pts = [], scan = (len, at, put) => { for (let i = 0; i + 2 < len; i++) if (lit[at(i)] && lit[at(i + 1)] && lit[at(i + 2)]) { if (i > 1) pts.push(put(i)); return; } };
+  for (let y = 0; y < h; y += 2) { scan(w, i => y * w + i, i => [i, y]); scan(w, i => y * w + w - 1 - i, i => [w - 1 - i, y]); }
+  for (let x = 0; x < w; x += 2) { scan(h, i => i * w + x, i => [x, i]); scan(h, i => (h - 1 - i) * w + x, i => [x, h - 1 - i]); }
+  if (pts.length < 40) return null;
+  const tol = Math.max(1.5, 0.008 * w), N = pts.length;
+  const through = ([ax, ay], [bx, by], [cx, cy]) => {
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
+    const a = ax * ax + ay * ay, b = bx * bx + by * by, c = cx * cx + cy * cy, x = (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / d, y = (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / d;
+    return [x, y, Math.hypot(ax - x, ay - y)];
+  };
+  let best = null, most = 0, seed = 1;
+  const next = () => (seed = (seed * 16807) % 2147483647) % N;
+  for (let k = 0; k < 300; k++) {
+    const c = through(pts[next()], pts[next()], pts[next()]);
+    if (!c || c[2] < 0.3 * Math.min(w, h) || c[2] > 0.75 * w) continue;
+    let m = 0;
+    for (const [x, y] of pts) if (Math.abs(Math.hypot(x - c[0], y - c[1]) - c[2]) < tol) m++;
+    if (m > most) { most = m; best = c; }
+  }
+  if (!best || most < 0.75 * N) return null;
+  // Refined on its own points (the algebraic least-squares circle).
+  const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - best[0], y - best[1]) - best[2]) < tol), mx = mean(on.map(q => q[0])), my = mean(on.map(q => q[1]));
+  let uu = 0, vv = 0, uv = 0, u3 = 0, v3 = 0;
+  for (const [x, y] of on) { const u = x - mx, v = y - my, z = u * u + v * v; uu += u * u; vv += v * v; uv += u * v; u3 += u * z; v3 += v * z; }
+  const D = uu * vv - uv * uv; if (!(D > 0)) return null;
+  const a = (u3 * vv - v3 * uv) / (2 * D), b = (v3 * uu - u3 * uv) / (2 * D), cx = mx + a, cy = my + b, r = Math.sqrt(a * a + b * b + (uu + vv) / on.length);
+  const seen = new Set(on.map(([x, y]) => Math.floor((Math.atan2(y - cy, x - cx) + Math.PI) / (Math.PI / 18)) % 36));
+  let facing = 0;
+  for (const s of seen) if (seen.has((s + 18) % 36) || seen.has((s + 17) % 36) || seen.has((s + 19) % 36)) facing++;
+  if (seen.size < 12 || facing < 8) return null;
+  let out = 0, outLit = 0, ins = 0, insLit = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = Math.hypot(x - cx, y - cy);
+    if (d > r + 2 * tol) { out++; outLit += lit[y * w + x]; } else if (d < r) { ins++; insLit += lit[y * w + x]; }
+  }
+  if (out < 0.05 * w * h || outLit > 0.01 * out || insLit < 0.6 * ins) return null;
+  return { cx, cy, r };
+}
+
+/**
+ * A working frame with what lies outside a disc replaced by the disc's own
+ * edge drawn straight outward, so there is no step at the rim for a filter to
+ * find, and `inside` marking the pixels that are the picture. The disc is
+ * taken in by 3% of its radius: a dish's glass rim and its glow are the
+ * dish's, not the liquid's.
+ */
+export function fillOutside(img, disc) {
+  const { w, h } = img, r = 0.97 * disc.r, inside = new Uint8Array(w * h);
+  const out = { ...img, inside, disc: { ...disc, r }, R: Float32Array.from(img.R), G: Float32Array.from(img.G), B: Float32Array.from(img.B), L: Float32Array.from(img.L) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, dx = x - disc.cx, dy = y - disc.cy, d = Math.hypot(dx, dy);
+    if (d <= r) { inside[p] = 1; continue; }
+    const xx = Math.min(w - 1, Math.max(0, Math.round(disc.cx + dx * r / d))), yy = Math.min(h - 1, Math.max(0, Math.round(disc.cy + dy * r / d))), q = yy * w + xx;
+    for (const c of ['R', 'G', 'B', 'L']) out[c][p] = img[c][q];
+  }
+  return out;
+}
+
+/** The largest upright rectangle of a working frame inside a disc and the frame, as a frame of its own. */
+export function insideRect(img, { cx, cy, r }) {
+  const { w, h } = img;
+  let best = null;
+  for (let k = 1; k < 90; k++) {
+    const a = r * Math.cos(k * Math.PI / 180), b = r * Math.sin(k * Math.PI / 180);
+    const x0 = Math.max(0, Math.ceil(cx - a)), x1 = Math.min(w - 1, Math.floor(cx + a)), y0 = Math.max(0, Math.ceil(cy - b)), y1 = Math.min(h - 1, Math.floor(cy + b)), area = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (x1 > x0 && y1 > y0 && (!best || area > best.area)) best = { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area };
+  }
+  if (!best) return null;
+  const cut = I => { const o = new Float32Array(best.w * best.h); for (let y = 0; y < best.h; y++) o.set(I.subarray((best.y0 + y) * w + best.x0, (best.y0 + y) * w + best.x0 + best.w), y * best.w); return o; };
+  return { w: best.w, h: best.h, scale: img.scale, R: cut(img.R), G: cut(img.G), B: cut(img.B), L: cut(img.L) };
+}
+
 const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
 const crc32 = buf => { let c = -1; for (const b of buf) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
 

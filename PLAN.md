@@ -642,9 +642,13 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   still read on the segmentation's border pixels: an edge map of its own would be truer.
 - **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
   tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
-- **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
-  corners, which the structure read takes as border and as smooth blocks. Find the lit disc (the
-  footage read's autocrop sees rectangles only) and read inside it; until then crop to the picture.
+- ~~**47q-2**~~ shipped (2026-12-22): a round dish in a dark frame is found (`findDisc`: dark corners,
+  the lit outline on one circle, whole or cut by the frame) and the still read inside it, 3% in
+  from its rim. A honeycomb seen through a disc reads its open frame's cells (9.14 and 9.09% across),
+  index (−0.69 and −0.66) and border share (0.25 and 0.26). The test set's takes hold a dish 71% and
+  60% of the width across: good-take's dark-field index was +0.90, the rim against the black, and is
+  −0.23; its focus layers were 2, the rim one of them, and are 1. Three lit balls, one great ring, a
+  raft of bubbles, an oval and nine real clips on or off black find no dish and are read whole.
 - **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
   reads sharp, so a macro foam film reads one focus layer where the eye sees two. Split each
   block's gradients into two populations, or read layers per pixel at edges.
