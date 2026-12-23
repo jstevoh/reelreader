@@ -241,7 +241,8 @@ much of the frame, how fast, swirling or not, one way or many, a standing curren
 keeps changing, an even pace or one that surges and rests; then whether the whole picture glides
 (a camera, or a plate moved by hand) or the liquid does it; then when something new appears
 inside a shot, and the longest wait for it. The kinds line says how many sorts of movement
-share the frame at once (sliding, turning, spreading, stretching, breaking up, still). Where the line says little of the frame could be
+share the frame at once (sliding, turning, spreading, stretching, breaking up, still). The waves line says whether places
+in the frame speed up and slow down as they move, as water does, or stream at one speed. Where the line says little of the frame could be
 followed, watch the clip before saying how it flows. None of it says the movement is good.
 The texture line says how much of the lit picture has fine detail that stays from one frame to
 the next (so not noise), whether that is lines (rims, threads, combed streaks) or grain (beads,

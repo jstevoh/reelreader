@@ -256,6 +256,11 @@ misreads on liquid footage. In order within each group, groups in order.
   and changed: comparing the two frames in place (a fast close-up lost two thirds of its texture to its own movement).
 - ~~**R-316**~~ shipped (this PR): `duel --reads` and batch rows carry flow speed, kinds of movement, texture,
   linearity and the blink, which the score's "what winners have more of" then reads.
+- ~~**R-317**~~ shipped (this PR): waves (`scripts/watchwaves.mjs`). "B is too smooth. A has acceleration
+  and deceleration of the waves": A reads 4.3 doublings of speed up and down in place, B 0.7. The wide
+  versions of the look read 0.5 to 1.1, the one that won most the highest; real shows 0.6 to 4.3. The
+  winner had more in 5 of 10 pairs of versions and 6 of 9 with a show, so no score. A second note
+  about realistic waves is not explained by it (0.6 against 0.6): that film is only faster.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of

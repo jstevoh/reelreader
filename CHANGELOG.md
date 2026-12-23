@@ -24,6 +24,11 @@ detail that stays from frame to frame, lines or grain, and how fine. About 3 s a
 core; `--no-texture` (`texture: false`) skips it. `duel --reads` and a batch's rows now carry these
 three reads too (R-316), so a round says which of them its winners have more of.
 
+**Waves** (PLAN R-317). New module `scripts/watchwaves.mjs`, weights section `waves`, design.json
+`waves` and a line with the movement read: whether places in the frame speed up and slow down as they
+move, and how far they rock back. About 5 s for each of up to three stretches on a cloud core, so
+only on footage read as liquid; `--waves` or `--no-waves` (`waves: true` or `false`) says otherwise.
+
 **Kinds of movement at once** (PLAN R-314). New module `scripts/watchkinds.mjs`, weights section
 `kinds`, design.json `movement.kinds` and a line in the summary and report: how much of the frame
 is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and

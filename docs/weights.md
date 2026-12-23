@@ -513,6 +513,16 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `waves`: speeding up and slowing down in place (`watchwaves.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `waves.moving` | 0.9 | A place counts when it moves at least this fast on average (% of the width a second); under it the match's own wander is a wave. |
+| `waves.seen` | 0.6 | ...and could be followed this share of the time. |
+| `waves.places` | 4 | At least this many of the 40 places a stretch must count. |
+| `waves.words.swell` | 0.6, 1.1, 2 | a steady flow, a little, speeds up and slows down, strong waves (doublings of speed). |
+| `waves.words.turnback` | 0.2 | From here it is said to rock back. |
+
 ### `texture`: fine detail of its own, lines or grain (`watchtexture.mjs`)
 
 | Key | Default | What it does |

@@ -60,7 +60,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'structure', 'cadenceMaxSec', 'ffmpegThreads'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -130,6 +130,7 @@ export const clipReads = r => ({
   ...cardMetrics(r),
   linearity: r.design?.coherence?.med ?? null,
   flowSpeed: r.movement?.liquid?.speed ?? null, movementKinds: r.movement?.kinds?.kinds ?? null, sliding: r.movement?.kinds?.slide ?? null,
+  swell: r.waves?.swell ?? null, turnback: r.waves?.turnback ?? null,
   textured: r.texture?.cover ?? null, grain: r.texture?.grain ?? null, fineness: r.texture?.fine ?? null,
   blinking: r.blink?.found == null ? null : r.blink.found ? r.blink.depth : 0,
 });
