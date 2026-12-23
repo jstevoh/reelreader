@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Focus layers that count depth** (PLAN 47q-3): the structure read measures blur at each edge, so a
+sharp layer in front of a blurred one reads as two layers, and soft forms, shaded drops and grain on
+one plane read as one. Several stills are read one at a time, so two shots of different sharpness are
+no longer taken for two depths. A real film of glitter over streaks still reads one (PLAN R-332).
+
 **Chapters see form** (PLAN R-325): the slow-changes read follows a sixth measure, how large the
 shapes on screen are, so fine beads giving way to one large pool in the same colours is a new chapter
 and says so. Rows gain `form` (% of the width, null when there is too little contrast); new weights

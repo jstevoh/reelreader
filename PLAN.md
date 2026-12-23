@@ -75,7 +75,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
-| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
+| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (38 right, 3 known misses: R-73, R-85, R-86), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-130 | niche benchmarks: `reelreader benchmark` makes a reference set from a folder or a batch, `reelreader compare … --against` places a clip among it as percentiles per measure (pace, shots, beat, motion, colour, loops, card) | ~~shipped~~ this PR |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
@@ -663,20 +663,17 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 - **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
   corners, which the structure read takes as border and as smooth blocks. Find the lit disc (the
   footage read's autocrop sees rectangles only) and read inside it; until then crop to the picture.
-- **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
-  reads sharp, so a macro foam film reads one focus layer where the eye sees two. Split each
-  block's gradients into two populations, or read layers per pixel at edges.
-  Seen again (ChromaGlass, 2026-11-28, laying a blurred second foam behind the first): the
-  focus-layer read cannot separate layers at all yet. A macro foam film shot through two depths
-  reads as 1 layer, and a one-plate render with no depth reads as 2, the wrong way round both
-  times; the read needs a known-answer clip with two made layers at set blurs before it is trusted.
-  The known-answer reel now has both (R-82): `two-depths` (the left half pin sharp, the right half
-  another picture 3 px out of focus) reads 3 layers, and `one-plane` (both halves sharp) reads 2.
-  The made world has soft forms in focus as well as sharp strokes, as a real scene has, and the
-  read takes every soft block for a blurred one. Before the made world had its surface texture
-  (soft discs, large forms and strokes on flat grey) two-depths read 2, but as 0.25 at 0 px and
-  0.75 at 2.05 px where the truth is half and half at 0 and 3 px, and one-plane read 3. Both
-  answers are open in `watchknowntest.mjs`.
+- ~~**47q-3** focus layers under a sharp layer~~ shipped (this PR): blur is now read at each edge
+  instead of once a block, so a sharp foam over a blurred one counts as two and a soft form in focus
+  does not count as far. On 56 made pictures kept apart from the work, 55 read right where the old
+  read got 39; the reel's `two-depths` reads 2 (was 3) and `one-plane` reads 1 (was 2), and both
+  answers left the open list (38 of 41 right, was 36).
+  - **R-332** a real macro film of glitter over blurred streaks still reads one layer where the eye
+    sees at least two. The made version of that scene reads 2, so the made one is too tidy: the
+    film's streaks differ widely in blur. Seven real clips all read 1, so no real film has yet been
+    seen to read 2: the claim rests on made pictures.
+  - **R-333** a thin near layer over a blurred one can be missed when it holds few edges (1 in 8 made
+    pictures), and glitter over discs only about 4 px wide sometimes reads as one.
 - **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
   turn (a background off the dish) or one that turns at another rate tells them apart.
 - **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
