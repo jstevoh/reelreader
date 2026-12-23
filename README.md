@@ -312,10 +312,25 @@ FILE`, or `$REELREADER_CONFIG`):
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).
 
+## Fetching videos
+
+```
+reelreader fetch <link>... --out films     # or a list.txt with a link a line, or a playlist
+reelreader fetch --check                   # is this machine set up for YouTube?
+```
+
+`fetch` keeps the videos themselves. YouTube links go 20 seconds apart (`--wait` changes it), a
+dropped connection is tried once more, and running the same line again fetches only what is
+missing. When a link fails, here or when watching one, it says why in plain words and prints the
+command that fixes it. Most often that is an out-of-date `yt-dlp`, which looks like a fault in the
+video ("Requested format is not available"). If YouTube asks this machine to prove it is a person,
+the rest of the run's YouTube links are left for later. More in [docs/fetching.md](docs/fetching.md).
+
 ## Limits
 
-- **YouTube downloads only from a home connection.** YouTube answers a cloud or datacenter
-  address with "Sign in to confirm you're not a bot". reelreader then saves the stills YouTube
+- **YouTube downloads only from a home connection, and not many at once.** YouTube answers a
+  cloud or datacenter address, and a home one after a run of downloads, with "Sign in to confirm
+  you're not a bot". reelreader then saves the stills YouTube
   serves to anyone and prints a one-line fetch to run on a computer on a home connection; bring
   the file back and watch that. Never hand it YouTube cookies: they are a login.
 - **Vimeo can't be fetched.** It asks every visitor to sign in and its copies are DRM-locked.

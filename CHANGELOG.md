@@ -11,6 +11,14 @@ and says so. Rows gain `form` (% of the width, null when there is too little con
 stays, down to about 0.3% of the frame, is said with its time, colour, size and place, and kept in
 `design.json` as `arrivals`. New weights section `arrive`.
 
+**Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
+command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
+A failed link is now named from everything yt-dlp said, warnings included, with the command that
+fixes it: a stale yt-dlp used to surface as "Requested format is not available", as if the video
+were at fault. A dropped connection or a 403 is tried once more. YouTube links are 20 seconds
+apart, `--batch` included, and once YouTube asks this machine to stop, the run's other YouTube
+links are left alone. The pip line is now `"yt-dlp[default]"`, which brings the solver YouTube needs.
+
 `reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
 from their duels, guesses a new round before they see it, and names the pairs it would learn the
 most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
