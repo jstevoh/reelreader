@@ -136,8 +136,9 @@ as what a person feels. From the sheets and stills, write:
   (wide, medium, close), angle (eye level, low, high, overhead), what is in frame and what
   happens. Take the size from `shots.csv`'s `scale` where it found a face and check it against
   the sheet: the detector is trained on people, so an animal's or a drawn face can read as a
-  face, and an extreme close-up cut by the frame can read "no face". "No face" means wide or
-  no one in it: grade those shots yourself. Cross-check camera moves against the Motion section
+  face, and a drawn face or an extreme close-up cut by the frame can read "no face". "No face"
+  is not a size, and those shots are in none of the close, medium and wide shares: grade them
+  yourself. A shot that moves in or out is counted by the time at each size. Cross-check camera moves against the Motion section
   (camera share, zoom, roll).
 - **Subjects and setting**: who or what (described, never identified from a face), where,
   day or night, real or animated, graphics or text on screen.
