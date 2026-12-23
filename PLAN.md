@@ -1250,7 +1250,7 @@ spec of five bottlenecks, each checked against the code before it was taken:
 - ~~**R-199**~~ shipped (2026-12-22) for credits that roll: when the late window is about to be named and
   has no cut, `findRoll` asks whether it is words on one flat ground moving up at one speed further
   than the frame is tall; if so the roll's start is found and the window taken before it. A made
-  200 s film with credits from 150 s: late window 170 s before, 133 s or so after. On 26 real clips
+  200 s film with credits from 150 s: late window 170 s before, 134.5 s after. On 26 real clips
   one roll found, a true one (LiveMusic_480P-559d), and none false. Open: **R-375** cards that cut or
   fade, and a roll beside a moving picture, stay where they were; Tears of Steel itself could not be
   fetched here, so its own late window is unchecked.
