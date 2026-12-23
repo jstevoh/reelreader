@@ -31,6 +31,9 @@
  *       housekeeping. Its loop file: the loop's lines dropped, and with
  *       them Q2's variety comes back to within half its gap to the clean
  *       transcript's.
+ *   (m) where the file looks wrong (R-191): the real loop at its time and
+ *       length, the lines held half a minute in the corrected file, and not a
+ *       paragraph, a sound note or a line said twice;
  *   (l) end to end through watchVideo on a made 3 s clip with an .srt beside
  *       it: design.json `subtitles.arc` and the summary's "script" line;
  *       without one, no `subtitles` key at all (outputs byte for byte as
@@ -41,7 +44,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spokenText, wordsOf, contentKey, dropRepeats, scriptArc, subtitlesRead, scriptLines, scriptWeights } from './watchscript.mjs';
+import { spokenText, wordsOf, contentKey, dropRepeats, scriptArc, transcriptDoubts, subtitlesRead, scriptLines, scriptWeights } from './watchscript.mjs';
 import { parseSubtitles } from './watchstory.mjs';
 import { useWeights } from './watchweights.mjs';
 
@@ -132,6 +135,18 @@ const dropped = scriptArc(loopCues, { duration: 588 });
 const kept = scriptArc(loopCues, { duration: 588, weights: { ...W, repeatRun: 1000 } });
 check('(k) the loop\'s lines dropped and said', dropped.droppedRepeats >= 10 && /repeated lines left out/.test(scriptLines({ source: 'x', arc: dropped })[0]), `${dropped.droppedRepeats} dropped`);
 check('(k) without the loop Q2 reads like the clean transcript again', Math.abs(dropped.q2Ttr - a.q2Ttr) < Math.abs(kept.q2Ttr - a.q2Ttr) / 2, `clean ${a.q2Ttr}, loop kept ${kept.q2Ttr}, dropped ${dropped.q2Ttr}`);
+
+// (m) where the file itself looks wrong (R-191)
+const doubts = transcriptDoubts(loopCues), loopLine = scriptLines(subtitlesRead({ source: 'x', cues: loopCues }, { duration: 588 })).join('\n');
+const loops = doubts.filter(d => d.kind === 'loop');
+check('(m) "I heard you." 11 times, 2:27 to 3:18, is found; every dropped line is in some loop', loops.some(d => d.text === 'I heard you.' && d.times === 11 && Math.round(d.from) === 147 && Math.round(d.to) === 198) && loops.reduce((n, d) => n + d.times - 1, 0) === dropped.droppedRepeats, JSON.stringify(loops.map(d => [d.text, d.times])));
+check('(m) the summary says where', /the transcript may be wrong at .*2:26 to 3:17 \(the same line 11 times in a row\)/.test(loopLine), loopLine.split('\n')[1]);
+// The corrected file has no loop left, and two lines it still holds for half a minute.
+check('(m) the corrected transcript: no loop, and the two short lines held 30 and 28 s', JSON.stringify((real.doubts ?? []).map(d => [d.kind, d.text, Math.round(d.to - d.from)])) === JSON.stringify([['held', 'Oh, my God.', 30], ['held', 'And action!', 28]]), JSON.stringify(real.doubts));
+const D = (...cs) => transcriptDoubts(cs.map(([from, to, text]) => ({ from, to, text })), W).map(d => `${d.kind} ${d.from}-${d.to}`).join();
+check('(m) "Okay." held 28 s is a doubt; held 8 s it is not', D([0, 28, 'Okay.']) === 'held 0-28' && D([0, 8, 'Okay.']) === '');
+check('(m) a paragraph of 60 words over 28 s is not', D([0, 28, vocab(0, 60).join(' ')]) === '');
+check('(m) a sound note held a minute, and a line said twice, are not', D([0, 60, '[music]'], [60, 62, 'No.'], [62, 64, 'No.']) === '');
 
 // (l) end to end
 const { watchVideo, findFfmpeg } = await import('./watch.mjs');
