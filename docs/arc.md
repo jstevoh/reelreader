@@ -64,8 +64,9 @@ A whole watch of Tears of Steel to 20 s with `--metrics-only` spent 1.7 s of its
 
 ## Known gaps
 
-- On a film with long end credits the late window lands in them: Tears of Steel's 10:24 frame is
-  a credit roll, so "dark, no cuts" is true but is not a sag (PLAN R-199).
+- End credits that roll are found and the late window is taken before them (`roll` in design.json,
+  `movedFrom` on the window). Credits shown as cards, or beside a moving picture, are not, so
+  "dark, no cuts" can still be true and not a sag there (PLAN R-375).
 - At 1.5 frames a second two cuts under a second apart count once, and a whip pan can count as a
   cut; the same reader on all three windows keeps the drift fair.
 - A window that is silent integrates to ebur128's floor (-70 LUFS), so its drift reads as a

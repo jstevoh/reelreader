@@ -370,11 +370,9 @@ misreads on liquid footage. In order within each group, groups in order.
 
 ### Shots and story misreads
 
-- **R-159** the report page leaves out the platform-fit read. On the omnibrains.org Apollo 11
-  sample (0.3.5, 2026-12-06) the terminal summary has a full "Platform fit" section (4 things to
-  fix for Shorts, 3 for TikTok, 4 for Reels, 2 for YouTube) and design.json has `platform`, but
-  report.html has no such section and no word of it (grep for "Shorts" or "TikTok": 0 hits).
-  A person reading the page never sees it. It needs a report section with a source label (R-79).
+- ~~**R-159**~~ shipped (2026-12-22): report.html has a "Platform fit" section after the read (each
+  platform, what fails and why, what passes), with its source label. Before, 0 mentions of Shorts or
+  TikTok on the page. Checked at 1280 and 390 px: nothing overflows (watchreporttest (f), (i)).
 - **R-160** people seen from behind read as "no one in it". The same sample's shot 13
   (2:26.6–2:38.8) is a crowd and a man with a film camera, backs to the lens, filling the
   foreground. Shot scale reads it "wide, no face found" and faces read 0% of the running time,
@@ -573,19 +571,19 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   99% of the frame's height". Face height over frame
   height was set on 16:9 frames: a scope frame is 25% shorter for the same framing. Measure
   against the width too, or the frame's 16:9 equivalent.
-- **R-189** platform fit calls a scope film's own frame a fault: "resolution (1920x800; want
-  1920x1080; under 1080 on the short side: upscaled by the app)" for YouTube. YouTube plays
-  1920x800 letterboxed at full width; nothing is upscaled. Say "letterboxed, plays at full width"
-  for a frame 1920 wide at a cinema ratio.
+- ~~**R-189**~~ shipped (2026-12-22): a 1920x800 film read 2 to fix for YouTube (wrong shape, "upscaled
+  by the app"); now it fits, "letterboxed, plays at full width". A frame as long as the recommended
+  long side passes on resolution; a 1280x534 one still fails, and so does 4:3's shape.
 - **R-190** visual-effect transitions read as one shot. Shot 40 (3:34.0 to 3:42.5: a man in a
   room, a dome of light, a sunny street) and shot 125 (8:47.5 to 8:51.3: three different
   pictures) each hold three pictures, and the camera read turns them into "pull out and roll
   clockwise, then push in". Like R-181's dark dissolves, but in bright footage with flares and
   particles over the change.
-- **R-191** a sidecar transcript is taken as it is. Whisper's known loop (one line repeated
-  over a stretch with no speech: "I heard you" fifteen times, 2:27 to 3:18) went straight into
-  the brief. Flag a run of the same line three or more times, and a line held over 15 s, as "the
-  transcript may be wrong here".
+- ~~**R-191**~~ shipped (2026-12-22): `transcriptDoubts` (watchscript.mjs) flags the same line three or
+  more times in a row, and a line held over 15 s at under a word a second, in the story brief, the
+  summary and design.json `subtitles.doubts`. On Tears of Steel's looped transcript: "I heard you."
+  11 times, 2:27 to 3:18, and six more; on the corrected one, two short lines held 30 and 28 s.
+  A paragraph of 60 words over 28 s, a sound note and a line said twice are not flagged.
 - **R-192** small wording faults: "camera: 68 of 124 shots move" in a run of 133 shots (the
   camera read's own shot count, not said); "cuts read by TransNet V2 ... in 14113 frames (434 s)"
   for a 588 s clip (R-183's line, recheck on the next release).
@@ -612,7 +610,7 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   (c) The
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   Needs that film and a person looking at its frames 2.5 to 2.8 s.
-  (d) No report.html section yet; the hitch list is in design.json only.
+  ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
 
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
@@ -993,9 +991,13 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
   picture (on-screen text, item 4 of the same list, would close that); **R-155** not shown in the
   report yet, and not yet tried on real speech or real short-form edits.
-- **R-136** platform fit checks burnt-in overlays and detail against the safe zones, not text or
-  faces: pass the on-screen text read's boxes as `textBoxes` when it lands, and place the face
-  read's boxes (watchscale.mjs) the same way.
+- ~~**R-136**~~ shipped (2026-12-22): the on-screen text pieces (up 1 s or longer, corner marks out) and
+  the main face of each frame the scale read looks at are held against the safe zones. Captions low
+  in the frame: nothing said before unless they were a still overlay, now "2 of 3 captions under the
+  app's caption" with the words; a face counts when a quarter of it is under in a quarter of its
+  frames. Boxes are placed through the crop when black bars were cut off. Open: **R-372** a sign or
+  a screen's own words in the scene count as text too, since the text read cannot tell laid-over
+  words from filmed ones.
 - **R-137** platform safe zones are the ad templates (no platform publishes one for organic
   posts; TikTok prints no pixels at all) and the -14 LUFS target is measured, not published.
   Recheck `PLATFORMS` every few months against the pages in `docs/platforms.md`.
@@ -1224,12 +1226,14 @@ spec of five bottlenecks, each checked against the code before it was taken:
   `first3sCuts`, `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat`
   (watchhooktest (d)). Four made clips through main and this branch: only new keys differ,
   every existing value and summary.md byte-identical.
-- **R-212** the comfort numbers are not on the summary or the report yet (kept off so every
-  existing file stayed byte-identical); a line under "voice and music" and "Picture quality"
-  is the next step, with a bar for when a shock rate or a crushed share is worth naming.
-- **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
-  mid-second is split across two and can read under 10 dB; a sliding one-second window would
-  catch it. Hold it to a real clip with a known jolt first.
+- ~~**R-212**~~ shipped (2026-12-22): a "loudness comfort" line and a "comfort" line under Picture
+  quality, on the summary and the report. The numbers always; named past a bar: range over 20 LU,
+  peak over -1 dBTP, a rise that lands 6 dB over the clip's usual second (so a talker resuming after
+  a pause is not one), a quarter of the samples very dark or near white. A liquid show's black
+  ground is not named. The bars are rules of thumb, not fitted: **R-373** hold them to viewers.
+- ~~**R-213**~~ shipped (2026-12-22): the pair of seconds slides by a tenth. A 12 dB step at 5.0 s read
+  one shock and at 5.5 s none; now one each; 12 dB over four seconds is still none. Made sound only:
+  **R-374** a real clip with a known jolt, since the clips we can fetch have no sound.
 
 - ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
   0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
@@ -1243,10 +1247,13 @@ spec of five bottlenecks, each checked against the code before it was taken:
   2:00 of Tears of Steel said nothing of its last ten minutes; after: middle 11.6 dB quieter,
   late stretch 8 dB quieter, no cuts, a third as bright. watcharctest, 31 checks (a made 200 s
   clip in three acts: 12.0 dB quieter against a known 12, 28.8 cuts a minute against 28.8).
-- **R-199** the arc's late window lands in long end credits. At 85% of Tears of Steel (10:24)
-  the picture is a credit roll, so "dark, no cuts" is true and is not a sag. The ending read and
-  the text read can see a roll (scrolling text over a still or dark ground); when one is known,
-  the late window could move before it. Needs the roll found without watching the whole end.
+- ~~**R-199**~~ shipped (2026-12-22) for credits that roll: when the late window is about to be named and
+  has no cut, `findRoll` asks whether it is words on one flat ground moving up at one speed further
+  than the frame is tall; if so the roll's start is found and the window taken before it. A made
+  200 s film with credits from 150 s: late window 170 s before, 133 s or so after. On 26 real clips
+  one roll found, a true one (LiveMusic_480P-559d), and none false. Open: **R-375** cards that cut or
+  fade, and a roll beside a moving picture, stay where they were; Tears of Steel itself could not be
+  fetched here, so its own late window is unchecked.
 
 ### Weights anyone can change (the owner, 2026-12-05)
 
