@@ -709,7 +709,7 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 
 ### Our own tooling
 
-- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+- ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
@@ -760,9 +760,14 @@ from, narrative reads, advanced mode on the user's own models, other languages a
   labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
   R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
   (story.md first), from the same table.
-- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
-  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
-  threshold; the mode read has how far past each threshold it is. Carry each to the label.
+- **R-81** confidence where the reads have one but do not report it. Faces and shot scale shipped
+  (2026-12-22), in design.json only: each shot's `faceScore` (YuNet's score for the largest face,
+  the median over its frames; profile finds, another model's, left out) and `scaleMargin` (how far
+  the size fell from the nearest line that would have named another, 0 on it, 1 clear), and
+  `scale.faces.score`, per shot too. On watchscaletest's made film: full 0.886 and 0.25, close-up
+  0.940 and 0.24, medium 0.929 and 0.29, no face none and 1. A margin, not a probability: how often
+  a low one is wrong is unmeasured. Left: the cut detector's margin over its threshold, the mode
+  read's over each of its own, and carrying any of them to the label.
 
 ### Narrative reads (research in `docs/narrative.md`)
 
