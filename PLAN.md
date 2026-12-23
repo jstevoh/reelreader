@@ -799,15 +799,19 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   into chapters whose letters come back when a look does. Known changes put on real clips read
   back at 9.1 s for 9, 25.0 for 25, 12.0 for 12; no cycle in 112 public clips, one in 6,000 made
   wanders. watchslowtest, 32 checks. Gaps:
-  - **R-276** form is not among the measures: beads giving way to one large pool in the same
-    colours is one chapter (on a real show, collage giving way to pure liquid was missed). The design read has scale, forms and edge width a sample; try them
-    as a sixth measure on real shows first, since they are noisy from sample to sample.
+  - ~~**R-276**~~ shipped (R-325, this PR): `form`, how large the shapes are, is a sixth measure. Not
+    the design read's own scale, which jumps from sample to sample, but how far the picture's
+    variation survives being blurred, its own contrast and grain taken out. On a made film it was not
+    tuned on, beads giving way to one pool at the same colours is two chapters, "the forms grow from
+    about 5% to 21% of the width", at 30.1 s for 28 to 32.
+    - **R-326** forms finer than about 2% of the width read nearly alike.
+    - **R-327** the real show where collage gave way to pure liquid has not been read again with it.
   - **R-277** a swing in step with the cutting is put down to the edit and not said; it could be
     said with that caveat.
   - ~~**R-278**~~ done 2026-12-22 on the owner's Mac: six real light shows (two of 7 minutes, four
     excerpts of 200 s) and two ChromaGlass takes. Both cycles it claimed were in the samples (a
     stir every 62 s, a sound every 8.6 s), and most chapter changes checked were on screen. The
-    faults it showed are R-281 to R-284 and what is added to R-276 and R-280.
+    faults it showed are R-281 to R-284 and what was added to R-276 and R-280.
   - **R-279** `compare`, `--vs` and the batch table do not place a clip by its cycles or chapters.
   - **R-280** the dead-stretch read still calls a slow pool dead (R-153); a drift or a cycle
     running through the stretch would say it is not. (Seen again 2026-12-22: large
@@ -821,8 +825,15 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
   - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
     1968 film was not said. The lit share or its bounding circle as a sixth measure.
-  - **R-283** something new and small arriving is not a chapter: blue dye in the black for 45 s in
-    a red take. The chapters see averages of the frame; a hue that comes from nothing might be said.
+  - ~~**R-283**~~ shipped (R-328, this PR): a small colour that comes from nothing and stays
+    (`scripts/watcharrive.mjs`): when, what colour, how large, where, and when it left. A blue drop at
+    0.9% of the frame from 20 to 43 s of a made film is said at 21.0, gone at 42.5. A dim cut the cut
+    reader misses first read as an arrival on a real macro film; the rest of the picture must now
+    carry on across the moment. Open:
+    - **R-329** a very pale or very dark dye (under about a tenth of full colour) is missed, on
+      purpose: codec noise in the dark looks the same.
+    - **R-330** a new thing in a colour already on screen is not an arrival here, only a new colour.
+    - **R-331** a slow dissolve between two dim scenes that the dissolve finder misses could pass.
   - **R-284** no real liquid show longer than 8 minutes read whole yet; the long ones on hand
     are excerpts.
 - **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot

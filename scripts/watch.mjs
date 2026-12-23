@@ -102,7 +102,8 @@ import { readMode, cueNumbers, generalMotionLines, liquidCues, liquidPageWords, 
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
-import { slowRead, slowOut, slowSection } from './watchslow.mjs';
+import { slowRead, slowOut, slowSection, formFrame } from './watchslow.mjs';
+import { arriveAcc, arriveFrame, arriveRead, arriveOut } from './watcharrive.mjs';
 import { scaleRead, scaleOut, faceShareOver } from './watchscale.mjs';
 import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
@@ -656,6 +657,8 @@ async function watch() {
   const spread = [], spreadTail = qualityWeights().contrastTail;
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
+  // Form scale scratch (R-276) and small colour arrivals accumulator (R-283).
+  const formScratch = {}, arrive = arriveAcc();
   for (let k = 0; k < sampled.length; k++) {
     const px = sampled[k], W = w, H = h;
     detailFrame(placeDetail, px, W, H);
@@ -713,9 +716,10 @@ async function watch() {
     // blip included (a repeated frame decodes to the same pixels, and the
     // blip's re-sent picture differs by a level or two, not eight).
     // freezes() reads it.
+    const form = isTitle[k] ? null : formFrame(px, W, H, mask, formScratch);
     rows.push({ t: opt.from + k / rate, lum: lum / den, sat: sat / den, dark: dark / den, bright: bright / den,
       motion: sameShot ? (diff / den) * 100 : 0, changed: sameShot ? changedPx / den : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
-      title: isTitle[k] });
+      form, title: isTitle[k] });
     prev = cur;
     if (mask) {
       const mLum = lum / den;
@@ -727,6 +731,7 @@ async function watch() {
     if (!isTitle[k]) design.push(designFrame(px, W, H, pacc, mask));
     physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
     movementFrame(px, W, H, move, { mask });
+    arriveFrame(px, W, H, arrive, { mask, skip: isTitle[k], t: opt.from + k / rate });
     const col = Buffer.alloc(H * 3);
     for (let y = 0; y < H; y++) px.copy(col, y * 3, (y * W + (W >> 1)) * 3, (y * W + (W >> 1)) * 3 + 3);
     slit.push(col);
@@ -1182,6 +1187,10 @@ async function watch() {
   // the chapters of the look (R-275, scripts/watchslow.mjs). After the cuts are
   // final, whichever reader found them, since a cut's motion is left out.
   const slow = slowRead({ rows, rate, from: opt.from });
+  // Small colour arrivals: a new hue coming from nothing and staying (R-283,
+  // scripts/watcharrive.mjs), after cuts and fades are final.
+  const arrivals = arriveRead(arrive, { rate, from: opt.from, cuts, rows });
+  arrive.frames.length = 0;
   // How the liquid flows, whether the camera is doing it, and how often something
   // new appears (R-300, scripts/watchmovement.mjs), on the physics read's own fields.
   const movement = movementRead(move, { rate, W: w, H: h, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), from: opt.from, what: liquid ? 'the liquid' : 'the subject' });
@@ -1218,9 +1227,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, slow, camera, movement, repetition, ending, cadence, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, repetition, ending, cadence, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1242,6 +1251,7 @@ async function watch() {
     ...(text ? text.lines : []),
     ...pace.lines,
     ...(slow?.lines ?? []),
+    ...(arrivals?.lines ?? []),
     ...camera.lines,
     ...(movement?.lines ?? []),
     ...shapeLines,
@@ -1296,7 +1306,7 @@ async function watch() {
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
       numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), slowSection(slow, rows, rate, opt.from)].filter(Boolean),
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), slowSection(slow, rows, rate, opt.from, arrivals)].filter(Boolean),
         sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));

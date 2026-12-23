@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Chapters see form** (PLAN R-325): the slow-changes read follows a sixth measure, how large the
+shapes on screen are, so fine beads giving way to one large pool in the same colours is a new chapter
+and says so. Rows gain `form` (% of the width, null when there is too little contrast); new weights
+`slow.steps.form`, `slow.form.minContrast` and `slow.chapter.formWeight`.
+
+**Small arrivals** (PLAN R-328, `scripts/watcharrive.mjs`): a colour that comes from nothing and
+stays, down to about 0.3% of the frame, is said with its time, colour, size and place, and kept in
+`design.json` as `arrivals`. New weights section `arrive`.
+
 `reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
 from their duels, guesses a new round before they see it, and names the pairs it would learn the
 most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes

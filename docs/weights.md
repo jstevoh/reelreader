@@ -88,6 +88,21 @@ changes what a number means, so they stay in the code.
 Every key, its default and what it does. Defaults are as of this release;
 `reelreader weights` is always current.
 
+### `arrive`: small colour arrivals (`watcharrive.mjs`)
+
+A hue family that held almost none of the picture inside the same shot, then forms a small connected area and stays.
+
+| Key | Default | What it does |
+|---|---|---|
+| `arrive.minSat`, `arrive.minVal`, `arrive.minChroma` | 0.28, 0.15, 0.10 | Minimum HSV saturation, HSV value and RGB chroma (`max - min`, 0 to 1) for a smoothed cell to count as coloured; `minChroma` keeps dark grain and codec noise out. |
+| `arrive.beforeSec`, `arrive.beforeMax` | 3.0, 0.001 | Clean seconds inside the same shot before onset during which the hue family's median share stays at or under `beforeMax` (0.1% of the frame). |
+| `arrive.minArea`, `arrive.maxShare` | 0.0025, 0.25 | Smallest connected area (fraction of the frame, ~0.3%) that counts as an arrival, and largest peak share before it is treated as a whole-frame wash or change. |
+| `arrive.minSec`, `arrive.maxGapSec` | 2.5, 0.6 | Shortest duration (s) an arrival must last (rejecting flashes under ~2 s), and the longest brief dip (s) bridged inside one run. |
+| `arrive.driftDeg`, `arrive.driftSec` | 50, 1.5 | Hue margin (degrees) around the arriving blob tracked backwards into the before-window; a matching blob already there in an adjacent hue for `driftSec` seconds is a hue drift across a border, not an arrival. |
+| `arrive.washShift`, `arrive.washBlocks` | 0.04, 0.6 | A whole-frame colour wash: at least `washBlocks` of the outside grid blocks shifting by `washShift` (0 to 1) in both the arriving hue's chroma direction and its light channels. |
+| `arrive.minLocalShare` | 0.35 | Least share of the arriving family's pixels the largest connected component must hold (rejects diffuse scatter). |
+| `arrive.cutRelLight`, `arrive.cutOver` | 0.22, 3.0 | Missed-cut guard at onset: rejects a candidate when the rest of the picture outside the blob jumps by at least `cutRelLight` of its own above-black light and at least `cutOver ×` its normal change over the same interval. |
+
 ### `arc`: the sparse three-window probe of a long file (`watcharc.mjs`)
 
 Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 1.5 frames a second; see [arc.md](arc.md).
@@ -547,7 +562,8 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 
 | Key | Default | What it does |
 |---|---|---|
-| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound` | 0.08, 0.15, 0.25, 1, 6 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB. Raise one to make that measure count for less. |
+| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound`, `slow.steps.form` | 0.08, 0.15, 0.25, 1, 6, 1 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB, doublings of form width. Raise one to make that measure count for less. |
+| `slow.form.minContrast` | 0.02 | Least denoised RMS contrast (0 to 1) a frame needs for a form size to be read; under it, form is missing rather than guessed from noise. |
 | `slow.scales.fastSec`, `slow.scales.slowSec` | 2, 10 | Change gone when smoothed over the first is fast; what is left after the second is slow. |
 | `slow.scales.minSec` | 20 | Under this many seconds watched, no speeds or drifts. |
 | `slow.drift.fit` | 0.8 | How much of the variance a straight line must explain (one jump half-way fits at 0.75). |
@@ -564,7 +580,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |
 | `slow.chapter.back` | 0.75 | A chapter is an earlier look come back when it is this much nearer to it (as a share) than to the chapter before. |
 | `slow.chapter.home` | 0.85 | And within this many steps of it. |
-| `slow.chapter.soundWeight`, `slow.chapter.motionWeight` | 0.5, 0.5 | What sound and motion count for beside light, colour and hue. |
+| `slow.chapter.soundWeight`, `slow.chapter.motionWeight`, `slow.chapter.formWeight` | 0.5, 0.5, 1 | What sound, motion and form count for beside light, colour and hue. |
 | `slow.chapter.said` | 0.75 | A measure is named in a change from this many steps. |
 
 ### `story`: the brief and the critique check (`watchstory.mjs`)
