@@ -2,29 +2,31 @@
 
 ## Unreleased
 
-**Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
-command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
-A failed link is now named from everything yt-dlp said, warnings included, with the command that
-fixes it: a stale yt-dlp used to surface as "Requested format is not available", as if the video
-were at fault. A dropped connection or a 403 is tried once more. YouTube links are 20 seconds
-apart, `--batch` included, and once YouTube asks this machine to stop, the run's other YouTube
-links are left alone. The pip line is now `"yt-dlp[default]"`, which brings the solver YouTube needs.
+**A plate moved by hand** (PLAN R-304, `scripts/watchhand.mjs`): when the whole picture glides, the
+camera line now says the plate likely moved if a fixed light, a fixed border or the liquid's own
+carry-on shows it, and otherwise says it cannot tell and why. It never claims the camera moved, since
+the picture cannot prove that. Kept in `design.json` as `movement.mover`. New weights section `hand`.
 
-`reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
-from their duels, guesses a new round before they see it, and names the pairs it would learn the
-most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
-`--plan pairs.json`. It says every time how it did on entries it had not seen judged. On the one
-person tried so far that is a coin's score, so it is not for sorting anything yet.
+**Focus layers that count depth** (PLAN 47q-3): the structure read measures blur at each edge, so a
+sharp layer in front of a blurred one reads as two layers, and soft forms, shaded drops and grain on
+one plane read as one. Several stills are read one at a time, so two shots of different sharpness are
+no longer taken for two depths. A real film of glitter over streaks still reads one (PLAN R-332).
 
-**Duels on five points** (PLAN R-308, docs/duels.md): each pair is answered from 1, A by a lot, to 5,
-B by a lot, with 3 for no preference, in place of "A wins", "B wins" and "Can't choose". Picks gain
-`strength` (1 to 5) and keep `win`, so older rounds still score and score alike. "What decided it?"
-takes one reason, not several, or "other" and a line in the person's own words (`note`). The standing says how strong the picks were, and how far a pair shown
-twice moved, a move to no preference included (R-307).
+**Chapters see form** (PLAN R-325): the slow-changes read follows a sixth measure, how large the
+shapes on screen are, so fine beads giving way to one large pool in the same colours is a new chapter
+and says so. Rows gain `form` (% of the width, null when there is too little contrast); new weights
+`slow.steps.form`, `slow.form.minContrast` and `slow.chapter.formWeight`.
 
-**Views** (PLAN R-309, docs/duels.md): `duel` and `taste` take `--views views.json`, a word for each
-clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
-and the taste model does not learn from picks across them. Without the file nothing changes.
+**Small arrivals** (PLAN R-328, `scripts/watcharrive.mjs`): a colour that comes from nothing and
+stays, down to about 0.3% of the frame, is said with its time, colour, size and place, and kept in
+`design.json` as `arrivals`. New weights section `arrive`.
+
+**Faults of a liquid render** (PLAN R-320, `scripts/watchplate.mjs`): three more faults are named in
+the summary when they are there, and kept in `design.json` as `plate`: a **halo** (a ring of one
+width round nearly every form), a **seam** (a straight line that holds its place while the picture
+moves through it, or a mirror join) and a **shake** (the whole picture jittering, with its size and
+rate). Bubbles drawn as rings, letterbox bars, captions, a film's printed frame edge, a glide and a
+lamp's flicker are not faults and are not called one. New weights section `plate`.
 
 **People with no face showing** (PLAN R-160, new module `scripts/watchpeople.mjs`): someone seen
 from behind no longer reads as "no one in it". A small body detector (NanoDet, Apache 2.0, 3.8 MB,
@@ -57,6 +59,57 @@ earlier. New keys in `weights.audio`. An hour of sound takes about 17 s to read,
 words, where it was split into many. Coloured text as bright as its ground, soft white on dark,
 outlined letters and big outlined clocks are found. A text reader that does not answer is reported
 ("the reader did not answer") and tried again, where every title was dropped without a word.
+
+## 0.8.0 (2026-12-22)
+
+Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and
+fetching that says why it failed. No existing argument changed.
+
+**Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
+command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
+A failed link is now named from everything yt-dlp said, warnings included, with the command that
+fixes it: a stale yt-dlp used to surface as "Requested format is not available", as if the video
+were at fault. A dropped connection or a 403 is tried once more. YouTube links are 20 seconds
+apart, `--batch` included, and once YouTube asks this machine to stop, the run's other YouTube
+links are left alone. The pip line is now `"yt-dlp[default]"`, which brings the solver YouTube needs.
+
+`reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
+from their duels, guesses a new round before they see it, and names the pairs it would learn the
+most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes
+`--plan pairs.json`. It says every time how it did on entries it had not seen judged. On the one
+person tried so far that is a coin's score, so it is not for sorting anything yet.
+
+**Duels on five points** (PLAN R-308, docs/duels.md): each pair is answered from 1, A by a lot, to 5,
+B by a lot, with 3 for no preference, in place of "A wins", "B wins" and "Can't choose". Picks gain
+`strength` (1 to 5) and keep `win`, so older rounds still score and score alike. "What decided it?"
+takes one reason, not several, or "other" and a line in the person's own words (`note`). The standing says how strong the picks were, and how far a pair shown
+twice moved, a move to no preference included (R-307).
+
+**Views** (PLAN R-309, docs/duels.md): `duel` and `taste` take `--views views.json`, a word for each
+clip or entry (macro, wide). Clips of two views are never paired, a plan that pairs them is refused,
+and the taste model does not learn from picks across them. Without the file nothing changes.
+
+**Texture** (PLAN R-315). New module `scripts/watchtexture.mjs`, weights section `texture`,
+design.json `texture` and a line beside the design read: how much of the lit picture has fine
+detail that stays from frame to frame, lines or grain, and how fine. About 3 s a clip on a cloud
+core; `--no-texture` (`texture: false`) skips it. `duel --reads` and a batch's rows now carry these
+three reads too (R-316), so a round says which of them its winners have more of.
+
+**Waves** (PLAN R-317). New module `scripts/watchwaves.mjs`, weights section `waves`, design.json
+`waves` and a line with the movement read: whether places in the frame speed up and slow down as they
+move, and how far they rock back. About 5 s for each of up to three stretches on a cloud core, so
+only on footage read as liquid; `--waves` or `--no-waves` (`waves: true` or `false`) says otherwise.
+
+**Kinds of movement at once** (PLAN R-314). New module `scripts/watchkinds.mjs`, weights section
+`kinds`, design.json `movement.kinds` and a line in the summary and report: how much of the frame
+is sliding, turning, spreading, stretching, breaking up or still, how many of those run at once, and
+whether the regions head the same way at the same speed.
+
+**Blinking detail** (PLAN R-318). New module `scripts/watchblink.mjs`, weights section `blink`,
+design.json `blink`, a summary line, and a report section when something is found: rims, thin lines
+and small spots that go light and dark in step, one to five times a second, while the picture's
+light holds steady. It reads up to three stretches of 8 s at 30 pictures a second, 1.6 s each on a
+cloud core. `--no-blink` (`blink: false`) skips it.
 
 ## 0.7.0 (2026-12-22)
 

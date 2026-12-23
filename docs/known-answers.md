@@ -69,7 +69,7 @@ repository and which is not part of the dataset.
 
 ## The scorecard (2026-11-29)
 
-37 of 41 answers right; the four misses are known and planned. A miss marked open in the reel
+39 of 41 answers right; the two misses are known and planned. A miss marked open in the reel
 is still graded: the test fails the day it starts reading right, so its plan item is closed then.
 
 | Clip | What it is | Read | Truth | Measured | Verdict |
@@ -84,8 +84,8 @@ is still graded: the test fails the day it starts reading right, so its plan ite
 | cuts-alike | three busy shots in near colours | shots, cut times | 3; 2, 4 | the same | right |
 | dissolve | a 1 s dissolve centred on 4 s, a cut at 6.5 s | dissolve, cut | 3.5 to 4.5; 6.5 | 3.50 to 4.50; 6.50 | right |
 | freeze | a pan frozen from 2.5 to 5.5 s | freezes | 2.5 to 5.5 | none | open, PLAN R-86 |
-| two-depths | left half sharp, right half 3 px out of focus | focus layers | 2 | 3 | open, PLAN 47q-3 |
-| one-plane | both halves sharp | focus layers | 1 | 2 | open, PLAN 47q-3 |
+| two-depths | left half sharp, right half 3 px out of focus | focus layers | 2 | 2 | right |
+| one-plane | both halves sharp | focus layers | 1 | 1 | right |
 | focus-pull | blur growing evenly 0 to 4 px over 6 s | a read of blur over time | rises | rises | right |
 | exposure | exposure rising 40% to 130% over 6 s | last second over first | ×2.58 | ×2.67 | right |
 | flicker | light pulsing ±12% at 2 Hz | flicker | over 3× the held shot's | 10.4 against 0.13 | right |
@@ -106,8 +106,10 @@ tempo within 2 bpm; counts and names exact.
   pictures holds a key frame, so this is the common case, not an edge.
 - **A focus pull was not read at all** (R-85): blur was kept as one median over the stills. Read
   since, by `scripts/watchfocus.mjs`.
-- **Focus layers count soft things as far things** (47q-3): a scene with soft forms in focus
-  reads as two or three planes, and a true two-plane scene as three.
+- **Focus layers used to count soft things as far things** (47q-3, fixed): the block-based read
+  took soft forms in focus for a second or third plane (`one-plane` read 2, `two-depths` read 3).
+  Reading blur per edge pixel with a blur-floor peak test separates real focus planes (`two-depths`
+  reads 2, `one-plane` reads 1).
 - **A silent track still gets sound sentences** (R-73, first seen on the Apollo 11 reel).
 - **Right on the first try**: every camera move and its rate (pan 10.2 for 10, tilt 6.13 for 6,
   zoom 0.08 for 0.08), every hard cut to the frame, the dissolve to the sample, the exposure

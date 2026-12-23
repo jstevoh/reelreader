@@ -88,6 +88,21 @@ changes what a number means, so they stay in the code.
 Every key, its default and what it does. Defaults are as of this release;
 `reelreader weights` is always current.
 
+### `arrive`: small colour arrivals (`watcharrive.mjs`)
+
+A hue family that held almost none of the picture inside the same shot, then forms a small connected area and stays.
+
+| Key | Default | What it does |
+|---|---|---|
+| `arrive.minSat`, `arrive.minVal`, `arrive.minChroma` | 0.28, 0.15, 0.10 | Minimum HSV saturation, HSV value and RGB chroma (`max - min`, 0 to 1) for a smoothed cell to count as coloured; `minChroma` keeps dark grain and codec noise out. |
+| `arrive.beforeSec`, `arrive.beforeMax` | 3.0, 0.001 | Clean seconds inside the same shot before onset during which the hue family's median share stays at or under `beforeMax` (0.1% of the frame). |
+| `arrive.minArea`, `arrive.maxShare` | 0.0025, 0.25 | Smallest connected area (fraction of the frame, ~0.3%) that counts as an arrival, and largest peak share before it is treated as a whole-frame wash or change. |
+| `arrive.minSec`, `arrive.maxGapSec` | 2.5, 0.6 | Shortest duration (s) an arrival must last (rejecting flashes under ~2 s), and the longest brief dip (s) bridged inside one run. |
+| `arrive.driftDeg`, `arrive.driftSec` | 50, 1.5 | Hue margin (degrees) around the arriving blob tracked backwards into the before-window; a matching blob already there in an adjacent hue for `driftSec` seconds is a hue drift across a border, not an arrival. |
+| `arrive.washShift`, `arrive.washBlocks` | 0.04, 0.6 | A whole-frame colour wash: at least `washBlocks` of the outside grid blocks shifting by `washShift` (0 to 1) in both the arriving hue's chroma direction and its light channels. |
+| `arrive.minLocalShare` | 0.35 | Least share of the arriving family's pixels the largest connected component must hold (rejects diffuse scatter). |
+| `arrive.cutRelLight`, `arrive.cutOver` | 0.22, 3.0 | Missed-cut guard at onset: rejects a candidate when the rest of the picture outside the blob jumps by at least `cutRelLight` of its own above-black light and at least `cutOver ×` its normal change over the same interval. |
+
 ### `arc`: the sparse three-window probe of a long file (`watcharc.mjs`)
 
 Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 1.5 frames a second; see [arc.md](arc.md).
@@ -397,6 +412,21 @@ and stay in the code.
 | `freeze.read.blackBelow` | 0.02 | A sample darker than this on average is black, not a held picture: a fade held black under the sound is not a freeze (R-176). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
+### `hand`: plate moved by hand against a camera glide (`watchhand.mjs`)
+
+Over spans where the picture glides or turns rigidly, asks what stays fixed to
+the frame and what travels with the picture.
+
+| Key | Default | What it does |
+|---|---|---|
+| `hand.minShift`, `hand.spanSec`, `hand.targetShift` | 2.5, 3, 8 | Least rigid shift (% of width) for a pair to be judged, longest chained span (s) built for slow glides, and the shift (% of width) a chained span aims for. |
+| `hand.overlay.gradMin`, `hand.overlay.staticRatio`, `hand.overlay.maxShare` | 7, 0.55, 0.25 | Internal burnt-in overlay guard: temporal-mean gradient (grey levels/px) and ratio of mean-image gradient to mean per-frame gradient above which an edge is masked; past `maxShare` of the frame it is the scene, not an overlay. |
+| `hand.light.fixedAmp`, `hand.light.fixedTrackRms`, `hand.light.fixedR2`, `hand.light.fixedAsymR2` | 0.12, 0.02, 0.45, 0.1 | Fixed off-centre lamp (`plate`): least spatial spread of the fixed 2D quadratic illumination field reconstructed from tracked brightness shifts, least predicted tracked brightness change (log units), least R² of that fixed field across all gliding pairs, and least extra R² over a centred concave-down symmetric dome (separates an off-centre lamp from lens vignetting or an on-camera lamp). |
+| `hand.light.litMin`, `hand.light.minPatches`, `hand.light.lampAmp`, `hand.light.lampR2`, `hand.light.meanR2`, `hand.light.lampCorrMS`, `hand.light.chromaMax`, `hand.light.minStay`, `hand.light.moveScore`, `hand.light.maxFixedR2` | 12, 26, 0.25, 0.34, 0.28, 0.5, 0.5, 0.03, 0.7, 0.3 | Travelling smooth neutral light (`light.travels` fact, never a vote): luminance floor for lit pixels, least of the 40 macro-patches that must be lit, least smooth spread of lit p90, least adjusted quadratic R² on lit p90 and mean, least mean-vs-spread correlation, maximum pairwise RMS spread difference between the zero-mean log-R, log-G and log-B domes relative to their mean spread (rejects coloured dye gradients), least stay-put residual, least normalised move advantage, and maximum fixed-lamp R². |
+| `hand.border.darkMax`, `hand.border.litMin`, `hand.border.minShare`, `hand.border.maxShare`, `hand.border.minPred`, `hand.border.minActive`, `hand.border.occMin` | 14, 25, 0.06, 0.8, 0.015, 0.004, 0.7 | Fixed dark-surround border or lit disc (`plate` only): 0-255 grey ceiling for a dark neighbourhood, lit-pixel floor for active boundary crossings, min/max temporal-mean dark share of the frame, least swept boundary share, least active lit-crossing share, and least share of crossings clipped to dark behind the fixed border. |
+| `hand.slosh.pushMin`, `hand.slosh.winSec`, `hand.slosh.maxRigid`, `hand.slosh.minSpeed`, `hand.slosh.minAlign`, `hand.slosh.minShare` | 2.5, 1.5, 0.55, 0.8, 0.5, 0.45 | Liquid slosh after a push stops (`plate`): least glide speed before the stop (% width/s), seconds watched after the stop, maximum rigidity of the post-stop flow (rules out a camera easing to a halt), least forward flow surge (% width/s), least directional alignment, and least share of blocks moving forward (bulk liquid, not one small object). |
+| `hand.path.revDot` | -0.5 | Supporting path read (never decides alone): cosine under which two glides count as a reversal. |
+
 ### `hook`: one score for the opening (`watchhook.mjs`)
 
 Four parts, each scored 0 to 1, weighted and summed to a score out of 100.
@@ -506,6 +536,33 @@ Word lists as in `design`.
 | `physics.techniques.darkP5`, `physics.techniques.darkColour` | 0.05, 45 | Colour on a dark ground (projected or UV): 5th luminance under the first, colourfulness over the second. |
 | `physics.techniques.montageCuts` | 6 | An edited montage: over this many cuts a minute. |
 
+### `plate`: halo, hard seam and shaking plate (`watchplate.mjs`)
+
+Three independent fault reads for liquid renders and video; each returns null when there are too few edges, samples or pairs to judge.
+
+| Key | Default | What it does |
+|---|---|---|
+| `plate.halo.minEdges` | 24 | Strong edges needed across the working stills before judging a halo (fewer gives null). |
+| `plate.halo.minStep`, `plate.halo.minStepShare` | 0.08, 0.32 | Minimum brightness step between the two plateaus and minimum share of local profile range so ring-drawn bubbles and cell walls are not mistaken for step overshoots. |
+| `plate.halo.minOvershoot`, `plate.halo.minRelOvershoot` | 0.025, 0.07 | Least absolute luminance overshoot and share of the edge step for one edge to carry a halo. |
+| `plate.halo.minShare` | 0.55 | Share of strong edges that must carry the same-sign, consistent-width overshoot. |
+| `plate.halo.maxWidthCv` | 0.55 | Most robust spread (IQR-based CV) of the overshoot widths across edges. |
+| `plate.halo.minHalfShare`, `plate.halo.minHalfRatio` | 0.3, 0.45 | Least overshoot share on the weaker half of any normal-angle split, and its ratio to the stronger half (rejects directional rim light). |
+| `plate.seam.minSamples` | 8 | Active samples needed before judging a seam (fewer gives null). |
+| `plate.seam.minStep`, `plate.seam.flankRatio` | 0.05, 2.5 | Per-sample RGB step across a pixel and how many times above its parallel neighbours 2–3 px away it must stand. |
+| `plate.seam.minPixelHold` | 0.35 | Share of lit samples a pixel must exceed the step bar to join a seam segment. |
+| `plate.seam.minLengthShare`, `plate.seam.minHoldShare` | 0.3, 0.45 | Shortest contiguous share of the line's length across the frame, and median hold share along that segment. |
+| `plate.seam.edge` | 0.04 | Share of the width and height next to each side of the frame where a line is taken for the picture's own border, not a seam. |
+| `plate.seam.minSideStd`, `plate.seam.minSideLit` | 0.015, 0.06 | Temporal luma spread and peak brightness required on both sides of the seam (rejects black borders and still overlays). |
+| `plate.seam.minLineRatio` | 2.0 | Mean step across the whole seam segment over its parallel neighbours. |
+| `plate.seam.mirrorCorr`, `plate.seam.mirrorMaxRatio`, `plate.seam.mirrorHoldShare` | 0.93, 0.35, 0.65 | Mirror-join correlation across the strip, max mirrored-over-unflipped error ratio, and share of sampled frames that must hold. |
+| `plate.shake.minPairs` | 12 | Textured consecutive sample pairs needed before judging shake (fewer gives null). |
+| `plate.shake.minHz` | 1.0 | Lowest shake frequency (Hz); slower sway falls below the shake band. |
+| `plate.shake.minSize` | 0.2 | Least high-pass RMS rigid displacement (% of width) to call a shake. |
+| `plate.shake.minRigidShare` | 0.55 | Least share of rapid quadrant motion explained by one rigid translation (rejects liquid boil and beat zoom). |
+| `plate.shake.maxNetRatio` | 0.45 | Most net travel over total oscillatory travel (rejects steady glides). |
+| `plate.shake.nyquistShare` | 0.35 | Share of the sample rate from which the shake line warns the rate is near Nyquist. |
+
 ### `platform`: the bars a platform's numbers are checked with (`watchplatform.mjs`)
 
 The platforms' own numbers (length limits, sizes, safe zones, loudness
@@ -601,6 +658,38 @@ means and stay in the code.
 | `shots.lurch.withinSec`, `shots.lurch.min`, `shots.lurch.ratio` | 0.3, 4, 1.5 | Then within `withinSec` a sample of at least `min` and `ratio ×` the pace before: a lurch. |
 | `shots.paletteShare` | 0.08 | A colour needs this share of a shot to be in its palette. |
 
+### `waves`: speeding up and slowing down in place (`watchwaves.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `waves.moving` | 0.9 | A place counts when it moves at least this fast on average (% of the width a second); under it the match's own wander is a wave. |
+| `waves.seen` | 0.6 | ...and could be followed this share of the time. |
+| `waves.places` | 4 | At least this many of the 40 places a stretch must count. |
+| `waves.words.swell` | 0.6, 1.1, 2 | a steady flow, a little, speeds up and slows down, strong waves (doublings of speed). |
+| `waves.words.turnback` | 0.2 | From here it is said to rock back. |
+
+### `texture`: fine detail of its own, lines or grain (`watchtexture.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `texture.stills` | 12 | Moments looked at, two frames each (at most two a second). |
+| `texture.smooth` | 0.02 | A tile is smooth when its fine detail's contrast is under this share of its light. |
+| `texture.lines` | 0.6 | From this coherence a tile's detail is lines; under it, grain. |
+| `texture.lit` | 0.12 | Tiles darker than this (0 to 1) are left out. |
+| `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
+| `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
+
+### `kinds`: how many kinds of movement run at once (`watchkinds.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `kinds.still` | 0.5 | A region is still under this speed (% of the width a second). |
+| `kinds.grain` | 0.35 | How far block matches wander on their own (% of the width a second), taken off what counts as breaking up. |
+| `kinds.reach` | 20 | A region turns, spreads or stretches when the point it does so about is this near (% of the width). |
+| `kinds.minBlocks`, `kinds.minRegions` | 15, 4 | A region needs this many of its 25 blocks followed, and a moment this many regions. |
+| `kinds.words.kinds` | 1.4, 2.1, 2.8 | one, mostly one, about two, three or more kinds at once. |
+| `kinds.words.ways`, `kinds.words.pace` | 0.35, 1 | From here regions head different ways, and at different speeds (doublings between the quick and the slow). |
+
 ### `movement`: how the liquid flows, camera or liquid, arrivals (`watchmovement.mjs`)
 
 | Key | Default | What it does |
@@ -621,6 +710,22 @@ means and stay in the code.
 | `movement.arrive.differ` | 0.1 | How different in colour and roughness a patch must be to be new (a distance in 0 to 1 colour). |
 | `movement.arrive.share`, `movement.arrive.gapSec` | 0.04, 1.5 | An arrival is this share of the frame new at once; two closer than this many seconds are one. |
 
+### `blink`: rims, spots and lines that blink in step (`watchblink.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `blink.size` | 7 | Detail is thin when it is under this many pixels across at 480 wide. |
+| `blink.windows`, `blink.windowSec`, `blink.minSec` | 3, 8, 4 | At most this many stretches of this many seconds are read, each inside one shot of at least `minSec`. |
+| `blink.loHz`, `blink.hiHz` | 1, 5 | The rates that count as a blink, in times a second; slower is a swell, and faster is where a video encoder's own pattern pulses the detail. |
+| `blink.regular` | 0.25 | The share of the detail's wobble that must stand on one rate. |
+| `blink.depth` | 3 | How far it must go up and down at that rate (% of itself). |
+| `blink.keyDepth` | 10 | ...and this far when the rate is the file's own key frames', which refresh the detail all at once. |
+| `blink.together` | 0.6 | How far the parts of the frame must keep one moment (1 all at once, 0 any time). |
+| `blink.lamp`, `blink.lampPct` | 0.25, 5 | When the picture's own light swings by more than this share of the detail's depth, or by more than this %, the line says the whole picture pulses. |
+| `blink.agree` | 0.3 | Two stretches blink at one rate when they are this near (times a second). |
+| `blink.where` | 2 | A tile blinks when the rate holds this many times its even share of the tile's wobble. |
+| `blink.floor` | 0.3 | Detail under this many grey levels on average is none. |
+
 ### `taste`: the model of one person's picks (`watchtaste.mjs`)
 
 | Key | Default | What it does |
@@ -635,7 +740,8 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 
 | Key | Default | What it does |
 |---|---|---|
-| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound` | 0.08, 0.15, 0.25, 1, 6 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB. Raise one to make that measure count for less. |
+| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound`, `slow.steps.form` | 0.08, 0.15, 0.25, 1, 6, 1 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB, doublings of form width. Raise one to make that measure count for less. |
+| `slow.form.minContrast` | 0.02 | Least denoised RMS contrast (0 to 1) a frame needs for a form size to be read; under it, form is missing rather than guessed from noise. |
 | `slow.scales.fastSec`, `slow.scales.slowSec` | 2, 10 | Change gone when smoothed over the first is fast; what is left after the second is slow. |
 | `slow.scales.minSec` | 20 | Under this many seconds watched, no speeds or drifts. |
 | `slow.drift.fit` | 0.8 | How much of the variance a straight line must explain (one jump half-way fits at 0.75). |
@@ -652,7 +758,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |
 | `slow.chapter.back` | 0.75 | A chapter is an earlier look come back when it is this much nearer to it (as a share) than to the chapter before. |
 | `slow.chapter.home` | 0.85 | And within this many steps of it. |
-| `slow.chapter.soundWeight`, `slow.chapter.motionWeight` | 0.5, 0.5 | What sound and motion count for beside light, colour and hue. |
+| `slow.chapter.soundWeight`, `slow.chapter.motionWeight`, `slow.chapter.formWeight` | 0.5, 0.5, 1 | What sound, motion and form count for beside light, colour and hue. |
 | `slow.chapter.said` | 0.75 | A measure is named in a change from this many steps. |
 
 ### `story`: the brief and the critique check (`watchstory.mjs`)

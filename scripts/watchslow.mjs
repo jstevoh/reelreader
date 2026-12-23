@@ -65,11 +65,31 @@
  *      many seconds. A stretch that plays again later is named too (replayRead).
  *
  * What it cannot see: what any of it means. A chapter here is a change of
- * light, colour, motion or sound; a film can turn on one line with none of
+ * light, colour, form, motion or sound; a film can turn on one line with none of
  * them moving, and a grade can change with no turn in the story. The lines
- * say what changed and the agent (story.md) says what it was for. Nor does it
- * see form: the same colours going from fine beads to one large pool are one
- * chapter (PLAN R-276).
+ * say what changed and the agent (story.md) says what it was for.
+ *
+ * Form (PLAN R-276) is the sixth measure: how large the shapes on screen are,
+ * in % of the frame's width, placed on a log2 scale so one step is a doubling.
+ * The design read's own `scaleX` and `forms` jump around from sample to sample
+ * (a single bright region splitting or crossing the frame's midpoint shifts
+ * them abruptly) and depend on luminance alone, so a hue turn between two
+ * colours of similar brightness changes the reading. Instead, `formFrame`
+ * measures how much total spatial variance across all three RGB channels
+ * survives successive blurs, normalised by the frame's own contrast. Why all
+ * three channels: an affine shift or scaling of brightness or contrast cancels
+ * out of the variance ratio exactly, and a hue rotation around the grey axis
+ * is an orthogonal rotation in RGB, which preserves total RGB variance even
+ * for isoluminant colour forms. Why start the ratio at a light blur (2x2
+ * downsample plus a 2-pass 3x3 box blur, sigma about 2.4 full-res pixels,
+ * ~0.75% of the width) and subtract an estimate of pixel-level white noise
+ * from quiet 16x16 blocks: pixel grain and 2x2 codec noise lose nearly all of
+ * their variance under that first blur while real forms down to ~2% of the
+ * width survive it, and a flat frame with grain alone fails the contrast floor
+ * and returns null rather than guessing a scale from noise. The blur scale at
+ * which half of that denoised variance has vanished, corrected for the baseline
+ * blur width, is proportional to the forms' diameter and steady from sample to
+ * sample as shapes drift across the frame.
  */
 
 import { esc } from './watchreport.mjs';
@@ -80,16 +100,17 @@ import { defineWeights } from './watchweights.mjs';
  * (scripts/watchweights.mjs, docs/weights.md).
  */
 export const slowWeights = defineWeights('slow', {
-  steps: { light: 0.08, colour: 0.15, hue: 0.25, motion: 1, sound: 6 },
+  steps: { light: 0.08, colour: 0.15, hue: 0.25, motion: 1, sound: 6, form: 1 },
+  form: { minContrast: 0.02 },
   scales: { fastSec: 2, slowSec: 10, minSec: 20 },
   drift: { fit: 0.8, minSteps: 1, hueDeg: 45 },
   cycle: { minSec: 2, minCycles: 3, barBase: 0.3, barPerCycle: 1.2, minSteps: 0.5, windowSec: 60, together: 0.08 },
   replay: { minSec: 30, windowSec: 20, lengthSec: 40, match: 0.85, minSteps: 0.15 },
-  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, home: 0.85, soundWeight: 0.5, motionWeight: 0.5, said: 0.75 },
+  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, home: 0.85, soundWeight: 0.5, motionWeight: 0.5, formWeight: 1, said: 0.75 },
 }, 'slow drifts, repeating cycles and chapters of the look (watchslow.mjs)');
 export const SLOW = slowWeights.defaults;
 
-export const MEASURES = ['light', 'colour', 'hue', 'motion', 'sound'];
+export const MEASURES = ['light', 'colour', 'hue', 'motion', 'sound', 'form'];
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
 const PHASES = 12;         // cells across one folded cycle
 const PER_PERIOD = 8;      // grid samples in the shortest period looked for
@@ -147,6 +168,188 @@ function line(a) {
   return { slope, mid: my, fit: syy > 0 ? (slope * sxy) / syy : 0 };
 }
 
+// ─── form scale per sample (PLAN R-276) ──────────────────────────────────────
+
+// Blur radii on the half-size (160x90 for 320x180) and quarter-size (80x45)
+// grids, spaced geometrically so each octave has two to three steps and the
+// coarsest blur reaches across most of the frame while keeping per-frame work
+// under about 2 ms.
+const FORM_FINE_R = [1, 2, 3];
+const FORM_COARSE_R = [2, 3, 5, 8, 13, 21, 32];
+// Standard deviation of a two-pass 1D box blur of radius r (a tent kernel of
+// width 4r+1), and the fraction of pixel-independent white noise variance that
+// survives it in 2D.
+const blurSigma = r => Math.sqrt((2 * r * (r + 1)) / 3);
+const noiseKeep2D = r => { const m = 2 * r + 1, k1 = (2 * m * m + 1) / (3 * m * m * m); return k1 * k1; };
+
+function boxH(src, dst, w, h, r) {
+  const inv = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = 0;
+    for (let dx = -r; dx <= r; dx++) sum += src[row + (dx < 0 ? 0 : dx >= w ? w - 1 : dx)];
+    dst[row] = sum * inv;
+    for (let x = 1; x < w; x++) {
+      const a = x + r < w ? x + r : w - 1, s = x - r - 1 >= 0 ? x - r - 1 : 0;
+      sum += src[row + a] - src[row + s];
+      dst[row + x] = sum * inv;
+    }
+  }
+}
+
+function boxV(src, dst, w, h, r) {
+  const inv = 1 / (2 * r + 1);
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let dy = -r; dy <= r; dy++) sum += src[(dy < 0 ? 0 : dy >= h ? h - 1 : dy) * w + x];
+    dst[x] = sum * inv;
+    for (let y = 1; y < h; y++) {
+      const a = y + r < h ? y + r : h - 1, s = y - r - 1 >= 0 ? y - r - 1 : 0;
+      sum += src[a * w + x] - src[s * w + x];
+      dst[y * w + x] = sum * inv;
+    }
+  }
+}
+
+function blur2(src, tmp, dst, w, h, r) {
+  boxH(src, tmp, w, h, r); boxV(tmp, dst, w, h, r);
+  boxH(dst, tmp, w, h, r); boxV(tmp, dst, w, h, r);
+}
+
+function planeVar(a) {
+  let s = 0, q = 0;
+  const n = a.length;
+  for (let i = 0; i < n; i++) { const v = a[i]; s += v; q += v * v; }
+  const m = s / n;
+  return Math.max(0, q / n - m * m);
+}
+
+/**
+ * Total 3-channel white-noise variance on a full-size RGB24 frame, estimated
+ * with the 3x3 Immerkaer Laplacian mask ([1 -2 1; -2 4 -2; 1 -2 1], squared
+ * norm 36) over 16x16 blocks, taking the 25th percentile of blocks so sharp
+ * edges on a clean picture do not inflate the floor while frame-wide grain
+ * reads accurately.
+ */
+function frameNoiseVar(px, W, H, mask = null) {
+  const B = 16, bx = Math.floor((W - 2) / B), by = Math.floor((H - 2) / B);
+  const blocks = [];
+  for (let cy = 0; cy < by; cy++) for (let cx = 0; cx < bx; cx++) {
+    let sum = 0, cnt = 0;
+    const y0 = 1 + cy * B, x0 = 1 + cx * B;
+    for (let y = y0; y < y0 + B; y += 2) for (let x = x0; x < x0 + B; x += 2) {
+      if (mask?.[y * W + x]) continue;
+      let s = 0;
+      for (let c = 0; c < 3; c++) {
+        const i = (y * W + x) * 3 + c;
+        const lap = 4 * px[i] - 2 * (px[i - 3] + px[i + 3] + px[i - W * 3] + px[i + W * 3])
+          + (px[i - W * 3 - 3] + px[i - W * 3 + 3] + px[i + W * 3 - 3] + px[i + W * 3 + 3]);
+        s += lap * lap;
+      }
+      sum += s / (36 * 255 * 255);
+      cnt++;
+    }
+    if (cnt >= 8) blocks.push(sum / cnt);
+  }
+  if (!blocks.length) return 0;
+  blocks.sort((a, b) => a - b);
+  return blocks[Math.floor(blocks.length * 0.25)];
+}
+
+/**
+ * Characteristic form size of one sample frame (`px` RGB24, WxH), as % of the
+ * frame's width, or null when there is too little denoised contrast to have a
+ * form. `scratch` is an optional plain object reused across frames so a long
+ * clip allocates its typed arrays once.
+ *
+ * Calibration: on made pictures of discs (3%, 6%, 12%, 14%, 24% of the width),
+ * soft blobs, stripes and checkerboards, the blur width `rEff` at which half
+ * of the denoised RGB variance is gone (corrected for the baseline blur width
+ * `s0`: `sqrt(sHalf^2 - s0^2)`) scales linearly with feature size and equals
+ * about 0.30 of a disc's diameter, so `3.3 * rEff / W * 100` reads ~3.4% for
+ * 3% beads, ~10.8% for 12% blobs, ~13.5% for 14% pools and ~22.4% for a 24%
+ * pool. Brightening, contrast scaling, hue rotation and isoluminant colour
+ * shifts leave it unchanged; pixel grain and 2x2 codec grain move it by under
+ * 0.02 doublings and read null on a flat ground.
+ */
+export function formFrame(px, W, H, mask = null, scratch = null, o = slowWeights().form) {
+  const dw = W >> 1, dh = H >> 1, dn = dw * dh;
+  const qw = dw >> 1, qh = dh >> 1, qn = qw * qh;
+  if (qw < 8 || qh < 4) return null;
+  const sc = scratch ?? {};
+  if (sc.dn !== dn) {
+    sc.dn = dn; sc.qn = qn;
+    sc.f = [new Float32Array(dn), new Float32Array(dn), new Float32Array(dn)];
+    sc.ft = new Float32Array(dn); sc.fd = new Float32Array(dn);
+    sc.q = [new Float32Array(qn), new Float32Array(qn), new Float32Array(qn)];
+    sc.qt = new Float32Array(qn); sc.qd = new Float32Array(qn);
+  }
+  let mr = 0, mg = 0, mb = 0;
+  if (mask) {
+    let cnt = 0;
+    for (let p = 0, i = 0; p < W * H; p++, i += 3) if (!mask[p]) { mr += px[i]; mg += px[i + 1]; mb += px[i + 2]; cnt++; }
+    if (cnt < W * H * 0.1) return null;
+    mr /= cnt * 255; mg /= cnt * 255; mb /= cnt * 255;
+  }
+  const mCol = [mr, mg, mb];
+  for (let y = 0; y < dh; y++) {
+    const r0 = (y * 2) * W, r1 = (y * 2 + 1) * W;
+    for (let x = 0; x < dw; x++) {
+      const p00 = r0 + x * 2, p01 = p00 + 1, p10 = r1 + x * 2, p11 = p10 + 1, p = y * dw + x;
+      if (!mask) {
+        const i00 = p00 * 3, i01 = p01 * 3, i10 = p10 * 3, i11 = p11 * 3;
+        sc.f[0][p] = (px[i00] + px[i01] + px[i10] + px[i11]) * (1 / 1020);
+        sc.f[1][p] = (px[i00 + 1] + px[i01 + 1] + px[i10 + 1] + px[i11 + 1]) * (1 / 1020);
+        sc.f[2][p] = (px[i00 + 2] + px[i01 + 2] + px[i10 + 2] + px[i11 + 2]) * (1 / 1020);
+      } else {
+        for (let c = 0; c < 3; c++) {
+          let s = 0, k = 0;
+          for (const pp of [p00, p01, p10, p11]) if (!mask[pp]) { s += px[pp * 3 + c] / 255; k++; }
+          sc.f[c][p] = k ? s / k : mCol[c];
+        }
+      }
+    }
+  }
+  for (let y = 0; y < qh; y++) {
+    const r0 = (y * 2) * dw, r1 = (y * 2 + 1) * dw;
+    for (let x = 0; x < qw; x++) {
+      const p00 = r0 + x * 2, p10 = r1 + x * 2, p = y * qw + x;
+      for (let c = 0; c < 3; c++) sc.q[c][p] = 0.25 * (sc.f[c][p00] + sc.f[c][p00 + 1] + sc.f[c][p10] + sc.f[c][p10 + 1]);
+    }
+  }
+  const nVar = frameNoiseVar(px, W, H, mask), scale = dw / 160;
+  const sigmas = [], vs = [];
+  for (const r0 of FORM_FINE_R) {
+    const r = Math.max(1, Math.round(r0 * scale));
+    let v = 0;
+    for (let c = 0; c < 3; c++) { blur2(sc.f[c], sc.ft, sc.fd, dw, dh, r); v += planeVar(sc.fd); }
+    vs.push(Math.max(0, v - nVar * 0.25 * noiseKeep2D(r)));
+    sigmas.push(Math.sqrt((2 * blurSigma(r)) ** 2 + 0.5));
+  }
+  for (const r0 of FORM_COARSE_R) {
+    const r = Math.max(1, Math.round(r0 * scale));
+    let v = 0;
+    for (let c = 0; c < 3; c++) { blur2(sc.q[c], sc.qt, sc.qd, qw, qh, r); v += planeVar(sc.qd); }
+    vs.push(Math.max(0, v - nVar * 0.0625 * noiseKeep2D(r)));
+    sigmas.push(Math.sqrt((4 * blurSigma(r)) ** 2 + 2.5));
+  }
+  // Denoised per-channel RMS contrast at the baseline blur (~2.4 full-res px):
+  // under minContrast there is no real form (a flat frame or grain alone).
+  if (Math.sqrt(vs[0] / 3) < o.minContrast || vs[0] <= 1e-6) return null;
+  for (let i = 1; i < vs.length; i++) if (vs[i] > vs[i - 1]) vs[i] = vs[i - 1];
+  const target = 0.5 * vs[0];
+  let sHalf = sigmas.at(-1);
+  for (let i = 1; i < vs.length; i++) {
+    if (vs[i] <= target) {
+      const f = (vs[i - 1] - target) / Math.max(1e-12, vs[i - 1] - vs[i]);
+      sHalf = Math.exp(Math.log(sigmas[i - 1]) * (1 - f) + Math.log(sigmas[i]) * f);
+      break;
+    }
+  }
+  const s0 = sigmas[0], rEff = Math.sqrt(Math.max(1e-6, sHalf * sHalf - s0 * s0));
+  return r2(Math.min(100, (3.3 * rEff / W) * 100));
+}
+
 /**
  * The measures as series in steps, from watch.mjs's rows: { light: [Float64Array],
  * hue: twelve of them, ... }. Every measure is a list, because hue is not a
@@ -172,6 +375,7 @@ export function slowSeries(rows, rate, w = slowWeights()) {
   // 0.5% a second is added under the log so that a still picture's codec noise is not many halvings of motion.
   put('motion', [of((r, k) => (k === 0 || r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5) / S.motion))]);
   if (rows.some(r => Number.isFinite(r.loud))) put('sound', [of(r => Math.max(-60, r.loud) / S.sound)]);
+  if (rows.some(r => Number.isFinite(r.form) && r.form > 0)) put('form', [of(r => (Number.isFinite(r.form) && r.form > 0 ? Math.log2(r.form) / S.form : NaN))]);
   return out;
 }
 
@@ -496,14 +700,17 @@ const hueOf = row => { // the hue vector of a mean histogram: its angle, or null
 };
 const hueName = deg => HUE_NAMES[Math.round(deg / 30) % 12];
 
-/** What a stretch of rows looks like, in the measures' own units; motion and sound averaged as the series are (doublings, dB), so a change is worded with the figures it was found by. */
+const fmtForm = v => `${v < 2 ? v.toFixed(1) : Math.round(v)}%`;
+
+/** What a stretch of rows looks like, in the measures' own units; motion, form and sound averaged as the series are (doublings, dB), so a change is worded with the figures it was found by. */
 function look(rows, rate) {
   const own = rows.filter(r => !r.title), use = own.length ? own : rows;
   const hue12 = Array.from({ length: 12 }, (_, h) => mean(use.map(r => { const t = r.hue12.reduce((a, b) => a + b, 0); return t ? (r.hue12[h] / t) * r.colour : 0; })));
   const colour = mean(use.map(r => r.colour)), mv = use.filter(r => !r.cut && !r.fade).map(r => r.motion * rate);
   const loud = use.map(r => r.loud).filter(Number.isFinite).map(v => Math.max(-60, v));
+  const fm = use.map(r => r.form).filter(v => Number.isFinite(v) && v > 0);
   const hues = colour < 0.1 ? [] : hue12.map((v, h) => [HUE_NAMES[h], v / colour]).filter(x => x[1] >= 0.2).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  return { light: r3(mean(use.map(r => r.lum))), colour: r3(colour), hues, motion: r2(Math.max(0, 2 ** mean((mv.length ? mv : [0]).map(v => Math.log2(v + 0.5))) - 0.5)), sound: loud.length ? r2(mean(loud)) : null };
+  return { light: r3(mean(use.map(r => r.lum))), colour: r3(colour), hues, motion: r2(Math.max(0, 2 ** mean((mv.length ? mv : [0]).map(v => Math.log2(v + 0.5))) - 0.5)), sound: loud.length ? r2(mean(loud)) : null, ...(fm.length ? { form: r2(2 ** mean(fm.map(Math.log2))) } : {}) };
 }
 
 /** What changed from one look to the next, biggest first, in words with the figures. */
@@ -514,6 +721,7 @@ function changes(a, b, gaps, o) {
     hue: () => (a.hues.join() === b.hues.join() ? null : `${a.hues.join(' and ') || 'no leading hue'} to ${b.hues.join(' and ') || 'no leading hue'}`),
     motion: () => `${b.motion > a.motion ? 'busier' : 'calmer'} (${a.motion.toFixed(1)} to ${b.motion.toFixed(1)}% a second)`,
     sound: () => (a.sound == null ? null : `${b.sound > a.sound ? 'louder' : 'quieter'} (${a.sound.toFixed(0)} to ${b.sound.toFixed(0)} dB)`),
+    form: () => (a.form == null || b.form == null ? null : `the forms ${b.form > a.form ? 'grow' : 'shrink'} from about ${fmtForm(a.form)} to ${fmtForm(b.form)} of the width`),
   };
   const all = Object.entries(gaps).sort((x, y) => y[1] - x[1]).map(([m, g]) => ({ measure: m, steps: r2(g), text: say[m]() })).filter(x => x.text);
   const said = all.filter(x => x.steps >= o.said);
@@ -529,7 +737,8 @@ function drifts(series, a, b, rate, w, cuts = []) {
     if (l.fit >= w.drift.fit && Math.abs(move) >= w.drift.minSteps) {
       // The line's ends, kept to what the measure can be: one read from -4% of the frame.
       const [v0, v1] = [l.mid - move / 2, l.mid + move / 2].map(v => v * w.steps[m]).map(v => (m === 'light' || m === 'colour' ? Math.max(0, Math.min(1, v)) : v));
-      out.push({ measure: m, from: a / rate, to: b / rate, start: m === 'motion' ? Math.max(0, 2 ** v0 - 0.5) : v0, end: m === 'motion' ? Math.max(0, 2 ** v1 - 0.5) : v1, steps: Math.abs(move), fit: l.fit });
+      const val = v => (m === 'motion' ? Math.max(0, 2 ** v - 0.5) : m === 'form' ? Math.max(0.1, Math.min(100, 2 ** v)) : v);
+      out.push({ measure: m, from: a / rate, to: b / rate, start: val(v0), end: val(v1), steps: Math.abs(move), fit: l.fit });
     }
   }
   if (series.hue && mean(series.colour[0].subarray(a, b)) * w.steps.colour >= 0.1) {
@@ -622,7 +831,7 @@ function chapterRead({ rows, series, rate, from }, w) {
   const o = w.chapter, n = rows.length, span = n / rate;
   const minSec = Math.max(o.minSec, o.minShare * span), winSec = Math.max(1, span / WINDOWS);
   const N = Math.max(2, Math.round(span / winSec));
-  const weight = { motion: o.motionWeight, sound: o.soundWeight };
+  const weight = { motion: o.motionWeight, sound: o.soundWeight, form: o.formWeight };
   const dims = Object.keys(series).flatMap(m => series[m].map(x => ({ m, x: x.map(v => v * (weight[m] ?? 1)) })));
   const wins = dims.map(d => cells(d.x, n / N));
   const X = Array.from({ length: N }, (_, i) => Float64Array.from(wins, c => c[i]));
@@ -667,7 +876,7 @@ function chapterRead({ rows, series, rate, from }, w) {
     // ones (a green look given an orange one's letter, a medley given a blue
     // dish's) 0.96 and 1.44, all of which passed the first bar, 1.5. A tighter
     // one, 0.7, lost a true return in the Apollo 11 countdown (0.8 keeps it).
-    const seen = h => { const g = {}; dims.forEach((d, q) => { if (!weight[d.m]) g[d.m] = (g[d.m] ?? 0) + (me[q] - h.mean[q]) ** 2; }); return Math.sqrt(Math.max(0, ...Object.values(g))); };
+    const seen = h => { const g = {}; dims.forEach((d, q) => { const wt = weight[d.m] ?? 1; if (d.m !== 'motion' && d.m !== 'sound' && wt > 0) g[d.m] = (g[d.m] ?? 0) + ((me[q] - h.mean[q]) / wt) ** 2; }); return Math.sqrt(Math.max(0, ...Object.values(g))); };
     const left = out.length ? dist(me, out.at(-1).mean) : 0;
     let home = null;
     for (const h of homes) { const d = dist(me, h.mean); if (h !== homes.find(q => q.letter === out.at(-1)?.letter) && d < o.back * left && d < o.home && seen(h) < o.gap && (!home || d < home.d)) home = { ...h, d }; }
@@ -676,7 +885,7 @@ function chapterRead({ rows, series, rate, from }, w) {
     const c = { from: r2(rows[a].t), to: r2(b < n ? rows[b].t : from + span), letter, mean: me, look: look(rows.slice(a, b), rate) };
     if (out.length) {
       const p = out.at(-1), gaps = {};
-      dims.forEach((d, q) => { gaps[d.m] = (gaps[d.m] ?? 0) + ((me[q] - p.mean[q]) / (weight[d.m] ?? 1)) ** 2; });
+      dims.forEach((d, q) => { const wt = weight[d.m] ?? 1; if (wt > 0) gaps[d.m] = (gaps[d.m] ?? 0) + ((me[q] - p.mean[q]) / wt) ** 2; });
       for (const m of Object.keys(gaps)) gaps[m] = Math.sqrt(gaps[m]);
       c.change = { ...crossing(dims, p.mean, me, a, edges[i - 1], b, rate, rows), size: r2(left), what: changes(p.look, c.look, gaps, o) };
     }
@@ -703,7 +912,7 @@ function crossing(dims, A, B, at, lo, hi, rate, rows) {
 }
 
 const joinAnd = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-const UNIT = { light: v => v.toFixed(2), colour: v => `${Math.round(v * 100)}% of the frame`, motion: v => `${v.toFixed(1)}% a second`, sound: v => `${v.toFixed(0)} dB`, hue: v => hueName(v) };
+const UNIT = { light: v => v.toFixed(2), colour: v => `${Math.round(v * 100)}% of the frame`, motion: v => `${v.toFixed(1)}% a second`, sound: v => `${v.toFixed(0)} dB`, hue: v => hueName(v), form: v => `${fmtForm(v)} of the width` };
 
 /** The summary's lines. */
 export function slowLines(s, w = slowWeights()) {
@@ -723,11 +932,11 @@ export function slowLines(s, w = slowWeights()) {
   if (s.replays?.length) out.push(`- plays again: ${s.replays.slice(0, 5).map(r => `${stamp(r.from)}–${stamp(r.to)} comes back at ${stamp(r.again)} (light and motion match ${Math.round(100 * r.match)}%, so the same footage, though it may be flipped or recoloured)`).join('; ')}`);
   else if (s.replays && s.span >= 60 && s.replayable < 0.5) out.push(`- plays again: not known, the light or the motion is too even to tell one stretch from another in ${Math.round(100 * (1 - s.replayable))}% of it`);
   if (!s.chapters) { out.push(`- chapters: under ${w.chapter.minSpanSec} s watched, too short for one`); return out; }
-  if (s.chapters.length === 1) out.push('- chapters by look and sound: one, the light, colour, motion and sound keep to one state');
+  if (s.chapters.length === 1) out.push(`- chapters by look and sound: one, the light, colour, ${s.scales?.form ? 'form, ' : ''}motion and sound keep to one state`);
   else {
     out.push(`- chapters by look and sound: ${s.chapters.length}, ${s.form} (a letter that comes back is a look that comes back; what changed, not what it means)`);
     for (const c of s.chapters) {
-      const L = c.look, is = [L.hues.join(' and ') || 'little or no leading hue', `light ${L.light.toFixed(2)}`, `motion ${L.motion.toFixed(1)}% a second`].join(', ');
+      const L = c.look, is = [L.hues.join(' and ') || 'little or no leading hue', `light ${L.light.toFixed(2)}`, `motion ${L.motion.toFixed(1)}% a second`, ...(L.form != null ? [`forms about ${fmtForm(L.form)}`] : [])].join(', ');
       const how = c.change && (c.change.cut ? 'with a cut' : c.change.seconds <= 1.5 ? 'at once' : `over ${c.change.seconds.toFixed(0)} s`);
       out.push(`  - ${c.letter} ${stamp(c.from)}–${stamp(c.to)}: ${is}${c.change ? `; changed ${how}: ${c.change.what.map(x => x.text).join(', ')}` : ''}`);
     }
@@ -743,10 +952,10 @@ export function slowOut(s) {
 }
 
 /** The report page's section, after pace and camera: each measure smoothed over the clip, on the chapters. */
-export function slowSection(s, rows, rate, from = 0) {
+export function slowSection(s, rows, rate, from = 0, arrivals = null) {
   if (!s) return null;
   const W = 600, LANE = 34, X = t => ((t - from) / s.span) * W;
-  const get = { light: r => r.lum, colour: r => r.colour, motion: r => (r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5)), sound: r => r.loud };
+  const get = { light: r => r.lum, colour: r => r.colour, motion: r => (r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5)), sound: r => r.loud, form: r => (Number.isFinite(r.form) && r.form > 0 ? Math.log2(r.form) : NaN) };
   const lanes = Object.keys(get).map(m => [m, filled(rows.map((r, k) => (r.title || (m === 'motion' && !k) ? NaN : get[m](r) ?? NaN)))]).filter(x => x[1]);
   const H = lanes.length * LANE + 16;
   const bands = (s.chapters ?? []).map((c, i) => `<rect x="${X(c.from).toFixed(1)}" y="0" width="${Math.max(0, X(c.to) - X(c.from)).toFixed(1)}" height="${H}" fill="currentColor" opacity="${i % 2 ? 0.04 : 0.1}"/><text x="${(X(c.from) + 4).toFixed(1)}" y="12" font-size="11" fill="currentColor">${c.letter}</text>`).join('');
@@ -756,7 +965,9 @@ export function slowSection(s, rows, rate, from = 0) {
     const pts = []; for (let k = 0; k < y.length; k += step) pts.push(`${X(from + k / rate).toFixed(1)},${(top + LANE - 5 - ((y[k] - lo) / Math.max(1e-9, hi - lo)) * (LANE - 10)).toFixed(1)}`);
     return `<polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="${W - 4}" y="${top + 9}" font-size="10" text-anchor="end" fill="currentColor" opacity="0.7">${m}</text>`;
   }).join('');
-  const items = s.lines.map(l => `<li>${esc(l.replace(/^\s*- /, ''))}</li>`).join('');
+  const allLines = [...s.lines, ...(arrivals?.lines ?? [])];
+  const items = allLines.map(l => `<li>${esc(l.replace(/^\s*- /, ''))}</li>`).join('');
+  const hasForm = lanes.some(l => l[0] === 'form');
   return { after: 'pace', id: 'slow', title: 'Slow changes and chapters',
-    html: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="light, colour, motion and sound over the clip, smoothed over a second, each on its own scale, with the chapters behind">${bands}${curves}</svg><ul>${items}</ul>` };
+    html: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="light, colour, motion and sound over the clip${hasForm ? ', with form' : ''}, smoothed over a second, each on its own scale, with the chapters behind">${bands}${curves}</svg><ul>${items}</ul>` };
 }
