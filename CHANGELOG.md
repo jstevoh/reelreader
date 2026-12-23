@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+**A plate moved by hand** (PLAN R-304, `scripts/watchhand.mjs`): when the whole picture glides, the
+camera line now says the plate likely moved if a fixed light, a fixed border or the liquid's own
+carry-on shows it, and otherwise says it cannot tell and why. It never claims the camera moved, since
+the picture cannot prove that. Kept in `design.json` as `movement.mover`. New weights section `hand`.
+
+**Focus layers that count depth** (PLAN 47q-3): the structure read measures blur at each edge, so a
+sharp layer in front of a blurred one reads as two layers, and soft forms, shaded drops and grain on
+one plane read as one. Several stills are read one at a time, so two shots of different sharpness are
+no longer taken for two depths. A real film of glitter over streaks still reads one (PLAN R-332).
+
+**Chapters see form** (PLAN R-325): the slow-changes read follows a sixth measure, how large the
+shapes on screen are, so fine beads giving way to one large pool in the same colours is a new chapter
+and says so. Rows gain `form` (% of the width, null when there is too little contrast); new weights
+`slow.steps.form`, `slow.form.minContrast` and `slow.chapter.formWeight`.
+
+**Small arrivals** (PLAN R-328, `scripts/watcharrive.mjs`): a colour that comes from nothing and
+stays, down to about 0.3% of the frame, is said with its time, colour, size and place, and kept in
+`design.json` as `arrivals`. New weights section `arrive`.
+
+**Faults of a liquid render** (PLAN R-320, `scripts/watchplate.mjs`): three more faults are named in
+the summary when they are there, and kept in `design.json` as `plate`: a **halo** (a ring of one
+width round nearly every form), a **seam** (a straight line that holds its place while the picture
+moves through it, or a mirror join) and a **shake** (the whole picture jittering, with its size and
+rate). Bubbles drawn as rings, letterbox bars, captions, a film's printed frame edge, a glide and a
+lamp's flicker are not faults and are not called one. New weights section `plate`.
+
 ## 0.8.0 (2026-12-22)
 
 Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and
