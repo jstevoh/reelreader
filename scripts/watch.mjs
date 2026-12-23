@@ -5,7 +5,7 @@
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-blink] [--no-texture] [--waves | --no-waves] [--probe-arc | --no-probe-arc] [--no-structure] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
- *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure]
+ *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure] [--work-width PX]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
@@ -112,7 +112,7 @@ import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
 import { movementAcc, movementFrame, movementRead, movementOut, movementSection } from './watchmovement.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
-import { structureRead } from './watchstructure.mjs';
+import { structureRead, workWidthOf } from './watchstructure.mjs';
 import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
 import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
@@ -185,6 +185,8 @@ function parseArgs(argv) {
     // cell morphology is seldom what is asked; --structure turns it back on.
     else if (a === '--no-structure') opt.structure = false;
     else if (a === '--structure') opt.structure = true;
+    // The width its stills are read at (R-51): 640 unless asked.
+    else if (a === '--work-width') opt.workWidth = workWidthOf(argv[++i]);
     // Batch bounds (from an emailed review of 0.3.9): the cadence read's decode
     // to the first S seconds, and each ffmpeg to N threads.
     else if (a === '--cadence-max-sec') { opt.cadenceMaxSec = Number(v()); if (!(opt.cadenceMaxSec > 0)) fail('--cadence-max-sec wants seconds above 0', 2); }
@@ -1023,7 +1025,7 @@ async function watch() {
   // freezes(), and with them left out the made test's tripod shot read
   // "not read").
   const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
-  const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
+  const { lines: stLines, ...st } = structureRead(nativeFrames, { footage, workWidth: opt.workWidth ?? 640, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;

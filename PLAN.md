@@ -671,27 +671,40 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
-  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
-  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
-  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
-  structure's border as the thin line between regions and the interior as what lies more than
-  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
-  the segmentation makes the band itself a region, so its bright middle is counted as interior
-  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
-  where the light sits against the dark phase (the background the regions sit in) as well as
-  against the borders, or take the bright phase as the structure when it is the minority by
-  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
-  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
-- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
-  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
-  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
-  still read on the segmentation's border pixels: an edge map of its own would be truer.
-- **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
-  tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
-- **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
-  corners, which the structure read takes as border and as smooth blocks. Find the lit disc (the
-  footage read's autocrop sees rectangles only) and read inside it; until then crop to the picture.
+- ~~**R-75**~~ shipped (2026-12-22): a dark-field raft of bubbles with thick bright rims read
+  −0.80 to −0.88, "bright field", at every ring width from 4 to 8 px. The borders found there
+  are the black gaps between the bubbles, so each region is a whole bubble and its ring was
+  averaged into the "middle". Each region's own rim is now found by depth from its border
+  (`rimRead`) and taken where it stands farther from the core in brightness than the gap does:
+  the same rafts read +0.93, with dim grey cores +0.59 (was −0.83), in ink on white −0.81 (was
+  +0.25). The thin-walled honeycomb (+0.89, −0.66) and filled discs (−0.93) are unchanged.
+- **R-18** (half shipped 2026-12-22) the "illustrated" index reads 0.26 to 0.33 (photographic side)
+  on the CG cartoon `general-film.mp4`, which may be fair for a rendered film; a CG test clip would
+  tell (split from R-16): still open. The light line's "the strong edges hold N× their share" on a
+  non-tiling is now read on an edge map of its own, the finest scale's border strength: drawn bright
+  lines holding 2.42 to 2.56× their share read 0.86 to 1.35 on the segmentation's borders and 1.64
+  to 1.80 now, low because the map takes in each line's flanks.
+- **R-378** the dark-field index on a picture that is no tiling still comes from the segmentation's
+  borders, not R-18's edge map: the index asks for middles as well as edges, and a scene without
+  closed regions has no agreed middle. Wants a known answer before it is changed.
+- **R-379** colour by structure on a raft of rimmed bubbles names the gaps' colours as "border flanks"
+  and "cores", and mixes the rims into the interiors; the rims R-75 finds (`rimRead`'s mask) are the
+  walls there. Not printed for round forms (R-19), but it is in the JSON.
+- **R-380** the dish 47q-2 finds is known to the structure read only: the palette, edges, motion and
+  composition reads still count the black corners.
+- ~~**R-19**~~ shipped (2026-12-22): a field of separate discs crossed the tiling line easily once
+  packed: gaps 0.12 to 0.49 of a disc and knots near 120°, a foam by both tests. What tells them is
+  the outline (`roundness`): made discs spread 0.009 to 0.025 about their middles, a honeycomb's
+  cells 0.039 to 0.063, a random tiling's 0.2 and up. Under 0.032 (`structure.words.roundCv`) the
+  section says "round forms side by side" with their size and gaps, and no sides or Plateau's law.
+  All made pictures; a real wet foam whose bubbles are still round will read as round forms too.
+- ~~**47q-2**~~ shipped (2026-12-22): a round dish in a dark frame is found (`findDisc`: dark corners,
+  the lit outline on one circle, whole or cut by the frame) and the still read inside it, 3% in
+  from its rim. A honeycomb seen through a disc reads its open frame's cells (9.14 and 9.09% across),
+  index (−0.69 and −0.66) and border share (0.25 and 0.26). The test set's takes hold a dish 71% and
+  60% of the width across: good-take's dark-field index was +0.90, the rim against the black, and is
+  −0.23; its focus layers were 2, the rim one of them, and are 1. Three lit balls, one great ring, a
+  raft of bubbles, an oval and nine real clips on or off black find no dish and are read whole.
 - **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
   reads sharp, so a macro foam film reads one focus layer where the eye sees two. Split each
   block's gradients into two populations, or read layers per pixel at edges.
@@ -714,23 +727,38 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
 - **47q-6** the structure read in report.html and the report card, and `--vs` against a
   reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
-- **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
-  chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
-  (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
-  steps whose two sides share a hue or are near neutral, and print how many edges qualified.
-- **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
-  tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
-  or a second pass at native size for speculars, specks and edge widths.
-- **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
-  specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
-  megapixel (or per cell) beside the raw count.
-- **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
-  compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
-  check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
-- **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
-  (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
-  percentile of luminance; among the strongest cues of a photograph against a render. R-40's
-  blown and crushed shares are the start.
+- ~~**R-50**~~ shipped (2026-12-22): colour fringe read dye boundaries as a lens's. The takes in the
+  test set, which have no lens, read 1.4 to 4.1 px apart on 62 to 105 edges. An edge is now read only
+  where its two sides share a hue or are near neutral and red and blue run across it in one shape
+  (`fringeEdge`, `channelShift`), the shift is the one at which the two match, and the line says how
+  many strong edges qualified. Made dye pools: 0 of 85 edges, "not read". The takes: none read on
+  three stills of six, 0.26 to 0.33 px on the rest. A planted 1.5% lens still reads 2.2 px, a 0.6%
+  one 1.0, a clean honeycomb 0.00 on 260 of 264.
+- ~~**R-51**~~ shipped (2026-12-22): `--work-width <px>` (and `structureRead`'s `workWidth`) reads
+  the structure stills wider than 640, with the speck octaves going on down to one pixel there. A
+  1280 still holding 120 white points 2 px across reads 0 highlights at 640 and 120 at 1280, and its
+  hard edges 0.40% and 0.20% of the width. The default stays 640, since the cost grows with the
+  pixels; the section says when a still was scaled down and names the flag. On the way: a highlight
+  two pixels across is level over its middle pixels and was counted as two specks (120 points read
+  212, now 106; the rest sit on junctions).
+- ~~**R-52**~~ shipped (2026-12-22): specks and highlights are printed a megapixel read beside the
+  raw count (`specks.perMp`, `light.specularsPerMp`), and specks a cell's area where there are cells.
+  One field of dots whole and as a quarter of it: 156 and 35 specks a frame, 508 and 456 a megapixel;
+  160 and 38 highlights, 521 and 495. A megapixel is of the still as read, so two pictures compare
+  only when read at one pixel scale (`--work-width`, R-51).
+- ~~**R-53**~~ shipped (2026-12-22): the fringe now says whose it is. All of a still's edges are
+  fitted at once (`fringeFit`) to a shift that grows outward (a lens) and one that is the same all
+  over (tape or broadcast colour bleed, a film's colour records out of register): planes set 3 px
+  apart read 2.84 px across, 0.02 outward, "not a lens". Where the footage check finds the source
+  compressed past trusting its detail, a fringe is printed with that reason and never put down to a
+  lens. After R-50 the YouTube-UGC clips tried (360p to 720p, two of them also re-encoded at crf 47
+  and as MPEG-4) read no fringe, 0.00 to 0.16 px, so most of what this entry saw was colour
+  boundaries. Interlacing is not looked for, and no real old film was at hand.
+- ~~**R-54**~~ shipped (2026-12-22): a **range** line (`toneRead`, `tone` in the JSON) from the
+  stills' own pixels: the share of each channel at 0 and 255, the darkest 1%, the 99.9th percentile
+  over the middle tone in stops of linear light, and how white is met. One ramp of light, cut off at
+  white, through a film's shoulder and underexposed, reads hard (0.50 at 255), shoulder (0.00) and
+  under. A white page piles up at white as a hard clip does, and the line says it may be either.
 - **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
   with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
 - **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
@@ -741,11 +769,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   against hue that changes in any order.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
-- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
-  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
-  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
-  cannot tell a render that clips at white from a camera file that holds highlight headroom;
-  read with R-54.
+- ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
+  (`watchcontainer.mjs`): bits a channel, colour space or ICC profile, PQ or HLG, a gain map, and
+  "nothing is held above white" for an 8-bit file with none of them. Checked on PNG and JPEG files
+  written by hand and on ffmpeg's own wording; HEIC and AVIF gain maps are looked for by name only
+  and no real one was at hand.
 
 ### Our own tooling
 

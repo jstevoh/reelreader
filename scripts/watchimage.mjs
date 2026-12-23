@@ -41,6 +41,42 @@ export function toWork(px, W, H, maxW = 640) {
   return { w, h, R, G, B, L, scale: s };
 }
 
+/**
+ * How a still's tones meet the two ends of the range (PLAN R-54), on its own
+ * pixels (RGB24), not the working frame's means, which pull a clipped pixel
+ * off the end:
+ *
+ *   clip0, clip255  the share of each channel [R, G, B] at 0 and at 255
+ *   dark            the darkest 1%'s level, 0 to 255 luminance
+ *   stops           the 99.9th percentile of luminance over the middle one, in
+ *                   linear light and stops: how far the highlights stand above
+ *                   the picture
+ *   top             how the brightest end is met. `under`: nothing much gets
+ *                   there (the 99.9th percentile under 235). `hard`: a pile at
+ *                   the last two levels, eight times or more what a level
+ *                   just below holds, light cut off mid-climb. `shoulder`: the
+ *                   tones thin out or crowd toward white with no such pile,
+ *                   as film and a camera's curve do.
+ *
+ * The brightest channel is what is read for `top`: a red highlight clips in
+ * red long before its luminance is near white.
+ */
+export function toneRead(px, W, H) {
+  const c = [0, 1, 2].map(() => new Float64Array(256)), Y = new Float64Array(256), M = new Float64Array(256), n = W * H;
+  for (let p = 0, q = 0; p < n; p++, q += 3) {
+    const r = px[q], g = px[q + 1], b = px[q + 2];
+    c[0][r]++; c[1][g]++; c[2][b]++; M[r > g ? (r > b ? r : b) : g > b ? g : b]++;
+    Y[Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]++;
+  }
+  const level = (hist, share) => { let s = 0; for (let v = 0; v < 256; v++) { s += hist[v]; if (s >= share * n) return v; } return 255; };
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const mid = level(Y, 0.5), high = level(Y, 0.999), pile = M[254] + M[255];
+  let below = 0;
+  for (let v = 236; v < 252; v++) below += M[v] / 16;
+  return { clip0: c.map(k => k[0] / n), clip255: c.map(k => k[255] / n), dark: level(Y, 0.01), mid, high, stops: high > 0 ? Math.log2(lin(high) / lin(Math.max(1, mid))) : null,
+    top: level(M, 0.999) < 235 ? 'under' : pile > 0.001 * n && pile >= 8 * below ? 'hard' : 'shoulder' };
+}
+
 /** Separable Gaussian blur, edges clamped. */
 export function blur(src, w, h, sigma) {
   if (!(sigma > 0.3)) return Float32Array.from(src);
@@ -49,15 +85,27 @@ export function blur(src, w, h, sigma) {
   for (let i = -r; i <= r; i++) sum += k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma));
   for (let i = 0; i < k.length; i++) k[i] /= sum;
   const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += k[i + r] * src[y * w + Math.min(w - 1, Math.max(0, x + i))];
-    tmp[y * w + x] = s;
+  // Only the pixels within a radius of the side need the clamp, and the
+  // second pass runs along the rows it sums rather than down each column. The
+  // sums are taken in the same order as the plain loop's, in doubles, so the
+  // result is the same to the bit (watchstructuretest.mjs holds it to that).
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      if (x >= r && x < w - r) for (let i = 0, q = o + x - r; i <= 2 * r; i++) s += k[i] * src[q + i];
+      else for (let i = -r; i <= r; i++) s += k[i + r] * src[o + Math.min(w - 1, Math.max(0, x + i))];
+      tmp[o + x] = s;
+    }
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += k[i + r] * tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x];
-    out[y * w + x] = s;
+  const row = new Float64Array(w);
+  for (let y = 0; y < h; y++) {
+    row.fill(0);
+    for (let i = -r; i <= r; i++) {
+      const q = Math.min(h - 1, Math.max(0, y + i)) * w, c = k[i + r];
+      for (let x = 0; x < w; x++) row[x] += c * tmp[q + x];
+    }
+    out.set(row, y * w);
   }
   return out;
 }
@@ -84,9 +132,17 @@ export function eig2(a, b, c) {
   return Math.abs(l1) >= Math.abs(l2) ? [l1, l2] : [l2, l1];
 }
 
-/** Quantile of the finite values of an array (copied, sorted). */
+/**
+ * Quantile of the finite values of an array (copied, sorted). The copy is a
+ * typed one: a plain array of a frame's 300,000 values sorted through a
+ * comparison function was the most of a still's read, half of it with the
+ * copying, and a typed array sorts numbers by itself to the same order.
+ */
 export function quantile(a, p) {
-  const s = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y);
+  const c = a instanceof Float32Array ? new Float32Array(a.length) : new Float64Array(a.length);
+  let m = 0;
+  for (let i = 0; i < a.length; i++) if (Number.isFinite(a[i])) c[m++] = a[i];
+  const s = c.subarray(0, m).sort();
   return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))] : null;
 }
 
@@ -200,6 +256,113 @@ export function hcv(r, g, b) {
   if (c <= 1e-6) return [-1, 0, mx];
   let hh = mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
   return [(hh * 60 + 360) % 360, c, mx];
+}
+
+/**
+ * The round lit picture inside a black frame, or null: { cx, cy, r } in
+ * pixels of the working frame.
+ *
+ * Why (PLAN 47q-2): a liquid show's dish, a microscope's or a telescope's
+ * field and a peephole vignette are discs, and the black corners round them
+ * were read as part of the picture: the disc's rim as its strongest border
+ * and the corners as its smoothest ground. The autocrop sees rectangles only.
+ * The disc may be cut by the frame's sides (a dish framed wide loses its top
+ * and bottom), so it is fitted to the outline rather than taken from the lit
+ * box.
+ *
+ * It has to be plainly a disc, since a picture on black (bubbles lit from the
+ * side, one lit ball among others) must not be cropped to a circle that is
+ * not there: all four corners dark; the lit part's outline, seen from the
+ * frame's four sides, on one circle for three points in four; the circle's
+ * arc seen on both sides of its centre; under 1% of what lies outside it
+ * lit; most of what lies inside lit; and at least 0.6 of the frame's shorter
+ * side across.
+ * The brightest channel is what is held to dark, not the luminance: a violet
+ * dye at full strength is 0.1 in luminance.
+ */
+export function findDisc({ w, h, R, G, B }) {
+  const V = p => Math.max(R[p], G[p], B[p]), cs = Math.max(4, Math.round(0.04 * w));
+  let bg = 0;
+  for (const [x0, y0] of [[0, 0], [w - cs, 0], [0, h - cs], [w - cs, h - cs]]) {
+    const c = [];
+    for (let y = y0; y < y0 + cs; y++) for (let x = x0; x < x0 + cs; x++) c.push(V(y * w + x));
+    const m = median(c);
+    if (m > 0.12) return null;
+    bg = Math.max(bg, m);
+  }
+  const T = bg + 0.06, lit = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) lit[p] = V(p) > T ? 1 : 0;
+  // The outline: from each side, the first of three lit pixels in a row.
+  const pts = [], scan = (len, at, put) => { for (let i = 0; i + 2 < len; i++) if (lit[at(i)] && lit[at(i + 1)] && lit[at(i + 2)]) { if (i > 1) pts.push(put(i)); return; } };
+  for (let y = 0; y < h; y += 2) { scan(w, i => y * w + i, i => [i, y]); scan(w, i => y * w + w - 1 - i, i => [w - 1 - i, y]); }
+  for (let x = 0; x < w; x += 2) { scan(h, i => i * w + x, i => [x, i]); scan(h, i => (h - 1 - i) * w + x, i => [x, h - 1 - i]); }
+  if (pts.length < 40) return null;
+  const tol = Math.max(1.5, 0.008 * w), N = pts.length;
+  const through = ([ax, ay], [bx, by], [cx, cy]) => {
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
+    const a = ax * ax + ay * ay, b = bx * bx + by * by, c = cx * cx + cy * cy, x = (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / d, y = (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / d;
+    return [x, y, Math.hypot(ax - x, ay - y)];
+  };
+  let best = null, most = 0, seed = 1;
+  const next = () => (seed = (seed * 16807) % 2147483647) % N;
+  for (let k = 0; k < 300; k++) {
+    const c = through(pts[next()], pts[next()], pts[next()]);
+    if (!c || c[2] < 0.3 * Math.min(w, h) || c[2] > 0.75 * w) continue;
+    let m = 0;
+    for (const [x, y] of pts) if (Math.abs(Math.hypot(x - c[0], y - c[1]) - c[2]) < tol) m++;
+    if (m > most) { most = m; best = c; }
+  }
+  if (!best || most < 0.75 * N) return null;
+  // Refined on its own points (the algebraic least-squares circle).
+  const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - best[0], y - best[1]) - best[2]) < tol), mx = mean(on.map(q => q[0])), my = mean(on.map(q => q[1]));
+  let uu = 0, vv = 0, uv = 0, u3 = 0, v3 = 0;
+  for (const [x, y] of on) { const u = x - mx, v = y - my, z = u * u + v * v; uu += u * u; vv += v * v; uv += u * v; u3 += u * z; v3 += v * z; }
+  const D = uu * vv - uv * uv; if (!(D > 0)) return null;
+  const a = (u3 * vv - v3 * uv) / (2 * D), b = (v3 * uu - u3 * uv) / (2 * D), cx = mx + a, cy = my + b, r = Math.sqrt(a * a + b * b + (uu + vv) / on.length);
+  const seen = new Set(on.map(([x, y]) => Math.floor((Math.atan2(y - cy, x - cx) + Math.PI) / (Math.PI / 18)) % 36));
+  let facing = 0;
+  for (const s of seen) if (seen.has((s + 18) % 36) || seen.has((s + 17) % 36) || seen.has((s + 19) % 36)) facing++;
+  if (seen.size < 12 || facing < 8) return null;
+  let out = 0, outLit = 0, ins = 0, insLit = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = Math.hypot(x - cx, y - cy);
+    if (d > r + 2 * tol) { out++; outLit += lit[y * w + x]; } else if (d < r) { ins++; insLit += lit[y * w + x]; }
+  }
+  if (out < 0.05 * w * h || outLit > 0.01 * out || insLit < 0.6 * ins) return null;
+  return { cx, cy, r };
+}
+
+/**
+ * A working frame with what lies outside a disc replaced by the disc's own
+ * edge drawn straight outward, so there is no step at the rim for a filter to
+ * find, and `inside` marking the pixels that are the picture. The disc is
+ * taken in by 3% of its radius: a dish's glass rim and its glow are the
+ * dish's, not the liquid's.
+ */
+export function fillOutside(img, disc) {
+  const { w, h } = img, r = 0.97 * disc.r, inside = new Uint8Array(w * h);
+  const out = { ...img, inside, disc: { ...disc, r }, R: Float32Array.from(img.R), G: Float32Array.from(img.G), B: Float32Array.from(img.B), L: Float32Array.from(img.L) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, dx = x - disc.cx, dy = y - disc.cy, d = Math.hypot(dx, dy);
+    if (d <= r) { inside[p] = 1; continue; }
+    const xx = Math.min(w - 1, Math.max(0, Math.round(disc.cx + dx * r / d))), yy = Math.min(h - 1, Math.max(0, Math.round(disc.cy + dy * r / d))), q = yy * w + xx;
+    for (const c of ['R', 'G', 'B', 'L']) out[c][p] = img[c][q];
+  }
+  return out;
+}
+
+/** The largest upright rectangle of a working frame inside a disc and the frame, as a frame of its own. */
+export function insideRect(img, { cx, cy, r }) {
+  const { w, h } = img;
+  let best = null;
+  for (let k = 1; k < 90; k++) {
+    const a = r * Math.cos(k * Math.PI / 180), b = r * Math.sin(k * Math.PI / 180);
+    const x0 = Math.max(0, Math.ceil(cx - a)), x1 = Math.min(w - 1, Math.floor(cx + a)), y0 = Math.max(0, Math.ceil(cy - b)), y1 = Math.min(h - 1, Math.floor(cy + b)), area = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (x1 > x0 && y1 > y0 && (!best || area > best.area)) best = { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area };
+  }
+  if (!best) return null;
+  const cut = I => { const o = new Float32Array(best.w * best.h); for (let y = 0; y < best.h; y++) o.set(I.subarray((best.y0 + y) * w + best.x0, (best.y0 + y) * w + best.x0 + best.w), y * best.w); return o; };
+  return { w: best.w, h: best.h, scale: img.scale, R: cut(img.R), G: cut(img.G), B: cut(img.B), L: cut(img.L) };
 }
 
 const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();

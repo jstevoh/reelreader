@@ -37,7 +37,8 @@
 //              meet; small white highlights (speculars) a frame; and the colour
 //              fringe at edges (red against blue edge position along the
 //              normal, signed outward from the centre, as a lens's lateral
-//              chromatic aberration grows outward).
+//              chromatic aberration grows outward), read only on edges where
+//              the light changes and the colour does not.
 //   specks     a census of small round things by size, across octaves of the
 //              scale-normalised Laplacian (blob detection, Lindeberg 1998),
 //              bright and dark, with the ones much smaller than the cells
@@ -53,7 +54,8 @@
 //              0 to 1 and the index their mean, with the parts printed so the
 //              number can be argued with.
 //
-// Each still is read at a working width of 640 (`toWork`): what one pixel
+// Each still is read at a working width of 640 (`toWork`; `--work-width`
+// reads wider, for detail finer than that): what one pixel
 // means is fixed, so a 4K take and a phone recording read alike, and every
 // size is printed in % of the frame's width. Where the read cannot stand (too
 // few cells to count sides, no edges strong enough for a fringe) it says so
@@ -63,9 +65,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toWork, blur, derivs, eig2, quantile, median, mean, cv, otsu, components, grow, distance, sample, hcv, savePng } from './watchimage.mjs';
+import { toWork, blur, derivs, eig2, quantile, median, mean, cv, otsu, components, grow, distance, sample, hcv, savePng, toneRead, findDisc, fillOutside, insideRect } from './watchimage.mjs';
 import { sharpnessLayers, motionLayers, depthLines, poolFrame } from './watchdepth.mjs';
 import { colourName } from './watchdesign.mjs';
+import { measureBlockiness } from './watchfootage.mjs';
+import { containerFacts, containerLine } from './watchcontainer.mjs';
 import { isMainModule } from './watchtools.mjs';
 import { defineWeights } from './watchweights.mjs';
 
@@ -80,7 +84,8 @@ const clamp01 = x => Math.max(0, Math.min(1, x));
 export const structureWeights = defineWeights('structure', {
   profile: { minRange: 0.03, prom: 0.25, stepShare: 0.5, haloShare: 0.15 },
   illustrated: { flatFrom: 0.05, flatSpan: 0.5, lineCvFull: 0.5, diamCvFull: 0.5, octaves: 4, specksFull: 200, hueTvFull: 0.4, minParts: 3 },
-  words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, darkField: 0.25, clumped: 0.8, even: 1.25 },
+  fringe: { dark: 0.12, neutral: 0.15, hueDeg: 30, shape: 0.95, maxShift: 1.25, minEdges: 10, lensPx: 0.3, lensAgree: 0.8 },
+  words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, roundCv: 0.032, darkField: 0.25, clumped: 0.8, even: 1.25 },
 }, 'structure and light: edge profiles, the illustrated index, the cells\' words (watchstructure.mjs)');
 
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
@@ -144,13 +149,15 @@ function solidity(reg, w, h, ks) {
  * most of the frame. Where nothing in the frame is a tiling of cells the best
  * of these still finds few, and the read says so.
  */
-function segment(L, w, h, rng, base, minArea) {
+function segment(L, w, h, rng, base, minArea, inside = null) {
+  // Where the picture is a disc, its rim is the frame's edge to a region.
+  const cutBy = c => { if (inside) for (let p = 0; p < w * h; p++) if (!inside[p]) c.touches[c.lab[p]] = true; return c; };
   const maps = new Map(), at = s => { if (!maps.has(s)) maps.set(s, strengthAt(L, w, h, rng, Math.max(0.8, s * base))); return maps.get(s); };
   let best = null;
   const tryBorder = (border, how) => {
     // A bright reflection or a ring inside a cell is not a wall: border
     // pieces that touch no other region than one cell are filled into it.
-    const bc = components(w, h, p => !!border[p]), first = components(w, h, p => !border[p]);
+    const bc = cutBy(components(w, h, p => !!border[p])), first = components(w, h, p => !border[p]);
     const only = new Int32Array(bc.n + 1);
     for (let p = 0; p < w * h; p++) {
       const k = bc.lab[p]; if (!k || only[k] < 0) continue;
@@ -162,7 +169,7 @@ function segment(L, w, h, rng, base, minArea) {
       }
     }
     for (let p = 0; p < w * h; p++) { const k = bc.lab[p]; if (k && !bc.touches[k] && only[k] > 0 && first.area[only[k]] >= minArea) border[p] = 0; }
-    const reg = components(w, h, p => !border[p]);
+    const reg = cutBy(components(w, h, p => !border[p]));
     const ks = [];
     for (let k = 1; k <= reg.n; k++) if (reg.area[k] >= minArea && !reg.touches[k]) ks.push(k);
     const sol = solidity(reg, w, h, ks);
@@ -200,6 +207,7 @@ function segment(L, w, h, rng, base, minArea) {
       tryBorder(border, `${pol > 0 ? 'bright' : 'dark'} borders, σ ${sc}, ${local ? 'local' : 'Otsu'}`);
     }
   }
+  best.fine = at(1);
   return best;
 }
 
@@ -281,28 +289,172 @@ export function classifyProfile(raw) {
   return { type: halo ? 'halo' : 'line', width: halfWidth(p, main.i, main.sign, baseLevel), polarity: main.sign, range };
 }
 
-/** Centroid along a profile of where a channel changes most (|d/ds|-weighted position). */
-function edgeCentre(q) {
-  let s = 0, sw = 0;
-  for (let i = 1; i < q.length; i++) { const d = Math.abs(q[i] - q[i - 1]); s += d * (i - 0.5); sw += d; }
-  return sw > 1e-4 ? s / sw : null;
+/**
+ * How red and blue run across an edge: the shift (in profile steps, red's
+ * place less blue's) at which the two are most alike, and that likeness (a
+ * correlation, so their brightness and contrast do not matter). The shift
+ * comes from the whole profile matched on itself, to a fraction of a step by
+ * a parabola through the best and its neighbours. Half the profile must
+ * overlap, and a best at the end of the search (`most` steps) is no match:
+ * two forms either side of a wide profile were otherwise matched to each
+ * other, 16 to 43 px apart, in a take with no lens in it.
+ */
+export function channelShift(RP, BP, most = RP.length >> 1) {
+  const n = RP.length; most = Math.max(1, Math.min(n >> 1, Math.floor(most)));
+  const r = new Float64Array(2 * most + 1).fill(-1);
+  let k = -1;
+  for (let s = -most; s <= most; s++) {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, m = 0;
+    for (let i = Math.max(0, -s); i < Math.min(n, n - s); i++) { const u = RP[i + s], v = BP[i]; sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; m++; }
+    const va = (saa - sa * sa / m) / m, vb = (sbb - sb * sb / m) / m;
+    // A stretch that is flat in either says nothing of its shape: the edge
+    // has to be in the overlap.
+    if (va > 4e-4 && vb > 4e-4) r[s + most] = (sab - sa * sb / m) / m / Math.sqrt(va * vb);
+    if (k < 0 || r[s + most] > r[k] + 1e-9 || (Math.abs(r[s + most] - r[k]) <= 1e-9 && Math.abs(s) < Math.abs(k - most))) k = s + most;
+  }
+  const a = r[k - 1], b = r[k], c = r[k + 1], curve = a == null || c == null || a < -0.99 || c < -0.99 ? 0 : a - 2 * b + c;
+  return { shift: k - most + (curve < 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * curve))) : 0), alike: k > 0 && k < 2 * most ? b : -1 };
+}
+
+/**
+ * The colour planes' offset over a frame, fitted to the edges' shifts d (each
+ * along its edge's normal nx, ny, at px, py from the centre in half widths):
+ * `lens`, the outward shift at the frame's side, which is what a lens's
+ * lateral aberration is, and `x`, `y`, one shift the same everywhere, which
+ * is what planes printed or broadcast out of register are (R-53). An edge
+ * only shows the part along its normal, so the two are told apart by all of
+ * them together, not edge by edge. Null where the edges do not settle it.
+ */
+export function fringeFit(edges) {
+  const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+  for (const e of edges) { const v = [e.nx * e.px + e.ny * e.py, e.nx, e.ny]; for (let i = 0; i < 3; i++) { b[i] += v[i] * e.d; for (let j = 0; j < 3; j++) M[i][j] += v[i] * v[j]; } }
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M);
+  // Edges bunched in one place or all facing one way leave the three
+  // tangled (a small determinant against the diagonal's product), and the
+  // fit answers with tens of pixels each way.
+  if (!(D > 0.05 * M[0][0] * M[1][1] * M[2][2])) return null;
+  const [lens, x, y] = [0, 1, 2].map(k => det(M.map((row, i) => row.map((v, j) => (j === k ? b[i] : v)))) / D);
+  return { lens, x, y };
+}
+
+/** One still's fringe from its edges: the median shift, its outward part, how many edges agree on that side, the planes' fit, and the counts. */
+function fringeSummary(edges, strong, w) {
+  const abs = median(edges.map(e => e.abs)), rad = edges.map(e => e.radial).filter(v => v != null), radialPx = median(rad);
+  // An edge agrees when it moves the same way by a third of the median or more.
+  return { abs: (abs / w) * 100, absPx: abs, radialPx, agree: rad.length ? rad.filter(v => v * Math.sign(radialPx) > Math.abs(radialPx) / 3).length / rad.length : null, planes: fringeFit(edges), n: edges.length, strong };
+}
+
+/**
+ * May this edge be read for colour fringe? Only where the light changes and
+ * the colour does not: the two sides share a hue, or both are near neutral
+ * (a side too dark to have a colour goes with any). That red and blue also
+ * run across it in one shape, as one edge a lens has moved apart must, is
+ * asked beside this (`channelShift`).
+ *
+ * Why (PLAN R-50): red dye beside blue dye is an edge in red here and an edge
+ * in blue there, and a drawn plate with no lens in it at all read 9.4 px of
+ * "fringe". `ends` are the two sides' RGB.
+ */
+export function fringeEdge(ends) {
+  const F = structureWeights().fringe, [a, b] = ends.map(c => hcv(...c));
+  const none = ([, c, v]) => v < F.dark || c < F.neutral * v;
+  const dark = ([, , v]) => v < F.dark;
+  if (!dark(a) && !dark(b)) {
+    if (none(a) !== none(b)) return false;
+    if (!none(a)) { const d = Math.abs(a[0] - b[0]) % 360; if (Math.min(d, 360 - d) > F.hueDeg) return false; }
+  }
+  return true;
+}
+
+/**
+ * Where the light sits inside the regions themselves: the brightness by depth
+ * (distance from the region's own border), for whole regions deep enough to
+ * have a rim and a middle.
+ *
+ * Why (PLAN R-75): a dark-field picture of bubbles, each a bright ring round a
+ * dark core on black, read -0.75, "bright field". The borders the
+ * segmentation finds there are the black gaps between the bubbles, and each
+ * region is a whole bubble, so the ring that carries all the light was
+ * averaged into the "middles". The edge of such a form is its rim, not the
+ * gap outside it. So each region's own rim is found: the band, in steps of 2
+ * working pixels over the outer half of the region's depth, that stands
+ * farthest from the region's core (the inner 40% of the depth), and the
+ * index of that band against the core. A region filled flat has no such band
+ * and reads near 0, so the thin-walled honeycomb keeps the border's answer
+ * both ways.
+ *
+ * Returns { index (the median region's), far (that contrast in brightness), agree (the share of the regions
+ * whose rim is on the same side), n, mask (the rims' pixels) } or null with
+ * fewer than three such regions.
+ */
+function rimRead(L, lab, dIn, cells, step) {
+  const deep = new Float32Array(cells.length + 1);
+  for (let p = 0; p < L.length; p++) { const c = lab[p]; if (c && !cells[c - 1].edge && dIn[p] > deep[c]) deep[c] = dIn[p]; }
+  const prof = new Map();
+  for (let c = 1; c <= cells.length; c++) if (deep[c] >= 4 * step) { const m = Math.max(2, Math.floor((0.5 * deep[c]) / step)); prof.set(c, { m, s: new Float64Array(m), n: new Float64Array(m), cs: 0, cn: 0 }); }
+  if (prof.size < 3) return null;
+  for (let p = 0; p < L.length; p++) {
+    const q = prof.get(lab[p]); if (!q) continue;
+    const k = Math.floor(dIn[p] / step);
+    if (k < q.m) { q.s[k] += L[p]; q.n[k]++; } else if (dIn[p] >= 0.6 * deep[lab[p]]) { q.cs += L[p]; q.cn++; }
+  }
+  const got = [];
+  for (const q of prof.values()) {
+    if (!q.cn) continue;
+    const core = q.cs / q.cn;
+    q.core = core; q.at = -1; let far = 0;
+    for (let k = 0; k < q.m; k++) if (q.n[k] >= 8 && Math.abs(q.s[k] / q.n[k] - core) > Math.abs(far)) { far = q.s[k] / q.n[k] - core; q.at = k; }
+    q.far = far;
+    got.push(q.index = far ? far / (2 * core + far) : 0);
+  }
+  if (got.length < 3) return null;
+  const far = median([...prof.values()].filter(q => q.index != null).map(q => q.far)), index = median(got), side = Math.sign(index);
+  // The rim's pixels: the bands beside the farthest one that still stand
+  // more than halfway from the core to it.
+  const mask = new Uint8Array(L.length);
+  for (const q of prof.values()) { if (!(q.at >= 0)) continue; q.a = q.b = q.at; const on = k => q.n[k] && (q.s[k] / q.n[k] - q.core) / q.far > 0.5; while (q.a > 0 && on(q.a - 1)) q.a--; while (q.b < q.m - 1 && on(q.b + 1)) q.b++; }
+  for (let p = 0; p < L.length; p++) { const q = prof.get(lab[p]); if (!q || !(q.at >= 0)) continue; const k = Math.floor(dIn[p] / step); if (k >= q.a && k <= q.b) mask[p] = 1; }
+  return { index, far, agree: got.filter(v => Math.sign(v) === side).length / got.length, n: got.length, mask };
+}
+
+/** Each whole cell's outline: the spread (sd over mean) of its rim pixels' distance from its middle, 0 for a circle. */
+function roundness(lab, cells, w, h) {
+  const s = new Float64Array(cells.length + 1), ss = new Float64Array(cells.length + 1), m = new Float64Array(cells.length + 1);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x, l = lab[p];
+    if (!l || cells[l - 1].edge || (lab[p - 1] === l && lab[p + 1] === l && lab[p - w] === l && lab[p + w] === l)) continue;
+    const d = Math.hypot(x - cells[l - 1].cx, y - cells[l - 1].cy);
+    s[l] += d; ss[l] += d * d; m[l]++;
+  }
+  const out = [];
+  for (let l = 1; l <= cells.length; l++) if (m[l] > 1) out.push(Math.sqrt(Math.max(0, ss[l] / m[l] - (s[l] / m[l]) ** 2)) / (s[l] / m[l]));
+  return out;
 }
 
 /**
  * The read of one still (a working frame from `toWork`). Returns the
  * measures, and with `keep` the maps the overlay picture is drawn from.
  */
-export function structureFrame(img, { keep = false } = {}) {
-  const { w, h, L, R, G, B } = img, n = w * h, base = w / 640;
-  const lo = quantile(L, 0.02), hi = quantile(L, 0.98), rng = Math.max(0.05, hi - lo);
+export function structureFrame(img, { keep = false, disc = null } = {}) {
+  if (disc) img = fillOutside(img, disc);
+  const { w, h, L, R, G, B, inside = null } = img, n = w * h, base = w / 640;
+  // Everything below is counted on the picture: the frame, or the disc in it.
+  const isIn = p => !inside || inside[p], dc = img.disc;
+  const reaches = (x, y, m) => (dc ? Math.hypot(x - dc.cx, y - dc.cy) > dc.r - m : false);
+  let area = n;
+  if (inside) { area = 0; for (let p = 0; p < n; p++) area += inside[p]; }
+  const Lin = inside ? L.filter((_, p) => inside[p]) : L;
+  const lo = quantile(Lin, 0.02), hi = quantile(Lin, 0.98), rng = Math.max(0.05, hi - lo);
   // Cells: what the borders enclose, at least 2.5% of the width across.
   const minArea = Math.max(24, Math.PI / 4 * (0.025 * w) ** 2);
-  const { border, reg, how: segHow } = segment(L, w, h, rng, base, minArea);
+  const { border, reg, fine, how: segHow } = segment(L, w, h, rng, base, minArea, inside);
+  if (inside) for (let p = 0; p < n; p++) if (!inside[p]) border[p] = 0;
   const cellOf = new Int32Array(reg.n + 1);
   const cells = [];
   for (let k = 1; k <= reg.n; k++) if (reg.area[k] >= minArea) { cells.push({ k, area: reg.area[k], edge: reg.touches[k], sx: 0, sy: 0 }); cellOf[k] = cells.length; }
   const lab = new Int32Array(n);
-  for (let p = 0; p < n; p++) { const c = cellOf[reg.lab[p]]; if (c) { lab[p] = c; cells[c - 1].sx += p % w; cells[c - 1].sy += Math.floor(p / w); } }
+  for (let p = 0; p < n; p++) { const c = isIn(p) ? cellOf[reg.lab[p]] : 0; if (c) { lab[p] = c; cells[c - 1].sx += p % w; cells[c - 1].sy += Math.floor(p / w); } }
   for (const c of cells) { c.cx = c.sx / c.area; c.cy = c.sy / c.area; c.diam = (Math.sqrt((4 * c.area) / Math.PI) / w) * 100; }
   const whole = cells.filter(c => !c.edge);
   const filled = cells.length ? grow(lab, w, h) : lab;
@@ -313,7 +465,7 @@ export function structureFrame(img, { keep = false } = {}) {
   let crossings = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = y * w + x, a = filled[p];
-    if (!a) continue;
+    if (!a || !isIn(p)) continue;
     for (const q of [x < w - 1 ? p + 1 : -1, y < h - 1 ? p + w : -1]) {
       if (q < 0) continue;
       const b = filled[q];
@@ -349,7 +501,7 @@ export function structureFrame(img, { keep = false } = {}) {
     for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
       const p = y * w + x, s = new Set([filled[p], filled[p + 1], filled[p + w], filled[p + w + 1]]);
       s.delete(0);
-      if (s.size < 3) continue;
+      if (s.size < 3 || !isIn(p)) continue;
       const near = juncs.find(j => (j.x - x) ** 2 + (j.y - y) ** 2 < (2 * rj) ** 2);
       if (!near) juncs.push({ x, y });
     }
@@ -357,7 +509,7 @@ export function structureFrame(img, { keep = false } = {}) {
   const angles = [], degrees = [];
   for (const j of juncs) {
     const R2 = rj + 1 + ra;
-    if (j.x < R2 || j.y < R2 || j.x > w - 1 - R2 || j.y > h - 1 - R2) continue;
+    if (j.x < R2 || j.y < R2 || j.x > w - 1 - R2 || j.y > h - 1 - R2 || reaches(j.x, j.y, R2)) continue;
     const labs = new Set();
     for (let y = Math.floor(j.y - rj - 2); y <= j.y + rj + 2; y++) for (let x = Math.floor(j.x - rj - 2); x <= j.x + rj + 2; x++) if ((x - j.x) ** 2 + (y - j.y) ** 2 <= (rj + 2) ** 2) labs.add(filled[y * w + x]);
     labs.delete(0);
@@ -385,9 +537,10 @@ export function structureFrame(img, { keep = false } = {}) {
   const t = thickPx ?? 2, Rp = Math.round(Math.max(6 * base, t + 2)), win = Math.round(Math.max(6 * base, t / 2 + 4));
   const stride = Math.max(1, Math.floor(bpts.length / 300));
   const profiles = [], fringes = [];
+  let strong = 0;
   for (let s = 0; s < bpts.length; s += stride) {
     const p = bpts[s], x = p % w, y = (p - x) / w;
-    if (x < Rp + win || y < Rp + win || x > w - 1 - Rp - win || y > h - 1 - Rp - win) continue;
+    if (x < Rp + win || y < Rp + win || x > w - 1 - Rp - win || y > h - 1 - Rp - win || reaches(x, y, Rp)) continue;
     const a = filled[p], b = filled[p + 1] !== a ? filled[p + 1] : filled[p + w];
     let ax = 0, ay = 0, na = 0, bx = 0, by = 0, nbb = 0;
     for (let yy = y - win; yy <= y + win; yy++) for (let xx = x - win; xx <= x + win; xx++) {
@@ -398,8 +551,8 @@ export function structureFrame(img, { keep = false } = {}) {
     let nx = bx / nbb - ax / na, ny = by / nbb - ay / na;
     const nl = Math.hypot(nx, ny); if (!nl) continue;
     nx /= nl; ny /= nl;
-    const cx = x + 0.5, cy = y + 0.5, LP = [], RP = [], BP = [];
-    for (let i = -Rp; i <= Rp; i++) { const sx = cx + nx * i, sy = cy + ny * i; LP.push(sample(L, w, h, sx, sy)); RP.push(sample(R, w, h, sx, sy)); BP.push(sample(B, w, h, sx, sy)); }
+    const cx = x + 0.5, cy = y + 0.5, LP = [], RP = [], BP = [], at = [];
+    for (let i = -Rp; i <= Rp; i++) { const sx = cx + nx * i, sy = cy + ny * i; LP.push(sample(L, w, h, sx, sy)); RP.push(sample(R, w, h, sx, sy)); BP.push(sample(B, w, h, sx, sy)); at.push([sx, sy]); }
     const c = classifyProfile(LP);
     if (!c) continue;
     profiles.push(c);
@@ -409,10 +562,13 @@ export function structureFrame(img, { keep = false } = {}) {
     // the app's takes (no lens at all) read 2.7 px "outward" until this.
     const rr = Math.max(...RP) - Math.min(...RP), br = Math.max(...BP) - Math.min(...BP);
     if (c.range > 0.1 && rr > 0.08 && br > 0.08 && rr / br < 2 && br / rr < 2) {
-      const cr = edgeCentre(RP), cb = edgeCentre(BP);
-      if (cr != null && cb != null) {
+      strong++;
+      const ke = Math.max(2, Math.round(RP.length / 6)), side = i0 => { const c = [0, 0, 0]; for (let i = i0; i < i0 + ke; i++) { c[0] += RP[i] / ke; c[1] += sample(G, w, h, at[i][0], at[i][1]) / ke; c[2] += BP[i] / ke; } return c; };
+      if (!fringeEdge([side(0), side(RP.length - ke)])) continue;
+      const { shift, alike } = channelShift(RP, BP, (structureWeights().fringe.maxShift / 100) * w);
+      if (alike >= structureWeights().fringe.shape) {
         const rx = cx - w / 2, ry = cy - h / 2, rl = Math.hypot(rx, ry) || 1, out = (nx * rx + ny * ry) / rl;
-        fringes.push({ abs: Math.abs(cr - cb), radial: Math.abs(out) > 0.3 ? (cr - cb) * Math.sign(out) : null, r: rl / (w / 2) });
+        fringes.push({ abs: Math.abs(shift), radial: Math.abs(out) > 0.3 ? shift * Math.sign(out) : null, r: rl / (w / 2), alike, d: shift, nx, ny, px: rx / (w / 2), py: ry / (w / 2) });
       }
     }
   }
@@ -427,12 +583,29 @@ export function structureFrame(img, { keep = false } = {}) {
   let sb = 0, nbP = 0, si = 0, ni = 0, sAll = 0;
   const interior = new Uint8Array(n);
   for (let p = 0; p < n; p++) {
-    sAll += L[p];
+    if (isIn(p)) sAll += L[p];
     if (border[p]) { sb += L[p]; nbP++; } else if (lab[p] && dIn[p] > 2 * base) { si += L[p]; ni++; interior[p] = 1; }
   }
   const Lb = nbP ? sb / nbP : null, Li = ni ? si / ni : null;
-  const darkField = Lb != null && Li != null && Lb + Li > 0 ? (Lb - Li) / (Lb + Li) : null;
-  const edgeLight = nbP && sAll > 0 ? (sb / sAll) / (nbP / n) : null;
+  let darkField = Lb != null && Li != null && Lb + Li > 0 ? (Lb - Li) / (Lb + Li) : null;
+  let edgeLight = nbP && sAll > 0 ? (sb / sAll) / (nbP / area) : null, lightOn = 'borders';
+  // The forms' own rims, where they have them (R-75): taken when the rims
+  // stand farther from the cores in brightness than the borders between the
+  // regions do, and three regions in four agree on which side. (In
+  // brightness, not as an index: against a black gap any core at all reads
+  // near -1, and a raft with dim grey cores stayed at -0.83 that way.)
+  const rim = rimRead(L, lab, dIn, cells, 2 * base);
+  if (rim && rim.agree >= 0.75) {
+    let sc = 0, nc = 0;
+    for (let p = 0; p < n; p++) if (interior[p] && !rim.mask[p]) { sc += L[p]; nc++; }
+    const Lc = nc ? sc / nc : null, onBorder = Lb != null && Lc != null ? Lb - Lc : 0;
+    if (Math.abs(rim.far) > Math.abs(onBorder)) {
+      let sr = 0, nr = 0;
+      for (let p = 0; p < n; p++) if (rim.mask[p]) { sr += L[p]; nr++; }
+      darkField = rim.index; lightOn = 'rims';
+      if (nr && sAll > 0) edgeLight = (sr / sAll) / (nr / area);
+    }
+  }
   // Nodes: border pixels near a junction; walls: the rest of the border.
   const node = new Uint8Array(n), rn = Math.max(rj, t);
   for (const j of juncs) for (let y = Math.max(0, Math.floor(j.y - rn)); y <= Math.min(h - 1, j.y + rn); y++) for (let x = Math.max(0, Math.floor(j.x - rn)); x <= Math.min(w - 1, j.x + rn); x++) if (border[y * w + x] && (x - j.x) ** 2 + (y - j.y) ** 2 <= rn * rn) node[y * w + x] = 1;
@@ -461,14 +634,18 @@ export function structureFrame(img, { keep = false } = {}) {
   const coreAt = Math.max(1.5, t / 4);
   const hues = { interiors: hueOf(p => interior[p]), flanks: hueOf(p => border[p] && !node[p] && dB[p] < coreAt), cores: hueOf(p => border[p] && !node[p] && dB[p] >= coreAt), nodes: hueOf(p => node[p]) };
   // Speculars: small, near white, much brighter than what is around them.
-  const Ls = blur(L, w, h, 4 * base), hiL = Math.max(0.8, quantile(L, 0.995));
-  const spec = components(w, h, p => L[p] >= hiL && L[p] - Ls[p] > 0.2 && hcv(R[p], G[p], B[p])[1] < 0.3);
+  const Ls = blur(L, w, h, 4 * base), hiL = Math.max(0.8, quantile(Lin, 0.995));
+  const spec = components(w, h, p => L[p] >= hiL && isIn(p) && L[p] - Ls[p] > 0.2 && hcv(R[p], G[p], B[p])[1] < 0.3);
   const specMax = (0.02 * w) ** 2;
   let speculars = 0;
   for (let k = 1; k <= spec.n; k++) if (spec.area[k] <= specMax) speculars++;
 
   // Specks: scale-normalised Laplacian extrema over octaves, round only.
   const sig = [1, 1.41, 2, 2.83, 4, 5.66, 8].map(s => Math.max(0.7, s * base));
+  // A still read wider than 640 (`--work-width`) is read that way for its fine
+  // detail, so the octaves go on down to one of its own pixels: scaled with
+  // the frame alone they would look for nothing smaller than 640 shows.
+  while (sig[0] > 1.05) sig.unshift(Math.max(1, sig[0] / Math.SQRT2));
   const lap = [], hes = [];
   for (const s of sig) {
     const d = derivs(blur(L, w, h, s), w, h), N = new Float32Array(n);
@@ -482,10 +659,10 @@ export function structureFrame(img, { keep = false } = {}) {
   const specks = [];
   for (let k = 0; k < sig.length; k++) {
     const N = lap[k], tau = Math.max(0.12 * rng, 5 * (quantile(N.map(Math.abs), 0.5) ?? 0));
-    const m = Math.ceil(2 * sig[k]);
+    const m = Math.ceil(2 * sig[k]), taken = new Set();
     for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
       const p = y * w + x, v = N[p];
-      if (Math.abs(v) < tau) continue;
+      if (Math.abs(v) < tau || !isIn(p)) continue;
       let best = true;
       for (let kk = Math.max(0, k - 1); kk <= Math.min(sig.length - 1, k + 1) && best; kk++) {
         for (let dy = -1; dy <= 1 && best; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -497,6 +674,11 @@ export function structureFrame(img, { keep = false } = {}) {
       if (!best) continue;
       const d = hes[k], [l1, l2] = eig2(d.xx[p], d.xy[p], d.yy[p]);
       if (Math.abs(l2) < 0.5 * Math.abs(l1) || Math.sign(l1) !== Math.sign(l2)) continue;
+      // A highlight two pixels across is level over its four, and two of those,
+      // a diagonal apart, were counted as two specks (120 points read 212):
+      // level with one already taken beside it, it is the same speck.
+      if ([p - 1, p - w - 1, p - w, p - w + 1].some(q => N[q] === v && taken.has(q))) continue;
+      taken.add(p);
       specks.push({ x, y, d: (2 * Math.SQRT2 * sig[k] / w) * 100, bright: v < 0, v: Math.abs(v) });
     }
   }
@@ -548,7 +730,7 @@ export function structureFrame(img, { keep = false } = {}) {
   for (const sp of specks) {
     const c = lab[sp.y * w + sp.x], ownCell = c && cells[c - 1].diam < 3 * sp.d;
     if (sp.drop || ownCell || (sp.d / 100) * w >= 3 * tSp + 2) continue;
-    if (sp.x < em || sp.y < em || sp.x > w - 1 - em || sp.y > h - 1 - em || nearJunction(sp)) sp.drop = true;
+    if (sp.x < em || sp.y < em || sp.x > w - 1 - em || sp.y > h - 1 - em || reaches(sp.x, sp.y, em) || nearJunction(sp)) sp.drop = true;
   }
   // (A filter, not a splice from the end: each splice moves the tail, n² again.)
   { let k = 0; for (const sp of specks) if (!sp.drop) specks[k++] = sp; specks.length = k; }
@@ -560,12 +742,14 @@ export function structureFrame(img, { keep = false } = {}) {
   const small = specks.filter(s => s.d < 2);
   let ce = null, chain = null;
   if (small.length >= 8) ({ clarkEvans: ce, chain } = speckNeighbours(small, w, h));
+  // (Its density is over the whole frame; in a disc the specks have less room.)
+  if (ce != null && inside) ce *= Math.sqrt(n / area);
 
   // Illustrated: flat lit fills, one width of line, one size of form, few octaves.
   const mL = blur(L, w, h, 2 * base), mL2 = blur(L.map(v => v * v), w, h, 2 * base);
   let lit = 0, flat = 0;
   for (let p = 0; p < n; p++) {
-    if (L[p] < 0.08) continue;
+    if (L[p] < 0.08 || !isIn(p)) continue;
     lit++;
     if (Math.sqrt(Math.max(0, mL2[p] - mL[p] * mL[p])) < 0.008) flat++;
   }
@@ -584,18 +768,43 @@ export function structureFrame(img, { keep = false } = {}) {
   // round small "cells"); the same line says whether there are cells at all,
   // and few cells with angles more than 25° off 120° are not a foam either.
   const thickOverCell = thickPx != null && cellD ? (thickPx / w) * 100 / cellD : null;
-  const tiling = whole.length >= 3 && thickOverCell != null && thickOverCell < 0.5 && !(whole.length < 8 && degrees.length >= 4 && median(dev) > 25);
+  // Nor is a field of separate discs, however tightly it is packed (R-19).
+  // Their gaps are thin against them (0.12 to 0.49 of a disc on packed and
+  // random fields, all under the line above) and the knots of the ground
+  // between them sit at 120° like a foam's, so neither tells. Their outlines
+  // do: walls that two cells share are flat, and a cell among them has
+  // corners. The spread of the outline's distance from the cell's middle is
+  // 0.009 to 0.025 on made discs 20 to 80 px across, 0.039 and up on
+  // honeycombs (0.045 for the hexagon itself), 0.2 on random tilings.
+  const outline = roundness(lab, cells, w, h), roundCv = median(outline);
+  const round = whole.length >= 3 && roundCv != null && roundCv < structureWeights().words.roundCv;
+  const tiling = !round && whole.length >= 3 && thickOverCell != null && thickOverCell < 0.5 && !(whole.length < 8 && degrees.length >= 4 && median(dev) > 25);
+  // Where there is no tiling the "borders" are whatever closed regions best:
+  // bands several times as wide as the lines they follow, or none near them.
+  // So the light on the strong edges is read on an edge map of its own there
+  // (R-18), the finest scale's strength over Otsu's threshold: drawn bright
+  // lines holding 2.4 to 2.6 times their share read 0.86 to 1.35 on the
+  // segmentation's borders, and 1.6 to 1.8 on this (short of the truth,
+  // since the map takes in each line's flanks).
+  if (!tiling && lightOn === 'borders') {
+    const TE = otsu(inside ? fine.filter((_, p) => inside[p]) : fine, 0, quantile(fine, 0.995) || 1);
+    let se = 0, ne = 0;
+    for (let p = 0; p < n; p++) if (fine[p] > TE && isIn(p)) { se += L[p]; ne++; }
+    edgeLight = ne && sAll > 0 ? (se / sAll) / (ne / area) : null;
+    lightOn = 'edges';
+  }
   const out = {
     w, h,
-    cells: { tiling, whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
+    cells: { tiling, round, roundCv, whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
       junctions: degrees.length, threeWay: degrees.length ? degrees.filter(d => d === 3).length / degrees.length : null, angleDev: median(dev), angleN: angles.length,
-      thick: thickPx != null && cells.length ? (thickPx / w) * 100 : null, thickOverCell, borderShare: borderArea / n, seg: segHow },
+      thick: thickPx != null && cells.length ? (thickPx / w) * 100 : null, thickOverCell, borderShare: borderArea / area, seg: segHow },
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
       width: median(widths) != null ? (median(widths) / w) * 100 : null, widthP10: widths.length ? (quantile(widths, 0.1) / w) * 100 : null, widthP90: widths.length ? (quantile(widths, 0.9) / w) * 100 : null,
       lineCv: cv(lineWidths), widthCv: cv(widths) },
-    light: { darkField, edgeLight, hues, speculars, fringe: fringes.length >= 5 ? { abs: (median(fringes.map(f => f.abs)) / w) * 100, absPx: median(fringes.map(f => f.abs)), radialPx: median(fringes.map(f => f.radial).filter(v => v != null)), n: fringes.length } : null },
-    specks: { n: specks.length, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
+    light: { darkField, edgeLight, lightOn, hues, speculars, specularsPerMp: speculars / (area / 1e6), fringe: fringes.length >= structureWeights().fringe.minEdges ? fringeSummary(fringes, strong, w) : null, fringeEdges: fringes.length, strongEdges: strong },
+    specks: { n: specks.length, perMp: specks.length / (area / 1e6), perCell: tiling ? specks.length / (area / (Math.PI / 4 * medDiamPx ** 2)) : null, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
     flatShare, bandsHeld,
+    ...(dc ? { dish: { x: dc.cx / w, y: dc.cy / h, across: (2 * dc.r) / w, share: area / n } } : {}),
   };
   if (keep) out.maps = { border, lab, juncs, specks, cells };
   return out;
@@ -715,8 +924,64 @@ export function illustrated({ flatShare, lineCv, diamCv, bandsHeld, specks, hueT
 
 const medOf = (frames, f) => median(frames.map(f).filter(v => v != null && Number.isFinite(v)));
 
+/**
+ * The fringe over the stills, and what it is (`kind`), so a number is not
+ * taken for a lens's when it is the source's (PLAN R-53):
+ *
+ *   lens        it grows outward: over `lensPx` at the median, most edges
+ *               (`lensAgree`) moving that way
+ *   planes      one shift, the same all over the frame: colour bleed on tape
+ *               or broadcast, or a film's colour records out of register
+ *   compressed  there is one, but the source is compressed hard enough that
+ *               the footage check will not stand by its detail; colour is kept
+ *               at half size and in blocks there, and it moves edges as far
+ *   mixed       edges apart, but no one way
+ *   none        under `lensPx`
+ *
+ * `source` is { compressed: why, in words } or null.
+ */
+function fringeOver(frames, source) {
+  const fs = frames.map(f => f.light.fringe).filter(Boolean), F = structureWeights().fringe;
+  if (!fs.length) return null;
+  const m = g => median(fs.map(g).filter(v => v != null && Number.isFinite(v)));
+  const o = { abs: m(f => f.abs), absPx: m(f => f.absPx), radialPx: m(f => f.radialPx), agree: m(f => f.agree), n: m(f => f.n), strong: m(f => f.strong), stills: fs.length,
+    planes: fs.some(f => f.planes) ? { lens: m(f => f.planes?.lens), x: m(f => f.planes?.x), y: m(f => f.planes?.y) } : null };
+  const outward = o.radialPx > F.lensPx && o.agree >= F.lensAgree, one = o.planes ? Math.hypot(o.planes.x, o.planes.y) : 0;
+  o.kind = !(o.absPx > F.lensPx) && !outward && !(one > F.lensPx) ? 'none' : source?.compressed ? 'compressed' : outward ? 'lens' : one > F.lensPx && one > Math.abs(o.planes.lens) ? 'planes' : 'mixed';
+  if (o.kind === 'compressed') o.why = source.compressed;
+  return o;
+}
+
+/** The tones over the stills: medians, and the end most of them meet white by. */
+function toneOver(ts) {
+  if (!ts.length) return null;
+  const m = g => median(ts.map(g)), count = k => ts.filter(t => t.top === k).length;
+  return { clip0: [0, 1, 2].map(i => m(t => t.clip0[i])), clip255: [0, 1, 2].map(i => m(t => t.clip255[i])), dark: m(t => t.dark), stops: m(t => t.stops), top: ['under', 'shoulder', 'hard'].reduce((a, b) => (count(b) > count(a) ? b : a)) };
+}
+
+/** The dynamic range's line. */
+function toneLine(t) {
+  const each = a => { const s = a.map(v => (100 * v).toFixed(1)); return s.every(v => v === s[0]) ? `${s[0]}%` : `${s.join(' / ')}% (R / G / B)`; };
+  const top = { under: 'the brightest tones stop short of white', hard: 'the brightest tones pile up at white with little leading up to them: a hard clip, or a white ground', shoulder: 'the highlights roll off into white with no hard clip' }[t.top];
+  return `- **range**: at 0 ${each(t.clip0)}, at 255 ${each(t.clip255)}; the darkest 1% at ${f(t.dark, 0)} of 255; the brightest 0.1% ${f(t.stops)} stops over the middle tone; ${top}`;
+}
+
+/** The colour fringe's line: how far, on how many edges, and whose it is. */
+function fringeLine(l) {
+  const q = l.fringe, rest = l.strongEdges != null ? `${f(q?.n ?? l.fringeEdges, 0)} of ${f(q?.strong ?? l.strongEdges, 0)} strong edges` : null;
+  if (!q) return `- **colour fringe**: ${l.strongEdges > 0 ? `not read: ${rest} are fit to show one (the others part two colours, or red and blue run differently across them)` : 'no edges strong enough to read'}`;
+  const says = {
+    none: 'none to speak of (a lens\'s lateral aberration reads above about 0.3 outward)',
+    lens: 'it grows outward, as a lens\'s lateral aberration does',
+    planes: `the same way all over the frame (${f(q.planes?.x, 1)} px across, ${f(q.planes?.y, 1)} px down): colour bleed on tape or broadcast, or colour planes out of register, not a lens`,
+    compressed: `not read as a lens's: the source is compressed (${q.why}), and colour kept coarsely moves edges as far`,
+    mixed: 'no one way, so not a lens\'s, whose fringe grows outward',
+  }[q.kind] ?? 'a lens\'s lateral aberration reads above about 0.3';
+  return `- **colour fringe**: red and blue edges ${f(q.absPx, 2)} px apart at the median, ${f(q.radialPx, 2)} px outward${rest ? `, on ${rest}` : ''}: ${says}`;
+}
+
 /** Medians over the stills of every measure, the depth reads, and the illustrated index. */
-export function structureSummary(frames, { layers = null, motion = null } = {}) {
+export function structureSummary(frames, { layers = null, motion = null, source = null, sourceWidth = null, tones = null, container = null } = {}) {
   if (!frames.length) return null;
   const hueMed = key => {
     const hs = frames.map(f => f.light.hues[key]).filter(Boolean);
@@ -728,16 +993,18 @@ export function structureSummary(frames, { layers = null, motion = null } = {}) 
     return top.length ? { hue: top[0].hue, name: top[0].name, top, bins, chroma: medOf(hs, x => x.chroma) } : { hue: null, name: 'grey', top: [], bins, chroma: medOf(hs, x => x.chroma) };
   };
   const s = {
-    stills: frames.length, size: `${frames[0].w}x${frames[0].h}`,
-    cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
+    stills: frames.length, size: `${frames[0].w}x${frames[0].h}`, sourceWidth,
+    ...(frames.some(f => f.dish) ? { dish: Object.fromEntries(['x', 'y', 'across', 'share'].map(k => [k, medOf(frames, f => f.dish?.[k])])) } : {}),
+    cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), round: mean(frames.map(f => (f.cells.round ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
     edges: { n: medOf(frames, f => f.edges.n), types: Object.fromEntries(['step', 'line', 'double', 'halo'].map(k => [k, mean(frames.map(f => f.edges.types[k]))])),
       width: medOf(frames, f => f.edges.width), widthP10: medOf(frames, f => f.edges.widthP10), widthP90: medOf(frames, f => f.edges.widthP90), lineCv: medOf(frames, f => f.edges.lineCv) },
-    light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars),
+    light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars), specularsPerMp: medOf(frames, f => f.light.specularsPerMp),
+      lightOn: ['rims', 'edges'].find(k => mean(frames.map(f => (f.light.lightOn === k ? 1 : 0))) > 0.5) ?? 'borders',
       hues: { interiors: hueMed('interiors'), flanks: hueMed('flanks'), cores: hueMed('cores'), nodes: hueMed('nodes') },
-      fringe: frames.some(f => f.light.fringe) ? { abs: medOf(frames, f => f.light.fringe?.abs), absPx: medOf(frames, f => f.light.fringe?.absPx), radialPx: medOf(frames, f => f.light.fringe?.radialPx) } : null },
-    specks: { n: medOf(frames, f => f.specks.n), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
+      fringe: fringeOver(frames, source), fringeEdges: medOf(frames, f => f.light.fringeEdges), strongEdges: medOf(frames, f => f.light.strongEdges) },
+    specks: { n: medOf(frames, f => f.specks.n), perMp: medOf(frames, f => f.specks.perMp), perCell: medOf(frames, f => f.specks.perCell), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
       bands: Object.fromEntries(Object.keys(frames[0].specks.bands).map(b => [b, medOf(frames, f => f.specks.bands[b])])) },
-    layers, motion,
+    layers, motion, ...(tones ? { tone: tones } : {}), ...(container ? { container } : {}),
   };
   s.light.hueSplit = hueSplit(s.light.hues);
   s.illustrated = illustrated({ flatShare: medOf(frames, f => f.flatShare), lineCv: s.edges.lineCv, diamCv: s.cells.diamCv, bandsHeld: medOf(frames, f => f.bandsHeld), specks: s.specks.n, hueTv: s.light.hueSplit });
@@ -747,6 +1014,8 @@ export function structureSummary(frames, { layers = null, motion = null } = {}) 
 const f = (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(d));
 const pc = x => (x == null ? '–' : `${Math.round(x * 100)}%`);
 const hueWords = x => (!x ? '–' : x.hue == null || !x.top?.length ? 'grey' : x.top.map(t => `${t.name} ${Math.round(t.share * 100)}%`).join(' + '));
+
+const readWidth = s => parseInt(s.size, 10);
 
 /** The summary's section, in words with the numbers beside them. */
 export function structureLines(s) {
@@ -762,20 +1031,24 @@ export function structureLines(s) {
   const lines = [
     '## Structure and light',
     '',
-    `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size} (sizes in % of the frame's width).`,
+    `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size}${s.sourceWidth > readWidth(s) ? `, scaled from ${s.sourceWidth} wide (detail finer than a pixel there is lost: --work-width ${Math.min(s.sourceWidth, 1920)} reads it, slower)` : ''} (sizes in % of the frame's width).${s.dish ? ` The picture is a round dish in a black frame, ${pc(s.dish.across)} of the width across: read inside it, the rim and the black left out.` : ''}`,
     cells
       ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= W.sidesFrom ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= W.junctionsFrom ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= W.plateauFrom ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
-      : c.whole >= W.minWholeCells
+      : c.whole >= W.minWholeCells && c.round > 0.5
+        ? `- **round forms**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}), the gaps between them ${f(c.thickOverCell, 2)}× that: round forms side by side, not a tiling of cells with walls in common, so no sides, junctions or Plateau's law`
+        : c.whole >= W.minWholeCells
         ? `- **cells**: no cell structure: ${f(c.whole, 0)} regions a frame, but their "borders" are ${f(c.thickOverCell, 2)}× as thick as the regions they enclose and cover ${pc(c.borderShare)} of the frame${c.junctions >= W.junctionsFrom && c.angleDev != null ? `, junction angles ${f(c.angleDev, 0)}° from 120°` : ''} (a tiling's walls are under half a cell, its junctions near 120°): the edges are the picture's own forms, not walls; ${pc(c.tiling)} of the stills read as a tiling`
         : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
     ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),
     `- **edges**: ${f(e.n, 0)} profiles: step ${pc(e.types.step)}, line ${pc(e.types.line)}, double line ${pc(e.types.double)}, halo ${pc(e.types.halo)}; width ${f(e.width, 2)}% (${f(e.widthP10, 2)} to ${f(e.widthP90, 2)}), line widths spread ${f(e.lineCv, 2)}`,
-    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light; ${f(l.speculars, 0)} specular highlights a frame`,
+    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${l.lightOn === 'rims' ? 'the rims' : cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light${l.lightOn === 'rims' ? ' (read on each form\'s own rim, not the gaps between the forms)' : ''}; ${f(l.speculars, 0)} specular highlights a frame${l.specularsPerMp > 0 ? `, ${f(l.specularsPerMp, 0)} a megapixel read` : ''}`,
     // Interiors, flanks, cores and nodes are a tiling's parts: without one
     // they would name the colours of grass and a body as walls and nodes.
     ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),
-    `- **colour fringe**: ${l.fringe ? `red and blue edges ${f(l.fringe.absPx, 2)} px apart at the median, ${f(l.fringe.radialPx, 2)} px outward (a lens's lateral aberration reads above about 0.3)` : 'no edges strong enough to read'}`,
-    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
+    fringeLine(l),
+    ...(s.tone ? [toneLine(s.tone)] : []),
+    ...(s.container ? [containerLine(s.container, s.tone)] : []),
+    `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright${k.perMp > 0 ? `; ${f(k.perMp, 0)} a megapixel read${cells && k.perCell != null ? `, ${f(k.perCell, 1)} a cell's area` : ''}` : ''}), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
     ...depthLines(s.layers, s.motion),
     `- **illustrated index** ${f(s.illustrated.index, 2)} (0 photographic, 1 drawn): flat fills ${f(s.illustrated.parts.flat, 2)}, one line width ${f(s.illustrated.parts.lineWidth, 2)}, one form size ${f(s.illustrated.parts.formSize, 2)}, few octaves ${f(s.illustrated.parts.octaves, 2)}, few specks ${f(s.illustrated.parts.fewSpecks, 2)}, colour ignores structure ${f(s.illustrated.parts.colourIgnoresStructure, 2)}`,
   ];
@@ -788,7 +1061,7 @@ export const COMPARE = [
   ['cells.thickOverCell', 'border thickness / cell', 2], ['cells.borderShare', 'border share of frame', 2],
   ['edges.types.double', 'double-line edges', 2], ['edges.types.halo', 'halo edges', 2], ['edges.width', 'edge width (% width)', 2], ['edges.lineCv', 'line width spread', 2],
   ['light.darkField', 'dark-field index', 2], ['light.edgeLight', 'light on borders (× share)', 2], ['light.speculars', 'specular highlights', 0], ['light.fringe.radialPx', 'fringe outward (px)', 2], ['light.hueSplit', 'colour split by structure', 2],
-  ['specks.n', 'specks a frame', 0], ['specks.satellites', 'satellites a frame', 0], ['specks.chain', 'specks in chains', 2],
+  ['specks.n', 'specks a frame', 0], ['specks.perMp', 'specks a megapixel read', 0], ['light.specularsPerMp', 'specular highlights a megapixel read', 0], ['specks.satellites', 'satellites a frame', 0], ['specks.chain', 'specks in chains', 2],
   ['layers.count', 'focus layers', 0], ['layers.sharpShare', 'sharp share', 2], ['motion.parallax', 'parallax speed ratio', 2], ['illustrated.index', 'illustrated index', 2],
 ];
 const at = (o, k) => k.split('.').reduce((v, p) => (v == null ? null : v[p]), o);
@@ -817,6 +1090,15 @@ export function overlayPng(file, img, maps) {
   savePng(file, w, h, rgb);
 }
 
+/** A still's own pixels for the tones: all of them, or in a round dish the ones inside it, in a row. */
+function pictureOf(s, img, disc) {
+  if (!disc) return [s.px, s.W, s.H];
+  const k = img.scale, r2 = (0.97 * disc.r * k) ** 2, cx = disc.cx * k, cy = disc.cy * k, px = new Uint8Array(s.W * s.H * 3);
+  let n = 0;
+  for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) { const q = (y * s.W + x) * 3; px[n * 3] = s.px[q]; px[n * 3 + 1] = s.px[q + 1]; px[n * 3 + 2] = s.px[q + 2]; n++; }
+  return [px, n, 1];
+}
+
 /**
  * The read for a watch: `stills` are native-resolution frames ({ px, W, H },
  * the ones watch.mjs decodes for its footage checks), `lum` the pooled
@@ -824,22 +1106,40 @@ export function overlayPng(file, img, maps) {
  * `cut[k]` true where sample k starts a shot. Writes structure.png (the
  * overlay of the first still) into `out` when given. With `physics` (the
  * physics read's summary) it marks the motion's kind there, so the physics
- * read's rotation line can say a glide is not a turn.
+ * read's rotation line can say a glide is not a turn. `footage` is the
+ * footage check's read: where it finds the source compressed past trusting its
+ * detail, a colour fringe is not put down to a lens. `workWidth` is the width
+ * the stills are read at (640, or less where they are smaller): wider keeps
+ * the grain, thin walls and small highlights that tell a photograph from a
+ * drawing (PLAN R-51), at a cost that grows with the pixels.
  */
-export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null } = {}) {
+export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null, footage = null, container = null, workWidth = 640 } = {}) {
   const frames = [], imgs = [];
   // `skip` (why, in words): the stills are not read, and the line says so
   // rather than "no still at a size the read needs". The motion layers still
   // run, cheap, from the samples: the physics read's motionKind needs them.
-  for (const s of skip ? [] : stills ?? []) { const img = toWork(s.px, s.W, s.H); imgs.push(img); frames.push(structureFrame(img, { keep: !frames.length && !!out })); }
-  const layers = imgs.length ? sharpnessLayers(imgs) : null;
+  for (const s of skip ? [] : stills ?? []) imgs.push(toWork(s.px, s.W, s.H, workWidth));
+  // A dish is the shot's, not one still's (47q-2): found in more than half of
+  // the stills, one that shows it poorly is read inside the others' middle
+  // circle; found in fewer, it is left alone.
+  const found = imgs.map(findDisc), got = found.filter(Boolean);
+  const usual = got.length > imgs.length / 2 ? { cx: median(got.map(d => d.cx)), cy: median(got.map(d => d.cy)), r: median(got.map(d => d.r)) } : null;
+  const discs = found.map(d => (usual ? d ?? usual : null));
+  imgs.forEach((img, k) => frames.push(structureFrame(img, { keep: !k && !!out, disc: discs[k] })));
+  // The focus layers read by blocks, so they get the largest upright picture
+  // inside the disc, and their % of the width stays the frame's.
+  const layers = imgs.length ? sharpnessLayers(usual ? imgs.map((img, k) => insideRect(img, { ...discs[k], r: 0.97 * discs[k].r }) ?? img) : imgs) : null;
+  if (layers && usual) for (const l of layers.layers) l.blur = (l.blurPx / imgs[0].w) * 100;
   const motion = lum?.length > 2 ? motionLayers(lum, { rate, cut }) : null;
   if (physics && motion) physics.motionKind = motion.kind;
-  const sum = frames.length ? structureSummary(frames, { layers, motion }) : null;
+  const sum = frames.length ? structureSummary(frames, { layers, motion, tones: toneOver(stills.map((s, k) => toneRead(...pictureOf(s, imgs[k], discs[k])))), container, sourceWidth: stills[0]?.srcW ?? stills[0]?.W ?? null, source: { compressed: footage?.reliable?.detail === false ? footage.reliable.reason : null } }) : null;
   if (out && frames[0]?.maps) { overlayPng(path.join(out, 'structure.png'), imgs[0], frames[0].maps); delete frames[0].maps; }
   if (skip) return { stills: 0, motion, skipped: skip, lines: ['## Structure and light', '', `- not read: ${skip}`] };
   return { ...(sum ?? { stills: 0, motion }), lines: structureLines(sum && { ...sum, motion }) };
 }
+
+/** `--work-width`'s value held to 160 to 7680 pixels; 640 for what is no number, as watch.mjs treats its other sizes. */
+export const workWidthOf = v => Math.max(160, Math.min(7680, Math.round(Number(v)) || 640));
 
 // ─── on its own: node scripts/watchstructure.mjs <video or image> … ──────────
 
@@ -848,7 +1148,7 @@ const IMAGE = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 function probe(ff, file) {
   const r = spawnSync(ff, ['-hide_banner', '-i', file], { encoding: 'utf8' });
   const m = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(r.stderr ?? ''), d = /Duration: (\d+):(\d+):([\d.]+)/.exec(r.stderr ?? '');
-  return { W: m ? +m[1] : null, H: m ? +m[2] : null, dur: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null };
+  return { text: r.stderr ?? '', W: m ? +m[1] : null, H: m ? +m[2] : null, dur: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null };
 }
 
 // `args` go before the input (a seek), `out` after it (how many frames). A
@@ -866,22 +1166,22 @@ function grab(ff, file, vf, args = [], out = []) {
 
 /**
  * Read a file: `stills` frames spread over the clip (one for an image) at up
- * to 1280 wide, and for a video the luminance samples the motion read needs,
+ * to 1280 wide (or `workWidth`, where that is wider), and for a video the luminance samples the motion read needs,
  * 10 a second at 320 wide pooled to 160, as watch.mjs keeps them.
  */
-export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = null, stills = 6, from = 0, to = null, out = null } = {}) {
+export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = null, stills = 6, from = 0, to = null, out = null, workWidth = 640 } = {}) {
   const pr = probe(ff, file);
   if (!pr.W) throw new Error(`no video stream in ${file}`);
   const cw = crop ? Math.round(pr.W * crop[2] / 2) * 2 : pr.W, ch = crop ? Math.round(pr.H * crop[3] / 2) * 2 : pr.H;
   const cf = crop ? `crop=${cw}:${ch}:${Math.round(pr.W * crop[0])}:${Math.round(pr.H * crop[1])},` : '';
-  const sw = Math.min(1280, cw), sh = Math.round(ch * sw / cw / 2) * 2;
+  const sw = Math.min(Math.max(1280, workWidth), cw), sh = Math.round(ch * sw / cw / 2) * 2;
   const frames = [];
   const isImage = IMAGE.test(file) || !pr.dur || pr.dur < 0.2;
   const end = Math.min(pr.dur ?? 0, to ?? Infinity);
   const times = isImage ? [null] : Array.from({ length: stills }, (_, i) => from + ((i + 0.5) / stills) * (end - from));
   for (const t of times) {
     const buf = grab(ff, file, `${cf}scale=${sw}:${sh}:flags=area`, t == null ? [] : ['-ss', String(t)], ['-frames:v', '1']);
-    if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh });
+    if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh, srcW: cw });
   }
   let lum = null, cut = null;
   if (!isImage) {
@@ -893,7 +1193,11 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
       cut = lum.map(() => false);
     }
   }
-  return structureRead(frames, { lum, rate: 10, cut, out });
+  // The footage check's own blockiness, where the still kept the source's
+  // pixels (scaled down, the 8-pixel grid is gone).
+  const blocks = frames.length && sw === cw ? measureBlockiness(frames, sw, sh) : null;
+  const footage = { reliable: blocks >= 1.3 ? { detail: false, reason: `blockiness ${blocks.toFixed(2)} on 8 px grid` } : { detail: true } };
+  return structureRead(frames, { lum, rate: 10, cut, out, footage, workWidth, container: isImage ? containerFacts(fs.readFileSync(file), pr.text) : null });
 }
 
 // The basename test matters: a program that bundles a script importing
@@ -913,12 +1217,13 @@ if (main) {
     else if (a === '--from') opt.from = +args[++i];
     else if (a === '--to') opt.to = +args[++i];
     else if (a === '--stills') opt.stills = +args[++i];
+    else if (a === '--work-width') opt.workWidth = workWidthOf(args[++i]);
     else if (a === '--json') opt.json = true;
     else if (a === '-h' || a === '--help') { files.length = 0; opt.help = true; break; }
     else files.push(a);
   }
   if (opt.help || !files.length) {
-    console.log('usage: node scripts/watchstructure.mjs <video or image> [--crop x,y,w,h] [--from s] [--to s] [--stills n] [--out dir] [--vs structure.json|design.json|dir] [--json]\n\nThe structure and light read on its own: cells and borders, edge profiles, light against structure, focus and motion layers, specks, and the illustrated index. --out writes structure.json and structure.png (the overlay) there; --vs prints a table against an earlier read.');
+    console.log('usage: node scripts/watchstructure.mjs <video or image> [--crop x,y,w,h] [--from s] [--to s] [--stills n] [--work-width px] [--out dir] [--vs structure.json|design.json|dir] [--json]\n\nThe structure and light read on its own: cells and borders, edge profiles, light against structure, focus and motion layers, specks, and the illustrated index. Stills are read at 640 wide; --work-width reads them wider, for fine detail. --out writes structure.json and structure.png (the overlay) there; --vs prints a table against an earlier read.');
     process.exit(files.length ? 0 : 2);
   }
   const res = [];
