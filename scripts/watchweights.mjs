@@ -66,8 +66,8 @@ import { loadConfig } from './watchconfig.mjs';
 
 /** Every module that defines weights, imported by `allWeights()` (watchweightstest checks the list). */
 export const WEIGHTED = Object.freeze([
-  './watch.mjs', './watcharc.mjs', './watchaudio.mjs', './watchblink.mjs', './watchcadence.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
-  './watchdesign.mjs', './watchduel.mjs', './watchending.mjs', './watchfaces.mjs', './watchfootage.mjs', './watchhook.mjs', './watchkinds.mjs', './watchmode.mjs', './watchmovement.mjs', './watchoverall.mjs', './watchpace.mjs', './watchphysics.mjs', './watchplatform.mjs', './watchprofile.mjs',
+  './watch.mjs', './watcharc.mjs', './watcharrive.mjs', './watchaudio.mjs', './watchblink.mjs', './watchcadence.mjs', './watchcamera.mjs', './watchcard.mjs', './watchcompare.mjs', './watchcuts.mjs', './watchdead.mjs',
+  './watchdesign.mjs', './watchduel.mjs', './watchending.mjs', './watchfaces.mjs', './watchfootage.mjs', './watchhand.mjs', './watchhook.mjs', './watchkinds.mjs', './watchmode.mjs', './watchmovement.mjs', './watchoverall.mjs', './watchpace.mjs', './watchphysics.mjs', './watchplate.mjs', './watchplatform.mjs', './watchprofile.mjs',
   './watchquality.mjs', './watchrepeat.mjs', './watchscale.mjs', './watchscript.mjs', './watchshots.mjs', './watchslow.mjs', './watchstory.mjs', './watchstructure.mjs', './watchtaste.mjs', './watchtexture.mjs', './watchwaves.mjs', './watchtext.mjs', './watchtransnet.mjs', './watchwords.mjs',
 ]);
 

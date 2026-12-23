@@ -274,12 +274,12 @@ export const KNOWN_CLIPS = [
   {
     name: 'two-depths', about: 'a held shot of two planes: the left half pin sharp, the right half a second picture 3 px out of focus',
     shots: [{ secs: 4, seed: 51, cam: still, split: { seed: 52, blur: 3 } }],
-    answer: { layers: 2, open: { layers: '47q-3' } },
+    answer: { layers: 2 },
   },
   {
     name: 'one-plane', about: 'the same framing with both halves sharp: one plane of focus',
     shots: [{ secs: 4, seed: 51, cam: still, split: { seed: 52, blur: 0 } }],
-    answer: { layers: 1, open: { layers: '47q-3' } },
+    answer: { layers: 1 },
   },
   {
     name: 'focus-pull', about: 'a held shot whose focus is pulled off it: the blur growing evenly from 0 to 4 px over 6 s',

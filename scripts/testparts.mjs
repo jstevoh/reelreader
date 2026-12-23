@@ -46,8 +46,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // longer, never a test skipped.
 export const SECONDS = {
   'watch.mjs --selftest': 66, 'watchwordstest.mjs': 81, 'watchreporttest.mjs': 24, 'watchshotstest.mjs': 29,
-  'watchpacetest.mjs': 17, 'watchslowtest.mjs': 35, 'watchmovementtest.mjs': 35, 'watchblinktest.mjs': 25, 'watchkindstest.mjs': 20, 'watchtexturetest.mjs': 20, 'watchwavestest.mjs': 20, 'watchtastetest.mjs': 4, 'watchscaletest.mjs': 70, 'watchcameratest.mjs': 13, 'watchbatchtest.mjs': 14,
-  'watchfaulttest.mjs': 51, 'watchfittest.mjs': 1, 'watchstructuretest.mjs': 84, 'watchqualitytest.mjs': 31,
+  'watchpacetest.mjs': 17, 'watchslowtest.mjs': 35, 'watchformtest.mjs': 20, 'watcharrivetest.mjs': 22, 'watchmovementtest.mjs': 35, 'watchhandtest.mjs': 45, 'watchblinktest.mjs': 25, 'watchkindstest.mjs': 20, 'watchtexturetest.mjs': 20, 'watchwavestest.mjs': 20, 'watchtastetest.mjs': 4, 'watchscaletest.mjs': 70, 'watchcameratest.mjs': 13, 'watchbatchtest.mjs': 14,
+  'watchfaulttest.mjs': 51, 'watchplatetest.mjs': 49, 'watchfittest.mjs': 1, 'watchdepthtest.mjs': 13, 'watchstructuretest.mjs': 84, 'watchqualitytest.mjs': 31,
   'watchstorytest.mjs': 5, 'reelsettest.mjs': 55, 'watchknowntest.mjs': 122, 'watchinstalltest.mjs': 1,
   'watchagreetest.mjs': 3, 'watchfetchtest.mjs': 5, 'watchcomparetest.mjs': 50, 'watchdueltest.mjs': 11, 'watchjudgetest.mjs': 24, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchmodetest.mjs': 1, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1, 'watchpagetest.mjs': 25, 'loadclocktest.mjs': 6,
   'repotest.mjs': 19,

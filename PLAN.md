@@ -76,7 +76,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | R-45 | a still read on a long clip: each still asked ffmpeg for one frame, not every frame from the seek to the clip's end, so a 60 s take read with an early `--from` no longer overflows the 1 GB pipe and loses its stills ("no still at a size the read needs"); a narrow fix found by ChromaGlass filming Foam Light, 2026-11-28, with its known answer in `watchstructuretest.mjs`; released as 0.2.3 | ~~shipped~~ (this PR) |
 | R-69 | story and critique: every run writes the evidence and a brief (`story.md`, `story.json`: shots, pace sections, peak, best moment, a transcript from a sidecar `.srt`/`.vtt` or `--subs`); the agent writes `critique.md` in seven sections (Feldman's describe, analyse, interpret, judge, with Film Art's form, narrative and style); `--critique` checks it against the clip (sections, times inside the clip, Synopsis order and reach, citations, a judging-word screen) and puts it in the report; research in `docs/critique.md`; released as 0.2.4 | ~~shipped~~ (this PR) |
 | R-72 | story sheets: every shot's first, middle and last frame, one row a shot (`story-N.png`), so the story read is never sparse (24 frames are one every 25 s on a ten-minute film); a shot found between samples starts at the sample after its cut (the test set's shot 4 had shown shot 3's last frame); the brief's Look closer stills (longest shots, peak, best frame) | ~~shipped~~ (this PR) |
-| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (36 right, 5 known misses: R-73, R-85, R-86, 47q-3 twice), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
+| R-82 | the known-answer reel: 18 clips made here, each with a planned answer (pan, tilt, push in, held, handheld, hard cuts, low-contrast cuts, like-coloured cuts, a dissolve, a freeze, two depths, one plane, a focus pull, an exposure ramp, a flicker, a hue, a click track cut on the beat, a silent track), encoded with libx264 and read end to end; `watchknowntest.mjs` grades 41 answers (38 right, 3 known misses: R-73, R-85, R-86), and fails if a known miss starts passing; notes in `docs/known-answers.md` | ~~shipped~~ (this PR) |
 | R-78 | graded against reference tools: `reelreader agree` (`scripts/watchagree.mjs`) scores cuts against a key or another tool (P, R, F1, dissolves as spans) and a measure against VMAF, a learned model or opinion scores (rho, tau, PLCC, bootstrap interval, shuffled p, within groups), and runs the reference tools the user has installed (PySceneDetect, TransNet V2, `vmaf`); first numbers in `docs/agreement.md`: cuts F1 0.85 against a frame-exact key (PySceneDetect 0.89, TransNet V2 0.99), blockiness rho -0.55 with YouTube-UGC MOS (DOVER 0.64); within each of 12 sources' 84 encodes blur ranks like VMAF at rho -1.00, blockiness -0.53 | ~~shipped~~ (this PR) |
 | R-130 | niche benchmarks: `reelreader benchmark` makes a reference set from a folder or a batch, `reelreader compare … --against` places a clip among it as percentiles per measure (pace, shots, beat, motion, colour, loops, card) | ~~shipped~~ this PR |
 | R-79 | where each claim comes from: every report section opens with its sources (measured, published, fitted, model, rule of thumb, agent) and what each rests on, and the page ends with a key; 0 of 11 sections labelled before, 11 of 11 after; a section the table does not know fails watchreporttest (i); why in `docs/provenance.md` | ~~shipped~~ (this PR) |
@@ -195,8 +195,18 @@ misreads on liquid footage. In order within each group, groups in order.
   - **R-303** a quick boil under a flickering lamp cannot be followed by matching blocks (4 to 6% of
     the frame on one real show, 14 to 32% on two more). Following it needs every frame, or a
     trained flow model.
-  - **R-304** a plate slid or turned by hand reads as a glide: one rigid motion looks the same
-    whoever makes it. An arrival smaller than a cell (4% of the width) is not seen.
+  - ~~**R-304** a plate slid or turned by hand reads as a glide~~ shipped (this PR,
+    `scripts/watchhand.mjs`): the camera line says the plate likely moved when an off-centre light or
+    a border holds still while the picture slides under it, or the liquid carries on after the plate
+    stops. Otherwise it says it cannot tell, and why. It never says it was the camera: a plate with
+    its own shading, slid by hand, is the same picture as a camera passing over a lit one. A
+    camera's own dark corners read as a fixed lamp at first (12 of 12 made glides called the plate),
+    so a centred, even falloff proves nothing (now 0 of 18). Small arrivals are R-328.
+    - **R-334** made pictures only: none of the five real clips read had a whole-picture glide, so
+      no real hand-moved plate has been read yet.
+    - **R-335** a lamp fixed to the camera but well off its centre reads as a lamp in the room, so a
+      handheld glide with one could be called the plate.
+    - **R-336** a lamp off centre only across the slide, not along it, is missed (cannot tell).
 - ~~**R-301**~~ shipped (0.8.0): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
   docs/taste.md), a Gaussian process on one person's picks over the movement read and a video
   model's fingerprint of each clip (V-JEPA 2 ViT-L, MIT; DINOv2 base, Apache 2.0, for the look).
@@ -746,10 +756,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   sentences twice on both. The look's words mostly: 5 of 6 on the stripes, 4 of 7 on the good take,
   where "a dark ground" and cells against lobes came and went at their bands' edges. The closing
   line claimed "the look ... holds"; it now says most of the look's words do.
-- **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
-  (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
-  every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
-  flips sign every few samples), each with a made bad take in the test set.
+- ~~**R-4 fault and jitter reads**~~ halo, seam and shake shipped (R-320, this PR), beside the freeze
+  and the whole-plate turn shipped before (`scripts/watchplate.mjs`, `watchplatetest.mjs`, 36 checks).
+  On made films the code had not been tuned on: a ring round every form read on 95% of the strong
+  edges, a join at 62.5% across read at 63%, a jitter read as a shake; nothing false on five other
+  made films or seven real clips. Open:
+  - **R-321** drained (the picture emptying to black or a flat field) is still not read.
+  - **R-322** a mirror join is looked for upright and level only, not at a slant; one symmetric form
+    in the middle of the frame could pass for one.
+  - **R-323** a seam feathered over more than about 2 px, a halo under 1 px or over 4% of the width,
+    and a shake during a quick pan are missed.
+  - **R-324** no real render with one of these faults has been read yet, only made ones.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
 - **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
@@ -797,20 +814,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   60% of the width across: good-take's dark-field index was +0.90, the rim against the black, and is
   −0.23; its focus layers were 2, the rim one of them, and are 1. Three lit balls, one great ring, a
   raft of bubbles, an oval and nine real clips on or off black find no dish and are read whole.
-- **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft foam
-  reads sharp, so a macro foam film reads one focus layer where the eye sees two. Split each
-  block's gradients into two populations, or read layers per pixel at edges.
-  Seen again (ChromaGlass, 2026-11-28, laying a blurred second foam behind the first): the
-  focus-layer read cannot separate layers at all yet. A macro foam film shot through two depths
-  reads as 1 layer, and a one-plate render with no depth reads as 2, the wrong way round both
-  times; the read needs a known-answer clip with two made layers at set blurs before it is trusted.
-  The known-answer reel now has both (R-82): `two-depths` (the left half pin sharp, the right half
-  another picture 3 px out of focus) reads 3 layers, and `one-plane` (both halves sharp) reads 2.
-  The made world has soft forms in focus as well as sharp strokes, as a real scene has, and the
-  read takes every soft block for a blurred one. Before the made world had its surface texture
-  (soft discs, large forms and strokes on flat grey) two-depths read 2, but as 0.25 at 0 px and
-  0.75 at 2.05 px where the truth is half and half at 0 and 3 px, and one-plane read 3. Both
-  answers are open in `watchknowntest.mjs`.
+- ~~**47q-3** focus layers under a sharp layer~~ shipped (this PR): blur is now read at each edge
+  instead of once a block, so a sharp foam over a blurred one counts as two and a soft form in focus
+  does not count as far. On 56 made pictures kept apart from the work, 55 read right where the old
+  read got 39; the reel's `two-depths` reads 2 (was 3) and `one-plane` reads 1 (was 2), and both
+  answers left the open list (38 of 41 right, was 36).
+  - **R-332** a real macro film of glitter over blurred streaks still reads one layer where the eye
+    sees at least two. The made version of that scene reads 2, so the made one is too tidy: the
+    film's streaks differ widely in blur. Seven real clips all read 1, so no real film has yet been
+    seen to read 2: the claim rests on made pictures.
+  - **R-333** a thin near layer over a blurred one can be missed when it holds few edges (1 in 8 made
+    pictures), and glitter over discs only about 4 px wide sometimes reads as one.
 - ~~**47q-4**~~ shipped (2026-12-22) for a ground that stands still: a textured ground round the
   turn, on three sides or more, says the dish was turned (`turnRound`). A made disc on a still
   textured ground read no turn at all (the ground spoiled the match); now 8.0 s, "the dish is
@@ -969,15 +983,19 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   into chapters whose letters come back when a look does. Known changes put on real clips read
   back at 9.1 s for 9, 25.0 for 25, 12.0 for 12; no cycle in 112 public clips, one in 6,000 made
   wanders. watchslowtest, 32 checks. Gaps:
-  - **R-276** form is not among the measures: beads giving way to one large pool in the same
-    colours is one chapter (on a real show, collage giving way to pure liquid was missed). The design read has scale, forms and edge width a sample; try them
-    as a sixth measure on real shows first, since they are noisy from sample to sample.
+  - ~~**R-276**~~ shipped (R-325, this PR): `form`, how large the shapes are, is a sixth measure. Not
+    the design read's own scale, which jumps from sample to sample, but how far the picture's
+    variation survives being blurred, its own contrast and grain taken out. On a made film it was not
+    tuned on, beads giving way to one pool at the same colours is two chapters, "the forms grow from
+    about 5% to 21% of the width", at 30.1 s for 28 to 32.
+    - **R-326** forms finer than about 2% of the width read nearly alike.
+    - **R-327** the real show where collage gave way to pure liquid has not been read again with it.
   - **R-277** a swing in step with the cutting is put down to the edit and not said; it could be
     said with that caveat.
   - ~~**R-278**~~ done 2026-12-22 on the owner's Mac: six real light shows (two of 7 minutes, four
     excerpts of 200 s) and two ChromaGlass takes. Both cycles it claimed were in the samples (a
     stir every 62 s, a sound every 8.6 s), and most chapter changes checked were on screen. The
-    faults it showed are R-281 to R-284 and what is added to R-276 and R-280.
+    faults it showed are R-281 to R-284 and what was added to R-276 and R-280.
   - **R-279** `compare`, `--vs` and the batch table do not place a clip by its cycles or chapters.
   - **R-280** the dead-stretch read still calls a slow pool dead (R-153); a drift or a cycle
     running through the stretch would say it is not. (Seen again 2026-12-22: large
@@ -991,8 +1009,15 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
   - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
     1968 film was not said. The lit share or its bounding circle as a sixth measure.
-  - **R-283** something new and small arriving is not a chapter: blue dye in the black for 45 s in
-    a red take. The chapters see averages of the frame; a hue that comes from nothing might be said.
+  - ~~**R-283**~~ shipped (R-328, this PR): a small colour that comes from nothing and stays
+    (`scripts/watcharrive.mjs`): when, what colour, how large, where, and when it left. A blue drop at
+    0.9% of the frame from 20 to 43 s of a made film is said at 21.0, gone at 42.5. A dim cut the cut
+    reader misses first read as an arrival on a real macro film; the rest of the picture must now
+    carry on across the moment. Open:
+    - **R-329** a very pale or very dark dye (under about a tenth of full colour) is missed, on
+      purpose: codec noise in the dark looks the same.
+    - **R-330** a new thing in a colour already on screen is not an arrival here, only a new colour.
+    - **R-331** a slow dissolve between two dim scenes that the dissolve finder misses could pass.
   - **R-284** no real liquid show longer than 8 minutes read whole yet; the long ones on hand
     are excerpts.
 - **R-14 a narrative test set with known answers**: public-domain films and episodes whose shot
