@@ -5,12 +5,12 @@
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-blink] [--no-texture] [--waves | --no-waves] [--probe-arc | --no-probe-arc] [--no-structure] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
- *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure]
+ *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure] [--work-width PX]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
  *   reelreader taste --evidence evidence.json picks.json [--guess duels.json] [--next 16]
- *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]  |  --refit [ratings.json]  |  --notes [ratings.json]
+ *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip] [--jobs N]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader fetch LINK|PLAYLIST|LIST.txt [--out DIR] [--wait 20]  |  fetch --check
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
  *
@@ -80,7 +80,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
+import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines, turnWords, turnSubject, turnedBy } from './watchphysics.mjs';
 import { plateAcc, plateFrame, plateRead, plateOut, plateLines } from './watchplate.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
@@ -89,9 +89,9 @@ import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
 import { hookRead, hookLines, hookOut, hookSection, hookWeights, hookTelemetry } from './watchhook.mjs';
 import { deadStretchRead, deadLines } from './watchdead.mjs';
-import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines } from './watchplatform.mjs';
+import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines, platformSection } from './watchplatform.mjs';
 import { endingRead } from './watchending.mjs';
-import { cadenceRead, cadenceLines } from './watchcadence.mjs';
+import { cadenceRead, cadenceLines, cadenceSection } from './watchcadence.mjs';
 import { textureRead, textureLines } from './watchtexture.mjs';
 import { wavesFile, wavesLines } from './watchwaves.mjs';
 import { blinkRead, blinkLines, blinkSection } from './watchblink.mjs';
@@ -103,7 +103,7 @@ import { describe } from './watchwords.mjs';
 import { detectAutocrop, analyseFootage, footageLines, footageOut } from './watchfootage.mjs';
 import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs';
 import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
-import { readMode, cueNumbers, generalMotionLines, liquidCues, liquidPageWords, modeWeights } from './watchmode.mjs';
+import { readMode, cueNumbers, sidecarMode, generalMotionLines, liquidCues, liquidPageWords, modeWeights } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
@@ -114,10 +114,10 @@ import { transnetRead } from './watchtransnet.mjs';
 import { textRead, textOut } from './watchtext.mjs';
 import { movementAcc, movementFrame, movementRead, movementOut, movementSection } from './watchmovement.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
-import { structureRead } from './watchstructure.mjs';
-import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
+import { structureRead, workWidthOf } from './watchstructure.mjs';
+import { qualityRead, qualityLines, qualityWeights, comfortRead, comfortLine, lumaSpread, dropoutRead } from './watchquality.mjs';
 import { focusFrame, focusRead, focusLines } from './watchfocus.mjs';
-import { audioRead, audioLines, audioComfort } from './watchaudio.mjs';
+import { audioRead, audioLines, audioComfort, comfortLines, silentTrack } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { checkSetup, command as fetchCommand, failureLines, isList, isYoutube, runFetch } from './watchfetch.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
@@ -125,7 +125,7 @@ import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: 'own', weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -188,6 +188,8 @@ function parseArgs(argv) {
     // cell morphology is seldom what is asked; --structure turns it back on.
     else if (a === '--no-structure') opt.structure = false;
     else if (a === '--structure') opt.structure = true;
+    // The width its stills are read at (R-51): 640 unless asked.
+    else if (a === '--work-width') opt.workWidth = workWidthOf(argv[++i]);
     // Batch bounds (from an emailed review of 0.3.9): the cadence read's decode
     // to the first S seconds, and each ffmpeg to N threads.
     else if (a === '--cadence-max-sec') { opt.cadenceMaxSec = Number(v()); if (!(opt.cadenceMaxSec > 0)) fail('--cadence-max-sec wants seconds above 0', 2); }
@@ -209,6 +211,8 @@ function parseArgs(argv) {
     else if (a === '--rank') opt.rank = v();
     // The batch's table and data alone: no rate.mp4 copied a clip for the rating page.
     else if (a === '--no-rate-clip') opt.rateClip = false;
+    // Clips read at once in processes of their own: a batch's (one by one unless asked), or a pair's two (together where there is room; watchworker.mjs, R-116, R-117).
+    else if (a === '--jobs') { opt.jobs = Number(v()); if (!Number.isInteger(opt.jobs) || opt.jobs < 1) fail('--jobs wants a whole number above 0', 2); }
     // The group a batch's clips are rated in ("take", "real show"): the refit fits and checks within groups (47p-5j).
     else if (a === '--group') opt.group = v();
     else if (a === '--refit') opt.refit = true;
@@ -412,7 +416,9 @@ function readInfo(file) {
       // and the links they give, which are where gear lists and tutorials live.
       descriptionFull: full.slice(0, 8000), tags: j.tags ?? [], categories: j.categories ?? [],
       chapters: (j.chapters ?? []).map(c => ({ start: c.start_time, title: c.title })),
-      links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])] };
+      links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])],
+      // What the file's own maker says it is (47p-3b): readMode takes it over the footage.
+      mode: j.mode };
   } catch { return null; }
 }
 
@@ -590,6 +596,9 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 async function watch() {
   if (opt.metricsOnly) { opt.report = false; opt.frameExact = false; }
+  // TransNet V2 kept on by the config (R-124); --cuts, either way, is over it.
+  opt.cuts ||= loadConfig().cuts;
+  if (loadConfig().cutsSkipped) console.error(`watch config ${loadConfig().file}: its cuts ("${loadConfig().cutsSkipped}") was not used, because the config was found in this folder rather than named. Run with --config ${loadConfig().file} (or set REELREADER_CONFIG) to use it, or with --cuts ${loadConfig().cutsSkipped}.`);
   if (opt.structure == null) opt.structure = !(opt.metricsOnly && opt.liquid === false);
   // Every read's weights (scripts/watchweights.mjs, R-150): checked here, before any work, so a
   // typo in a config fails at once; a run with changed weights says so in design.json and the summary.
@@ -608,6 +617,7 @@ async function watch() {
     if (!fs.existsSync(opt.file)) fail(`no such file ${opt.file}`, 2);
     info = readInfo(opt.file);
   }
+  try { sidecarMode(info); } catch (e) { fail(e.message, 2); } // before the work, as a config's typo is
   const pr = probe(opt.file);
   const known = pr.duration != null ? Math.max(0, (opt.to > opt.from ? Math.min(opt.to, pr.duration) : pr.duration) - opt.from) : null;
   // About a thousand samples whatever the length, never more than the clip has
@@ -721,7 +731,7 @@ async function watch() {
     // freezes() reads it.
     const form = isTitle[k] ? null : formFrame(px, W, H, mask, formScratch);
     rows.push({ t: opt.from + k / rate, lum: lum / den, sat: sat / den, dark: dark / den, bright: bright / den,
-      motion: sameShot ? (diff / den) * 100 : 0, changed: sameShot ? changedPx / den : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
+      motion: sameShot ? (diff / den) * 100 : 0, changed: sameShot ? changedPx / den : 0, moved: sameShot ? cellMove(prev, cur, W, H, mask) : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
       form, title: isTitle[k] });
     prev = cur;
     if (mask) {
@@ -731,7 +741,6 @@ async function watch() {
     } else {
       thumbs.push(thumb(cur, W, H));
     }
-    if (!isTitle[k]) design.push(designFrame(px, W, H, pacc, mask));
     try { focusFrames.push(isTitle[k] ? null : focusFrame(cur, W, H, mask)); }
     catch { focusFrames.push(null); }
     physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
@@ -742,6 +751,19 @@ async function watch() {
     for (let y = 0; y < H; y++) px.copy(col, y * 3, (y * W + (W >> 1)) * 3, (y * W + (W >> 1)) * 3 + 3);
     slit.push(col);
   }
+  // The picture standing still (freezes(), as the summary reads it), found
+  // before the design read so a held frame weighs in it once: the first
+  // sample of a freeze stays, the rest are left out, as the flow leaves them
+  // out. Counted once a sample, a freeze pulled the palette and the medians
+  // toward its one frame (PLAN R-23: orange held for 6 s of a clip half
+  // orange and half blue read 80% orange). A clip held from start to end
+  // keeps every sample: they are all the same picture.
+  const allFrozen = freezes({ rows, rate }, freezeWeights().read);
+  const { held, frozen } = splitHeld(allFrozen, { rows, rate });
+  sampled.forEach((px, k) => {
+    if (isTitle[k] || frozen.some(z => rows[k].t > z.from + 1e-9 && rows[k].t < z.to - 1e-9)) return;
+    design.push(designFrame(px, w, h, pacc, mask));
+  });
   // Six working frames kept for the quality read when there are no native
   // stills (a clip stored 360 wide or less is read at about its own size).
   const qFallback = nativeFrames ? null : sampled.filter((_, k) => !isTitle[k]).filter((_, k, a) => a.length <= 6 || k % Math.ceil(a.length / 6) === 0).slice(0, 6).map(px => ({ px, W: w, H: h }));
@@ -758,28 +780,20 @@ async function watch() {
       const rms = s1 > s0 ? Math.sqrt(e / (s1 - s0)) / 32768 : 0;
       return Math.max(-80, 20 * Math.log10(rms + 1e-9));
     });
-    rows.forEach((r, k) => (r.loud = loud[k]));
   }
+  // A track with nothing on it is no sound: dropped here, once, so no read
+  // below can rank, time or compare its hiss (silentTrack(), PLAN R-73).
+  // The dead stretches alone still get the track: that nothing sounds is what
+  // they look for, and their `hasSound` says whether there was a track to ask.
+  const track = pcm, silent = silentTrack(loud, rate);
+  if (silent) loud = pcm = null;
+  if (loud) rows.forEach((r, k) => (r.loud = loud[k]));
   // Voice, music and silence from the same samples (watchaudio.mjs): no
   // second decode. Null with no sound.
   // EBU R128 loudness, range and true peak: one ebur128 pass, for the
   // platform read and the audio read's comfort numbers (audioComfort).
   const ebu = pr.audio ? measureLoudness(spawnSync, ff(), seekArgs()) : null;
-  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu) } : null;
-
-  // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
-  // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
-  // The shape is the stored size as a player shows it: turned by a phone's
-  // rotation flag, and stretched by a display aspect when the header has one
-  // (the decoded frames are cropped and scaled for the reads, so not those).
-  const platform = (() => {
-    let [sw, sh] = pr.stored.split('x').map(Number);
-    const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
-    let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
-    if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
-    const ln = ebu && { integrated: ebu.integrated, truePeak: ebu.truePeak };
-    return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [] });
-  })();
+  const audio = pcm ? { ...audioRead(pcm, { loud }), ...audioComfort(pcm, ebu, undefined, opt.from) } : null;
 
   // Hard cuts. Motion alone cannot find them: liquid footage changes
   // smoothly however fast it moves, and a fast pour changes more every
@@ -821,7 +835,7 @@ async function watch() {
   const repetition = repetitionRead({ thumbs, rows });
   // Dead stretches (R-151): no new picture and no new sound for two seconds
   // or more, from the same thumbnails and the sound (scripts/watchdead.mjs).
-  const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm, from: opt.from });
+  const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm: track, from: opt.from });
   // Loops and endings (R-156): does the end run back into the start, and how
   // does the clip end (scripts/watchending.mjs). The same thumbnails and sound.
   const ending = endingRead({ thumbs, rows, pcm, span });
@@ -1016,11 +1030,10 @@ async function watch() {
   const ds = designSummary(design, pacc);
   // The physics read needs the cuts (no flow is measured across one) and the
   // form size from the design read (for the turnover time).
-  // The picture standing still (freezes(), as the summary reads it): named
+  // The picture standing still (`allFrozen`, above the design read): named
   // in the numbers and the Overall, and left out of the flow the way a title
   // is (PLAN 47p-5c). A frozen second has no flow; counted, the frozen
   // take's own flow read 2.1% of the width a second for the liquid's 2.8.
-  const allFrozen = freezes({ rows, rate }, freezeWeights().read);
   const stillAt = rows.map(r => allFrozen.some(z => r.t > z.from + 1e-9 && r.t < z.to - 1e-9));
   // A picture held from the first sample to the last is a still, not a
   // freeze: nothing ever moved, so nothing stopped. A terminal screenshot
@@ -1028,8 +1041,7 @@ async function watch() {
   // fault an audience sees first" while the Footage section said "clean"
   // (PLAN R-175). Such a clip's stillness is `held`, said as a still in the
   // numbers; `frozen` keeps the stops, which are faults.
-  const { held, frozen } = splitHeld(allFrozen, { rows, rate });
-  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt, onField: (k, vs) => move.fields.push({ k, vs }) });
+  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt, from: opt.from, onField: (k, vs) => move.fields.push({ k, vs }) });
   // The camera's track (R-9), from the same half-size samples before they go:
   // one fit of pan, tilt, push and roll for each pair inside a shot. Titles
   // are left out, freezes are not: a picture standing still is, to the
@@ -1048,11 +1060,14 @@ async function watch() {
     }
   }
   const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), mask2: camMask2, onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
-  const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
+  const { lines: stLines, ...st } = structureRead(nativeFrames, { footage, workWidth: opt.workWidth ?? 640, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;
   const qual = qualityRead(qStills, { lum: rows.map(r => r.lum), skip: rows.map(r => !!(r.cut || r.fade || r.title)) });
+  // Thin lines that live one frame (PLAN R-179): needs frames running, which
+  // neither the samples nor the native stills are.
+  qual.tapeLines = await dropoutRead({ ff: ff(), file: opt.file, from: opt.from, span, pre }).catch(() => null);
   // Plate fault reads (PLAN R-4: halo, hard seam, shaking plate), reusing
   // stills, Pass 1's seam accumulator and phys.frames with no extra decode.
   const plateRes = plateRead(plate, { stills: qStills, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), mask, W: w, H: h });
@@ -1078,7 +1093,11 @@ async function watch() {
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
   const cfgMode = loadConfig().mode;
+  // Said by the flag, then by the clip's own sidecar (47p-3b), then by the
+  // config, which speaks for every clip it is used on.
+  const saidMode = sidecarMode(info);
   const [forced, how] = opt.liquid === true || opt.liquid === false ? [opt.liquid, opt.liquid ? '--liquid' : '--general']
+    : saidMode ? [saidMode === 'liquid', `the clip's info.json, ${saidMode}`]
     : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
   // On-screen text: when words are up, how long, where, how much of the
   // frame, burned-in captions, and the words when a reader is on the machine
@@ -1111,7 +1130,7 @@ async function watch() {
     try { texture = await textureRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
     catch (e) { texture = { error: String(e.message ?? e).split('\n')[0] }; }
   }
-  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
@@ -1155,7 +1174,7 @@ async function watch() {
   // the frozen take's five seconds read "one steady pace" while the Footage
   // read dropped them as a title, and the turned take's turn read as fast,
   // churning flow.
-  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, turn: ps.turn, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
+  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, turn: ps.turn, turns: ps.turns, turnRound: ps.turnRound, turnGround: ps.turnGround, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
   const words = describe(readForText, { liquid });
   const ov = overall({ ...readForText, words });   // the whole film's arc and feel, before the words one measure at a time (47x-8)
   // A card fitted to the user's own ratings (--refit, watchfit.mjs) grades any footage.
@@ -1188,6 +1207,22 @@ async function watch() {
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
+  // Platform fit (R-135, scripts/watchplatform.mjs): the file's shape, size,
+  // length and loudness against YouTube Shorts, TikTok, Reels and YouTube.
+  // The shape is the stored size as a player shows it: turned by a phone's
+  // rotation flag, and stretched by a display aspect when the header has one
+  // (the decoded frames are cropped and scaled for the reads, so not those).
+  // After the text and scale reads: their boxes are held against the safe
+  // zones (R-136).
+  const platform = (() => {
+    let [sw, sh] = pr.stored.split('x').map(Number);
+    const dar = /Video:.*?DAR (\d+):(\d+)/.exec(pr.raw);
+    let shown = dar && +dar[1] && +dar[2] ? +dar[1] / +dar[2] : sw / sh;
+    if (/rotation of -?(90|270)\.0|rotate\s*:\s*(90|270)/.test(pr.raw)) { [sw, sh] = [sh, sw]; shown = 1 / shown; }
+    const ln = ebu && { integrated: silent ? null : ebu.integrated, truePeak: ebu.truePeak };
+    return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [],
+      textBoxes: text && !text.error ? text.pieces.map(p => ({ ...p.box, kind: p.kind, words: p.words, from: p.from, seconds: p.seconds })) : [], faceBoxes: shotScale?.boxes ?? [], crop: c });
+  })();
   // Frame cadence: repeated, skipped and missing frames at the file's own
   // frame rate, which the samples above are too far apart to see (R-166,
   // scripts/watchcadence.mjs). Its own decode of every frame, small; like the
@@ -1264,14 +1299,16 @@ async function watch() {
   // watched span: words cost nothing to read (R-210, scripts/watchscript.mjs).
   const subtitles = subtitlesRead(subs, { duration: pr.duration });
   // Story sheets: every shot's first, middle and last frame (R-72).
-  const sPicks = storyPicks(rows, shots);
+  // On the film's own frames, not the samples (R-187): the same decode, at another rate.
+  const sFps = Math.min(pr.fps ?? 30, 120);
+  const sPicks = storyPicks(rows, shots, { fps: sFps, from: opt.from, exact: shots.frameExact || cuts.length === dissolves.length });
   let storySheets = [];
   if (sPicks.length && !opt.metricsOnly) {
     const { tw: stw, th: sth } = storyTileSize(w, h);
     const ks = [...new Set(sPicks.map(p => p.k))].sort((a, b) => a - b);
     const sTiles = [];
     try {
-      await decode(`${pre}${sampleAt(rate)},select='${anyOf(ks.map(k => `eq(n,${k})`))}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
+      await decode(`${pre}${sampleAt(sFps)},select='${anyOf(ks.map(k => `eq(n,${k})`))}',scale=${stw}:${sth}:flags=lanczos`, (px, i, W, H) => sTiles.push({ k: ks[i], px: Buffer.from(px), W, H }));
       storySheets = writeStorySheets({ picks: sPicks, tiles: sTiles, out, label, writePng });
     } catch { storySheets = []; }
   }
@@ -1284,7 +1321,7 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, texture, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, texture, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
   fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, blink: blink && !blink.error ? blink : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
@@ -1300,7 +1337,7 @@ async function watch() {
     ...(weightsOut ? [`- weights: ${weightsChanged.length} changed from reelreader's defaults by whoever ran it (${weightsChanged.map(c => c.path).join(', ')}), so the scores here are theirs, not the published ones`] : []),
     ...(held ? [`- still: the picture holds one image from start to end (${held.seconds.toFixed(1)} s), a still picture, not a freeze`] : []),
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
-    ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
+    ...(ps.turns ? [`- turning: ${turnSubject(ps)} ${turnWords(ps)}${ps.turn ? ` (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second)` : ''}: ${turnedBy(ps)}, not motion of its own`] : []),
     ...plateLines(plateRes, { camera }),
     ...(cutReader ? [cutReader.line] : []),
     ...shots.lines,
@@ -1313,8 +1350,11 @@ async function watch() {
     ...camera.lines,
     ...(movement?.lines ?? wavesLines(waves)),
     ...shapeLines,
-    sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',
+    sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s`
+      : silent ? `- sound: no sound; the track is silent (median ${silent.medianDb.toFixed(0)} dB, at most ${silent.peakDb.toFixed(0)}), so nothing is read from it`
+      : loud ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB, too even or too short to hold the motion against` : '- sound: no audio track',
     ...audioLines(audio),
+    ...comfortLines(audio),
     ...deadLines(deadStretches, stamp),
     ...cadenceLines(cadence, stamp),
     ...blinkLines(blink),
@@ -1325,10 +1365,10 @@ async function watch() {
   const lines = [
     `# ${info?.title ?? path.basename(opt.file)}`,
     '',
-    ...(info ? [`${info.uploader ?? ''} · ${info.url}`, info.description ? `> ${info.description}` : '', ''] : []),
+    ...(info && (info.uploader || info.url || info.description) ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description ? `> ${info.description}` : '', ''] : []),
     ...numbers,
     '',
-    ...footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }),
+    ...footageLines(footage, qual, qualityWeights()),
     '',
     ...(platform ? [...platformLines(platform), ''] : []),
     '## Read as',
@@ -1364,8 +1404,8 @@ async function watch() {
   fs.writeFileSync(path.join(out, 'summary.md'), lines.join('\n') + '\n');
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
-      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
-      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), blinkSection(blink), slowSection(slow, rows, rate, opt.from, arrivals)].filter(Boolean),
+      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, qualityWeights()), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), blinkSection(blink), slowSection(slow, rows, rate, opt.from, arrivals), cadenceSection(cadence, opt.from), platformSection(platform)].filter(Boolean),
         sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }
   if (!opt.quiet) console.log(lines.join('\n'));
@@ -1449,10 +1489,10 @@ const FREEZE_FLOOR = 0.005;   // % change a sample: under it, the frame did not 
 // docs/weights.md): `read` is FREEZE_READ with freezes()'s own defaults written out,
 // `still` is STILL. The exported names stay the defaults.
 const freezeWeights = defineWeights('freeze', {
-  read: { below: 0.025, minSeconds: 2, blipSeconds: 0.5, blipBelow: 0.3, blipShare: 0.25, changedBelow: 0.0001, blackBelow: 0.02 },
+  read: { below: 0.025, minSeconds: 2, blipSeconds: 0.5, blipBelow: 0.3, blipShare: 0.25, changedBelow: 0.0001, blackBelow: 0.02, blackShare: 0.9999, resendBelow: 1.5, resendMoved: 2 },
   still: 0.1,
 }, 'when the picture stands still, and when a take is a still (watch.mjs)');
-const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3, changedBelow: 0.0001, blackBelow: 0.02 });
+const FREEZE_READ = Object.freeze({ below: 0.025, blipSeconds: 0.5, blipBelow: 0.3, changedBelow: 0.0001, blackBelow: 0.02, blackShare: 0.9999, resendBelow: 1.5, resendMoved: 2 });
 const STILL = freezeWeights.defaults.still; // % change a sample at the median: under it, the take is a still (see shape())
 // shape()'s bars (R-150b), in `weights.shape`: a swell is over `swellOver` × the median, the top
 // within ±`swellNearSec`, `swellApartSec` after the last; calm is under p90 / `calmDiv`; a hue
@@ -1838,6 +1878,18 @@ async function selftest() {
       && b4.length === 0,
     `blip: ${show(b1a)}; jump at 4.0 s: ${show(b3)}; bursts: ${show(b4)}`);
 
+  // PLAN R-86. A key frame every 2 s re-sends the held picture: one sample of
+  // 0.8% with no part of it moved by more than 1.1 levels (the reel's pan at
+  // CRF 30). K1 is one freeze, 0.9 to 7.0. K2 is the same change with a cell
+  // moved 4 levels, something that really happened on a still screen: two.
+  // K3 re-sends for two samples running, which no key frame does: two.
+  const RS = freezeWeights.defaults.read;
+  const madeK = (at, moved) => made(t => t < 1 - 1e-9 || t > 7 - 1e-9 ? 0.9 : at.some(x => Math.abs(t - x) < 0.05) ? 0.8 : 0.001).rows.map(r => ({ ...r, lum: 0.3, changed: 0, moved: r.motion > 0.5 ? moved : 0.02 }));
+  const [K1, K2, K3] = [[[2, 4, 6], 1.1], [[4], 4], [[4, 4.1], 1.1]].map(a => freezes({ rate: 10, rows: madeK(...a) }, RS));
+  check('a key frame re-sending a held picture does not split the freeze; a visible one-sample change does, and so do two samples running (R-86)',
+    K1.length === 1 && near(K1[0].from, 0.9) && near(K1[0].to, 7) && K2.length === 2 && near(K2[0].to, 4) && K3.length === 2,
+    `re-sent at 2, 4 and 6 s: ${show(K1)}; a cell moved 4 levels: ${show(K2)}; two samples: ${show(K3)}`);
+
   // PLAN R-170, R-176, R-175. Rows as the read makes them now, with each
   // sample's share of pixels changed by over 8 levels (`changed`) and its
   // brightness. D1: still from 1.0 to 7.0 s by the mean (0.005%), but a
@@ -1852,12 +1904,18 @@ async function selftest() {
   const D1 = madeD((t, k) => (inside(t) ? { motion: 0.005, changed: k === 30 || k === 50 ? 0 : 0.0003 } : { motion: 0.9, changed: 0.05 }));
   const D2 = madeD(t => (inside(t) ? { motion: 0.005 } : { motion: 0.9, changed: 0.05 }));
   const D3 = madeD(t => (inside(t) ? { motion: 0, lum: 0 } : { motion: 0.9, changed: 0.05 }));
+  // D5: seconds at a film's own raised black (mean 0.047, every pixel near
+  // black); D6: as dark, with letters on 1.5% of it, held: a stop.
+  const D5 = madeD(t => (inside(t) ? { motion: 0, lum: 0.047, dark: 1 } : { motion: 0.9, changed: 0.05, dark: 0.3 }));
+  const D6 = madeD(t => (inside(t) ? { motion: 0, lum: 0.047, dark: 0.985 } : { motion: 0.9, changed: 0.05, dark: 0.3 }));
   const D4 = madeD(() => ({ motion: 0.001 }));
   const READ = freezeWeights.defaults.read;
   const d1 = freezes(D1, READ), d2 = freezes(D2, READ), d3 = freezes(D3, READ), d4 = splitHeld(freezes(D4, READ), D4), dc = splitHeld(fz2, C);
   check('a small figure moving in a still frame is no freeze; the same frame held is; black is not (R-170, R-176)',
     d1.length === 0 && d2.length === 1 && near(d2[0].from, 0.9) && near(d2[0].to, 7) && d3.length === 0,
     `figure: ${show(d1)}; held: ${show(d2)}; black: ${show(d3)}`);
+  const d5 = freezes(D5, READ), d6 = freezes(D6, READ);
+  check('a raised black is black, not a held picture; dark with something in it, held, is a freeze (R-176)', d5.length === 0 && d6.length === 1 && near(d6[0].to, 7), `raised black: ${show(d5)}; letters on it: ${show(d6)}`);
   check('a picture held from first to last sample is a still, not a freeze; a stop is still a stop (R-175)',
     d4.held && near(d4.held.from, 0) && near(d4.held.to, 9) && d4.frozen.length === 0 && !dc.held && dc.frozen.length === 1,
     `held: ${d4.held ? show([d4.held]) : 'none'}, stops ${show(d4.frozen)}; C held ${dc.held ? 'yes' : 'no'}, stops ${show(dc.frozen)}`);
@@ -1907,12 +1965,15 @@ async function selftest() {
   const q50 = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   // E is D stopped at 20 s (every frame after it the same) with no sound: a
   // stopped renderer, and a silent track. It must not be given a shape.
-  const eh = E.shape, allNull = eh.sections && [1, 5, 10, 20].every(w => eh.sections[w].r === null);
+  // A silent track is dropped before any read (R-73), so E has no windows at
+  // all; the same rows with a flat -80 dB put back must still give no r.
+  const eh = E.shape, ehLoud = shape({ rows: E.rows.map(r => ({ ...r, loud: -80 })), rate: E.rate, span: E.span });
+  const allNull = E.silentTrack && eh.sections === null && ehLoud.sections && [1, 5, 10, 20].every(w => ehLoud.sections[w].r === null);
   check('E, frozen from 20 s: no swells, no calm, no half-life, and it says so',
     eh.still === true && !sh.still && Number.isNaN(eh.swells.perMin) && !eh.swells.at.length && Number.isNaN(eh.calm) && eh.halfLife === null,
     `still ${eh.still} (D ${sh.still}), frozen samples ${f2(q50(E.rows.filter(r => r.t > 21).map(r => r.motion)))}% at the median, swells ${f2(eh.swells.perMin)}, calm ${f2(eh.calm)}, half-life ${f2(eh.halfLife)}`);
   check('E, silent: no correlation with a sound that is not there', allNull,
-    eh.sections ? [1, 5, 10, 20].map(w => `${w} s ${f2(eh.sections[w].r)}`).join(', ') : 'no audio track read');
+    ehLoud.sections ? [1, 5, 10, 20].map(w => `${w} s ${f2(ehLoud.sections[w].r)}`).join(', ') : 'no audio track read');
 
   // PLAN.md 47w: a fetch that leaves the picture and the sound as two files,
   // or only the sound. F is A's picture alone and its sound alone, named as
@@ -2030,6 +2091,16 @@ export async function watchVideo(input, options = {}) {
  * this share of the stillness so far, blip included; the encoder's is three
  * samples in the seventeen or more before it, a train of bursts is most of
  * its samples.
+ *
+ * `resendBelow`, `resendMoved`: the key frame. Phones and editors start a new
+ * group of pictures every second or two, so nearly every freeze of 2 s holds
+ * one, and there the whole held picture is sent again: one sample whose change
+ * is over `blipBelow` whenever the texture is fine or the file is small (0.32%
+ * on the known-answer reel, 0.33 to 1.2% at CRF 30 and up), then still at once.
+ * Such a sample is carried when its change is under `resendBelow` % and no part
+ * of the picture moved by `resendMoved` grey levels (a row's `moved`, see
+ * cellMove(); rows without it are never carried this way), inside the same
+ * `blipShare`. A step the eye could see fails the second bar.
  */
 /**
  * freezes() split into the one stillness that runs from the first sample to
@@ -2041,7 +2112,37 @@ export function splitHeld(zs, { rows, rate }) {
   return { held: zs.find(whole) ?? null, frozen: zs.filter(z => !whole(z)) };
 }
 
-export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds = 0, blipBelow = Infinity, blipShare = 0.25, changedBelow = Infinity, blackBelow = -Infinity } = {}) {
+/**
+ * The most any part of the picture got lighter or darker between two frames:
+ * the frame in 16 by 9 cells, each cell's mean signed change in grey levels of
+ * 255, the largest of them. This is what tells a codec sending a held picture
+ * again from a picture that changed (PLAN R-86). A re-sent picture is the same
+ * picture rounded differently: single pixels go up and down by the rounding,
+ * and over a cell they cancel. Something that moved, arrived or lit up shifts
+ * the cells it is in. Measured on five real clips and the made pan, each held
+ * for three to five seconds with a key frame every 2 s at CRF 18, 24, 30 and
+ * 36: the re-send changes the frame by 0.04 to 1.20% on average (so no bar on
+ * the average alone holds it: at CRF 30 five of the six are over 0.3) and up to
+ * 4% of its pixels by over 8 levels, but its most-moved cell by 0.07 to
+ * 1.78 levels. A phone screen's own one-sample change at 0.21% on average
+ * moved a cell 4.1 levels, a block placed in a game at 0.45%, 86.
+ */
+function cellMove(prev, cur, W, H, mask, nx = 16, ny = 9) {
+  const sum = new Float64Array(nx * ny), count = new Uint32Array(nx * ny);
+  for (let y = 0, p = 0; y < H; y++) {
+    const row = Math.floor((y * ny) / H) * nx;
+    for (let x = 0; x < W; x++, p++) {
+      if (mask?.[p]) continue;
+      const c = row + Math.floor((x * nx) / W);
+      sum[c] += cur[p] - prev[p]; count[c]++;
+    }
+  }
+  let most = 0;
+  for (let c = 0; c < sum.length; c++) if (count[c]) most = Math.max(most, Math.abs(sum[c] / count[c]) * 255);
+  return most;
+}
+
+export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds = 0, blipBelow = Infinity, blipShare = 0.25, changedBelow = Infinity, blackBelow = -Infinity, blackShare = Infinity, resendBelow = 0, resendMoved = 2 } = {}) {
   const out = [];
   let start = -1, carried = 0;
   const rows = r.rows;
@@ -2060,8 +2161,16 @@ export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds =
   // picture. A fade to black that holds black under the sound is the
   // editor's ending (the Sintel trailer's last three seconds, read as a
   // freeze, R-176); nothing is shown, so nothing has stopped.
+  // `blackShare`: so is a sample with this share of its pixels near black (a
+  // row's `dark`, under a tenth of full brightness). Black is not always 0: a
+  // film transfer's or a graded black sits a few levels up, and two seconds
+  // of it before the first title card (mean 0.031 and 0.047, made at video
+  // levels 24 and 28) read as a freeze from the first frame. A held picture,
+  // however dark, has something in it brighter than that: white letters on
+  // that same black cover 1.5% of the frame.
+  const black = r => r.lum < blackBelow || r.dark >= blackShare;
   const quiet = k => k < rows.length && rows[k].motion < below && !rows[k].title
-    && !(rows[k].changed >= changedBelow) && !(rows[k].lum < blackBelow);
+    && !(rows[k].changed >= changedBelow) && !black(rows[k]);
   for (let k = 1; k <= rows.length; k++) {
     const q = quiet(k);
     if (q && start < 0) start = k;
@@ -2071,9 +2180,14 @@ export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds =
       // The stretch carries on through it, from the first quiet sample after.
       // A black or title sample ends the stretch: it is not a blip of the
       // picture, it is no picture.
+      // A key frame's re-send is one sample however slow the sampling, so it
+      // is looked for by what it does, not by how long it lasts (R-86).
+      const resend = k < rows.length && !rows[k].title && !black(rows[k])
+        && rows[k].motion < resendBelow && rows[k].moved < resendMoved && quiet(k + 1);
+      if (resend && carried + 1 <= blipShare * (k + 1 - start)) { carried++; continue; }
       if (blipSeconds > 0 && k < rows.length) {
         let j = k;
-        while (j < rows.length && !quiet(j) && !rows[j].title && !(rows[j].lum < blackBelow) && rows[j].motion < blipBelow && rows[j].t - rows[k].t + 1 / r.rate <= blipSeconds + 1e-9) j++;
+        while (j < rows.length && !quiet(j) && !rows[j].title && !black(rows[j]) && rows[j].motion < blipBelow && rows[j].t - rows[k].t + 1 / r.rate <= blipSeconds + 1e-9) j++;
         if (j > k && quiet(j) && carried + (j - k) <= blipShare * (j - start)) { carried += j - k; k = j; continue; }
       }
       // From the last sample before the stillness to the first that moved

@@ -117,6 +117,7 @@ Three windows (0 to 25 s, 15 s from 48% of the file, 15 s from 85%) pictured at 
 | `arc.motionDrop`, `arc.cutsDrop` | 0.5, 0.5 | A window with this share of the opening's motion, or of its cut rate, or less, is named. |
 | `arc.silenceRise` | 0.3 | A window whose silent share is this much (0 to 1) above the opening's is named. |
 | `arc.darker` | 0.6 | A window with this share of the opening's median brightness, or less, is named. |
+| `arc.rollGround`, `arc.rollMatch` | 0.6, 0.75 | A late window is an end-credit roll only with this share of the picture one flat ground, and its words matching half a second later, moved up, at this correlation. |
 
 ### `audio`: voice and music from the sound alone (`watchaudio.mjs`)
 
@@ -126,6 +127,7 @@ enough.
 
 | Key | Default | What it does |
 |---|---|---|
+| `audio.heardDb`, `audio.heardSec` | -50, 0.5 | A track with less than `heardSec` seconds in all over `heardDb` is silent: the summary says "no sound" once and reads nothing from it (R-73). |
 | `audio.silentDb` | -45 | A frame quieter than this (dB of full scale) is silence: not voiced, and left out of the loudness range and the medians. |
 | `audio.clip` | 32700 | A sample at or past this (of 32767) counts as clipped. |
 | `audio.bandLoHz`, `audio.bandHiHz` | 300, 3400 | The speech band, the telephone band. |
@@ -162,7 +164,9 @@ enough.
 | `audio.repeatMinCount` | 2 | Distinct non-overlapping repeating copies required before refusing a passing 1 s window as a repeating loop. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
-| `audio.shockDb` | 10 | A second louder than the one before by this many dB or more is a shock (`audioShockRatePm`, rises only). |
+| `audio.shockDb` | 10 | A second louder than the second before it by this many dB or more, wherever the pair falls, is a shock (`audioShockRatePm`, rises only). |
+| `audio.joltOverDb` | 6 | A shock that lands this many dB over the clip's usual second is a jolt, named with its time in the comfort line. |
+| `audio.lraWide`, `audio.peakDbtp` | 20, -1 | The comfort line names a loudness range over `lraWide` LU and a true peak over `peakDbtp` dBTP. |
 
 ### `cadence`: repeated, skipped and missing frames at the full frame rate (`watchcadence.mjs`)
 
@@ -180,6 +184,8 @@ Every frame is decoded at 64×36 grey; a hitch is one frame that breaks the film
 | `cadence.cutRatio`, `cadence.cutPct` | 6, 8 | A step over `cutRatio ×` the local one and over `cutPct` % is a cut, not a skip. |
 | `cadence.window` | 7 | The local step is the median over this many frames either side. |
 | `cadence.patternShare` | 0.2 | When repeats are this share of the judged frames, held pictures are the film's rhythm (30 fps in a 60 fps file), and only longer runs count. |
+| `cadence.holdSec`, `cadence.holdMaxSec` | 0.2, 1 | In a picture too slow to judge frame by frame, a stop of at least `holdSec` s and at most `holdMaxSec` s is a hold (longer is a freeze). |
+| `cadence.holdLow`, `cadence.holdSteady` | 0.25, 0.5 | ...where the change over `holdSec` falls under `holdLow ×` its usual, while each stretch either side keeps at least `holdSteady ×` it. |
 
 ### `camera`: camera moves (`watchcamera.mjs`)
 
@@ -400,6 +406,8 @@ and stay in the code.
 | `footage.title.nearest` | 3 | Or from the nearest footage sample anywhere by this × the footage's one-sample change. |
 | `footage.overlay.stillFrac`, `footage.overlay.diffMax` | 0.9, 0.015 | A still overlay's pixels hold still in `stillFrac` of the samples, changing under `diffMax`... |
 | `footage.overlay.edgeMin`, `footage.overlay.maxShare` | 0.08, 0.35 | ...seeded where their still edge is over `edgeMin`; past `maxShare` of the frame it is the picture, not an overlay. |
+| `footage.overlay.pairMoves` | 0.00025 | Two samples whose mean change is under this (0 to 1) are a held picture and say nothing about an overlay. |
+| `footage.overlay.surroundSide`, `footage.overlay.surroundStep`, `footage.overlay.surroundEdge` | 0.2, 0.03, 0.95 | A plain still ground (no step over `surroundStep`) reaching `surroundSide` of all four sides of the frame goes round the picture; a still edge with `surroundEdge` of its points beside it is the picture's rim, not an overlay. |
 
 ### `freeze`: when the picture stands still (`watch.mjs`)
 
@@ -410,6 +418,8 @@ and stay in the code.
 | `freeze.read.blipSeconds`, `freeze.read.blipBelow`, `freeze.read.blipShare` | 0.5, 0.3, 0.25 | A change up to `blipSeconds` long, every sample under `blipBelow` %, and at most `blipShare` of the stillness so far, does not end it (an encoder re-sending a held frame). |
 | `freeze.read.changedBelow` | 0.0001 | The share of pixels that changed by more than 8 levels in a sample must be under this too: a small figure moving in a locked, dark shot is not a freeze (R-170). |
 | `freeze.read.blackBelow` | 0.02 | A sample darker than this on average is black, not a held picture: a fade held black under the sound is not a freeze (R-176). |
+| `freeze.read.blackShare` | 0.9999 | So is a sample with at least this share of its pixels under a tenth of full brightness: a film's raised black before its first title (R-176). |
+| `freeze.read.resendBelow`, `freeze.read.resendMoved` | 1.5, 2 | One sample changing by less than this %, with no part of the picture (16 by 9 cells) lighter or darker by `resendMoved` grey levels, and still again straight after, is a key frame sending the held picture again and does not end a freeze (R-86). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
 ### `hand`: plate moved by hand against a camera glide (`watchhand.mjs`)
@@ -456,11 +466,13 @@ page names a liquid technique. `--liquid` and `--general` override.
 | Key | Default | What it does |
 |---|---|---|
 | `mode.maxCutsPerMin` | 2 | One take: at most this many hard cuts a minute. |
+| `mode.maxSplicesPerMin`, `mode.spliceSec` | 4, 40 | Up to this many are a show's splices, where its own motion and a dark ground both hold, over at least this many seconds watched (47p-3b). |
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
 | `mode.minFilledColourfulness` | 68 | The light cue's second way, for one take only: strongly coloured light filling the frame, at least this colourfulness whatever the share near black (a projection filmed close, 47x-16e). |
 | `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
 | `mode.maxTextShare` | 0.5 | Words on screen (marks not counted) this share of the time or more read the clip as general, whatever the cues and the page say: a card, a page or a lyric video, not a light show. |
+| `mode.stillScene` | 0.45 | A film read as liquid carries a warning when this share of the places that can be followed never move (a fixed camera on a street or a tank, 47p-3c). It does not change the read. |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
 
 ### `overall`: the arc and character in sentences (`watchoverall.mjs`)
@@ -473,9 +485,9 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `overall.arc.settleMid` | 1.1 | Settles: the middle at most this × the first. |
 | `overall.arc.swellRatio` | 1.25 | Swells: the middle this × the higher end; dips: this × under the lower. |
 | `overall.surges`, `overall.steady` | 0.6, 0.25 | Smoothed motion's spread over its mean: over `surges` "in surges", under `steady` "steadily". |
-| `overall.peakOver`, `overall.peakWhole` | 1.8, 0.75 | The strongest moment is named past this × the median, where at least `peakWhole` of its window is read. |
+| `overall.peakOver`, `overall.peakWhole` | 1.8, 0.75 | The strongest motion is named past this × the median, where at least `peakWhole` of its window is read. |
 | `overall.restDiv`, `overall.restSec` | 3, 2 | The longest rest: under p90 / `restDiv`, at least `restSec` seconds. |
-| `overall.lumDrift`, `overall.colourDrift` | 0.08, 0.15 | First third to last: brightens or darkens past `lumDrift`, gains or loses colour past `colourDrift`. |
+| `overall.lumDrift`, `overall.colourDrift` | 0.08, 0.15 | First third to last: brightens or darkens past `lumDrift`, gains or loses colour past `colourDrift`; a return by as much says it came back. |
 | `overall.syncWith`, `overall.syncApart` | 0.4, 0.2 | Motion and music: "goes with" from `syncWith`, "its own time" under `syncApart`. |
 | `overall.peakMoved`, `overall.syncMoved` | 0.25, 0.2 | Between two reads: the peak moved this share of the film, the sync this much. |
 
@@ -521,6 +533,8 @@ Word lists as in `design`.
 | `physics.curlMin`, `physics.turnPeriodMax` | 0.01, 120 | A steady turn is said from this curl, with a period under this many seconds. |
 | `physics.driftMin` | 0.3 | A drift up or down is said from this % of the width a second. |
 | `physics.steps.*` | carried 0.15, spectrum 0.4, wholeShare 0.2, curl 0.05 | A physics gap's just-noticeable step. |
+| `physics.turn.minDeg`, `physics.turn.minSec`, `physics.turn.change` | 30, 1, 1.3 | A part of a turn that changes counts from this many degrees in all and this many seconds; its pace changes when the last third turns this many times faster or slower than the first (R-22). |
+| `physics.ownFloor` | 0.25 | Own flow under this (% of the width a second) is the read's own floor: it compares as this, on flow speed and turnover, so two takes that only slide hold (47x-17). |
 | `physics.ratioStep` | 1.5 | The step of flow speed, turnover and lifetime, as a ratio. |
 | `physics.techniques.turnWhole`, `physics.techniques.turnPeriod` | 0.5, 90 | A turned glass or dish is guessed when whole-field motion is over this share and one turn takes under this many seconds. |
 | `physics.techniques.panWhole`, `physics.techniques.panSpeed` | 0.5, 2 | Otherwise a pan or slid plate, from this share moving at over this % of the width a second. |
@@ -579,6 +593,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `platform.loudness.peakDbtp` | -1 | True peaks over this may clip in the platform's encode. |
 | `platform.boxUnder` | 0.25 | A box (an overlay, a text) this share or more under the app's buttons or caption is named. |
 | `platform.clearShare` | 0.4 | Crowded when the clear middle holds under this share of its fair share of the picture's detail. |
+| `platform.textSec` | 1 | On-screen text up for less than this many seconds is not held against the safe zones. |
+| `platform.faceTime` | 0.25 | The main face counts as under the app when `boxUnder` of it is, in this share of the frames with a face. |
 
 ### `quality`: picture quality (`watchquality.mjs`)
 
@@ -587,8 +603,11 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
 | `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
+| `quality.lineLevel` | 6 | A thin line stands out from the frames before and after, and from the rows above and below, by over this many grey levels. |
+| `quality.tapeLines`, `quality.tapeAcross`, `quality.tapeCells` | 300, 2.5, 0.3 | Tape lines are named in `## Footage` at this many short horizontal lines a megapixel, `tapeAcross` times as many as vertical ones, in `tapeCells` of the frame's 16 by 9 cells (R-179). |
 | `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
 | `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
+| `quality.darkShare`, `quality.blowShare` | 0.25, 0.25 | The comfort line under Picture quality names the dark, or the near white, from this share of samples. |
 
 ### `repetition`: unique frames, loops and held stills (`watchrepeat.mjs`)
 
@@ -619,6 +638,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `scale.faceShare` | 0.5 | A shot has a face when at least this share of its frames do. |
 | `scale.every`, `scale.maxFrames` | 1, 300 | Faces are looked for one frame every `every` seconds (at least three a shot), spread wider so a film never costs more than `maxFrames` detections (R-172). |
 | `scale.from.extremeCloseUp`, `scale.from.closeUp`, `scale.from.mediumCloseUp`, `scale.from.medium`, `scale.from.full` | 0.6, 0.35, 0.22, 0.12, 0.05 | The face's height, as a share of the frame's, where each size begins (under `full` is a long shot). |
+| `scale.wider` | 1.78 (16:9) | A frame wider than this shape (width over height) has its faces measured as it plays, letterboxed on a screen of this shape, not against its own shorter height (R-188). |
+| `scale.moveRatio` | 1.5 | A shot is said to go from one size to another when its first and last faces are in different sizes (close, medium, wide) and differ in height by at least this ratio (R-47). |
 
 ### `script`: the script's arc from subtitles (`watchscript.mjs`)
 
@@ -631,6 +652,7 @@ means and stay in the code.
 | `script.minWords` | 40 | Under this many words the quarters (type-token ratios, new words, callbacks) are null. |
 | `script.introShare` | 0.15 | Housekeeping phrases are counted in this first share of the words. |
 | `script.repeatRun` | 3 | A run of this many identical lines in a row (a transcript's loop) keeps its first. |
+| `script.heldSec`, `script.heldWordsPerSec` | 15, 1 | A line up longer than this many seconds, at fewer words a second than this, is flagged as a likely transcript error. |
 
 ### `shape`: swells, calm, hues and reorganisations (`watch.mjs`)
 
@@ -767,6 +789,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 |---|---|---|
 | `story.citeSlack` | 0.25 | A cited time may sit this many seconds past either end of the clip. |
 | `story.reach` | 0.2 | A one-shot clip's Synopsis must reach this share of the span from each end. |
+| `story.inset` | 0.1 | A story sheet's first and last frame of a shot are taken this many seconds inside it (less in a very short shot). |
 | `story.closer.longShots`, `story.closer.minShot`, `story.closer.apart` | 3, 2, 1 | Look-closer stills: the middles of the `longShots` longest shots of at least `minShot` seconds, kept `apart` seconds apart. |
 
 ### `structure`: edge profiles, the illustrated index, the cells' words (`watchstructure.mjs`)
@@ -779,10 +802,15 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `structure.illustrated.lineCvFull`, `structure.illustrated.diamCvFull`, `structure.illustrated.hueTvFull` | 0.5, 0.5, 0.4 | Line width spread, form size spread and the colour split at which those parts score 0. |
 | `structure.illustrated.octaves`, `structure.illustrated.specksFull` | 4, 200 | Octaves of specks past one, and specks a frame, at which those parts score 0. |
 | `structure.illustrated.minParts` | 3 | Parts needed for an index. |
+| `structure.fringe.dark`, `structure.fringe.neutral`, `structure.fringe.hueDeg` | 0.12, 0.15, 30 | An edge is read for colour fringe when its two sides share a hue within `hueDeg` degrees or are both near neutral (chroma under `neutral` of the brightness); a side darker than `dark` goes with any. |
+| `structure.fringe.shape`, `structure.fringe.maxShift` | 0.95, 1.25 | How alike (a correlation) red and blue must run across it, and the farthest shift looked for, % of the width. |
+| `structure.fringe.minEdges` | 10 | Edges a still needs for a fringe. |
+| `structure.fringe.lensPx`, `structure.fringe.lensAgree` | 0.3, 0.8 | A lens's: over this many pixels outward at the median, with this share of the edges moving that way. |
 | `structure.words.honeycombMu2`, `structure.words.frothMu2` | 0.3, 1.8 | Cells ordered like a honeycomb under the first, a froth under the second, else disordered. |
 | `structure.words.plateauDeg`, `structure.words.plateauFrom` | 12, 8 | Plateau's 120° holds within `plateauDeg`, said from `plateauFrom` junctions. |
 | `structure.words.tilingShare`, `structure.words.minWholeCells` | 0.5, 3 | Cells are read when this share of the stills is a tiling with this many whole cells. |
 | `structure.words.sidesFrom`, `structure.words.junctionsFrom` | 8, 4 | Sides are said from this many whole cells, junctions from this many junctions. |
+| `structure.words.roundCv` | 0.032 | Regions whose outlines spread less than this about their middles are separate round forms, not cells (a hexagon spreads 0.045). |
 | `structure.words.darkField` | 0.25 | Dark field past this index, bright field under its negative. |
 | `structure.words.clumped`, `structure.words.even` | 0.8, 1.25 | Specks clumped under this Clark–Evans ratio, even over the second. |
 

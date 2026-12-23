@@ -47,9 +47,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
+import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, scaleMargin, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
 import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
 import { loadProfile } from './watchprofile.mjs';
+// The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
+// so a time read on a loaded one is first brought back to quiet (loadclock.mjs).
+import { startClock, clockLine } from './loadclock.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -132,11 +135,17 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
 {
   const named = [[0.7, 'extreme close-up'], [0.45, 'close-up'], [0.3, 'medium close-up'], [0.16, 'medium'], [0.08, 'full'], [0.03, 'long'], [null, 'no face']];
   check('(e) each share names its shot', named.every(([v, n]) => scaleOf(v).name === n), named.map(([v]) => scaleOf(v).name).join(', '));
-  check('(e) close, medium and wide group them', scaleOf(0.45).coarse === 'close' && scaleOf(0.3).coarse === 'medium' && scaleOf(0.08).coarse === 'wide' && scaleOf(null).coarse === 'wide');
+  check('(e) close, medium and wide group them', scaleOf(0.45).coarse === 'close' && scaleOf(0.3).coarse === 'medium' && scaleOf(0.08).coarse === 'wide');
+  check('(e) no face is no size, not a wide shot (R-46)', scaleOf(null).coarse === 'unknown' && scaleOf(0).coarse === 'unknown');
   const box = h => ({ x: 0, y: 0, w: h, h, score: 0.9 });
   check('(e) the largest face, median over the frames with one', near(shotScaleFrom([[box(100), box(30)], [box(110)], [box(90)]], 320).face, 100 / 320, 1e-9));
   check('(e) a face in one frame of three does not count', shotScaleFrom([[box(150)], [], []], 320).name === 'no face');
   check('(e) a face in two frames of three does', shotScaleFrom([[box(150)], [], [box(140)]], 320).name === 'close-up');
+  // How sure each size is (PLAN R-81): on a line 0, clear of every line more, whichever line is nearest.
+  const mg = (face, faceIn = 1) => scaleMargin({ face, faceIn });
+  check('(e) the margin: 0 on a size\'s line, larger away from it, held down by a face in barely half the frames, 1 with no face at all',
+    near(mg(0.35), 0, 1e-9) && near(mg(0.36), 0.01 / 0.35, 1e-9) && mg(0.45) > mg(0.36) && near(mg(0.45, 0.55), 0.1, 1e-9) && mg(null, 0) === 1 && near(mg(null, 0.4), 0.2, 1e-9),
+    `0.35 ${mg(0.35)}, 0.36 ${mg(0.36).toFixed(3)}, 0.45 ${mg(0.45).toFixed(3)}, 0.45 in 55% ${mg(0.45, 0.55).toFixed(3)}, none ${mg(null, 0)}, in 40% ${mg(null, 0.4).toFixed(3)}`);
   // One a second, spread evenly, at least three (PLAN R-172: three a shot
   // was a three-frame sample of a one-shot clip); one in a short shot; and
   // as far apart as asked (scaleRead spreads a long film).
@@ -144,8 +153,28 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
     shotPicks({ start: 2, length: 4 }).join() === '2.5,3.5,4.5,5.5' && shotPicks({ start: 2, length: 1 }).length === 3
       && shotPicks({ start: 2, length: 0.4 }).length === 1 && shotPicks({ start: 0, length: 20 }).length === 20 && shotPicks({ start: 0, length: 20 }, { every: 4 }).length === 5,
     `${shotPicks({ start: 2, length: 4 }).join()}; 1 s ${shotPicks({ start: 2, length: 1 }).length}; 20 s ${shotPicks({ start: 0, length: 20 }).length}, every 4 s ${shotPicks({ start: 0, length: 20 }, { every: 4 }).length}`);
-  const s = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'close-up', coarse: 'close', face: 0.4 }, { n: 2, start: 3, length: 1, scale: 'no face', coarse: 'wide', face: null }]);
-  check('(e) the summary counts, times and names the closest', s.counts.close === 1 && s.counts.wide === 1 && near(s.timeShare.close, 0.75, 1e-9) && s.closest.n === 1 && /1 close shot, 1 wide shot/.test(s.lines[0]) && /no face found/.test(s.lines[0]), s.lines[0]);
+  const s = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'close-up', coarse: 'close', face: 0.4 }, { n: 2, start: 3, length: 1, scale: 'no face', coarse: 'unknown', face: null }]);
+  check('(e) the summary counts, times and names the closest', s.counts.close === 1 && s.counts.wide === 0 && s.counts.unknown === 1 && near(s.timeShare.close, 1, 1e-9) && near(s.unknownShare, 0.25, 1e-9) && s.closest.n === 1 && /1 close shot \(close 100%, medium 0%, wide 0% of the time a face could be sized; 25% of the running time has none\)/.test(s.lines[0]) && /1 shot has no face found, so no size/.test(s.lines[0]), s.lines[0]);
+  const none = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'no face', coarse: 'unknown', face: null }]);
+  check('(e) a film with no face has no shares, not a film of wide shots', none.timeShare.wide === null && none.unknownShare === 1 && /one shot, no shot sized; 1 shot has no face found/.test(none.lines[0]) && !/NaN|null|undefined|wide \d/.test(none.lines[0]), none.lines[0]);
+  const real = scaleSummary([{ n: 1, start: 0, length: 3, scale: 'long', coarse: 'wide', face: 0.03 }]);
+  check('(e) a small face found is still a wide shot', real.counts.wide === 1 && real.timeShare.wide === 1 && real.counts.unknown === 0, real.lines[0]);
+
+  // R-47: wide for three quarters of its length, then close.
+  const push = shotScaleFrom([[box(25)], [box(26)], [box(26)], [box(27)], [box(28)], [box(30)], [box(140)], [box(150)]], 320);
+  check('(e) a shot that moves in is timed at each size and says so', near(push.times.wide, 0.75, 1e-9) && near(push.times.close, 0.25, 1e-9) && push.change?.from === 'full' && push.change.to === 'close-up' && push.name === 'full', JSON.stringify(push));
+  const ps = scaleSummary([{ n: 1, start: 0, length: 8, scale: push.name, coarse: push.coarse, face: push.face, scaleTimes: push.times, scaleChange: push.change }]);
+  check('(e) and the running time follows', near(ps.timeShare.close, 0.25, 1e-9) && near(ps.timeShare.wide, 0.75, 1e-9) && /shot 1 goes from full to close-up/.test(ps.lines[0]), ps.lines[0]);
+  const late = shotScaleFrom([[], [], [], [box(140)], [box(142)], [box(150)]], 320);
+  check('(e) the stretch before a face is found is unknown, not close', near(late.times.close, 0.5, 1e-9) && near(late.times.unknown, 0.5, 1e-9) && late.change === null, JSON.stringify(late.times));
+  const hover = shotScaleFrom([[box(108)], [box(110)], [box(111)], [box(113)], [box(114)], [box(116)]], 320);
+  check('(e) a face that hovers at a line (34% to 36%) is not a move', hover.change === null, `${JSON.stringify(hover.times)} ${hover.name}`);
+
+  // R-188: the same picture as a 2.39:1 file and with its bars baked into 16:9.
+  const scope = shotScaleFrom([[box(0.68 * 320)]], 320, 2.39 * 320), boxed = shotScaleFrom([[box(0.68 * 320)]], 320 * 2.39 / (16 / 9), 2.39 * 320);
+  check('(e) a face 68% of a 2.39:1 frame is a close-up, as the same film letterboxed reads', scope.name === 'close-up' && boxed.name === scope.name && near(scope.face, 0.68, 1e-9), `${scope.name}, letterboxed ${boxed.name}; by height alone ${scaleOf(0.68).name}`);
+  check('(e) the face cut by a scope frame is still an extreme close-up', shotScaleFrom([[box(0.95 * 320)]], 320, 2.39 * 320).name === 'extreme close-up');
+  check('(e) 16:9, 4:3, square and 9:16 are measured by their own height, unchanged', [16 / 9, 4 / 3, 1, 9 / 16].every(a => [0.7, 0.45, 0.3, 0.16, 0.08].every(v => shotScaleFrom([[box(v * 320)]], 320, a * 320).name === scaleOf(v).name)));
 }
 
 // ─── (f) the model file ─────────────────────────────────────────────────────
@@ -191,19 +220,24 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const film = path.join(tmp, 'scales.mp4');
   spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', film]);
   const out = path.join(tmp, 'out');
+  const clock = startClock();
   const t0 = Date.now();
   const r = await watchVideo(film, { out, rate: 4, frames: 12, quiet: true, liquid: false, report: false });
   const secs = (Date.now() - t0) / 1000;
+  const load = clock.stop();
   const sh = r.shots.shots;
   check('(g) five shots found', sh.length === 5, `${sh.length}`);
   check('(g) each shot graded what it was made as', sh.length === 5 && made.every(([, n], i) => sh[i].scale === n), sh.map(s => `${s.scale}${s.face ? ` ${(s.face * 100).toFixed(0)}%` : ''}`).join(', '));
   check('(g) each face share within 10% of what it was made at', sh.length === 5 && made.every(([v], i) => (v == null ? sh[i].face == null : near(sh[i].face / v, 1, 0.1))), sh.map(s => s.face?.toFixed(3) ?? '-').join(', '));
   const line = fs.readFileSync(path.join(out, 'summary.md'), 'utf8').split('\n').find(l => l.startsWith('- shot scale')) ?? '';
-  check('(g) the summary counts 1 close, 2 medium, 2 wide and names shot 2 the closest', /1 close shot, 2 medium shots, 2 wide shots/.test(line) && /closest shot 2 at 0:02\.0, a close-up/.test(line), line);
+  check('(g) the summary counts 1 close, 2 medium, 1 wide, leaves the test card out and names shot 2 the closest', /1 close shot, 2 medium shots, 1 wide shot \(close 25%, medium 50%, wide 25% of the time a face could be sized; 20% of the running time has none\)/.test(line) && /1 shot has no face found/.test(line) && /closest shot 2 at 0:02\.0, a close-up/.test(line), line);
   const csv = fs.readFileSync(path.join(out, 'shots.csv'), 'utf8').trim().split('\n');
   check('(g) shots.csv carries the scale and the face height', /,scale,face_height$/.test(csv[0]) && csv[2].includes(',close-up,0.4'), `${csv[0]} | ${csv[2]}`);
   const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
   check('(g) design.json carries the read and each shot\'s scale', dj.scale?.counts?.medium === 2 && dj.shots.shots[4].scale === 'medium close-up');
+  const d5 = dj.shots.shots;
+  check('(g) …with YuNet\'s score and the margin on every sized shot, no score on the one with no face (R-81)', d5.every((s, i) => (made[i][0] == null ? s.faceScore === null : s.faceScore >= 0.75 && s.faceScore <= 1) && s.scaleMargin >= 0 && s.scaleMargin <= 1) && dj.scale.faces.score >= 0.75,
+    d5.map(s => `${s.scale} ${s.faceScore?.toFixed(3) ?? '-'} margin ${s.scaleMargin?.toFixed(2)}`).join(', '));
   const out2 = path.join(tmp, 'out2');
   const t1 = Date.now();
   const r2 = await watchVideo(film, { out: out2, rate: 4, frames: 12, quiet: true, liquid: false, report: false, faces: false });
@@ -211,14 +245,37 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   // Timed inside the read (decode and detection), not as the difference of two
   // whole watches: on CI two watches of this film differ by more than the read costs.
   const nFrames = sh.reduce((a, x) => a + shotPicks(x).length, 0);
-  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines)', r.scale?.seconds / nFrames < 0.6,
-    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
+  const perFrame = r.scale?.seconds / nFrames;
+  check('(g) the read costs about 0.3 s a frame (under 0.6 s, for slower machines; on this machine quiet)', load.scale(perFrame) < 0.6,
+    `${r.scale?.seconds?.toFixed(1)} s for ${nFrames} frames, ${clockLine(+perFrame.toFixed(3), ' s a frame', load)}; the whole watch ${secs.toFixed(1)} s, ${secs2.toFixed(1)} s without it`);
   const op = dj.scale?.opening;
   // The opening's three frames and every shot frame inside its first three
   // seconds (R-172), each frame once.
   const openN = 6 + sh.flatMap(x => shotPicks(x)).filter(t => t < 3 && ![0.25, 0.75, 1.25, 1.75, 2.25, 2.75].some(o => Math.abs(o - t) < 1 / 30)).length;
   check('(g) the opening: a face in its first three seconds, the largest the close-up at 2.5 s', op?.hasFace === true && op.frames === openN && op.faceCount === 1 && near(op.maxFaceHeight / 0.45, 1, 0.1), JSON.stringify(op));
   check('(g) --no-faces leaves it out', r2.scale === null && r2.shots.shots[0].scale === undefined && !/shot scale/.test(fs.readFileSync(path.join(out2, 'summary.md'), 'utf8')));
+}
+
+// ─── (g2) a push in and a scope frame, end to end (R-47, R-188) ─────────────
+{
+  // One 8 s shot: the portrait at 8.5% of the height for 6 s, then growing to 45% over a second
+  // and held; and the same face at 68% of a 2.39:1 frame, plain and with bars baked in to 16:9.
+  const portrait = ['-loop', '1', '-framerate', '25', '-i', PORTRAIT];
+  const mk = (name, args) => { const f = path.join(tmp, name); const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', ...args, '-r', '25', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '18', f]); if (r.status !== 0) throw new Error(String(r.stderr)); return f; };
+  const grow = 'if(lt(t,6),0.085,min(0.45,0.085+0.365*(t-6)))';
+  const k = `360*(${grow})/111.6`;
+  const push = mk('push.mp4', [...portrait, '-t', '8', '-filter_complex', `[0:v]fps=25,scale=w='2*trunc(260*${k}/2)':h='2*trunc(330*${k}/2)':eval=frame[p];color=c=0x5a6e80:s=640x360:r=25:d=8[b];[b][p]overlay=x=(W-w)/2:y=(H-h)/2:shortest=1`]);
+  const one = async (f, length) => { const shots = { shots: [{ n: 1, start: 0, length }] }; const r = await scaleRead({ shots, ff, seek: ['-i', f], from: 0, detector: g }); return { ...r, s: shots.shots[0] }; };
+  const p = await one(push, 8);
+  check('(g2) a made push in from 8.5% to 45%: mostly wide, some close, and named as a change', p.timeShare.wide >= 0.6 && p.timeShare.close > 0 && p.timeShare.close <= 0.25 && p.s.scaleChange?.from === 'full' && p.s.scale === 'full', p.lines[0]);
+  const fw = 860, fh = 360, sk = (0.68 * fh) / BOX.h;
+  const scopeF = `[0:v]scale=iw*${sk.toFixed(4)}:-1[p];color=c=0x806048:s=${fw}x${fh}:r=25:d=2[b];[b][p]overlay=x=${(fw / 2 - BOX.cx * sk).toFixed(1)}:y=${(fh / 2 - BOX.cy * sk).toFixed(1)}:shortest=1`;
+  const plain = await one(mk('scope.mp4', [...portrait, '-t', '2', '-filter_complex', scopeF]), 2);
+  const bars = await one(mk('bars.mp4', [...portrait, '-t', '2', '-filter_complex', `${scopeF},pad=${fw}:484:0:62`]), 2);
+  // The same scope film stored squeezed (an anamorphic file), so only its pixel shape says it is wide.
+  const squeezed = await one(mk('squeezed.mp4', [...portrait, '-t', '2', '-filter_complex', `${scopeF},scale=640:360,setsar=43/32`]), 2);
+  check('(g2) a scope close-up reads close-up, with bars or without or stored squeezed', [plain, bars, squeezed].every(x => x.s.scale === 'close-up') && scaleOf(plain.s.face).name === 'extreme close-up' && /the frame is 2\.39:1/.test(plain.lines[0]) && !/the frame is/.test(bars.lines[0]),
+    `${plain.s.scale} ${plain.s.face?.toFixed(2)}, bars ${bars.s.scale} ${bars.s.face?.toFixed(2)}, squeezed ${squeezed.s.scale} ${squeezed.s.face?.toFixed(2)}; by height alone ${scaleOf(plain.s.face).name}`);
 }
 
 // ─── (h) many shots, one decode ─────────────────────────────────────────────

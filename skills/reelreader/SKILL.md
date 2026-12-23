@@ -61,9 +61,9 @@ Claude Code, Codex and Antigravity: where it says Claude, read the agent running
    person from a face.
 8. **Liquid or general is a measurement, not a fact.** The **Read as** line says which read
    the clip got and the numbers that chose it. When your eyes disagree, re-run with
-   `--liquid` or `--general` and say so: a real 1969 light show read general on a minute with
-   three splices in it (the test set's link), and a neon street filmed on a tripod can read
-   liquid.
+   `--liquid` or `--general` and say so: a show edited like a film, or a take that drains to
+   black, reads general, and a neon street filmed on a tripod can read liquid (the line warns
+   when most of the frame never moves).
 9. **Rights and fetching.** Analyse only videos the person has the right to: their own
    footage, films they licensed or were sent, Creative Commons or public domain. YouTube
    serves the video only to a home connection; from a cloud machine the tool saves four
@@ -138,8 +138,9 @@ as what a person feels. From the sheets and stills, write:
   (wide, medium, close), angle (eye level, low, high, overhead), what is in frame and what
   happens. Take the size from `shots.csv`'s `scale` where it found a face and check it against
   the sheet: the detector is trained on people, so an animal's or a drawn face can read as a
-  face, and an extreme close-up cut by the frame can read "no face". "No face" means wide or
-  no one in it: grade those shots yourself. "From a body, no face showing" is someone turned
+  face, and a drawn face or an extreme close-up cut by the frame can read "no face". "No face"
+  is not a size, and those shots are in none of the close, medium and wide shares: grade them
+  yourself. A shot that moves in or out is counted by the time at each size. "From a body, no face showing" is someone turned
   away, sized by their body, which is rougher. Cross-check camera moves against the Motion section
   (camera share, zoom, roll).
 - **Subjects and setting**: who or what (described, never identified from a face), where,

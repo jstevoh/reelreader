@@ -43,12 +43,14 @@
  * moment of its own. A window's score is the mean of its samples' scores, each
  * measure averaged over the samples that have it. Windows holding a title card
  * (scripts/watchfootage.mjs) are not candidates, unless every window does. Each
- * hard cut inside a window costs CUT_COST: a moment is one shot when it can be,
- * and in a film cut every four seconds every window pays alike. A cut on the
+ * hard cut inside a window past the number the clip's usual window holds costs
+ * CUT_COST: a moment is one shot when it can be, and a film that is cut
+ * throughout is not marked down for it (R-180, at bestMoment). A cut on the
  * window's first sample is where it starts, not a cut inside it, so a window
  * that would open on a blink of the shot before a cut moves onto the cut by
  * itself: a second of the next shot's ordinary picture costs far less than
- * 0.15. (A separate step that snapped the edges onto nearby cuts was written
+ * 0.15. A cut within a second of either end is charged in any film, for the
+ * same reason. (A separate step that snapped the edges onto nearby cuts was written
  * first and taken out: with this cost it never changed a window, so nothing
  * could hold it.)
  * The still is the window's best sample by the same score without motion and
@@ -108,6 +110,19 @@ function ranks(values) {
  * Returns { from, to, at, k, score, cuts, why } in the clip's own seconds
  * (`from` inclusive, `to` the end), `at` the still's time and `k` its sample,
  * or null with no rows. `seconds` is clamped to 10 to 15 s, and to the clip.
+ *
+ * The weakest stretch of an edited film was once its best moment (PLAN R-180:
+ * twelve seconds of dark fog, below the clip in both motion and colour). Each
+ * cut inside a window cost 0.15 of a score that runs from 0 to 1, so four cuts
+ * cost more than anything a window can show, and in a film that cuts every
+ * three seconds the one long quiet shot always won. Two things hold it now. A
+ * cut costs only past the number the clip's usual window has, so a one-take
+ * clip still avoids its few cuts and a cut film is not marked down for being
+ * cut. And a window that ranks under the clip's own average sample, before any
+ * cost, is taken only when there is no other. The still, likewise, is not a
+ * near-blank frame (under half the clip's usual number of colours) while the
+ * window has another. When sound or light is what lifts a window whose motion
+ * and colour are both under the clip's, `why` says so.
  */
 export function bestMoment(rows, { rate, seconds = BEST_SECONDS } = {}) {
   const n = rows?.length ?? 0;
@@ -132,43 +147,53 @@ export function bestMoment(rows, { rate, seconds = BEST_SECONDS } = {}) {
   }
   const titles = new Float64Array(n + 1), cutsAt = new Float64Array(n + 1);
   for (let k = 0; k < n; k++) { titles[k + 1] = titles[k] + (rows[k].title ? 1 : 0); cutsAt[k + 1] = cutsAt[k] + (rows[k].cut && !rows[k].dissolve ? 1 : 0); }
-  const windowScore = (a, b) => {
+  // A cut on the window's first sample is its start, not a cut inside it.
+  const insideOf = (a, b) => cutsAt[b] - cutsAt[a + 1];
+  const usualCuts = (() => { const c = []; for (let a = 0; a + win <= n; a++) c.push(insideOf(a, a + win)); return c.sort((x, y) => x - y)[(c.length - 1) >> 1]; })();
+  // Cuts within a second of either end: a blink of another shot at the edge.
+  const blinks = (a, b) => { const e = Math.min(Math.round(rate), (b - a) >> 1); return cutsAt[a + 1 + e] - cutsAt[a + 1] + cutsAt[b] - cutsAt[b - e]; };
+  const windowRank = (a, b) => {
     let tot = 0, wsum = 0;
     for (const key of keys) {
       const { s, c } = pre[key], cnt = c[b] - c[a];
       if (cnt > 0) { tot += WEIGHTS[key] * ((s[b] - s[a]) / cnt); wsum += WEIGHTS[key]; }
     }
-    // A cut on the window's first sample is its start, not a cut inside it.
-    const inside = cutsAt[b] - cutsAt[a + 1];
-    return (wsum ? tot / wsum : 0) - CUT_COST * inside;
+    return wsum ? tot / wsum : 0;
   };
   const anyClean = (() => { for (let a = 0; a + win <= n; a++) if (titles[a + win] - titles[a] === 0) return true; return false; })();
   let best = null;
   for (let a = 0; a + win <= n; a++) {
     if (anyClean && titles[a + win] - titles[a] > 0) continue;
-    const s = windowScore(a, a + win);
-    if (!best || s > best.s) best = { a, s };
+    const rank = windowRank(a, a + win), s = rank - CUT_COST * Math.max(insideOf(a, a + win) - usualCuts, blinks(a, a + win)), ok = rank >= 0.5 - 1e-9;
+    if (!best || (ok && !best.ok) || (ok === best.ok && s > best.s)) best = { a, s, ok };
   }
   const { a } = best, b = a + win;
   // The still: the window's best frame by what is in it, never a cut, a
   // dissolve, a title or the sample straight after a cut.
+  // Colours a frame holds: the exponential of its histogram's entropy (one flat
+  // colour is 1). Rows made without a histogram have none, and none is refused.
+  const colours = rows.map(r => (r.hist?.length ? Math.exp(-r.hist.reduce((s, v) => s + (v > 0 ? v * Math.log(v) : 0), 0)) : null));
+  const usual = [...colours].filter(v => v != null).sort((x, y) => x - y), plain = usual.length ? usual[usual.length >> 1] / 2 : 0;
   let still = null;
   for (let k = a; k < b; k++) {
     const r = rows[k];
     if (r.cut || r.fade || r.title || (k > 0 && rows[k - 1].cut)) continue;
     const s = 0.65 * (rk.colour[k] ?? 0) + 0.35 * (rk.lit[k] ?? 0);
-    if (!still || s > still.s) still = { k, s };
+    const ok = colours[k] == null || colours[k] >= plain;
+    if (!still || (ok && !still.ok) || (ok === still.ok && s > still.s)) still = { k, s, ok };
   }
   const k = still?.k ?? Math.min(n - 1, a + (win >> 1));
   const med = arr => { const s = arr.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
   const sl = rows.slice(a, b);
   const mWin = med(sl.filter((r, i) => !noMotion(r, a + i)).map(r => r.motion)), mAll = med(rows.filter((r, i) => !noMotion(r, i)).map(r => r.motion));
   const cWin = sl.reduce((s, r) => s + r.colour, 0) / sl.length, cAll = rows.reduce((s, r) => s + r.colour, 0) / n;
-  const nCuts = cutsAt[b] - cutsAt[a + 1];
+  const nCuts = insideOf(a, b), over = key => { const { s, c } = pre[key] ?? {}; return s && c[b] - c[a] > 0 ? (s[b] - s[a]) / (c[b] - c[a]) : 0; };
+  const lifts = mWin < mAll && cWin < cAll ? [over('loud') > 0.55 ? 'louder' : null, over('lit') > 0.55 ? 'better lit' : null].filter(Boolean) : [];
   const pct = x => `${Math.round(x * 100)}%`;
   const why = [
     mWin != null && mAll > 0 ? `motion ${(mWin / mAll).toFixed(1)}× the clip's median` : null,
     `colour over ${pct(cWin)} of the frame (the clip's mean ${pct(cAll)})`,
+    lifts.length ? `${lifts.join(' and ')} than the clip's usual` : null,
     nCuts ? `${nCuts} cut${nCuts > 1 ? 's' : ''} inside` : 'no cut inside',
   ].filter(Boolean).join(', ');
   return { from: rows[a].t, to: rows[a].t + win / rate, at: rows[k].t, k, score: best.s, cuts: nCuts, why, start: a };

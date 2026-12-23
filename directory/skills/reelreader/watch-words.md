@@ -174,10 +174,12 @@ reads the film as a whole, the way a viewer would describe a show afterwards:
   Within the arc it moves *in surges* when the smoothed motion's spread is over 0.6 of its mean.
 - **Its character**, Laban's Effort: the eight basic efforts (a float, a glide, a dab, a flick,
   a press, a wring, a punch, a slash) when Time, Weight and Space all read a word.
-- **The strongest moment**, named only when the 1.25 s-smoothed motion peaks at 1.8 times its
+- **Where its motion is strongest** (the motion alone: the best moment and the intensity peak
+  weigh colour, cuts and sound too and can be elsewhere), named only when the 1.25 s-smoothed motion peaks at 1.8 times its
   median or more, and only where the window is whole (at either end one blip weighs double);
   **the longest rest**, a run of at least 2 s under a third of the 90th percentile.
-- **How the light and colour drift** from the first third to the last, how often the picture
+- **How the light and colour drift** from the first third to the last, or that they go one way
+  and come back (part of the way or all of it), how often the picture
   **reorganises**, and whether it **goes with the music** (motion and loudness correlated at
   0.4 or more) or keeps its own time.
 - **The look** in one line, from the words the In words section said.

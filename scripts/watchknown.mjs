@@ -269,7 +269,7 @@ export const KNOWN_CLIPS = [
   {
     name: 'freeze', about: 'a pan right at 8%/s whose picture freezes from 2.5 s to 5.5 s, then pans on, 8 s',
     shots: [{ secs: 8, seed: 41, cam: pan(8), hold: [2.5, 5.5] }],
-    answer: { shots: 1, cuts: [], freezes: [{ from: 2.5, to: 5.5 }], open: { freezes: 'R-86' } },
+    answer: { shots: 1, cuts: [], freezes: [{ from: 2.5, to: 5.5 }] },
   },
   {
     name: 'two-depths', about: 'a held shot of two planes: the left half pin sharp, the right half a second picture 3 px out of focus',
@@ -311,7 +311,7 @@ export const KNOWN_CLIPS = [
     name: 'silent', about: 'a pan right at 6%/s with a sound track of digital silence, 6 s',
     sound: 'silence',
     shots: [{ secs: 6, seed: 99, cam: pan(6) }],
-    answer: { noSound: true, open: { noSound: 'R-73' } },
+    answer: { noSound: true },
   },
 ];
 

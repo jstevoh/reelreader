@@ -25,10 +25,15 @@
  * the commands keep `npm test`'s order, so the self-test still goes first and
  * repotest last.
  *
+ * A test that could not run here (watchpagetest.mjs with no browser) exits 0,
+ * so that `npm test` can go on, and writes its name to the file
+ * REELREADER_SKIPPED names; the part's list then says SKIP for it, never ok.
+ *
  *   node scripts/testparts.mjs 2/4        run part 2 of 4
  *   node scripts/testparts.mjs --list 4   print the parts and their seconds
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +49,7 @@ export const SECONDS = {
   'watchpacetest.mjs': 17, 'watchslowtest.mjs': 35, 'watchformtest.mjs': 20, 'watcharrivetest.mjs': 22, 'watchmovementtest.mjs': 35, 'watchhandtest.mjs': 45, 'watchblinktest.mjs': 25, 'watchkindstest.mjs': 20, 'watchtexturetest.mjs': 20, 'watchwavestest.mjs': 20, 'watchtastetest.mjs': 4, 'watchscaletest.mjs': 70, 'watchcameratest.mjs': 13, 'watchbatchtest.mjs': 14,
   'watchfaulttest.mjs': 51, 'watchplatetest.mjs': 49, 'watchfittest.mjs': 1, 'watchdepthtest.mjs': 13, 'watchstructuretest.mjs': 84, 'watchqualitytest.mjs': 31,
   'watchstorytest.mjs': 5, 'reelsettest.mjs': 55, 'watchknowntest.mjs': 122, 'watchinstalltest.mjs': 1,
-  'watchagreetest.mjs': 3, 'watchfetchtest.mjs': 5, 'watchcomparetest.mjs': 50, 'watchdueltest.mjs': 11, 'watchjudgetest.mjs': 24, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchmodetest.mjs': 1, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1,
+  'watchagreetest.mjs': 3, 'watchfetchtest.mjs': 5, 'watchcomparetest.mjs': 50, 'watchdueltest.mjs': 11, 'watchjudgetest.mjs': 24, 'hfdatasettest.mjs': 48, 'watchconfigtest.mjs': 1, 'watchweightstest.mjs': 6, 'watchmodetest.mjs': 1, 'watchtoolstest.mjs': 1, 'watchplatformtest.mjs': 72, 'macrunnertest.mjs': 1, 'watchpagetest.mjs': 25, 'loadclocktest.mjs': 6,
   'repotest.mjs': 19,
   // Not measured on the Mac yet: 455 s on four cloud cores, which run about
   // half as fast as the Mac's (PLAN R-124 asks for its Mac figure).
@@ -83,12 +88,14 @@ if (isMain) {
   if (!m || +m[1] < 1 || +m[1] > +m[2]) { console.error('usage: node scripts/testparts.mjs <k>/<n> | --list <n>'); process.exit(2); }
   const mine = parts(+m[2])[+m[1] - 1];
   const times = [];
+  const skips = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testparts-')), 'skipped');
+  const skipped = cmd => fs.existsSync(skips) && fs.readFileSync(skips, 'utf8').split('\n').some(f => f && cmd.endsWith(`/${f}`));
   for (const cmd of mine) {
     const [bin, ...rest] = cmd.split(/\s+/);
     console.log(`\n=== ${cmd}`);
     const t0 = Date.now();
     // node is this node, so a part runs on the version CI set up, as npm test does.
-    const r = spawnSync(bin === 'node' ? process.execPath : bin, rest, { cwd: ROOT, stdio: 'inherit' });
+    const r = spawnSync(bin === 'node' ? process.execPath : bin, rest, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, REELREADER_SKIPPED: skips } });
     times.push([cmd, Math.round((Date.now() - t0) / 1000), r.status]);
     if (r.status !== 0) {
       console.error(`\nFAIL ${cmd} (exit ${r.status ?? r.signal})`);
@@ -96,6 +103,7 @@ if (isMain) {
     }
   }
   console.log(`\npart ${m[1]}/${m[2]}:`);
-  for (const [cmd, s, status] of times) console.log(`  ${status === 0 ? 'ok  ' : 'FAIL'} ${String(s).padStart(4)} s  ${cmd}`);
+  for (const [cmd, s, status] of times) console.log(`  ${status !== 0 ? 'FAIL' : skipped(cmd) ? 'SKIP' : 'ok  '} ${String(s).padStart(4)} s  ${cmd}`);
+  fs.rmSync(path.dirname(skips), { recursive: true, force: true });
   process.exit(times.every(t => t[2] === 0) && times.length === mine.length ? 0 : 1);
 }

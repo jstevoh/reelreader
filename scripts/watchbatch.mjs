@@ -8,6 +8,7 @@
  *   reelreader --batch ~/takes [--rank score|colour|motion|pace|beat] [--out DIR]
  *   reelreader --batch https://www.youtube.com/playlist?list=…
  *   reelreader --batch links.txt          (one file or link a line; # comments)
+ *   reelreader --batch ~/takes --jobs 3    (three clips at once; the same files as one by one)
  *   reelreader --batch ~/takes --no-rate-clip   (the table and data only: no rate.mp4 a clip)
  *   reelreader --refit [ratings.json]     (merge it into the library's, fit, report)
  *   reelreader --notes [ratings.json]     (what the notes keep saying)
@@ -37,7 +38,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig } from './watchconfig.mjs';
+import { loadConfig, useConfig } from './watchconfig.mjs';
 import { findYtDlp } from './watchtools.mjs';
 import { libraryDirs, libraryForKeep, refName } from './watchrefs.mjs';
 import { cardMetrics, loadRatings } from './watchcard.mjs';
@@ -60,7 +61,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads', 'cuts'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -151,7 +152,20 @@ export function batchRow(key, item, r) {
     // The repetition read (R-123), so a benchmark can place a loop among loops (R-130).
     uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
     read: clipReads(r),
+    // The flow read (watchphysics.mjs), so a benchmark can place a liquid take among real
+    // shows on how it moves and not only on how it is cut (R-376): cardMetrics carries
+    // lifetime and the detail spectrum, and these are the rest of what the physics section
+    // and the REAL_SHOWS rows hold. A general clip has them too; a clip whose flow could not
+    // be read (too short, too thin a crop) has nulls, and compare skips a null.
+    physics: physicsRow(r.design?.physics),
   };
+}
+
+const fin = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** The flow read's own numbers for a batch row (the REAL_SHOWS columns but lifetime and spectrum, which the card carries). */
+export function physicsRow(p) {
+  if (!p || typeof p !== 'object') return null;
+  return { own: fin(p.own?.med), carried: fin(p.carried?.med), turnover: fin(p.turnover), wholeShare: fin(p.wholeShare) };
 }
 
 /** Sort rows by a rank key (failed rows and rows without the measure last); returns [rows, key, label]. */
@@ -215,10 +229,20 @@ export function writeBatch({ out, title, rows, rank = '', ratings = null, ff, gr
   return { md, themes, sorted, key };
 }
 
+/** One clip of a batch, watched and made its row: a job of runBatch's, here or in a process of its own (watchworker.mjs). */
+export async function clipRow({ item, key, options, ff, rateClip: copy }, watchVideo) {
+  const r = await watchVideo(item.input, options);
+  const row = batchRow(key, item, r);
+  if (copy) row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: options.out, hasAudio: !!r.pr?.audio });
+  return row;
+}
+
 /**
  * The batch run: watch every item into its own folder, copy its window for
  * the rating page, and write the batch's files. `watchVideo` is watch.mjs's;
- * `opt` the command line's options.
+ * `opt` the command line's options. `opt.jobs` over 1 reads that many clips at
+ * once (--jobs N, R-117), each in its own process and by watch.mjs itself, so a
+ * `watchVideo` of the caller's own is used only when the clips go one by one.
  */
 export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {}) {
   ff ??= (await import('./watch.mjs')).findFfmpeg();
@@ -234,20 +258,22 @@ export async function runBatch(source, opt, watchVideo, { ff, listPlaylist } = {
   // the change between samples, so a batch of short and long clips ranked by motion was partly
   // ranked by length. Four a second is what `film` and the footage study watch at.
   if (!(pass.rate > 0)) pass.rate = BATCH_RATE;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i], key = keys[i], dir = path.join(out, key);
-    if (!opt.quiet) console.log(`[${i + 1}/${items.length}] ${key}`);
-    try {
-      const r = await watchVideo(it.input, { ...pass, out: dir, quiet: true });
-      const row = batchRow(key, it, r);
-      // --no-rate-clip: someone who wants only batch.csv and batch.json for a corpus skips one
-      // re-encode a clip; rate.html then lists no clips to play, and says nothing false.
-      // --metrics-only writes no video, the batch's rate clip included (R-120).
-      if (opt.rateClip !== false && !opt.metricsOnly) row.rateClip = rateClip({ ff, file: r.file, from: row.from, span: row.span, out: dir, hasAudio: !!r.pr?.audio });
-      rows.push(row);
-    } catch (e) {
-      rows.push({ key, input: it.input, title: it.name || key, error: e?.message ?? String(e) });
-    }
+  const say = i => { if (!opt.quiet) console.log(`[${i + 1}/${items.length}] ${keys[i]}`); };
+  // --no-rate-clip: someone who wants only batch.csv and batch.json for a corpus skips one
+  // re-encode a clip; rate.html then lists no clips to play, and says nothing false.
+  // --metrics-only writes no video, the batch's rate clip included (R-120).
+  const jobs = items.map((item, i) => ({ kind: 'batch', item, key: keys[i], options: { ...pass, out: path.join(out, keys[i]), quiet: true }, ff, rateClip: opt.rateClip !== false && !opt.metricsOnly }));
+  const failed = (i, message) => ({ key: keys[i], input: items[i].input, title: items[i].name || keys[i], error: message });
+  if (opt.jobs > 1 && items.length > 1) {
+    // Rows go in the clips' order whichever is done first, so every file the batch writes is the
+    // serial run's (R-117). The clips are read by watch.mjs's own watchVideo, in the processes.
+    const { runJobs } = await import('./watchworker.mjs');
+    for (const [i, r] of (await runJobs(jobs, { n: opt.jobs, onStart: say })).entries()) rows.push(r.error ? failed(i, r.error.message) : r.value);
+    // A clip read here leaves the batch's config in force for the ratings below; so must this.
+    try { useConfig(pass.config || null); } catch { /* each clip's row says so */ }
+  } else for (const [i, job] of jobs.entries()) {
+    say(i);
+    try { rows.push(await clipRow(job, watchVideo)); } catch (e) { rows.push(failed(i, e?.message ?? String(e))); }
   }
   const { ratings } = loadRatings();
   const res = writeBatch({ out, title, rows, rank: opt.rank, ratings, ff, group: opt.group });

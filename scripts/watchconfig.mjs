@@ -41,6 +41,13 @@
  * - `mode`: `auto` (the footage decides, scripts/watchmode.mjs), `liquid` or
  *   `general`: which read a film gets when no `--liquid` or `--general` is
  *   given (PLAN 47p-3). No config: `auto`.
+ * - `faults`: your own words for faults in rating notes, `{ "freezes":
+ *   ["einfrieren"], "a new fault": ["its", "words"] }`, added to the English
+ *   list in scripts/watchnotes.mjs (47p-5i). No config: that list.
+ * - `cuts`: `own` (reelreader's rules) or `transnet` (TransNet V2, fetched
+ *   once), what `--cuts` says when it is not given (R-124). Only from a config
+ *   the owner named, as `weights` are: one merely found in a folder must not
+ *   fetch a model and read a clip's cuts another way unasked. No config: `own`.
  * - `weights`: every read's weights and thresholds, one block per read
  *   (scripts/watchweights.mjs, docs/weights.md, R-150). No config: the
  *   defaults in the code.
@@ -73,6 +80,8 @@ export const GENERAL = Object.freeze({
   settingsMap: null,
   scratch: 'reelreader',
   mode: 'auto',
+  faults: {},
+  cuts: 'own',
   weights: {},
 });
 
@@ -178,13 +187,18 @@ export function loadConfig({ file = null, env = process.env, cwd = process.cwd()
     settingsMapSkipped: trusted ? null : map,
     scratch: typeof raw.scratch === 'string' && raw.scratch ? raw.scratch : GENERAL.scratch,
     mode: raw.mode == null ? GENERAL.mode : raw.mode,
+    faults: raw.faults == null ? GENERAL.faults : raw.faults,
+    cuts: trusted && raw.cuts != null ? raw.cuts : GENERAL.cuts,
+    cutsSkipped: !trusted && raw.cuts != null && raw.cuts !== GENERAL.cuts ? raw.cuts : null,
     // Every read's weights and thresholds (scripts/watchweights.mjs, R-150). Like the settings
     // map, only from a config the owner named: a found one must not rescore a clip unasked.
     weights: trusted && raw.weights != null ? raw.weights : null,
     weightsSkipped: !trusted && raw.weights != null,
   };
   if (cfg.weights != null && (typeof cfg.weights !== 'object' || Array.isArray(cfg.weights))) throw new Error(`watch config ${f}: weights should be an object of sections`);
+  if (typeof cfg.faults !== 'object' || Array.isArray(cfg.faults) || Object.values(cfg.faults).some(ws => !Array.isArray(ws) || ws.some(w => typeof w !== 'string' || !w.trim()))) throw new Error(`watch config ${f}: faults should be fault names, each with a list of words`);
   if (!['auto', 'liquid', 'general'].includes(cfg.mode)) throw new Error(`watch config ${f}: mode is "${cfg.mode}", not auto, liquid or general`);
+  if (raw.cuts != null && !['own', 'transnet'].includes(raw.cuts)) throw new Error(`watch config ${f}: cuts is "${raw.cuts}", not own or transnet`);
   if (!fresh) cached = cfg;
   return cfg;
 }

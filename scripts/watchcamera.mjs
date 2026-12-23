@@ -1263,7 +1263,7 @@ export function cameraLines(c) {
   const moves = Object.entries(c.share).filter(([k]) => k !== 'still' && !k.startsWith('squeeze')).map(([k, v]) => `${k} ${pc(v)}`);
   const unsureBit = c.unsure ? `, ${c.unsure} unsure` : '';
   const nonCamBits = c.nonCamera ? Object.entries(c.nonCamera).map(([k, v]) => `${v} ${k === 'subject' ? 'subject motion' : k === 'screen' ? 'scrolling screen' : 'graphics moving'}`) : [];
-  out.push(`- camera: ${c.moving} of ${c.read} shots move (${pc(c.moving / c.read)}; in Hollywood films 16% of shots in 1959, 6% in 1999)${unsureBit}${c.handheld ? `, ${c.handheld} handheld` : ''}${nonCamBits.length ? `, not camera: ${nonCamBits.join(', ')}` : ''}; still ${pc(c.share.still ?? 0)} of the runtime${moves.length ? `, ${moves.join(', ')}` : ''} (pans and tilts may be trucks and cranes, pushes may be zooms or dollies: one viewpoint cannot tell them apart)`);
+  out.push(`- camera: ${c.moving} of ${c.read} shots ${c.read < c.shots.length ? `it could read (of the run's ${c.shots.length}) ` : ''}move (${pc(c.moving / c.read)}; in Hollywood films 16% of shots in 1959, 6% in 1999)${unsureBit}${c.handheld ? `, ${c.handheld} handheld` : ''}${nonCamBits.length ? `, not camera: ${nonCamBits.join(', ')}` : ''}; still ${pc(c.share.still ?? 0)} of the runtime${moves.length ? `, ${moves.join(', ')}` : ''} (pans and tilts may be trucks and cranes, pushes may be zooms or dollies: one viewpoint cannot tell them apart)`);
   const shown = c.shots.filter(s => s.move !== 'static' && s.move !== 'not read');
   const say = s => {
     const what = s.parts.length > 1

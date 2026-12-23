@@ -142,7 +142,7 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
 ```
 reelreader <file or URL> [--out DIR] [--from S] [--to S] [--crop x,y,w,h]
 reelreader <file> --vs <reference>          # the gaps against a reference, biggest first
-reelreader --before A --after B             # what changed between two films
+reelreader --before A --after B             # what changed between two films (both read at once where there is room; --jobs 1: in turn)
 reelreader <file> --keep NAME               # keep it in your reference library
 reelreader <file> --liquid | --general      # the liquid or the general read, whatever the footage shows
 reelreader <file> --no-report               # no report.html, best.mp4 or best.png
@@ -152,6 +152,7 @@ reelreader <file> --expressions             # also what the largest face express
 reelreader <file> --no-text                 # no on-screen text read
 reelreader <file> --no-probe-arc            # no arc probe (3 short windows across a long file, on by itself past 150 s or a --to)
 reelreader <file> --no-structure            # no cells/edges/specks read (off by default with --general --metrics-only)
+reelreader <file> --work-width 1920         # read cells, edges and specks at this width, not 640 (fine detail; slower)
 reelreader <file> --cadence-max-sec 60      # the frame cadence read on the first 60 s only
 reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batches side by side)
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
@@ -159,6 +160,7 @@ reelreader <file> --no-frame-exact          # cut times to the sample (no second
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
+reelreader --batch <folder> --jobs 3        # three clips at once, each in its own process; the same files as in turn
 reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of clips of one kind
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
@@ -225,7 +227,8 @@ at a fixed commit, checked against its SHA-256 and kept in your cache folder
 (`~/Library/Caches/reelreader` on a Mac, `~/.cache/reelreader` elsewhere, or
 `REELREADER_CACHE`). Offline, point `REELREADER_FACE_MODEL` at a copy; `--no-faces` skips the
 read. It finds that a face is there and how big, never whose, and keeps nothing of it. A shot
-with no face reads "wide, or no one in it". Where YuNet finds no face, a second small model
+with no face has no size: it reads "no face" and is left out of the close, medium and wide
+shares. A frame wider than 16:9 is sized as it plays, letterboxed on a 16:9 screen. Where YuNet finds no face, a second small model
 (Ultra-Light-Fast-Generic-Face-Detector, MIT licence, 1.6 MB, fetched and checked the same way;
 offline, `REELREADER_PROFILE_MODEL`) looks for a face turned away, in profile; a find counts
 only when its shot holds a person and a face is beside it a moment before or after, and the faces
@@ -251,6 +254,7 @@ second on four cores (a third of PyTorch's speed), so it is off unless asked for
 on with the rules' cuts and says so. On old tape, where a switch between feeds leaves a few frames of torn
 picture and the network fires on the tear and again on the settle, the two are folded into one cut,
 and a tear that returns to the same picture is no cut at all (weights `transnet.dropout`).
+To keep it on, put `"cuts": "transnet"` in your config; `--cuts own` turns it off for one run.
 
 **Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
 `faces` line and design.json's `scale.faces` give how much of the running time a face is on
@@ -286,7 +290,8 @@ liquid light shows (overhead projections of oils, inks and water on glass): a ph
 the fluid's own flow, technique guesses, and a seven-canon report card. reelreader reads a clip
 as liquid only when it shows one (one take, motion of its own rather than a camera move,
 coloured light on a dark ground); the summary's **Read as** line says which it chose and the
-numbers that chose it. `--liquid` or `--general` decides instead.
+numbers that chose it. `--liquid` or `--general` decides instead, and so does `"mode": "liquid"`
+in a `<clip>.info.json` beside the file, for one clip of a folder.
 
 ## The judging skill
 
@@ -316,6 +321,8 @@ FILE`, or `$REELREADER_CONFIG`):
 | `settingsMap` | a module turning `--vs` gaps into your app's settings ("Settings to try") | no such section |
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
+| `faults` | your own words for faults in rating notes, by fault: `{ "freezes": ["einfrieren"] }`, or a new fault of your own | the English list |
+| `cuts` | `own` (reelreader's rules) or `transnet` (TransNet V2, above), used only from a config named with `--config` or `$REELREADER_CONFIG` | `own` |
 | `weights` | your own numbers for any read's weights and thresholds (the card's bands, cut bars, voice gates...), used only from a config named with `--config` or `$REELREADER_CONFIG`; `reelreader weights` prints every default, [docs/weights.md](docs/weights.md) lists them | the defaults in the code |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).

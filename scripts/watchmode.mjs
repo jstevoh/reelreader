@@ -24,7 +24,9 @@
  * What a liquid light show looks like in these numbers, three cues:
  *
  *   1. One take: at most 2 hard cuts a minute (dissolves do not count; the
- *      Joshua Light Show's Liquid Loops film dissolves between loops).
+ *      Joshua Light Show's Liquid Loops film dissolves between loops), or up
+ *      to 4, a show's splices, where the other two hold on a dark ground
+ *      (47p-3b).
  *   2. The motion is the picture's own: the whole-field fit explains under
  *      half of it (a pan or a zoom moves the whole picture as one) and the
  *      picture's own flow is at least 0.3% of the width a second (a still
@@ -111,9 +113,21 @@
  * colourful, dark-ground footage with its own motion (a night street with
  * neon on a tripod, a VJ loop, a fish tank). Those read liquid. The summary
  * says why, and `--general` reads them as general.
+ *
+ * A fourth cue was tried for them, rigid motion (47p-3c, 2026-12-22), and not
+ * shipped. The share of neighbouring moving blocks that go exactly the same way
+ * reads 0.88 on a made street (textured cars on a still ground), 0.79 on a
+ * made fish tank, 0.02 to 0.25 on seven takes of the app's liquid; but beads
+ * of oil drifting on black, the commonest light show there is, are solid
+ * pieces too and read 0.59, and a turning and zooming loop reads 0.00. The
+ * share of places that never move separates the first two (0.68 and 0.51,
+ * liquid 0 to 0.16, the beads 0) and says nothing of the loop. It is printed as
+ * a warning, not used as a cue: ten of the thirteen real shows could not be
+ * fetched to hold it against, and a show filmed with its room in the frame would
+ * fail it.
  */
 
-import { scanTechniques } from './watchphysics.mjs';
+import { scanTechniques, turnWords, turnSubject, turnedBy } from './watchphysics.mjs';
 import { defineWeights } from './watchweights.mjs';
 
 /**
@@ -123,7 +137,7 @@ import { defineWeights } from './watchweights.mjs';
  * exported names are the defaults, the package's API.
  */
 export const modeWeights = defineWeights('mode', {
-  maxCutsPerMin: 2, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, minFilledColourfulness: 68, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5,
+  maxCutsPerMin: 2, maxSplicesPerMin: 4, spliceSec: 40, maxWholeShare: 0.5, minOwnFlow: 0.3, minNearBlack: 0.1, minColourfulness: 30, minFilledColourfulness: 68, pageCovers: 1, maxFaceShare: 0.25, maxTextShare: 0.5, stillScene: 0.45,
 }, 'liquid or general: the three cues from the footage (watchmode.mjs)');
 const MD = modeWeights.defaults;
 export const MAX_CUTS_PER_MIN = MD.maxCutsPerMin;
@@ -134,6 +148,27 @@ export const MIN_COLOURFULNESS = MD.minColourfulness;
 export const MIN_FILLED_COLOURFULNESS = MD.minFilledColourfulness;
 /** The technique families in a page that say liquid (not "heat", "milk" or "bubbles": a cooking video). */
 export const LIQUID_FAMILIES = ['liquid light rig', 'oils and water', 'dyes and inks', 'magnetism'];
+
+/**
+ * What the clip's own sidecar says it is: `"mode": "liquid"` or `"general"` in
+ * the `<clip>.info.json` beside it (the file yt-dlp writes for a page, which
+ * has no `mode` of its own), or null.
+ *
+ * Why (PLAN 47p-3b). The cues read the footage, and a fault can knock one out:
+ * a take that drains to black has no coloured light, one that freezes for most
+ * of its length no motion, and an edited film of a show is not one take. A
+ * program that records its own takes knows what they are. `--liquid` says so for
+ * one run and the config's `mode` for every clip; in a folder of both kinds,
+ * or in a compare of our take against a street film, only a word that travels with
+ * the clip can. A flag still wins over it. Any other word is an error rather
+ * than nothing: a typo that fell back to the footage would look like an answer.
+ */
+export function sidecarMode(info) {
+  const m = info?.mode;
+  if (m == null || m === '' || m === 'auto') return null;
+  if (m !== 'liquid' && m !== 'general') throw new Error(`the clip's info.json: mode is ${JSON.stringify(m)}, not "liquid", "general" or "auto"`);
+  return m;
+}
 
 const num = x => (x != null && Number.isFinite(x) ? x : null);
 const f = (x, d = 1) => (x == null ? '–' : x.toFixed(d));
@@ -153,13 +188,25 @@ export function liquidCues(m) {
   // shows on ChromaGlass's card sit under 10% near black, and nothing else in
   // the colour of a frame told them from Big Buck Bunny (see the header).
   const oneTake = cuts != null && cuts <= MAX_CUTS_PER_MIN;
+  const ownOk = whole != null && own != null && whole < MAX_WHOLE_SHARE && own >= MIN_OWN_FLOW;
   const onDark = black != null && colour != null && black >= MIN_NEAR_BLACK && colour >= MIN_COLOURFULNESS;
   const filled = !onDark && oneTake && black != null && colour != null && colour >= MIN_FILLED_COLOURFULNESS;
+  // A film of a show is spliced now and then (PLAN 47p-3b): the Fillmore film
+  // has 3.7 hard cuts a minute, a minute of the 1969 loops 3. Both pass the
+  // other two cues well, the light by its dark ground, so up to
+  // `maxSplicesPerMin` cuts are splices where those two hold. Not where the
+  // light passed by filling the frame: that way in rests on the one take.
+  // And only over `spliceSec` or more: one cut in a 20 s clip is three a
+  // minute by arithmetic, and says as little. Of 115 everyday clips of that
+  // length three held one cut and both other cues (a computer animation of
+  // beads, a fighting game, a phone selfie), and the first read liquid.
+  const seconds = num(m.seconds);
+  const spliced = cuts != null && !oneTake && (seconds == null || seconds >= modeWeights().spliceSec) && cuts <= modeWeights().maxSplicesPerMin && ownOk && onDark;
   return [
-    { key: 'take', ok: cuts != null && cuts <= MAX_CUTS_PER_MIN,
-      yes: `one take (${f(cuts)} hard cuts a minute)`,
+    { key: 'take', ok: oneTake || spliced,
+      yes: spliced ? `nearly one take (${f(cuts)} hard cuts a minute, few enough for a show's splices)` : `one take (${f(cuts)} hard cuts a minute)`,
       no: cuts == null ? 'no cut count' : `${f(cuts)} hard cuts a minute (a show is one take, at most ${MAX_CUTS_PER_MIN})` },
-    { key: 'own', ok: whole != null && own != null && whole < MAX_WHOLE_SHARE && own >= MIN_OWN_FLOW,
+    { key: 'own', ok: ownOk,
       yes: `the motion the picture's own (whole-field ${pct(whole)}, own flow ${f(own, 2)}% of the width a second)`,
       no: whole == null || own == null ? 'no flow read'
         : whole >= MAX_WHOLE_SHARE ? `the whole picture moving as one (${pct(whole)} of the motion: a camera pan, zoom or roll)`
@@ -229,28 +276,43 @@ export function readMode({ forced = null, how = null, m = {}, info = null } = {}
   else { liquid = false; by = 'footage'; }
   const yes = cues.filter(c => c.ok).map(c => c.yes), no = cues.filter(c => !c.ok).map(c => c.no);
   const pageText = page.length ? `the page says ${page.slice(0, 4).map(w => `"${w}"`).join(', ')}` : '';
+  // Rigid things moving on a standing scene (PLAN 47p-3c): said, not decided.
+  // A street on a tripod and a fish tank pass every cue, and what tells them
+  // from a plate is that most of the frame never moves (a made street 68% of
+  // what can be followed, a made tank 51%; six takes of the app's liquid and
+  // the good take 0 to 16%). But a real show filmed from the back of a room
+  // has the room in it, and none of those films could be read from here, so
+  // this warns and leaves the read alone.
+  const still = num(m.still), scene = still != null && still >= modeWeights().stillScene;
+  const sceneText = scene ? ` Look before trusting that: ${pct(still)} of what can be followed in the frame never moves, which is how things moving in front of a fixed camera read (a street at night, a fish tank); a show filmed with the room round it reads so too.` : '';
   let line;
   if (by !== 'footage' && by !== 'page') {
     line = liquid
       ? `Read as liquid footage, as asked (${by}). The footage itself: ${[...yes, ...no].join('; ')}.`
       : `Read as general footage, as asked (${by}): no physics read, report card, technique guesses or liquid words.`;
   } else if (liquid) {
-    line = `Read as liquid footage: ${[...(by === 'page' ? [pageText] : []), ...yes].join('; ')}${no.length ? `; though ${no.join('; ')}` : ''}. \`--general\` reads it as general footage.`;
+    line = `Read as liquid footage: ${[...(by === 'page' ? [pageText] : []), ...yes].join('; ')}${no.length ? `; though ${no.join('; ')}` : ''}. \`--general\` reads it as general footage.${sceneText}`;
   } else if (vetoed) {
     line = `Read as general footage, not a liquid light show: ${peopleText}${yes.length ? `, though ${yes.join('; ')}` : ''}${no.length ? `; ${no.join('; ')}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   } else {
     line = `Read as general footage, not a liquid light show: ${no.join('; ')}${pageText ? `, though ${pageText}` : ''}. So no physics read, report card, technique guesses or liquid words; \`--liquid\` reads it as liquid footage.`;
   }
-  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, ...(faces != null ? { faces: Math.round(faces * 100) / 100 } : {}), ...(text != null ? { text: Math.round(text * 100) / 100 } : {}), line };
+  return { liquid, how: by, cues: cues.map(c => ({ key: c.key, ok: c.ok })), page, ...(faces != null ? { faces: Math.round(faces * 100) / 100 } : {}), ...(text != null ? { text: Math.round(text * 100) / 100 } : {}), ...(scene ? { stillScene: Math.round(still * 100) / 100 } : {}), line };
 }
 
 /** The cue numbers from watch()'s reads. */
 export function cueNumbers({ rows, cuts, span, shape, design, physics }) {
   const hard = (cuts ?? []).filter(k => !rows?.[k]?.dissolve).length;
   return {
+    seconds: num(span),
     cutsPerMin: span > 0 ? hard / Math.max(1 / 60, span / 60) : null,
-    wholeShare: physics?.tooShort ? null : num(physics?.wholeShare),
+    // A rigid turn the turn read found and took out (watchphysics.mjs) is a
+    // dish turned or a roll, and would be all of the whole-field share: the
+    // good take turned once every 8 s went from 21% to 99% and read general.
+    // What is asked here is what is left when the turn is out.
+    wholeShare: physics?.tooShort ? null : num(physics?.wholeShareLessTurn ?? physics?.wholeShare),
     own: physics?.tooShort ? null : num(physics?.own?.med),
+    still: physics?.tooShort ? null : num(physics?.stillShare),
     black: num(shape?.black?.mean),
     colourfulness: num(design?.colourfulness?.med),
   };
@@ -273,7 +335,10 @@ export function generalMotionLines(p) {
     lines.push(`- **on-screen speed**: median ${f(speed, 1)}, 90th ${f(num(p.speed?.p90), 1)}: ${band(speed, [[0.5, 'nearly still'], [2, 'slow'], [6, 'moderate'], [15, 'quick'], [Infinity, 'fast']])}`);
     lines.push(`- **the whole picture moving** (a camera pan, tilt, zoom or roll): ${pct(whole)} of the motion${cam != null ? `, a straight pan ${pct(cam)}` : ''}: ${band(whole, [[0.25, 'mostly things moving in a still frame'], [0.5, 'part camera, part things moving'], [Infinity, 'mostly the camera moving']])}`);
     const period = curl && Math.abs(curl) > 0.01 ? (4 * Math.PI) / Math.abs(curl) : null;
-    lines.push(`- **roll**: ${period != null && period < 120 ? `the picture turns ${curl < 0 ? 'anticlockwise' : 'clockwise'}, about once in ${f(period, 0)} s (a camera roll, or something turning)` : 'no steady turn'}`);
+    // The turn read's own words where it named one (R-22): the curl is one median
+    // over the clip, and a turn that is turned back has none.
+    if (p.turns) lines.push(`- **roll**: ${turnSubject(p)} ${turnWords(p)} (${turnedBy(p)})`);
+    else lines.push(`- **roll**: ${period != null && period < 120 ? `the picture turns ${curl < 0 ? 'anticlockwise' : 'clockwise'}, about once in ${f(period, 0)} s (a camera roll, or something turning)` : 'no steady turn'}`);
     lines.push(`- **zoom**: ${dv == null ? '–' : dv > 0.02 ? `opening outwards (${f(dv, 3)}/s: a zoom in, a push in, or things coming closer)` : dv < -0.02 ? `drawing in (${f(dv, 3)}/s: a zoom out, a pull back, or things moving away)` : 'none steady'}`);
     lines.push(`- **drift**: ${vert == null || Math.abs(vert) < 0.3 ? 'no steady drift up or down' : `${vert > 0 ? 'down' : 'up'} ${f(Math.abs(vert), 1)}% of the width a second (a tilt, or things falling or rising)`}`);
   } else {

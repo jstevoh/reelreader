@@ -10,6 +10,10 @@
  *       fast look to a slow one is no repeat; a still picture has nothing
  *       judged; uneven timestamps are counted, and a 50 ms hole in them is a
  *       gap of 3 frames.
+ *       One frame missing from the file and its clock, the motion kept to
+ *       time, is one gap and no skip (R-195), and a skip on top of a gap is
+ *       still found; a long first interval is the recorder starting, except
+ *       in a span that begins part way in (R-196).
  *   (b) end to end on 6 s clips at 60 fps made here and encoded with x264
  *       (and VP9 where the ffmpeg has libvpx-vp9), each with its known hitch:
  *         smooth     none;
@@ -27,6 +31,8 @@
  *         slow       the smooth film at 0.15 the speed, where x264 updates
  *                    the picture in uneven pieces: nothing judged, no hitch
  *                    (the line says the picture barely moves);
+ *         slowhold   the slow film held for 12 frames: one hold of 200 ms;
+ *                    held for 6, or easing to rest and off again: none;
  *         vp9 dup    the dup clip through libvpx: one stutter at 2.00 s.
  *   (c) watchVideo on the dup clip: design.json carries `cadence` with the
  *       stutter, and summary.md its "frame cadence" line; --no-cadence
@@ -95,6 +101,23 @@ const gt = times.map(t => (t >= 4 ? t + 0.05 : t));
 c = read(seq, { times: gt });
 check('(a) a 50 ms hole in the timestamps is one gap of 3 frames at 3.98 s', one(c, 'gap', 3.983) && c.hitches[0].frames === 3 && Math.abs(c.hitches[0].ms - 50) < 1, show(c));
 
+// R-195: a refresh the renderer missed: one frame is not in the file, the clock
+// says so, and the next frame carries two frames' motion. Read before as a gap
+// at 3.000 s and a skip at 3.033 s.
+const lost = seq.filter(i => i !== 181);
+c = cadenceFromFrames({ times: lost.map(i => i / FPS), frames: lost.map(i => small(i)) });
+check('(a) one frame missing from the clock, its motion kept to time, is one gap and no skip', one(c, 'gap', 3.0) && c.skips === 0, show(c));
+c = cadenceFromFrames({ times: lost.map(i => i / FPS), frames: lost.map(i => small(i > 181 ? i + 2 : i)) });
+check('(a) the same hole with the content two frames further on still has its skip, of those two frames', c.gaps === 1 && c.skips === 1 && Math.abs(c.hitches.find(h => h.kind === 'skip').ms - 33) < 8, show(c));
+// R-196: the recorder's start. The first interval of a file, not of a span.
+const late = times.map((t, k) => (k ? t + 0.05 : t));
+c = read(seq, { times: late });
+check('(a) a long first interval is the recorder starting, said and not counted', c.hitchCount === 0 && c.gaps === 0 && Math.abs(c.startGapMs - 50) < 1 && /recorder starting, not counted/.test(cadenceLines(c)[0]), `${c.startGapMs}; ${show(c)}`);
+c = cadenceFromFrames({ times: late, frames: seq.map(i => small(i)), from: 10 });
+check('(a) the same in a span that starts 10 s in is a gap', one(c, 'gap', 10) && c.startGapMs === null, show(c));
+c = read(seq, { times: times.map((t, k) => (k > 1 ? t + 0.05 : t)) });
+check('(a) a long second interval is a gap', one(c, 'gap', 0.017) && c.startGapMs === null, show(c));
+
 // ─── (b) made clips through codecs ──────────────────────────────────────────
 const ff = findFfmpeg();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-cadence-'));
@@ -143,6 +166,16 @@ c = await readFile(make('gap.mkv', seq, { vf: "setpts='if(gte(N,240),PTS+3/60/TB
 check('(b) gap: one gap of 3 frames at about 3.98 s', one(c, 'gap', 3.983) && c.hitches[0].frames === 3, show(c));
 c = await readFile(make('slow.mp4', seq, { speed: 0.15 }));
 check('(b) slow: nothing judged, no hitch, and the line says why', c.hitchCount === 0 && c.movingShare < 0.2 && /barely moves/.test(cadenceLines(c)[0]), `${show(c)}; ${cadenceLines(c)[0]}`);
+// R-167 (b): a slow picture that stops for a fifth of a second and goes on.
+// Nothing was read here before; 12 frames is found, 6 is under what the codec's
+// own unevenness allows, and a picture that eases to rest and off again is not
+// a hold.
+c = await readFile(make('slowhold.mp4', seq.map(i => (i >= 180 && i < 192 ? 180 : i)), { speed: 0.15 }));
+check('(b) slow, held 12 frames: one hold at 3.0 s of about 200 ms', one(c, 'hold', 3.0, 0.04) && Math.abs(c.hitches[0].ms - 200) <= 35 && c.holds === 1, show(c));
+c = await readFile(make('slowhold6.mp4', seq.map(i => (i >= 180 && i < 186 ? 180 : i)), { speed: 0.15 }));
+check('(b) slow, held 6 frames: under the read, nothing claimed', c.hitchCount === 0, show(c));
+c = await readFile(make('slowrest.mp4', seq.map(i => { const t = i / FPS; return 60 * (t - Math.sin(Math.PI * t) / Math.PI); }), { speed: 0.15 }));
+check('(b) slow, easing to rest and off again every 2 s: a rhythm, no hold', c.holds === 0, show(c));
 const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
 if (/libvpx-vp9/.test(enc)) {
   c = await readFile(make('dup.webm', dupIdx, { codec: ['-c:v', 'libvpx-vp9', '-b:v', '4M', '-g', '120'] }));

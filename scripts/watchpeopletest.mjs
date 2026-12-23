@@ -363,11 +363,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-people-'));
     && hBehind.components.face.score === 0 && /seen from behind or turned away/.test(hBehind.components.face.why),
     `${hNoPerson.components.face.why} | ${hBehind.components.face.why}`);
 
-  // Story brief table header changes only when a shot is scaled from a body
+  // Story brief table header changes only when a shot is scaled from a body.
+  // A shot with no face also has its column marked to check by eye (R-71).
   const bFace = storyBrief({ from: 0, end: 4, hasSound: false, sections: [], shots: [{ n: 1, start: 0, end: 4, length: 4, after: 'start', scale: 'no face' }] });
   const bBody = storyBrief({ from: 0, end: 4, hasSound: false, sections: [], shots: [{ n: 1, start: 0, end: 4, length: 4, after: 'start', scale: 'medium, from a body, no face showing' }] });
   check('(c) storyBrief header says "from faces" unless a body scaled a shot',
-    bFace.includes('| scale (from faces) |') && bBody.includes('| scale (from faces or body) |'));
+    bFace.includes('| scale (from faces; check on the sheet) |') && bBody.includes('| scale (from faces or body) |'));
 }
 
 // ─── (d) model file rules ───────────────────────────────────────────────────

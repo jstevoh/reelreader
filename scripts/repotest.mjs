@@ -42,6 +42,8 @@
  *   (g) the release publishes to npm by trusted publishing: release.yml asks
  *       for an OIDC token, updates npm to 11.5.1+, publishes with provenance,
  *       and names no secret (a copy with the old token line put back fails);
+ *       and with reuse_ci it waits out a queue of any length, stops at the
+ *       first red job, and does not wait for a run that never started (R-250);
  *   (h) CI runs all of `npm test`: the parts scripts/testparts.mjs deals out
  *       hold each command of `npm test` exactly once, for any count of parts,
  *       and test.yml runs every part of its count on Linux and Windows (a
@@ -57,12 +59,13 @@ import { skillZip } from './skillzip.mjs';
 import { agentFiles } from './agentfiles.mjs';
 import { cmdLine, isMainModule } from './watchtools.mjs';
 import { commands, parts } from './testparts.mjs';
+import { ciWait } from './releasewait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tools for working on reelreader that a user never runs: kept out of the
 // package without being tests.
-export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs', 'testparts.mjs', 'macrunner.mjs'];
+export const DEV = ['skillzip.mjs', 'repotest.mjs', 'agentfiles.mjs', 'hfdataset.mjs', 'testparts.mjs', 'releasewait.mjs', 'macrunner.mjs', 'loadclock.mjs'];
 const isTest = f => /test\.mjs$/.test(f);
 
 // What no shipped text may hold. Two kinds of line are let through, both in
@@ -205,6 +208,20 @@ if (isMain) {
     check('(g) the old token line put back is caught',
       !oidcOnly(releaseYml.replace('        run: |\n          npm install', '        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n        run: |\n          npm install')));
 
+    // (g) The wait on main's own CI run, GitHub played by a list of answers a
+    // half minute apart, so hours pass in no time.
+    {
+      const play = async at => { let t = 0; const r = await ciWait({ repo: 'o/r', sha: 'abc', now: () => t, sleep: async ms => { t += ms; }, api: async p => { const a = at(t / 60_000); if (a instanceof Error) throw a; return /\/jobs/.test(p) ? { jobs: a.jobs ?? [] } : { workflow_runs: a.status ? [{ id: 1, html_url: 'u', ...a }] : [] }; } }); return { ...r, min: t / 60_000 }; };
+      const done = conclusion => ({ status: 'completed', conclusion });
+      const long = await play(m => (m < 100 ? { status: 'queued' } : m < 130 ? { status: 'in_progress', jobs: [{ name: 'part 1', conclusion: 'success' }, { name: 'part 2', conclusion: null }] } : done('success')));
+      check('(g) reuse_ci: a run queued for 100 minutes and running for 30 is waited for (45 minutes used to be the end)', long.ok && long.min === 130, `${long.min} min: ${long.line}`);
+      const red = await play(m => (m < 20 ? { status: 'in_progress', jobs: m < 5 ? [] : [{ name: 'part 3', conclusion: 'failure' }] } : done('failure')));
+      const over = await play(() => done('cancelled'));
+      check('(g) …a failed job ends it at once, and so does a run that ended any way but well', !red.ok && red.min === 5 && /part 3/.test(red.line) && !over.ok && over.min === 0 && /cancelled/.test(over.line), `${red.min} min: ${red.line}; ${over.line}`);
+      const none = await play(() => ({})), deaf = await play(m => (m > 2 && m < 8 ? new Error('HTTP 502') : m < 60 ? { status: 'queued' } : done('success'))), lost = await play(() => ({ status: 'queued' }));
+      check('(g) …no run at all ends it in ten minutes, GitHub not answering for six does not, and a lost run ends it before the job\'s six hours do', !none.ok && none.min === 10 && deaf.ok && !lost.ok && lost.min === 300, `${none.min}, ${deaf.min}, ${lost.min} min`);
+      check('(g) …and release.yml is what runs it', /if: \$\{\{ inputs\.reuse_ci \}\}[\s\S]{0,120}run: node scripts\/releasewait\.mjs\n/.test(releaseYml) && /actions: read/.test(releaseYml));
+    }
     // (h) CI in parts runs what npm test runs, no more and no less. The
     // dealer reads npm test itself; what could still go wrong is a part
     // that loses or repeats a command, or test.yml running fewer parts than

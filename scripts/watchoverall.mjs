@@ -31,6 +31,7 @@
  */
 
 import { defineWeights } from './watchweights.mjs';
+import { turnWords, turnSubject, turnedBy } from './watchphysics.mjs';
 
 /**
  * The bars the overall read words its sentences by, adjustable through the
@@ -83,6 +84,33 @@ const ARC = {
   dips: 'eases off in the middle and comes back',
   wanders: 'rises and falls with no clear direction',
 };
+
+/**
+ * Which way a measure goes across the film: { way: 'up' | 'down', back:
+ * 'none' | 'part' | 'all', at } or null when it holds. First third against
+ * last alone called a dip a darkening (PLAN R-49: the test set's film goes
+ * from 0.68 to 0.37 at 0:13 and back to 0.54, and read "darkens"). So the way
+ * is still first third to last, by a whole step, or the middle third a step
+ * beyond both; then sixths say whether it turned: the last a step or more back
+ * from the furthest of the inner four is a return, all of it when the last
+ * sixth is within a step of the first.
+ */
+function drifts(rows, f, step) {
+  const n = rows.length, part = (k, of) => mean(rows.slice(Math.floor((k * n) / of), Math.floor(((k + 1) * n) / of)).map(f));
+  const [a, b, c] = [0, 1, 2].map(k => part(k, 3)), six = [0, 1, 2, 3, 4, 5].map(k => part(k, 6));
+  if (![a, b, c, ...six].every(Number.isFinite)) return null;
+  const way = Math.abs(c - a) >= step ? Math.sign(c - a) : b >= Math.max(a, c) + step ? 1 : b <= Math.min(a, c) - step ? -1 : 0;
+  if (!way) return null;
+  let far = 1;
+  for (let k = 2; k < 5; k++) if (way * (six[k] - six[far]) > 0) far = k;
+  const back = way * (six[far] - six[5]) < step ? 'none' : Math.abs(six[5] - six[0]) < step ? 'all' : 'part';
+  return { way: way > 0 ? 'up' : 'down', back, at: rows[Math.floor(((far + 0.5) * n) / 6)].t };
+}
+function driftWords(d, up, down) {
+  if (!d) return null;
+  const word = d.way === 'up' ? up : down;
+  return d.back === 'none' ? word : `${word} to about ${stamp(d.at)} and then comes ${d.back === 'all' ? 'back' : 'part of the way back'}`;
+}
 
 /**
  * Read the whole film's arc and character from `watchVideo`'s return object.
@@ -167,8 +195,13 @@ export function overall(read) {
       // place in them was not the moment's place in the film, and a peak at
       // 0:18 of a 50 s clip read "about halfway" (PLAN R-183).
       arc.peakOver = sm[pk] / smMed;
-      if (arc.peakOver >= O.peakOver) sentences.push(`Its strongest moment comes ${where(arc.peakShare)}, at ${stamp(arc.peakAt)}, ${times(arc.peakOver)} the usual motion.`);
-      else sentences.push('No one moment stands far above the rest.');
+      if (arc.peakOver >= O.peakOver) sentences.push(`Its motion is strongest ${where(arc.peakShare)}, at ${stamp(arc.peakAt)}, ${times(arc.peakOver)} the usual.`);
+      // Said of the motion, by name. As "its strongest moment" it stood
+      // beside the best moment (12 s of motion, colour, light and sound) and
+      // the intensity peak (cuts, motion and loudness) as if the three were
+      // one claim, and on the test set's film they are at 0:06, 0:08 to 0:20
+      // and 0:17.5 (PLAN R-49).
+      else sentences.push('No one moment moves far more than the rest.');
     }
 
     // The longest rest: a run under a third of the 90th percentile, the bar `shape()` calls calm.
@@ -192,9 +225,9 @@ export function overall(read) {
   }
   // A rigid turn (the physics read's): the whole picture turning as one
   // body is the dish or the camera, said as such (PLAN 47p-5d).
-  const turn = read?.turn;
-  if (turn && Number.isFinite(turn.period)) {
-    sentences.push(`The whole picture turns ${turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${turn.period.toFixed(1)} s: a turned dish or a rolling camera, not the picture's own motion.`);
+  const turning = turnWords(read);
+  if (turning) {
+    sentences.push(`${turnSubject(read).replace(/^./, c => c.toUpperCase())} ${turning}: ${turnedBy(read)}, not the picture's own motion.`);
   }
 
   // The light and the colour across the film: first third against last, in the diff's own steps
@@ -204,10 +237,9 @@ export function overall(read) {
     const dl = part(r => r.lum, 2) - part(r => r.lum, 0);
     const dc = part(r => r.colour, 2) - part(r => r.colour, 0);
     arc.lumTrend = dl; arc.colourTrend = dc;
-    const drift = [];
-    if (Math.abs(dl) >= O.lumDrift) drift.push(dl > 0 ? 'brightens' : 'darkens');
-    if (Math.abs(dc) >= O.colourDrift) drift.push(dc > 0 ? 'fills with more colour' : 'loses colour');
-    if (drift.length) sentences.push(`From start to end it ${joinAnd(drift)}.`);
+    arc.lumShape = drifts(rows, r => r.lum, O.lumDrift); arc.colourShape = drifts(rows, r => r.colour, O.colourDrift);
+    const drift = [driftWords(arc.lumShape, 'brightens', 'darkens'), driftWords(arc.colourShape, 'fills with more colour', 'loses colour')].filter(Boolean);
+    if (drift.length) sentences.push(`From start to end it ${drift.some(d => / then /.test(d)) ? drift.join(', and it ') : joinAnd(drift)}.`);
   }
   const reorg = read?.shape?.reorgAt;
   if (Array.isArray(reorg)) {
@@ -230,7 +262,7 @@ export function overall(read) {
   if (look.length) sentences.push(`The look: ${joinAnd(look)}.`);
 
   const steadyNote = sentences.length
-    ? ['', "The swells, rests and peak come from one take and may vary from take to take; the look and the light's drift hold."] : [];
+    ? ['', "The swells, rests and peak come from one take and may vary from take to take; the light's drift holds, and most of the look's words."] : [];
   return { lines: sentences.length ? [sentences.join(' '), ...steadyNote] : ['Too short or too still to read an arc.'], arc };
 }
 
@@ -253,9 +285,9 @@ export function compareOverall(before, after, { effortNearEdge = false } = {}) {
   else if (!b.effort && a.effort) out.push(`After, the motion reads as a clear ${a.effort}.`);
   else if (b.effort && !a.effort) out.push(`After, the motion no longer reads as a clear ${b.effort}.`);
   const strong = x => x.peakOver != null && x.peakOver >= O.peakOver;
-  if (strong(b) && strong(a) && Math.abs(a.peakShare - b.peakShare) >= O.peakMoved) out.push(`The strongest moment moved from ${where(b.peakShare)} to ${where(a.peakShare)}.`);
-  else if (strong(b) && !strong(a)) out.push('After, no one moment stands far above the rest.');
-  else if (!strong(b) && strong(a)) out.push(`After, one moment stands out, ${where(a.peakShare)}.`);
+  if (strong(b) && strong(a) && Math.abs(a.peakShare - b.peakShare) >= O.peakMoved) out.push(`The strongest motion moved from ${where(b.peakShare)} to ${where(a.peakShare)}.`);
+  else if (strong(b) && !strong(a)) out.push('After, no one moment moves far more than the rest.');
+  else if (!strong(b) && strong(a)) out.push(`After, one moment moves far more than the rest, ${where(a.peakShare)}.`);
   if (b.surge != null && a.surge != null && (b.surge > O.surges) !== (a.surge > O.surges)) out.push(a.surge > O.surges ? 'After, it moves in surges.' : 'After, it moves more evenly.');
   if (b.sync != null && a.sync != null && Math.abs(a.sync - b.sync) >= O.syncMoved) out.push(a.sync > b.sync ? 'After, the motion goes more with the music.' : 'After, the motion goes less with the music.');
   return out;

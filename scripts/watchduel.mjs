@@ -846,6 +846,9 @@ document.querySelectorAll('[data-why]').forEach(function(b){b.onclick=function()
 // Kept a moment after the typing stops, and at once on leaving the box, so that Next never loses the last words.
 var noteWait=0;function noteKeep(){clearTimeout(noteWait);if(at>=P.length)return;var d=cur(),t=$('note').value.trim();if((d.why||[])[0]!=='other'||t===(d.note||''))return;if(t)d.note=t;else delete d.note;keep()}
 $('note').oninput=function(){clearTimeout(noteWait);noteWait=setTimeout(noteKeep,700)};$('note').onchange=noteKeep;$('note').onblur=noteKeep;$('note').onkeydown=function(e){if(e.key==='Enter')$('note').blur()};
+// While the words are being typed a press on a button keeps the focus there: on an iPhone the tap would
+// otherwise only close the keyboard, and the pick be lost (R-21; the same line is in watchrate.mjs).
+document.addEventListener('pointerdown',function(e){if(document.activeElement===$('note')&&e.target.closest('button'))e.preventDefault()});
 $('next').onclick=function(){noteKeep();$('note').blur();show(at+1)};$('back').onclick=function(){noteKeep();$('note').blur();show(at-1)};$('again').onclick=function(){show(0)};
 $('save').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(file(),null,1)+'\n'],{type:'application/json'}));a.download='picks.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)};
 Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[]).forEach(function(d){if(P.some(function(p){return p.pair===d.pair&&p.a===d.a&&p.b===d.b}))picks[d.pair]=JSON.parse(JSON.stringify(d))});

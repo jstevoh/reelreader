@@ -14,7 +14,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order: R-86 a freeze across a key frame, ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
+The top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -92,12 +92,14 @@ misreads on liquid footage. In order within each group, groups in order.
 ### Cuts, freezes and focus: misses with a known answer
 
 - **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-124, R-125 and R-126 below.
-- **R-124 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
-  a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
-  ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
-  second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
-  the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
-  the module's memory, are the next steps if it is too slow.
+- **R-124 TransNet V2 on by config, and speed on the Mac.** The config half shipped (2026-12-23):
+  `"cuts": "transnet"` in a config named with `--config` or `$REELREADER_CONFIG` keeps it on,
+  `--cuts own` is over it, a config only found in the folder is told of and not obeyed (as
+  `weights`), any other word is an error; and a batch, which dropped `--cuts` without a word,
+  passes it on (watchconfigtest (c)). Left: its speed was measured only on four cloud cores (about
+  26 frames a second with decoding, a third of the PyTorch port's); time it on the owner's Mac and
+  say so in the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's
+  input in the module's memory, are the next steps if it is too slow.
 - **R-126 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
   one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
@@ -107,16 +109,14 @@ misreads on liquid footage. In order within each group, groups in order.
   better reader where it is asked for. Still open: `bykind.mjs` in R-78's shared scripts counts a
   dissolve that starts 0.1 s after a hard cut as found by the cut's detection, so its per-kind
   counts add to one more than the total.
-- **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
-  held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
-  no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
-  against a still bar of 0.005, so the stillness splits into 2.6 to 4.0 s and 4.1 to 5.5 s, each
-  under the 2 s a freeze needs. Every freeze of 2 s or more in footage with a 2 s group of pictures
-  holds a key frame. `freezes()` already bridges such a blip (`blipSeconds`, measured on
-  ChromaGlass's recorder) but only when asked; a general read should bridge one sample whose
-  change is under a key frame's re-send, when the picture is still again straight after (on a
-  soft texture the re-send was under the bar and the freeze read 2.6 to 5.5 s). Check: the reel's
-  `freeze` (open; take that off when this ships).
+- ~~**R-86**~~ shipped (2026-12-22): a freeze across a key frame. The reel's `freeze`: before none,
+  after 2.6 to 5.5 s (made at 2.5 to 5.5). A key frame sends the whole held picture again: one
+  sample, 0.04 to 1.20% on average over five real clips and the reel held at CRF 18 to 36, so no bar
+  on the average holds it (over 0.3 on five of the six at CRF 30: 5 s holds read as two of 2 s).
+  What a re-send does not do is move any part of the picture: the most a 16 by 9 cell shifted was
+  1.8 grey levels, against 4.1 and 86 for real one-sample changes on a phone screen and in a game.
+  `freezes()` carries one such sample (a row's `moved`, `freeze.read.resendMoved` 2). No new freeze
+  on 15 real clips.
 - ~~**R-85**~~ shipped (this PR): focus pulls and racks (`scripts/watchfocus.mjs`). The re-blur ratio
   is taken on every sample, across and down, on an 8×6 grid, and read inside each shot. The reel's
   `focus-pull` passes and is no longer marked open. On eight picture sets kept back from the build
@@ -142,19 +142,25 @@ misreads on liquid footage. In order within each group, groups in order.
   agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
   P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
   alarms can be counted.
-- **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
-  worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
-  from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
-  Below a loudness floor the summary should say "no sound" once and leave out motion-against-sound,
-  the beat and the opening's loudness. Check: a made clip with a silent track: the known-answer
-  reel's `silent` (a pan with a track of digital silence) prints "motion vs loudness by window"
-  (open in `watchknowntest.mjs`; take that off when this ships).
-- **R-23** a freeze inside the design read: the held frame is counted once a sample, so a long
-  freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
-  design read as the flow does, or say the look is the moving picture's.
-- **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
-  that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
-  as the median or as none. A rate per shot would name them; no test clip has one yet.
+- ~~**R-73**~~ shipped (2026-12-22): a silent track is no sound. With under 0.5 s in all over -50 dB
+  (`audio.heardDb`, `heardSec`; time, not the median, so one spoken line in a quiet film is still a
+  sound) the track is dropped before any read, and the summary says "no sound; the track is silent"
+  with its level. The reel's `silent`: before a hook marked 0 for sound (60 of 100), "motion vs
+  loudness by window", "no steady beat found in the sound", "silent 100%" and a loudness of -70 LUFS
+  to fix on every platform; after, none of them. A made film of hiss at -64 dB the same. Also: a
+  track too even to compare with the motion said "no audio track"; it now gives its level.
+- ~~**R-23**~~ shipped (2026-12-22): a held picture weighs once in the design read (its first sample
+  stays, the rest of the freeze is left out, as the flow does). A clip half orange and half blue whose
+  orange is held for 6 s more: before 80% orange to red over 100 samples, after 51% over 41. A clip
+  still from start to end keeps every sample.
+- ~~**R-22**~~ shipped (2026-12-22): the turn is read as it goes (`readTurns`, `physics.turns`):
+  a part per run of one sense inside a shot, with its rate, its ends, speeding up or slowing
+  down, and "then stops" or "then turns back" only where that was seen. The good take turned by
+  a known angle eight ways: turned there and back read no turn and own flow 10.9% of the width a
+  second, now both parts (45 and -44 degrees a second, 5.8 s) and 2.0; stopping, 5.7 to 1.8;
+  speeding up from 11 to 80 degrees read one turn in 6.2 s, now 25 to 71. Unturned it is 1.4. Of 189
+  everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
+  with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
 ### Ratings, refit and calibration
 
@@ -290,9 +296,9 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-272** a longer sit. A duel is 20 s from the middle, so a film's build, its return and
   whether it can hold a room are not asked. A second page: two minutes each, one question ("when
   would you have looked away?"), fed by the slow-change read when it lands.
-- **R-273** the duel page has no browser check in CI (as R-25): by hand in Chromium at phone
-  width and landscape, 2026-12-22 (a pick locked until both played, kept over a reload, saved,
-  scored).
+- ~~**R-273**~~ shipped (2026-12-22) with R-25: watchpagetest.mjs drives duels.html in Chrome at
+  phone width by touch (a pick locked until both clips played, a dragged bar not counted, kept over
+  a reload, the saved file's shape). Landscape is still by hand only.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
@@ -414,24 +420,30 @@ misreads on liquid footage. In order within each group, groups in order.
   noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
   hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
   (T-3) marks over 4,543 clips before any fit leans on them.
+  Banding tried and failed, 2026-12-22: the share of a still in staircases (three or more flat runs
+  of 6 px up, joined by steps of 2 to 8 levels the same way). Made ramps posterised to steps of 4 and 6
+  levels read 100%, a clean ramp and a hard-edged graphic 0%, but so did a posterised ramp under
+  3 levels of grain; and on 117 YouTube-UGC clips the highest were an ordinary chalkboard lecture (8.1%)
+  and a filmed game's dark surround (8.4%), with a plain web page at 2.0%, none visibly banded. It
+  needs real clips marked as banded to set a bar on.
   Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
   with no bin); it reads grey now.
-- **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
-  on iOS: the first tap only blurs the textarea. In the score buttons' `pointerdown`, call
-  `preventDefault()` when `document.activeElement` is a TEXTAREA, so focus stays and the tap
-  lands (the fix the owner's ratings page needed, 2026-11-28). Hold it in a phone-width
-  Chromium with touch.
-- **R-25** the rating page's script is checked here only through its text and by hand in a
-  browser (2026-11-28, Chromium: a prior entry's `group` and `source` saved back out). A browser
-  check like ChromaGlass's `ratepagetest` would hold it, where CI has a browser.
+- ~~**R-21**~~ shipped (2026-12-22): while a text box has the focus, a press on any control of
+  rate.html keeps it there (`preventDefault` on `pointerdown`), so the tap lands. Chromium by touch
+  never lost the tap itself (mark saved with the fault in), so watchpagetest.mjs stands the phone
+  in: a click whose own tap took the focus out of a text box is swallowed. With that, the mark, a
+  canon's mark and Pin were lost before and land after; a tap on no control still closes the
+  keyboard. The duel page's own-words box had the same fault (a pick lost) and the same fix. Not
+  yet seen on a real iPhone.
+- ~~**R-25**~~ shipped (2026-12-22): `scripts/watchpagetest.mjs`, 21 checks on rate.html and
+  duels.html in the machine's own Chrome over `--remote-debugging-pipe`, so no dependency and Node
+  20 too. No browser: SKIPPED, and SKIP (not ok) in testparts' list; on Linux CI that is a failure.
 
 ### Shots and story misreads
 
-- **R-159** the report page leaves out the platform-fit read. On the omnibrains.org Apollo 11
-  sample (0.3.5, 2026-12-06) the terminal summary has a full "Platform fit" section (4 things to
-  fix for Shorts, 3 for TikTok, 4 for Reels, 2 for YouTube) and design.json has `platform`, but
-  report.html has no such section and no word of it (grep for "Shorts" or "TikTok": 0 hits).
-  A person reading the page never sees it. It needs a report section with a source label (R-79).
+- ~~**R-159**~~ shipped (2026-12-22): report.html has a "Platform fit" section after the read (each
+  platform, what fails and why, what passes), with its source label. Before, 0 mentions of Shorts or
+  TikTok on the page. Checked at 1280 and 390 px: nothing overflows (watchreporttest (f), (i)).
 - ~~**R-160**~~ shipped (this PR): people seen from behind read as "no one in it"
   (`scripts/watchpeople.mjs`). A body detector (NanoDet, Apache 2.0) runs on the frames with no
   face. On eight clips kept back from the build: people found in 4 of 4 with people (0 of 4
@@ -476,15 +488,18 @@ misreads on liquid footage. In order within each group, groups in order.
   in `.scroll`, its two sentence columns wrap (`td.prose`): 1034 px at 1280. watchreporttest (j)
   fails any section table outside a scrolling box.
 
-- **R-46** shot scale counts a shot with no face found as wide. On the testset's
-  `general-film.mp4` (a CG cartoon, 0.2.2) it reads 1 close and 7 wide shots (close 26%, wide
-  74%), roughly the reverse of the clip: shot 2 (0:00.7, a medium close-up, face plain) reads "no
-  face", shot 6 (0:13.5, an extreme close-up behind flowers) and shot 7 (0:15.6, a top-down
-  medium) read wide. YuNet misses most cartoon faces. A shot with no face should be "unknown" and
-  left out of the close/medium/wide shares (R-20's learned scale model would then fill it).
-- **R-47** a shot that moves from wide to close is graded by its closest frame for all its
-  length: shot 3 opens wide (the character small by a tree) and ends close, reads "close-up" and
-  gives 26% of the running time to close. Grade by the time at each scale within the shot.
+- ~~**R-46**~~ shipped (2026-12-22): a shot with no face found is unknown, not wide. It is counted apart
+  (`counts.unknown`, `coarse: 'unknown'`) and left out of the close, medium and wide shares, which are
+  now of the time a face could be sized; `unknownShare` is the rest. The test set's `general-film.mp4`
+  (a cartoon the detector mostly misses): before "1 medium shot, 7 wide shots (medium 20%, wide 80%)",
+  after "1 medium shot", 7 with no size. The hook reads the opening's faces, not shot sizes, and the
+  batch and compare reads do not use them. R-20's learned scale model would size the unknown ones.
+- ~~**R-47**~~ shipped (2026-12-22): the running time at each size is counted by the frames looked at, not
+  given whole to the shot's one size, and a shot that ends at another size than it began says so ("shot
+  1 goes from full to close-up", in the summary, the story brief and the report). A made 8 s push in from
+  a face 8.5% of the height to 45% in its last two seconds: before wide 100%, after wide 75%, medium 13%,
+  close 13%. A face that hovers at a line (34 to 36%) is not a move. Frames before any face is found are
+  unknown, not the size that follows.
 - ~~**R-48**~~ and ~~**R-174**~~ shipped (this PR): each shot's motion now has a source (`camera`,
   `subject`, `screen`, `graphics` or `unsure`) and a trust (`scripts/watchcamera.mjs`). A fit that
   holds on one moving region while the frame's border is still or goes its own way is "subject
@@ -497,14 +512,15 @@ misreads on liquid footage. In order within each group, groups in order.
   - **R-349** a game with no panels on screen still reads as a camera, and the clips R-174 was
     written from were not at hand to try again.
   - **R-350** only one phone recording was tried, and the build saw it.
-- **R-49** the Overall contradicts itself on the same clip: "strongest at 0:06, about a third of
-  the way in", while the best moment is 0:08 to 0:20 (frame 0:17.9) and the intensity peak
-  0:17.5. "Rests longest at 0:09, for 4 s" runs across the 0:11.3 cut. "From start to end it
-  darkens" for a brightness of 0.68, 0.31 in the middle, 0.64 at the end (a dip, not a darkening).
-- **R-71 the brief's evidence shows R-46 to R-48's misreads as fact**: story.md carries the
-  shot scale ("no face") and camera moves as measured; on the sample it says shot 3 is a
-  close-up and shots 6 and 7 move, which the critique had to correct by eye. Mark the measures a
-  PLAN gap flags as "check on the sheet" in the brief until those are fixed.
+- ~~**R-49**~~ shipped (2026-12-22): the Overall names the motion ("Its motion is strongest about a third of
+  the way in, at 0:06"), so it no longer reads as the best moment (12 s of motion, colour, light and
+  sound) or the intensity peak (cuts, motion and loudness), which are other measures at other times. A
+  rest already ended at a cut (R-180). The light and colour are read in sixths too: the test set's film
+  (0.68, 0.55, 0.53, 0.37, 0.41, 0.54) read "darkens", now "darkens to about 0:12 and then comes part of
+  the way back"; a one-way change still reads "darkens", a wobble under a step says nothing.
+- ~~**R-71**~~ shipped (2026-12-22): the story brief marks what a known gap still covers (`CHECK_ON_SHEET`,
+  watchstory.mjs): a shot with no size, and a camera move the camera read itself does not trust (its
+  source unsure, or trust under 0.6, R-48). A clip with neither says nothing.
 - R-9 follow-ups, found while building it: (a) whip pans: a smeared pair has no blocks to
   match and reads "not read"; a burst of unmatched pairs between two fast pans is the sign,
   for R-10. (b) Parallax would tell a dolly from a zoom and a truck from a pan (the near
@@ -564,7 +580,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   picture stands still 0:00.0 to 0:20.0: a frozen picture, the fault an audience sees first",
   while "## Footage" says "clean". A whole clip held from the first frame is a still, not a
   freeze, and the two sections must agree.
-- ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
+- ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). Left over, shipped 2026-12-22: black before a film's first title read as a frozen picture when it is not quite 0 (made at video levels 24 and 28, brightness 0.031 and 0.047: before, a freeze 0:00.0 to 0:02.4; after, none); black is now also every pixel under a tenth of full brightness (`freeze.read.blackShare`). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
 - **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker. Tried and failed for the menus, 2026-12-06: how many of a 8×6 grid's textured cells keep their pattern across the cut (Pearson's r 0.7 or more, gain-free, so a dimmed world behind a menu would keep it): the Minecraft menu's three "cuts" 0.13, 0.29, 0.00, while real cuts on a news clip with its graphics up read 0.02 to 0.55; no bar between them) game and app pictures read as edits and captions. Minecraft's inventory screen
@@ -584,13 +600,31 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
     first bar no longer has enough copies once speech covers the others.
   - **R-352** no real film dialogue with known times yet (R-122); at -10 dB two mixes in three are
     still missed, and dense noise hides a voice near its own level.
-- **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
-  tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
-  against 0.19 on a studio clip), but "## Footage" says "clean".
-- **R-180** (part shipped: a rest ends at a cut or a dissolve (made check: calm 10 to 22 s with a cut at 16 reads 6 s, not 12; spring-90s before "rests longest at 0:24, for 14 s" across the 0:24.3 dissolve, after 0:25 for 13 s). Open: the best moment and its frame in dark fog, not reproduced without TransNet's cuts) the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
-  near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
-  (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
-  23 s" runs across real cuts at 0:17 and 0:31.
+- ~~**R-179**~~ shipped (2026-12-22, the flicker earlier: `quality.flickerFault`, TelevisionClip_720P-3f4c 29.6,
+  the most of 16 others 9.3): "clean" footage with visible faults. The dashed tape lines are now
+  read (`dropoutRead`, `quality.tapeLines`): short horizontal lines in one frame and in neither
+  neighbour. TelevisionClip_720P-3f4c 648 a megapixel (40 down the columns), before "clean", after "thin
+  lines ... over 67% of the picture". On 116 other clips two more are named, both right when looked
+  at (Sports_720P-2191 has a comb of thin lines over the ice; a game draws tape static over its
+  menu); of the other 114 (39 fetched after the bars were set) one fast game has 525 across but 1,428
+  down, which the lean tells apart, and the rest 165 at most. Tried and
+  failed: the same lines counted in single stills (the tape 2,715, clean clips up to 11,314).
+  Costs about one more decode of a short clip.
+- **R-360** a title card held over 2 s after a raised black is a freeze (found on R-176's made clip: white letters on
+  video level 24, up from 2.8 to 5.4 s, no title span, "freezes 2.9 to 5.5"): the title read does
+  not take a card that comes up out of its own black, and on true black the card is missed by the
+  freeze read only because its mean is under `blackBelow`.
+- **R-361** a locked camera's still background reads as still overlays: Lecture_720P-07e0's board
+  (0.14, 0, 0.86, 0.61) and the coloured panels behind TelevisionClip_480P-3c64's presenter. Groups
+  of the clip in which the edge holds do not tell them from a game's HUD (at least 5 of 8 groups:
+  70% of the board's edge points, 59% of a minimap's).
+- ~~**R-180**~~ shipped (2026-12-22, the rest across a cut before it): the best moment is no longer the
+  weakest stretch. Each cut inside the 12 s cost 0.15 of a 0 to 1 score, so in a film that cuts every few
+  seconds a long quiet shot could win for having no cut. A cut now costs only past the number the clip's
+  usual window holds (or within a second of either end), and a window ranking under the clip's average is
+  taken only when there is no other. 200 made films cut every 3 s around one 14 s shot of dark fog: the
+  best moment reached into the fog in 21 before, 0 after. Its still is never a near-blank frame while the
+  window has another, and the reason says when sound or light is what lifts it.
 - **R-181** (part shipped: dark, low-contrast footage is stretched to full range before TransNet V2 (`stretchLevels`, only when the 1st to 99th percentile spans under 192 levels, gain at most 3): the five made 1 s dissolves between Spring shots, before 2 of 5 found and a false cut at 24.2 s, after 5 of 5 within 0.1 s of their centres, the 2 real cuts kept, no false one; the known-answer reel unchanged. Open: the Sintel montage read with the rules, the fade to black and back read as two dissolves) dissolves on dark animation: TransNet finds 2 of 5 made 1 s dissolves between Spring
   shots (4.5 and 20.5 s found; 8.5, 12.5 and 16.5 missed, the 8.5 one plainly visible as the girl
   fading into the trees). The made reels (R-84) had TransNet at 0.98; dark, low-contrast footage
@@ -631,36 +665,48 @@ LATER" at 0:42.5, the title at 1:07, "SIMULATION READY", "MEMORY OVERWRITE", "PL
 "ERROR!!!" and the pink lines written across the houses at 5:14 and 5:53 missed), "rests longest
 at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title cards 0:00 to
 0:08 called frozen pictures (R-176, shipped on main after 0.3.6: recheck on the next release).
+Rechecked on 0.3.8 (same clip and transcript, 2026-12-06): the title "TEARS OF STEEL" at 1:07.5
+is now read (three pieces of text, not two), and the TransNet line now says "588.0 s of video,
+read in 931 s" (R-183 fixed). Still wrong: the 2 s of pure black before the first title card,
+0:00.0 to 0:02.0, is "a frozen picture, the fault an audience sees first" (R-176 says black is
+not a freeze, so the opening black escapes it), and every other miss below is unchanged.
 
-- **R-187** story sheets: grey cells and the next shot's frame. Every shot under about 1.5 s gets
-  a blank grey middle frame (shots 49, 72, 76, 77, 86, 107, 111 and 115), shot 108 (0.5 s, 8:03.5)
-  grey first and last frames, and the same shots read camera "not read". The last frame of a shot
-  is often the next shot's first (shots 4, 48, 70, 75, 85, 90, 123: e.g. shot 70 ends 6:04.5 on
-  the woman soldier, who is shot 71). The brief's reader sees the wrong picture for the shot's
-  end. Take the last frame a frame before the cut, and the middle of a short shot from its own
-  frames.
-- **R-188** shot scale reads one step too close on a 2.39:1 frame. Over-the-shoulder close-ups
-  on the bridge (shots 56 to 60, 68 and 70, a sharp face over a blurred shoulder) read "extreme
-  close-up"; shot 130 (9:12.9), a close-up with the hair and chin inside the frame, reads "face
-  99% of the frame's height". Face height over frame
-  height was set on 16:9 frames: a scope frame is 25% shorter for the same framing. Measure
-  against the width too, or the frame's 16:9 equivalent.
-- **R-189** platform fit calls a scope film's own frame a fault: "resolution (1920x800; want
-  1920x1080; under 1080 on the short side: upscaled by the app)" for YouTube. YouTube plays
-  1920x800 letterboxed at full width; nothing is upscaled. Say "letterboxed, plays at full width"
-  for a frame 1920 wide at a cinema ratio.
+- ~~**R-187**~~ shipped (2026-12-22): story sheets take their frames from the film's own, not from the
+  run's samples (two a second on a long film). Every shot of three frames or more has its three pictures,
+  the first and last 0.1 s inside it (`story.inset`), a dissolve at either end stepped past. Made shots at
+  two samples a second, 3.25, 0.5, 1.2, 3 and 3.5 s: before 3, 1, 2, 3, 3 cells filled, after 3 each; the
+  shot before a dissolve ended on a frame of the mix, now before it. Six drawn shots of 0.9 to 2 s:
+  all eighteen cells hold their own shot.
+- ~~**R-188**~~ shipped (2026-12-22): a frame wider than 16:9 is sized as it plays, letterboxed on a 16:9
+  screen (the face against 9/16 of the width), so a 2.39:1 file and the same film with its bars baked in
+  read alike: a made face at 68% of a 2.39:1 frame, before "extreme close-up", after "close-up", as the
+  letterboxed copy always read. The face's own share of the frame's height is still what is printed.
+  4:3, square and 9:16 are unchanged, measured by their height: the size says how much of a person the
+  frame shows, and a tall frame shows as many heads as its height holds. Anamorphic files use their shown
+  shape. A shot's face cut by the scope frame itself (over 81% of its height) is still an extreme
+  close-up. Not checked: the film this was seen on (bridge shots 56 to 70, and shot 130, whose face read 99%
+  of the height with the hair and chin in frame, which looks like a wrong box rather than a wrong scale).
+- ~~**R-189**~~ shipped (2026-12-22): a 1920x800 film read 2 to fix for YouTube (wrong shape, "upscaled
+  by the app"); now it fits, "letterboxed, plays at full width". A frame as long as the recommended
+  long side passes on resolution; a 1280x534 one still fails, and so does 4:3's shape.
 - **R-190** visual-effect transitions read as one shot. Shot 40 (3:34.0 to 3:42.5: a man in a
   room, a dome of light, a sunny street) and shot 125 (8:47.5 to 8:51.3: three different
   pictures) each hold three pictures, and the camera read turns them into "pull out and roll
   clockwise, then push in". Like R-181's dark dissolves, but in bright footage with flares and
   particles over the change.
-- **R-191** a sidecar transcript is taken as it is. Whisper's known loop (one line repeated
-  over a stretch with no speech: "I heard you" fifteen times, 2:27 to 3:18) went straight into
-  the brief. Flag a run of the same line three or more times, and a line held over 15 s, as "the
-  transcript may be wrong here".
-- **R-192** small wording faults: "camera: 68 of 124 shots move" in a run of 133 shots (the
-  camera read's own shot count, not said); "cuts read by TransNet V2 ... in 14113 frames (434 s)"
-  for a 588 s clip (R-183's line, recheck on the next release).
+- ~~**R-191**~~ shipped (2026-12-22): `transcriptDoubts` (watchscript.mjs) flags the same line three or
+  more times in a row, and a line held over 15 s at under a word a second, in the story brief, the
+  summary and design.json `subtitles.doubts`. On Tears of Steel's looped transcript: "I heard you."
+  11 times, 2:27 to 3:18, and six more; on the corrected one, two short lines held 30 and 28 s.
+  A paragraph of 60 words over 28 s, a sound note and a line said twice are not flagged.
+- ~~**R-192**~~ shipped (2026-12-22): the camera line says when it could not read every shot: "68 of 124
+  shots it could read (of the run's 133) move". The TransNet line's 434 s was its reading time and says
+  so since R-183 ("14113 frames (588.0 s of video, read in 434 s)").
+- **R-366** TransNet's cut times drift on film rates. `decodeSmall` (watchtransnet.mjs) reads the frame
+  rate from ffmpeg's printed line, which rounds 24000/1001 to "23.98", and a cut's time is its frame over
+  that: frame 14,000 is put at 583.82 s and is at 583.92, 0.1 s or two frames early at ten minutes, 0.6 s at
+  an hour. Worked out from the arithmetic, not seen on a film. Take the times from the frames
+  (showinfo) or the rate as a fraction from ffprobe. The story sheets' 0.1 s inset covers ten minutes of it.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
@@ -673,28 +719,68 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   (no freeze, lurch null). After, on ChromaGlass's own footage: the testset's good take (a Record
   button take) holds the picture about 100 ms roughly every half second (32 hitches in 16 s); the
   60 fps press clips skip a frame 84 and 213 times a minute; the landing films 0 to 1.
-- **R-167** cadence gaps found on the way. (a) A take converted to constant rate (the testset's
+- **R-167** cadence gaps found on the way. (a) Open: a take converted to constant rate (the testset's
   takes are re-encoded at 30 fps) makes its own repeats and skips, so the read cannot say whether
-  the app or the conversion dropped a frame: read the Record button's own WebM. (b) Motion
-  slower than about 0.1% a frame through x264 is coded in uneven pieces and is not judged at all
-  (the made clip at 0.15 speed); a slow plate's hitches there are invisible to the read. (c) The
+  the app or the conversion dropped a frame. Needs the Record button's own WebM of a known run.
+  ~~(b)~~ shipped (2026-12-22): motion slower than about 0.1% a frame is still not judged frame by
+  frame, but a stop of 0.2 s or longer in it is now a `hold`. Made slow clips (0.15 speed, x264
+  crf 16 to 26) held 12 and 24 frames: nothing before, one hold of 200 and 400 ms at 3.0 s after;
+  held 6 frames, not held, or easing to rest and off: none. No hold on 26 real 20 s clips, nor on
+  the same at crf 32. At 0.05 speed a hold is under the codec's own noise and stays unread.
+  (c) The
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
-  (d) No report.html section yet; the hitch list is in design.json only.
+  Needs that film and a person looking at its frames 2.5 to 2.8 s.
+  ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
 
-- **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
-  overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
-  "title spans" are gone with 47p-5c; the overlays are open.
-- **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
-  fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
-  program's own takes; a real show's splices (3 cuts a minute) should not flip it.
+- ~~**R-195**~~ shipped (2026-12-22): a missed frame on a variable-rate take was counted twice, as a gap
+  and as a skip on the frame that closes it (found by ChromaGlass adopting 0.3.7). A step is now
+  judged against its own interval: a Chromium MediaRecorder take with 3 planted undrawn refreshes read
+  3 gaps and 3 skips here, 3 gaps after. Content that jumps further than the hole is still a skip.
+- ~~**R-196**~~ shipped (2026-12-22): MediaRecorder's first interval is the encoder starting, not a gap at
+  0.000 s. It is kept as `startGapMs` and said on the line, not counted; in a span that starts part
+  way in it is still a gap.
+- ~~**47p-5e**~~ shipped (2026-12-22): false "still overlays" on a slow dark take. They were the dish's own
+  rim against the black table (the whole left quarter among them), a sharp still edge. A plain still
+  ground reaching all four sides of the frame is now a surround, and an edge between it and the
+  moving picture is the picture's rim (`footage.overlay.surround*`); and a piece that stands still only
+  because the picture was held (`pairMoves`) is dropped. Good take and frozen take 4 each before, 0
+  after. Of 117 real clips none gained a piece and 110 read as before, every HUD, logo and banner
+  among them; 7 lost some: letterbox and drawing edges, a phone app's icons up for half the clip,
+  a sports title's ball seen only because its black opening was counted. Tried and dropped: finding
+  the pieces by the moving samples alone, which gave a drawing that stops growing 49 of them. With a newer
+  ffmpeg (9.1, on Windows) the frozen take still kept one, from two measures that sat at their bars:
+  "beside moving picture" hung on the sampling rate (1.00 of the rim at 4 samples a second, 0.53 at
+  15, bar 0.5) and is now "beside the picture that hangs together with what moves"; "beside the
+  ground" was a fixed 4 px and is now a fortieth of the short side (0.91 before, bar 0.95). Every rim
+  piece of the four takes reads 1.00 on both, with ffmpeg 6.1 and 9.1 alike. Of 143 real clips 141 read
+  as before; one lost two pieces of its letterbox edge, and a sports hall filmed from a tripod, whose
+  own seats read as overlays before and after, changed three of its twenty.
+- ~~**47p-3b**~~ shipped (2026-12-22): the flag (`--liquid`) and the config's `mode` were there and
+  reach a batch and a compare; added `"mode": "liquid"` in a clip's own `<clip>.info.json`, for one
+  clip of a folder. Up to 4 hard cuts a minute, over 40 s or more, are a show's splices where its own
+  motion and a dark ground both hold (the Fillmore film, 3.7, and the 1969 minute, 3, read liquid by their stored
+  numbers; the films themselves could not be fetched to watch again). A rigid turn no longer counts
+  against a take's own motion: the turned take read general at 99% whole-field, now liquid at 19%.
+  A show edited like a film still reads general by itself, on purpose: the flag or sidecar says.
 - **47p-3c** continuous, coloured footage on a dark ground that moves by itself reads liquid though
   it is not (neon street on a tripod, a VJ loop, a fish tank). A fourth cue, rigid motion (blocks
-  moving as solid pieces), would tell them apart.
-- **47x-17** own flow speed on a rigid slide is the read's own floor (0.11 to 0.16% of the width a
-  second), so a ratio between two takes that only slide can still reach most of a step. Take the
-  floor out, as carried does (47v-5), or compare under the floor as held.
-- **47x-9** the overall read against itself: run two takes of one look and mark which sentences
-  hold between takes, as 47x-2 did for the words. No check of its own yet.
+  moving as solid pieces), was tried (2026-12-22) and not shipped: made street 0.88 and tank 0.79
+  of neighbours moving as one, seven app takes 0.02 to 0.25, but oil beads drifting on black, true
+  liquid, 0.59, and a turning, zooming loop 0.00. The share of places that never move (street 0.68,
+  tank 0.51, liquid 0 to 0.16) is now a warning in the Read as line, not a cue: the real shows'
+  films could not be fetched to hold it against. Of 158 everyday 20 s clips (YouTube-UGC) one still
+  reads liquid, a fractal zoom, a loop in all but name; a stage on a tripod is stopped by the faces
+  (its places that never move: 0.23, so the warning would have missed it). Next: run it on those thirteen films; a loop
+  needs another measure (does it repeat, R-9's camera on each piece).
+- ~~**47x-17**~~ shipped (2026-12-22): own flow and turnover compare from the read's floor
+  (`physics.ownFloor`, 0.25% of the width a second; stills slid at 1 to 5% read 0.06 to 0.25). Two
+  slides reading 0.06 and 0.24 were 3.4 steps apart, now held; 1 against 2.5 is as it was. Open:
+  heavy grain on a smooth dark plate slid reads 0.8, over the floor (R-384).
+- ~~**47x-9**~~ shipped (2026-12-22): `watchwordstest.mjs` runs the Overall on two takes of one look
+  (the made stripes, and the good take's two halves). Pace, peak, palette and light: the same
+  sentences twice on both. The look's words mostly: 5 of 6 on the stripes, 4 of 7 on the good take,
+  where "a dark ground" and cells against lobes came and went at their bands' edges. The closing
+  line claimed "the look ... holds"; it now says most of the look's words do.
 - ~~**R-4 fault and jitter reads**~~ halo, seam and shake shipped (R-320, this PR), beside the freeze
   and the whole-plate turn shipped before (`scripts/watchplate.mjs`, `watchplatetest.mjs`, 36 checks).
   On made films the code had not been tuned on: a ring round every form read on 95% of the strong
@@ -708,27 +794,51 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   - **R-324** no real render with one of these faults has been read yet, only made ones.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
-  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
-  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
-  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
-  structure's border as the thin line between regions and the interior as what lies more than
-  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
-  the segmentation makes the band itself a region, so its bright middle is counted as interior
-  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
-  where the light sits against the dark phase (the background the regions sit in) as well as
-  against the borders, or take the bright phase as the structure when it is the minority by
-  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
-  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
-- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
-  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
-  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
-  still read on the segmentation's border pixels: an edge map of its own would be truer.
-- **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
-  tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
-- **47q-2** a round dish in a dark frame: a liquid show's takes hold the dish inside black
-  corners, which the structure read takes as border and as smooth blocks. Find the lit disc (the
-  footage read's autocrop sees rectangles only) and read inside it; until then crop to the picture.
+- **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
+  320×180, so a 40 px bubble on a 1080p film is about 7 px and its meniscus is gone: on a
+  consumer's before/after films (Metal, 1080p, 2026-12-10) a plain change to the bubbles' rims
+  moved no read a step. On hand-cut native crops of one bubble it shows: rim roundness
+  (elongation) 0.66 to 0.96, symmetry −0.13 to 0.59, brightness 0.33 to 0.57, rim spectrum slope
+  −2.31 to −3.52. Find round discs, crop each at native size, and report rim width, the radial
+  brightness profile across the rim, the inside's darkness or see-through against the ground
+  around it, roundness, and stair-stepping (a faceted or polygonal rim). General: it must read
+  real bubble footage too. Known answers: the consumer's before (faceted, half see-through rims)
+  and after (round rims with a thin lit meniscus) pairs; a made clip of discs drawn as polygons
+  against true circles would hold the stair-step read here. Goes with R-51 (work width) and R-75.
+- ~~**R-75**~~ shipped (2026-12-22): a dark-field raft of bubbles with thick bright rims read
+  −0.80 to −0.88, "bright field", at every ring width from 4 to 8 px. The borders found there
+  are the black gaps between the bubbles, so each region is a whole bubble and its ring was
+  averaged into the "middle". Each region's own rim is now found by depth from its border
+  (`rimRead`) and taken where it stands farther from the core in brightness than the gap does:
+  the same rafts read +0.93, with dim grey cores +0.59 (was −0.83), in ink on white −0.81 (was
+  +0.25). The thin-walled honeycomb (+0.89, −0.66) and filled discs (−0.93) are unchanged.
+- **R-18** (half shipped 2026-12-22) the "illustrated" index reads 0.26 to 0.33 (photographic side)
+  on the CG cartoon `general-film.mp4`, which may be fair for a rendered film; a CG test clip would
+  tell (split from R-16): still open. The light line's "the strong edges hold N× their share" on a
+  non-tiling is now read on an edge map of its own, the finest scale's border strength: drawn bright
+  lines holding 2.42 to 2.56× their share read 0.86 to 1.35 on the segmentation's borders and 1.64
+  to 1.80 now, low because the map takes in each line's flanks.
+- **R-378** the dark-field index on a picture that is no tiling still comes from the segmentation's
+  borders, not R-18's edge map: the index asks for middles as well as edges, and a scene without
+  closed regions has no agreed middle. Wants a known answer before it is changed.
+- **R-379** colour by structure on a raft of rimmed bubbles names the gaps' colours as "border flanks"
+  and "cores", and mixes the rims into the interiors; the rims R-75 finds (`rimRead`'s mask) are the
+  walls there. Not printed for round forms (R-19), but it is in the JSON.
+- **R-380** the dish 47q-2 finds is known to the structure read only: the palette, edges, motion and
+  composition reads still count the black corners.
+- ~~**R-19**~~ shipped (2026-12-22): a field of separate discs crossed the tiling line easily once
+  packed: gaps 0.12 to 0.49 of a disc and knots near 120°, a foam by both tests. What tells them is
+  the outline (`roundness`): made discs spread 0.009 to 0.025 about their middles, a honeycomb's
+  cells 0.039 to 0.063, a random tiling's 0.2 and up. Under 0.032 (`structure.words.roundCv`) the
+  section says "round forms side by side" with their size and gaps, and no sides or Plateau's law.
+  All made pictures; a real wet foam whose bubbles are still round will read as round forms too.
+- ~~**47q-2**~~ shipped (2026-12-22): a round dish in a dark frame is found (`findDisc`: dark corners,
+  the lit outline on one circle, whole or cut by the frame) and the still read inside it, 3% in
+  from its rim. A honeycomb seen through a disc reads its open frame's cells (9.14 and 9.09% across),
+  index (−0.69 and −0.66) and border share (0.25 and 0.26). The test set's takes hold a dish 71% and
+  60% of the width across: good-take's dark-field index was +0.90, the rim against the black, and is
+  −0.23; its focus layers were 2, the rim one of them, and are 1. Three lit balls, one great ring, a
+  raft of bubbles, an oval and nine real clips on or off black find no dish and are read whole.
 - ~~**47q-3** focus layers under a sharp layer~~ shipped (this PR): blur is now read at each edge
   instead of once a block, so a sharp foam over a blurred one counts as two and a soft form in focus
   does not count as far. On 56 made pictures kept apart from the work, 55 read right where the old
@@ -740,31 +850,49 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
     seen to read 2: the claim rests on made pictures.
   - **R-333** a thin near layer over a blurred one can be missed when it holds few edges (1 in 8 made
     pictures), and glitter over discs only about 4 px wide sometimes reads as one.
-- **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
-  turn (a background off the dish) or one that turns at another rate tells them apart.
+- ~~**47q-4**~~ shipped (2026-12-22) for a ground that stands still: a textured ground round the
+  turn, on three sides or more, says the dish was turned (`turnRound`). A made disc on a still
+  textured ground read no turn at all (the ground spoiled the match); now 8.0 s, "the dish is
+  turned". The whole frame turning, a disc on black, and a logo or caption over a turning frame
+  still say "a turned dish or a rolling camera". Not read: a ground that turns at another rate.
 - **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
   refit them on ratings when there are some (47p-5f).
 - **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
 - **47q-6** the structure read in report.html and the report card, and `--vs` against a
   reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
-- **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
-  chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
-  (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
-  steps whose two sides share a hue or are near neutral, and print how many edges qualified.
-- **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
-  tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
-  or a second pass at native size for speculars, specks and edge widths.
-- **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
-  specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
-  megapixel (or per cell) beside the raw count.
-- **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
-  compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
-  check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
-- **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
-  (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
-  percentile of luminance; among the strongest cues of a photograph against a render. R-40's
-  blown and crushed shares are the start.
+- ~~**R-50**~~ shipped (2026-12-22): colour fringe read dye boundaries as a lens's. The takes in the
+  test set, which have no lens, read 1.4 to 4.1 px apart on 62 to 105 edges. An edge is now read only
+  where its two sides share a hue or are near neutral and red and blue run across it in one shape
+  (`fringeEdge`, `channelShift`), the shift is the one at which the two match, and the line says how
+  many strong edges qualified. Made dye pools: 0 of 85 edges, "not read". The takes: none read on
+  three stills of six, 0.26 to 0.33 px on the rest. A planted 1.5% lens still reads 2.2 px, a 0.6%
+  one 1.0, a clean honeycomb 0.00 on 260 of 264.
+- ~~**R-51**~~ shipped (2026-12-22): `--work-width <px>` (and `structureRead`'s `workWidth`) reads
+  the structure stills wider than 640, with the speck octaves going on down to one pixel there. A
+  1280 still holding 120 white points 2 px across reads 0 highlights at 640 and 120 at 1280, and its
+  hard edges 0.40% and 0.20% of the width. The default stays 640, since the cost grows with the
+  pixels; the section says when a still was scaled down and names the flag. On the way: a highlight
+  two pixels across is level over its middle pixels and was counted as two specks (120 points read
+  212, now 106; the rest sit on junctions).
+- ~~**R-52**~~ shipped (2026-12-22): specks and highlights are printed a megapixel read beside the
+  raw count (`specks.perMp`, `light.specularsPerMp`), and specks a cell's area where there are cells.
+  One field of dots whole and as a quarter of it: 156 and 35 specks a frame, 508 and 456 a megapixel;
+  160 and 38 highlights, 521 and 495. A megapixel is of the still as read, so two pictures compare
+  only when read at one pixel scale (`--work-width`, R-51).
+- ~~**R-53**~~ shipped (2026-12-22): the fringe now says whose it is. All of a still's edges are
+  fitted at once (`fringeFit`) to a shift that grows outward (a lens) and one that is the same all
+  over (tape or broadcast colour bleed, a film's colour records out of register): planes set 3 px
+  apart read 2.84 px across, 0.02 outward, "not a lens". Where the footage check finds the source
+  compressed past trusting its detail, a fringe is printed with that reason and never put down to a
+  lens. After R-50 the YouTube-UGC clips tried (360p to 720p, two of them also re-encoded at crf 47
+  and as MPEG-4) read no fringe, 0.00 to 0.16 px, so most of what this entry saw was colour
+  boundaries. Interlacing is not looked for, and no real old film was at hand.
+- ~~**R-54**~~ shipped (2026-12-22): a **range** line (`toneRead`, `tone` in the JSON) from the
+  stills' own pixels: the share of each channel at 0 and 255, the darkest 1%, the 99.9th percentile
+  over the middle tone in stops of linear light, and how white is met. One ramp of light, cut off at
+  white, through a film's shoulder and underexposed, reads hard (0.50 at 255), shoulder (0.00) and
+  under. A white page piles up at white as a hard clip does, and the line says it may be either.
 - **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
   with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
 - **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
@@ -775,15 +903,15 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   against hue that changes in any order.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
-- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
-  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
-  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
-  cannot tell a render that clips at white from a camera file that holds highlight headroom;
-  read with R-54.
+- ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
+  (`watchcontainer.mjs`): bits a channel, colour space or ICC profile, PQ or HLG, a gain map, and
+  "nothing is held above white" for an 8-bit file with none of them. Checked on PNG and JPEG files
+  written by hand and on ffmpeg's own wording; HEIC and AVIF gain maps are looked for by name only
+  and no real one was at hand.
 
 ### Our own tooling
 
-- **R-250** the release's `reuse_ci` wait (45 minutes) lost the race twice on 2026-12-06: main's push CI sat queued behind other threads' PR runs past the limit (run 47709474321), and by the retry two more PRs had merged, so the release moved to the newer commit and waited on its CI too (47717385973). 0.3.11 went out on the third try at 7886b9c, carrying #85, #86 and #88 with #84 (their notes added afterwards). Wants a longer wait, or the release pinned to a commit (an input naming the sha, checked to be on main) so later merges cannot move it.
+- ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
   models. I don't care if it's light"): build the learned detectors (shot scale, close-up against
@@ -834,9 +962,14 @@ from, narrative reads, advanced mode on the user's own models, other languages a
   labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
   R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
   (story.md first), from the same table.
-- **R-81** confidence where the reads have one but do not report it: YuNet gives every face a
-  score, the shot-scale read keeps only the bar; the cut detector has a margin over its
-  threshold; the mode read has how far past each threshold it is. Carry each to the label.
+- **R-81** confidence where the reads have one but do not report it. Faces and shot scale shipped
+  (2026-12-22), in design.json only: each shot's `faceScore` (YuNet's score for the largest face,
+  the median over its frames; profile finds, another model's, left out) and `scaleMargin` (how far
+  the size fell from the nearest line that would have named another, 0 on it, 1 clear), and
+  `scale.faces.score`, per shot too. On watchscaletest's made film: full 0.886 and 0.25, close-up
+  0.940 and 0.24, medium 0.929 and 0.29, no face none and 1. A margin, not a probability: how often
+  a low one is wrong is unmeasured. Left: the cut detector's margin over its threshold, the mode
+  read's over each of its own, and carrying any of them to the label.
 
 ### Narrative reads (research in `docs/narrative.md`)
 
@@ -917,7 +1050,7 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   real number; and, with the owner, short videos whose retention is known, the only way to
   test whether any opening measure tracks an audience.
 - **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
-  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, was one).
 - **R-70 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
   check holds each to the clip, not to each other. On R-14's narrative set with published
   analyses (or the owner's own notes), measure how often two critiques name the same climax
@@ -1050,10 +1183,16 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   different read as one. The design read's palette per shot would be finer, at a pass's cost.
 - **47p-5h** the beat comes only from music with a steady pulse; ambient, rubato or a live band
   reads "no steady beat". A beat from the motion's own swells would read those.
-- **47p-5i** the notes' themes read English words from a fixed list of fault names; another
-  language, or an unlisted fault, comes up only as a repeated word.
-- **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
-  general-versus-liquid cases with no map would cover the mode choice here.
+- ~~**47p-5i**~~ shipped (2026-12-22): a word in any language is a theme whole ("körnig" had split
+  in two, Japanese and Russian notes left nothing), and the config's `faults` adds a person's own
+  words to a fault, or names a new one. Endings and stop words are still English only.
+- ~~**47p-6e**~~ done before (found 2026-12-22): `scripts/watchmodetest.mjs` has been here, with no
+  settings map, since 47x-16e, and holds the general films, the thirteen real shows and the bars.
+- **R-384** the own-flow read's floor rises with grain on smooth dark footage: the good take's still
+  slid at 2.5% a second with noise of 12 levels reads own flow 0.80% (clean 0.07), so two grainy
+  slides can still compare as a change. The carried read takes the grain out (47v-5); this does not.
+- **R-385** a clip's info.json `settings` never reach "Settings to try": `watch.mjs` looks for
+  `info.settings`, but `readInfo` does not copy that field, so only `--settings` works.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
@@ -1075,9 +1214,13 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   as no new sound, a repeated phrase as new sound, and a small caption change on a still as no new
   picture (on-screen text, item 4 of the same list, would close that); **R-155** not shown in the
   report yet, and not yet tried on real speech or real short-form edits.
-- **R-136** platform fit checks burnt-in overlays and detail against the safe zones, not text or
-  faces: pass the on-screen text read's boxes as `textBoxes` when it lands, and place the face
-  read's boxes (watchscale.mjs) the same way.
+- ~~**R-136**~~ shipped (2026-12-22): the on-screen text pieces (up 1 s or longer, corner marks out) and
+  the main face of each frame the scale read looks at are held against the safe zones. Captions low
+  in the frame: nothing said before unless they were a still overlay, now "2 of 3 captions under the
+  app's caption" with the words; a face counts when a quarter of it is under in a quarter of its
+  frames. Boxes are placed through the crop when black bars were cut off. Open: **R-372** a sign or
+  a screen's own words in the scene count as text too, since the text read cannot tell laid-over
+  words from filmed ones.
 - **R-137** platform safe zones are the ad templates (no platform publishes one for organic
   posts; TikTok prints no pixels at all) and the -14 LUFS target is measured, not published.
   Recheck `PLATFORMS` every few months against the pages in `docs/platforms.md`.
@@ -1120,13 +1263,20 @@ freeze-then-lurch inside one shot that 1-fps model ingestion missed. What each b
   8.1)". Resuming where it left off reads 2.4 on release: no lurch. watchshotstest (g), 3 new.
   Gap: tried only on made clips and the user's figures; the bars want a look on real footage
   with holds (a held title, a hold-frame edit) for false alarms.
-- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips; 292 s with --no-report
-  --no-faces --frames 12): the time is in the pure-JS pixel loops (design, structure, camera),
-  which run on one thread, so Promise.all over the two reads would not help. Worker threads for
-  the two reads, skipping the second read when the two streams hash the same, and a `--fast`
-  preset (pacing, loudness, timeline and sheets only) would. Measure first.
-- **R-117** `--batch --jobs N`: clips in parallel (worker processes, since the reads are
-  single-threaded). The user saw 3 clips in 267 s with 2 workers against 292 s for one serial pair.
+- **R-116** compare mode is slow (319 s for two 15.8 s 1080x1920 clips). Measured first
+  (2026-12-23, a 12 s 1080x1920 clip profiled): 59% of the clock is JavaScript on one thread with
+  its garbage collection (quantile's sort 13%, the block match 8%, blur 6%, colour 5%), 12% calls
+  that stop it for ffmpeg, 29% waiting. Shipped: the two reads side by side in a process each
+  (`scripts/watchworker.mjs`), by itself with two cores and 6 GB, `--jobs 1` in turn; 61.5 s became
+  37.3 on two 480x300 takes watched to 6 s, one run each at raised priority on a busy four-core
+  machine, 0.6 GB at the peak against 0.4 (two 1080x1920 clips 1.6 GB). design.json is the serial
+  run's to the byte but for the reads' own stopwatches. The same file twice is read once (watchbatchtest
+  (m)); two files alike under two names are still read twice, their names being in every file.
+  Left: a `--fast` preset (pacing, loudness, timeline and sheets only), and the block match.
+- ~~**R-117**~~ shipped (2026-12-23): `--batch --jobs N`, each clip in a process of its own: three
+  takes to 6 s, numbers only, 63.0 s in turn and 30.1 with three (as above, one run each). Rows,
+  files and what is printed are the serial run's (watchbatchtest (l)); a clip whose process dies
+  costs its own row. One by one unless asked. A batch has no resume, before or now.
 - ~~**R-118**~~ shipped: the skill and the story brief now ask for a first-middle-last read of
   each shot for image-to-video morphing (a fixture that bends or changes count, a figure that
   splits or merges, a face or lettering that changes shape), and ask every suggested change in
@@ -1277,16 +1427,39 @@ spec of five bottlenecks, each checked against the code before it was taken:
   170 s to within half a second: on the owner's Mac the made clip's libopus sound makes the
   file a few ms longer than 200 s, so the window starts at 170.00x; the drift numbers matched
   Linux, and (b) still holds the window arithmetic exact on an exact length.)
-- **R-251** the profile model's probes in a shot with no frontal face went from two of three to
-  two of two (3bdf099, for CI's timing on watchscaletest (g)). YuNet's own sampling (R-172, a
-  frame a second) is untouched, and the selfie, music video and cartoon read the same faces
-  (57%, 32%, 10%), but a shot where a person is turned away about half the time now goes on to
-  its other frames a quarter of the time where it was half. Wants a clip of that kind to check.
-- **R-252** the owner's Mac runs all eight Mac test parts (two Node versions × four) at once,
-  so a timed check there reads its machine's load: watchscaletest (g) read 9.1 s for 15 frames
-  (0.61 s a frame, over the 0.6 limit) on main's push run for 0.4.0, and 3.2 s (0.21) when the
-  one part was re-run alone. The check is unchanged; the runner wants one Mac part at a time
-  (a concurrency group, or fewer runner instances), or timed checks scaled by a calibration loop.
+- ~~**R-251**~~ shipped (2026-12-22): two probes that must both hit did lose people. A made 10 s shot, turned
+  away for 6 s: before faces on screen 0%, after 60%. Over every place an unbroken stretch of a half to
+  three quarters of a 5 to 30 frame shot can sit, the two went on for 27%, the old two of three for 84%;
+  now, when the two disagree, the middle frame decides: 99%. A shot with no one in it still costs two.
+- **R-252** (shipped) a timed check on the owner's Mac read the machine's load: watchscaletest
+  (g) read 9.1 s for 15 frames (0.61 s a frame, over the 0.6 limit) on main's push run for
+  0.4.0 (run 47746140735, the file 373 s against 70 alone), and 3.2 s (0.21) re-run alone. The
+  Mac runs three parts at once (three runner instances; the jobs' runner names), each written
+  for a whole machine. Fixed with a clock (`scripts/loadclock.mjs`, a repository tool): a fixed
+  loop run just before and after each timed section, its wall time over its CPU time (how long
+  a thread waits for a core) and, on Apple's chips only, over the fastest this machine has run it
+  (kept in the runner's tool cache: work moved to the efficiency cores). The time read is divided
+  by the larger, never under 1, so a quiet machine's checks read exactly as before and every
+  limit is unchanged. On the four timed checks: watchscaletest (g), watchfacestest (e),
+  watchstructuretest's 15,000 specks, watcharctest (b). Under made load (twelve busy loops on four
+  cloud cores): specks 592 ms FAIL before, 380 ms as read and 115 scaled after (109 to 182
+  quiet); a face 874 ms FAIL before, 821 ms as read and 262 scaled after (286 to 295 quiet).
+  Why each half where it is, from PR #94's Mac, Linux and Windows runs of loadclocktest (c)
+  under two busy loops a core: on the Mac the wait alone read 2.2 while a read slowed 5 times
+  (scaled to 2.33 of quiet, FAIL); on GitHub's machines, where two vCPUs share a core, the
+  fastest-run ratio read 3.7 to 4.2 while a read slowed 2.4 (a three times heavier read scaled
+  to 1.78 and 2.00 of the light one, FAIL). What is left unscaled makes a check stricter, never
+  laxer. Known limits (**R-254**): on the owner's Mac no one loop slows as much as every read, so
+  a light read scaled back to 1.42 to 2.33 of quiet across the PR's four Mac runs (from 4.6 to 5.1
+  as read: 67% to 95% of the load's excess gone); loadclocktest (c) asks for half gone and over
+  0.6 of quiet (it first asked within 40% of quiet, which the Mac never met); and the film's face read, mostly ffmpeg on several cores,
+  scaled to 0.32 s a frame under eight busy loops against 0.45 quiet (a one-thread clock
+  over-scales a many-thread section about 1.4 times;
+  Linux and Windows still hold the limit quiet). Running the Mac's parts one at a time was not
+  chosen: eight parts in a row is about forty minutes against fourteen.
+  Open: **R-253** each Mac part still sizes itself for the whole machine (ffmpeg's threads,
+  watchknowntest's lanes), so the Mac's parts take 13 to 20 minutes side by side against 4 to 6
+  alone; a part could read its share of the cores (three runners) and the Mac would finish sooner.
 
 ### Comfort and the opening's raw numbers (items 3 and 4 of a user's 0.4.0 brief, 2026-12-06)
 
@@ -1306,12 +1479,14 @@ spec of five bottlenecks, each checked against the code before it was taken:
   `first3sCuts`, `first3sMotion`, `firstFrameLuma`, `firstFrameContrast`, `firstFrameSat`
   (watchhooktest (d)). Four made clips through main and this branch: only new keys differ,
   every existing value and summary.md byte-identical.
-- **R-212** the comfort numbers are not on the summary or the report yet (kept off so every
-  existing file stayed byte-identical); a line under "voice and music" and "Picture quality"
-  is the next step, with a bar for when a shock rate or a crushed share is worth naming.
-- **R-213** the shock rate counts rises between whole seconds, so a stinger that lands
-  mid-second is split across two and can read under 10 dB; a sliding one-second window would
-  catch it. Hold it to a real clip with a known jolt first.
+- ~~**R-212**~~ shipped (2026-12-22): a "loudness comfort" line and a "comfort" line under Picture
+  quality, on the summary and the report. The numbers always; named past a bar: range over 20 LU,
+  peak over -1 dBTP, a rise that lands 6 dB over the clip's usual second (so a talker resuming after
+  a pause is not one), a quarter of the samples very dark or near white. A liquid show's black
+  ground is not named. The bars are rules of thumb, not fitted: **R-373** hold them to viewers.
+- ~~**R-213**~~ shipped (2026-12-22): the pair of seconds slides by a tenth. A 12 dB step at 5.0 s read
+  one shock and at 5.5 s none; now one each; 12 dB over four seconds is still none. Made sound only:
+  **R-374** a real clip with a known jolt, since the clips we can fetch have no sound.
 
 - ~~**R-198** blind past `--to` on a long video~~ (0.4.0 brief, item 2, the emailed review of
   0.3.9, 2026-12-06): shipped, PR #87. The arc probe (`scripts/watcharc.mjs`, docs/arc.md):
@@ -1325,10 +1500,13 @@ spec of five bottlenecks, each checked against the code before it was taken:
   2:00 of Tears of Steel said nothing of its last ten minutes; after: middle 11.6 dB quieter,
   late stretch 8 dB quieter, no cuts, a third as bright. watcharctest, 31 checks (a made 200 s
   clip in three acts: 12.0 dB quieter against a known 12, 28.8 cuts a minute against 28.8).
-- **R-199** the arc's late window lands in long end credits. At 85% of Tears of Steel (10:24)
-  the picture is a credit roll, so "dark, no cuts" is true and is not a sag. The ending read and
-  the text read can see a roll (scrolling text over a still or dark ground); when one is known,
-  the late window could move before it. Needs the roll found without watching the whole end.
+- ~~**R-199**~~ shipped (2026-12-22) for credits that roll: when the late window is about to be named and
+  has no cut, `findRoll` asks whether it is words on one flat ground moving up at one speed further
+  than the frame is tall; if so the roll's start is found and the window taken before it. A made
+  200 s film with credits from 150 s: late window 170 s before, 134.5 s after. On 26 real clips
+  one roll found, a true one (LiveMusic_480P-559d), and none false. Open: **R-375** cards that cut or
+  fade, and a roll beside a moving picture, stay where they were; Tears of Steel itself could not be
+  fetched here, so its own late window is unchecked.
 
 ### Weights anyone can change (the owner, 2026-12-05)
 
@@ -1509,6 +1687,16 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
+- ~~**R-376**~~ shipped: `compare` places a liquid take among real shows on how it moves.
+  Comparing liquid takes with a benchmark of real liquid light shows, `compare` held only an
+  edit's measures (pace, shots, beat, motion, colour, loops, the card): two takes that flowed
+  nothing alike read the same. The batch row now
+  carries the flow read (`physics`: own speed, carried, turnover, whole-picture share, the
+  REAL_SHOWS columns) and `MEASURES` adds those, the card's lifetime, detail spectrum, forms,
+  form size, coloured share and near-black share. Known answer: blobs drifting ten times
+  faster than five references read past the 90th percentile, "faster flow"
+  (watchcomparetest (f)). Next: the structure read (cells, borders, speculars, the
+  illustrated index) as measures too, once its rows are in the batch.
 - ~~**R-194**~~ shipped (this PR): a growing title is one piece. Signatures are compared over the
   ink's extent, and pieces on the same line at the same time are joined. Left open:
   - **R-353** the real clips R-163 and R-173 were written from were not at hand; only made copies of
@@ -1519,7 +1707,10 @@ Space, a liquids benchmark, the directory and community listings, the site's car
     one~~ (shipped, this PR): with Tesseract, a line read as nothing is read again from the mean of
     eight moments. The made caption reads at 8 of 8 noise patterns, from 6; five films with no text
     still read none; a real title a made reel's read had dropped is found. macOS Vision is not given
-    the second look, since it did not need it on these clips.
+    the second look, since it did not need it on these clips. On Linux too (Tesseract
+    5.3.4, 2026-12-23): 8 of 8, and nothing read in noise alone.
+  - ~~**R-356**~~ shipped (2026-12-23): words read on Linux went untested while the owner's Mac was awake,
+    because only the Node 20 job, skipped then, had Tesseract. The Node 22 job has it now.
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
   whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~

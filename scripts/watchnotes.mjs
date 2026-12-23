@@ -25,7 +25,19 @@
  * quarter of them) whose clips are rated at least one mark under the rest.
  * It is a candidate only: Claude reads the moments it was pinned to before
  * calling anything a fault.
+ *
+ * Other languages, and faults nobody listed (47p-5i). The words were split on
+ * anything but a to z, so "körnig" came apart as "k" and "rnig" and a note in
+ * Russian or Japanese left nothing at all: four clips with one complaint, no
+ * theme. Words are now whatever letters a language writes, cut by the
+ * runtime's own word breaker where a script puts no spaces between them, so
+ * any language's repeated word is a theme. Its name as a fault still has to
+ * come from someone who knows it: the config's `faults`, `{ "freezes":
+ * ["einfrieren", "hängt"], "smells of plastic": ["plasticky"] }`, adds words
+ * to a fault here or names a new one. The stop words and endings stay English;
+ * another language's common words can come up as themes, and are read as such.
  */
+import { loadConfig } from './watchconfig.mjs';
 
 export const FAULT_CLIPS = 3;
 
@@ -44,7 +56,11 @@ export const FAULTS = {
   'blown out': ['blown', 'clipped', 'overexposed', 'glare'],
   monotonous: ['repetitive', 'repeats', 'repeating', 'samey', 'monotonous', 'boring', 'static', 'nothing-happens'],
 };
-const FAULT_OF = new Map(Object.entries(FAULTS).flatMap(([name, ws]) => ws.map(w => [w, name])));
+/** FAULTS with a person's own words on top (`{ fault: [words] }`), as word → fault; a phrase of two words is joined by a dash, as in the list. */
+export function faultWords(own = {}) {
+  const fold = w => String(w).normalize('NFC').toLowerCase().replace(/['’]/g, '').trim().replace(/\s+/g, '-');
+  return new Map([...Object.entries(FAULTS), ...Object.entries(own ?? {})].flatMap(([name, ws]) => ws.map(w => [fold(w), name])));
+}
 
 const STOP = new Set(('a an and are as at be but by for from has have i in is it its it\'s of on or so that the this to too was were with very not no '
   + 'just bit lot more less much some all one than then there their them they what when where which who why how also again really quite '
@@ -53,7 +69,7 @@ const STOP = new Set(('a an and are as at be but by for from has have i in is it
 
 /** A word's stem: lower case, and a few English endings off, so "swirling" and "swirls" meet. */
 export function stem(w) {
-  let s = w.toLowerCase().replace(/[^a-z'-]/g, '').replace(/'s$/, '').replace(/'/g, '');
+  let s = w.toLowerCase().replace(/[^\p{L}\p{M}'-]/gu, '').replace(/'s$/, '').replace(/'/g, '');
   if (s.length > 5 && s.endsWith('ing')) s = s.slice(0, -3);
   else if (s.length > 4 && s.endsWith('ed')) s = s.slice(0, -2);
   else if (s.length > 4 && s.endsWith('es')) s = s.slice(0, -2);
@@ -61,16 +77,22 @@ export function stem(w) {
   return s;
 }
 
+// Scripts written without spaces: Thai, Lao, Khmer, Burmese, Chinese, Japanese.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const breaker = new Intl.Segmenter(undefined, { granularity: 'word' });
+const wordsOf = text => String(text ?? '').normalize('NFC').replace(/’/g, "'").toLowerCase().split(/[^\p{L}\p{M}'-]+/u).filter(Boolean)
+  .flatMap(w => (UNSPACED.test(w) ? [...breaker.segment(w)].filter(x => x.isWordLike).map(x => x.segment) : [w]));
+
 /** The themes of one text: fault names first (whole words, and two-word phrases joined by a dash), then stems. */
-export function textThemes(text) {
-  const words = String(text ?? '').toLowerCase().split(/[^a-z'-]+/).filter(Boolean);
+export function textThemes(text, faults = faultWords()) {
+  const words = wordsOf(text);
   const out = new Set();
   for (let i = 0; i < words.length; i++) {
     const w = words[i].replace(/'/g, ''), pair = i + 1 < words.length ? `${w}-${words[i + 1]}` : null;
-    const fault = (pair && FAULT_OF.get(pair)) || FAULT_OF.get(w);
+    const fault = (pair && faults.get(pair)) || faults.get(w);
     if (fault) { out.add(fault); continue; }
     const s = stem(w);
-    if (s.length >= 4 && !STOP.has(w) && !STOP.has(s)) out.add(s);
+    if (s.length >= (UNSPACED.test(s) ? 2 : 4) && !STOP.has(w) && !STOP.has(s)) out.add(s);
   }
   return out;
 }
@@ -81,15 +103,17 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
  * The themes across a ratings object: [{ theme, fault, clips: [key], moments:
  * [{ key, t, note }], mean, rest, candidate }], most clips first. `mean` is the
  * mean overall mark of the clips naming it, `rest` of the other rated clips.
+ * `faults` is a person's own fault words, from the config unless given.
  */
-export function noteThemes(ratings, { minClips = 2, faultClips = FAULT_CLIPS } = {}) {
+export function noteThemes(ratings, { minClips = 2, faultClips = FAULT_CLIPS, faults = loadConfig().faults } = {}) {
+  const known = faultWords(faults), names = new Set(known.values());
   const entries = Object.entries(ratings ?? {}).filter(([, e]) => e && typeof e === 'object');
   const byTheme = new Map();
   for (const [key, e] of entries) {
     const texts = [{ text: e.note, t: null }, ...(Array.isArray(e.moments) ? e.moments.map(m => ({ text: m.note, t: Number(m.t) })) : [])];
     for (const { text, t } of texts) {
-      for (const th of textThemes(text)) {
-        const x = byTheme.get(th) ?? { theme: th, fault: Object.hasOwn(FAULTS, th), clips: new Set(), moments: [] };
+      for (const th of textThemes(text, known)) {
+        const x = byTheme.get(th) ?? { theme: th, fault: names.has(th), clips: new Set(), moments: [] };
         x.clips.add(key);
         if (t != null && Number.isFinite(t)) x.moments.push({ key, t, note: text });
         byTheme.set(th, x);

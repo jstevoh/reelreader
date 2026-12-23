@@ -10,7 +10,7 @@
 // so that file stays under the size bar (`npm run sizes`).
 
 import { designFrame, designSummary, compareDesign, palette, paletteAcc } from './watchdesign.mjs';
-import { physicsAcc, physicsFrame, physicsSummary, physicsLines, spectrumSlope, scanTechniques, guessTechniques, realRange, fft as fftSelf } from './watchphysics.mjs';
+import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, spectrumSlope, scanTechniques, guessTechniques, realRange, fft as fftSelf } from './watchphysics.mjs';
 
 const f2 = x => (x == null || !Number.isFinite(x) ? String(x) : x.toFixed(2));
 
@@ -98,6 +98,15 @@ export function readSelftest(check) {
   const down = physicsSummary(seq(NS, (x, y, k) => [x + 80, y + 150 - 0.8 * k]), { rate: RATE, cut: noCut, W: DW, scale: 2 });
   const up = physicsSummary(seq(NS, (x, y, k) => [x + 80, y + 150 + 0.8 * k]), { rate: RATE, cut: noCut, W: DW, scale: 2 });
   const gDown = guessTechniques(null, down).map(x => x.text).join(' | '), gUp = guessTechniques(null, up).map(x => x.text).join(' | ');
+  // The read's own floor (47x-17): nothing flows in either, yet each reads a
+  // little own flow, and as a ratio one was "faster" than the other.
+  {
+    const own = (a, b) => physicsGaps({ ...slid, own: { med: a }, turnover: 2 / a }, { ...slid, own: { med: b }, turnover: 2 / b }).rows.filter(r => r.key === 'own' || r.key === 'turnover').map(r => r.size);
+    const still = own(0.06, 0.24), real = own(1, 2.25), over = own(0.06, 2.5);
+    check('physics: two slides whose own flow is the read\'s floor (0.06 and 0.24) hold, on flow and turnover; 1 against 2.25 is still two steps, and a real flow is measured over the floor',
+      still.every(s => s === 0) && real.every(s => Math.abs(s - 2) < 0.01) && over.every(s => Math.abs(s - Math.log(10) / Math.log(1.5)) < 0.01) && physicsGaps(slid, down).rows.filter(r => r.key === 'own').every(r => r.size < 1),
+      `${still.map(f2)}; ${real.map(f2)}; ${over.map(f2)}; slid ${f2(slid.own.med)} against sinking ${f2(down.own.med)}`);
+  }
   check('physics: a texture sinking reads drift down (+2.5) and guesses gravity; rising reads −2.5 and guesses buoyancy',
     Math.abs(down.vertical - 2.5) < 0.25 && Math.abs(up.vertical + 2.5) < 0.25 && /gravity/.test(gDown) && !/buoyancy/.test(gDown) && /buoyancy/.test(gUp) && !/gravity/.test(gUp),
     `down ${f2(down.vertical)}, up ${f2(up.vertical)}`);
@@ -138,6 +147,10 @@ export function readSelftest(check) {
     Math.abs(banded.own.med - 1.77) < 0.35 && banded.wholeShare < 0.25,
     `own ${f2(banded.own.med)}%/s, whole-field share ${f2(banded.wholeShare)}`);
   check('physics: and those bands, the flow\'s own, are no turn', !banded.turn, `turn ${banded.turn ? f2(banded.turn.period) + ' s' : 'none'}`);
+  // The same bands over a standing ground (47p-3c): most of the frame never moves.
+  const scene = physicsSummary(seq(NS, (x, y, k) => (y < 60 ? [x + 80 - 0.8 * k, y + 150] : [x + 80, y + 150])), { rate: RATE, cut: noCut, W: DW, scale: 2 });
+  check('physics: a strip sliding over a standing ground reads most places never moving; a flow over the whole frame none',
+    scene.stillShare > 0.5 && scene.stillShare < 0.85 && slid.stillShare < 0.05 && banded.stillShare < 0.25, `strip ${f2(scene.stillShare)}, slid ${f2(slid.stillShare)}, bands ${f2(banded.stillShare)}`);
   // Still, but the light pulses: change with no flow. The pulse is the same
   // over the frame on purpose: a brightness that varies along x with a phase
   // that moves in time is a travelling wave, which is apparent motion to any

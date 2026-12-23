@@ -33,6 +33,19 @@
  *       2 s, and no freeze. 0.2.1 read it as a two-second freeze (span none)
  *       because the bar a second away stood above any difference a card
  *       could make; it is now also set apart from every footage sample.
+ *   (f) a film that opens on its own raised black (video level 24, not 16)
+ *       for 2.4 s, then cuts to footage, has no freeze: nothing is shown, so
+ *       nothing stopped (R-176; before, a freeze from 0:00.0 to 0:02.4).
+ *   (g) a held picture weighs once in the design read (R-23): 2 s of a moving
+ *       orange picture, its last frame held for 6 s more, then 2 s of a
+ *       moving blue one, reads about half orange to red, as the moving picture is
+ *       (before, 80%; after, 51%).
+ *   (h) what is a still overlay and what is not (PLAN 47p-5e), on made
+ *       frames: the rim of a round dish on a plain table is the picture's
+ *       own edge (before, reelreader masked four pieces of the good take's); a logo over
+ *       a moving picture is one, and so is one printed on the dish's table;
+ *       a stretch where nothing moves is no evidence of one. The good take
+ *       itself, read above, has none.
  *
  * Mutants (each tried, 2026-11-28, and each turned this red): the apart
  * test removed (d), the bar at 15 times the footage's own change (a, b), the
@@ -51,6 +64,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg, FREEZE_READ, freezes } from './watch.mjs';
+import { detectOverlays } from './watchfootage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SET = path.join(HERE, '..', 'skills', 'reelreader', 'testset');
@@ -114,6 +128,50 @@ const os2 = op.footage?.titleSpans ?? [];
 check('(e) a card at the start cut to fast footage is one title span, 0 to 2 s, and no freeze (0.2.1: none, a 0–2 s freeze)',
   os2.length === 1 && within(os2[0].from, [0, 0.3]) && within(os2[0].to, [1.7, 2.3]) && !op.freezes?.length,
   `${spans(op)}; freezes ${JSON.stringify(op.freezes)}`);
+
+// (f): a raised black before the picture.
+const raised = path.join(dir, 'raised.mp4');
+spawnSync(findFfmpeg(), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.4', '-i', path.join(SET, 'general-film.mp4'), '-filter_complex',
+  '[0:v]format=yuv420p,geq=lum=24:cb=128:cr=128[a];[1:v]scale=480:270,setsar=1,fps=30,format=yuv420p[b];[a][b]concat=n=2:v=1:a=0', '-t', '8', '-c:v', 'libx264', '-crf', '20', raised], { stdio: 'inherit' });
+const rb = await watch(raised, 'raised');
+check('(f) a film opening on 2.4 s of raised black: brightness 0.03 and no freeze (before, 0.0–2.4 s)', within(rb.rows[10]?.lum, [0.025, 0.04]) && !rb.freezes?.length, `brightness ${rb.rows[10]?.lum.toFixed(3)}, freezes ${JSON.stringify(rb.freezes)}`);
+
+// (g): a long freeze between two colours.
+const twoHue = path.join(dir, 'twohue.mp4');
+spawnSync(findFfmpeg(), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=30:duration=2', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=30:duration=2', '-filter_complex',
+  '[0:v]colorize=hue=30:saturation=0.7:lightness=0.5,tpad=stop_mode=clone:stop_duration=6[a];[1:v]colorize=hue=220:saturation=0.7:lightness=0.5[b];[a][b]concat=n=2:v=1:a=0,format=yuv420p', '-c:v', 'libx264', '-crf', '20', twoHue], { stdio: 'inherit' });
+const th = await watch(twoHue, 'twohue');
+const orange = th.design.hues.filter(([n]) => ['red', 'orange', 'yellow'].includes(n)).reduce((s, [, v]) => s + v, 0);
+check('(g) orange to red held for 6 of 10 s, moving for 2 as blue does: the freeze is named and the hues read about half orange, not four fifths (R-23)', th.freezes?.length === 1 && within(th.freezes[0].seconds, [5.7, 6.4]) && within(orange, [0.42, 0.58]), `freeze ${th.freezes?.[0]?.seconds.toFixed(1)} s, orange ${orange.toFixed(2)}, over ${th.design.samples} samples`);
+
+// (h): overlays, on made frames.
+{
+  const W = 160, H = 90, MARK = 'x.xx.x.xx.xxx.x';
+  const make = (n, colour) => Array.from({ length: n }, (_, k) => {
+    const px = Buffer.alloc(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = colour(x, y, k); px[(y * W + x) * 3] = px[(y * W + x) * 3 + 1] = px[(y * W + x) * 3 + 2] = v; }
+    return px;
+  });
+  const liquid = (x, y, k) => 120 + 70 * Math.sin((x + 3 * k) / 7) * Math.cos((y - 2 * k) / 9);
+  const mark = (x0, y0) => (x, y) => (x >= x0 && x < x0 + MARK.length && y >= y0 && y < y0 + 8 && MARK[x - x0] === 'x');
+  const dish = (x, y, k) => { const r = Math.hypot(x - 80, y - 45); return r > 40 ? 14 : r > 38 ? 170 : liquid(x, y, k); };
+  const boxes = fr => detectOverlays(fr, null, new Array(fr.length).fill(false), W, H).boxes;
+  const say = b => b.map(v => [v.x, v.y, v.w, v.h].map(q => q.toFixed(2)).join(' ')).join('; ') || 'none';
+  const rim = boxes(make(40, dish));
+  check('(h) a dish on a plain table: its rim is no overlay', rim.length === 0, say(rim));
+  const over = mark(120, 70), badge = (x, y) => x >= 116 && x < 139 && y >= 67 && y < 81;
+  const logo = boxes(make(40, (x, y, k) => (over(x, y) ? 250 : badge(x, y) ? 60 : liquid(x, y, k))));
+  check('(h) a logo over a moving picture is one, where it is', logo.length === 1 && within(logo[0].x, [0.7, 0.77]) && within(logo[0].y, [0.72, 0.8]), say(logo));
+  const beside = mark(8, 6), printed = boxes(make(40, (x, y, k) => (beside(x, y) ? 250 : dish(x, y, k))));
+  check('(h) a logo printed on the dish\'s table is one, and still not the rim', printed.length === 1 && printed[0].x < 0.1 && printed[0].w < 0.15, say(printed));
+  // 75 samples held, then 25 moving; the right quarter, hard-edged,
+  // steps along every other one, so each of its pixels stands still in three
+  // moving samples of four, and with the held ones counted in 94 of 100.
+  const hold = boxes(make(100, (x, y, k) => { const j = Math.max(0, k - 75); return x < 120 ? liquid(x, y, 3 * j) : ((x + 4 * (j >> 1)) >> 3) % 2 ? 90 : 122; }));
+  check('(h) a picture held for three quarters of the clip gives its slow part no overlay', hold.length === 0, say(hold));
+}
+const still2 = r => (r.footage?.overlays ?? []).map(b => [b.x, b.y, b.w, b.h].map(v => v.toFixed(2)).join(' ')).join(', ') || 'none';
+check('(h) the good take and the frozen take have no still overlay (before, 4 each)', !gd.footage?.overlays?.length && !fz.footage?.overlays?.length, `${still2(gd)}; ${still2(fz)}`);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);

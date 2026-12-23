@@ -62,10 +62,36 @@
  * conventions of a shot list, not a measured boundary: shots are graded by
  * eye, and two graders part at the edges. So each shot also keeps its face's
  * share as a number. The three coarse names the summary counts are close (extreme
- * close-up and close-up), medium (medium close-up and medium) and wide (full,
- * long, and a shot with no face in it).
+ * close-up and close-up), medium (medium close-up and medium) and wide (full and
+ * long). A shot with no face in it is none of the three: it is unknown, counted
+ * apart and left out of the shares of the running time (PLAN R-46). It was
+ * counted wide until then, and a cartoon whose faces the detector misses read
+ * 7 wide shots of 8 where most are medium or closer.
  *
- * What it cannot see. A shot with no face reads "wide, or no one in it":
+ * Wider frames. The heights above are a 16:9 frame's. A 2.39:1 frame is a
+ * quarter shorter for its width, and a camera operator does not step back to
+ * make up for it: the same close-up loses the hair and the room above it, and
+ * its face fills a third more of the height (R-188: a film's over-the-shoulder
+ * close-ups read "extreme close-up"). So a frame wider than 16:9 is measured
+ * as it plays, letterboxed on a 16:9 screen: against 9/16 of its width. The
+ * same film with its black bars baked in has always been measured so, and now
+ * the two read alike. A frame narrower than 16:9 (4:3, square, 9:16) is still
+ * measured against its own height, which is also how it plays on that screen,
+ * with bars at the sides: the scale says how much of a standing person is in
+ * the frame, and a tall frame shows as many heads as its height holds. A 9:16
+ * head and shoulders does fill more of the width than a 16:9 one, and to
+ * grade it by the width would call it closer than what it shows of the body.
+ * `face` stays the plain share of the frame's height, as measured.
+ *
+ * A shot that changes size. A shot that opens wide and ends close was given
+ * whole to one size (R-47). The running time at each size is now counted
+ * frame by frame: each frame looked at stands for its share of the shot. The
+ * shot's own name is its median face's, and one that ends at another size
+ * than it began (another coarse name, and the face at least half as big again
+ * or smaller by as much, so a face that hovers at a line is not a move) is
+ * said to go from one to the other.
+ *
+ * What it cannot see. A shot with no face reads "no face", which is not a size:
  * a landscape, a hand at work, an animal, a product on a table and an empty
  * room are all faceless, and the detector does not say which. A face turned
  * away, in profile past about 60 degrees or under a mask is often missed by
@@ -83,9 +109,9 @@
  * pixels high. On the test portrait the smallest face found at that height is
  * about 6% of it (under 20 px: at 5% the score falls to 0.42, at 6% it is
  * 0.81), and faces under 8% read up to an eighth small. So a long shot mostly
- * reads "no face", which is wide all the same; decoding at 448 finds faces
- * down to 4% for 1.8 times the time, and was left for when a long shot needs
- * telling from an empty one. A shot's face is the largest face in each of its
+ * reads "no face", so it is counted unknown and the wide shots are the count
+ * most likely to be short; decoding at 448 finds faces down to 4% for 1.8 times
+ * the time, and was left for when a long shot needs telling from an empty one. A shot's face is the largest face in each of its
  * frames, and the shot's share is the median of those over the frames where
  * one was found; a face found in fewer than half the frames (a passer-by, or
  * one false find) does not make the shot a close-up.
@@ -97,7 +123,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { anyOf } from './watchffmpeg.mjs';
-import { faceRead, faceLines, headTurn, loadExpressions } from './watchfaces.mjs';
+import { faceRead, faceLines, faceScore, headTurn, loadExpressions } from './watchfaces.mjs';
 import { defineWeights } from './watchweights.mjs';
 import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
 import { bodyScaleOf, detectPeople, loadPeople, peopleLines, peopleRead, peopleWeights } from './watchpeople.mjs';
@@ -119,7 +145,7 @@ export const INPUT_H = 320;
  * MIN_SCORE, NMS_IOU and SCALES are the defaults, the package's API.
  */
 export const scaleWeights = defineWeights('scale', {
-  minScore: 0.75, nmsIou: 0.3, faceShare: 0.5, every: 1, maxFrames: 300,
+  minScore: 0.75, nmsIou: 0.3, faceShare: 0.5, every: 1, maxFrames: 300, wider: 16 / 9, moveRatio: 1.5,
   from: { extremeCloseUp: 0.6, closeUp: 0.35, mediumCloseUp: 0.22, medium: 0.12, full: 0.05 },
 }, 'shot size from faces: the detector\'s bars and where each size begins (watchscale.mjs)');
 export const MIN_SCORE = scaleWeights.defaults.minScore;
@@ -136,12 +162,27 @@ const scalesOf = from => Object.freeze([
 export const SCALES = scalesOf(scaleWeights.defaults.from);
 let scalesFor = scaleWeights.defaults.from, scalesNow = SCALES;
 
-/** A face box's share of the frame's height as its shot's name, coarse name and all. Null or 0 for no face. */
+/** The height a face is measured against: the frame's own, or, for a frame wider than 16:9, the 16:9 screen's it plays on (R-188; see the header). */
+export const screenHeight = (W, H) => (W > 0 && H > 0 ? Math.max(H, W / scaleWeights().wider) : H);
+
+/** A face box's share of the frame's height as its shot's name, coarse name and all. Null or 0 for no face, which is no size (R-46). */
 export function scaleOf(share) {
-  if (!share) return { name: 'no face', coarse: 'wide' };
+  if (!share) return { name: 'no face', coarse: 'unknown' };
   const from = scaleWeights().from;
   if (from !== scalesFor) { scalesFor = from; scalesNow = scalesOf(from); }
   return scalesNow.find(s => share >= s.from);
+}
+
+/**
+ * How far a graded shot fell from the nearest line that would have given it
+ * another size (R-81): 0 on a line, 1 as far as twice the line or more. The
+ * lines are where each size begins and, for every shot, the share of its frames
+ * that must hold a face (a shot with no face in any frame is 1). Not a
+ * probability: nobody has measured how often a margin of 0.1 is wrong.
+ */
+export function scaleMargin({ face, faceIn }) {
+  const { from, faceShare } = scaleWeights(), off = (v, bar) => Math.min(1, Math.abs(v - bar) / bar);
+  return Math.min(off(faceIn, faceShare), ...(face ? Object.values(from).map(bar => off(face, bar)) : []));
 }
 
 // ---------------------------------------------------------------- the model file
@@ -1091,14 +1132,27 @@ export function shotPicks(shot, opts) {
  * One shot's scale from its frames' faces: the largest face's share of the
  * frame's height in each frame, its median over the frames with a face, when
  * at least half of them have one.
+ *
+ * `W` is the picture's width as shown, for a frame wider than 16:9 (R-188);
+ * without it the height alone is used. `times` is the share of the shot's
+ * frames at each coarse size, `unknown` for the ones with no face, and
+ * `change` { from, to } the names of its first and last thirds when they are
+ * different sizes (R-47).
  */
-export function shotScaleFrom(frameFaces, H) {
+export function shotScaleFrom(frameFaces, H, W = 0) {
   const shares = frameFaces.map(fs => (fs.length ? Math.max(...fs.map(f => f.h)) / H : 0));
   const with_ = shares.filter(v => v > 0).sort((a, b) => a - b);
   const faces = Math.max(0, ...frameFaces.map(fs => fs.length));
-  if (!with_.length || with_.length < shares.length * scaleWeights().faceShare) return { face: null, faces: 0, ...scaleOf(null) };
+  if (!with_.length || with_.length < shares.length * scaleWeights().faceShare) return { face: null, faces: 0, times: { close: 0, medium: 0, wide: 0, unknown: 1 }, change: null, ...scaleOf(null) };
+  const k = H / screenHeight(W, H), times = { close: 0, medium: 0, wide: 0, unknown: 0 };
+  for (const v of shares) times[scaleOf(v * k).coarse] += 1 / shares.length;
+  const mid = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
+  // The first and last thirds of the frames with a face, in time order.
+  const seen = shares.filter(v => v > 0), n3 = Math.max(1, Math.floor(seen.length / 3));
+  const a = mid(seen.slice(0, n3)), b = mid(seen.slice(-n3)), sa = scaleOf(a * k), sb = scaleOf(b * k);
+  const change = seen.length > 1 && sa.coarse !== sb.coarse && Math.max(a / b, b / a) >= scaleWeights().moveRatio ? { from: sa.name, to: sb.name } : null;
   const m = with_.length % 2 ? with_[(with_.length - 1) / 2] : (with_[with_.length / 2 - 1] + with_[with_.length / 2]) / 2;
-  return { face: m, faces, ...scaleOf(m) };
+  return { face: m, faces, times, change, ...scaleOf(m * k) };
 }
 
 /**
@@ -1128,9 +1182,14 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
       if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`));
       const m = /Output #0[\s\S]*?Video: rawvideo[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err);
       const W = m ? +m[1] : 0, H = m ? +m[2] : 0, size = W * H * 3;
+      // The width as shown: scale keeps a stored picture's pixel shape (an
+      // anamorphic 720x480 DVD stays 480x320 here), so the shape it is meant
+      // to be seen at is ffmpeg's DAR, on the same line.
+      const dar = m ? /DAR (\d+):(\d+)/.exec(err.slice(m.index, err.indexOf('\n', m.index + m[0].length))) : null;
+      const shownW = dar && +dar[2] ? (H * +dar[1]) / +dar[2] : W;
       const pts = [...err.matchAll(/\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)/g)].map(x => Number(x[1]));
       const b = Buffer.concat(chunks), frames = [];
-      for (let i = 0; size && i < Math.min(pts.length, Math.floor(b.length / size)); i++) frames.push({ t: pts[i], px: b.subarray(i * size, (i + 1) * size), W, H });
+      for (let i = 0; size && i < Math.min(pts.length, Math.floor(b.length / size)); i++) frames.push({ t: pts[i], px: b.subarray(i * size, (i + 1) * size), W, H, shownW });
       // Each time takes the first kept frame at or after it (the last frame for a time past the end).
       resolve(rel.map(t => frames.find(f => f.t >= t - 1e-3) ?? frames[frames.length - 1] ?? null));
     });
@@ -1211,17 +1270,20 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
       : { error: pplError ?? 'turned off (weights.people.on)' };
   for (let s = 0; s < list.length; s++) {
     const ff_ = perShot[s];
-    if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0 }); continue; }
+    if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0, scaleTimes: null, scaleChange: null }); continue; }
     const found = ff_.map(f => f.faces);
-    const r = shotScaleFrom(found, ff_[0].H);
+    const r = shotScaleFrom(found, ff_[0].H, ff_[0].shownW);
     // By shot number: a shot with no decoded frame has no row, so an index would slip.
     const ps = ppl ? pplSum.perShot.find(p => p.n === list[s].n) ?? null : null;
     if (r.name === 'no face' && ps?.body != null) {
-      const bs = bodyScaleOf(ps.body, ps.bodyAspect);
+      // On a scope frame, against the 16:9 frame it was cut from, as a face is (R-188).
+      const { H, shownW } = ff_[0], bs = bodyScaleOf((ps.body * H) / screenHeight(shownW, H), ps.bodyAspect);
       Object.assign(list[s], {
         scale: `${bs.name}, from a body, no face showing`,
         coarse: bs.coarse,
         scaleFrom: 'body',
+        scaleTimes: { close: 0, medium: 0, wide: 0, unknown: 0, [bs.coarse]: 1 },
+        scaleChange: null,
         face: null,
         faces: 0,
         faceIn: found.filter(x => x.length).length / found.length,
@@ -1231,11 +1293,19 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
         seenFromBehind: ps.seenFromBehind,
       });
     } else {
-      Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, faceIn: found.filter(x => x.length).length / found.length });
+      Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, scaleTimes: r.times, scaleChange: r.change, faceIn: found.filter(x => x.length).length / found.length });
       if (ps) Object.assign(list[s], { body: ps.body, bodyAspect: ps.bodyAspect, peopleCount: ps.peopleCount, seenFromBehind: ps.seenFromBehind });
     }
   }
   const openFaces = of.map(f => f.faces);
+  // How sure each is, for design.json (R-81).
+  // The margin is taken on the height the size was graded by: on a scope frame
+  // that is the 16:9 frame it was cut from (screenHeight, R-188), or a shot sitting
+  // on a line would read as sure.
+  for (const [s, x] of list.entries()) if (x.scale) {
+    const { H, shownW } = perShot[s][0];
+    Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: x.scaleFrom === 'body' ? null : scaleMargin({ ...x, face: x.face && (x.face * H) / screenHeight(shownW, H) }) });
+  }
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
   if (ppl && of.length) {
     const openBodyHits = of.filter(f => !f.faces?.length && f.people?.length);
@@ -1256,8 +1326,14 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   if (expressions && !expr) { try { expr = await loadExpressions({ env }); } catch (e) { exprError = e.message; } }
   const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
   faces.profile = prof ? { runs: profRuns, seconds: profSec, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
-  const sum = scaleSummary(list, opening);
-  return { ...sum, faces, people: pplSum, lines: [...sum.lines, ...faceLines(faces), ...peopleLines(pplSum)], seconds: (Date.now() - t0) / 1000 };
+  const sum = scaleSummary(list, opening, times.length && frames[0] ? { W: frames[0].shownW, H: frames[0].H } : null);
+  // The largest face of every frame looked at, in fractions of the frame, for
+  // the platform safe zones (R-136, watchplatform.mjs); not in design.json.
+  const boxes = perShot.flat().filter(f => f.faces?.length).map(f => {
+    const b = f.faces.reduce((p, q) => (q.h > p.h ? q : p));
+    return { x: b.x / f.W, y: b.y / f.H, w: b.w / f.W, h: b.h / f.H, t: from + f.t };
+  });
+  return { ...sum, faces, people: pplSum, boxes, lines: [...sum.lines, ...faceLines(faces), ...peopleLines(pplSum)], seconds: (Date.now() - t0) / 1000 };
 }
 
 /**
@@ -1304,24 +1380,39 @@ export function openingFrom(frameFaces, H) {
   };
 }
 
-/** The counts, the closest and the summary lines, from shots already graded. */
-export function scaleSummary(list, opening = null) {
+/**
+ * The counts, the closest and the summary lines, from shots already graded.
+ * `counts` has each shot once, `unknown` for those with no face to size;
+ * `timeShare` is each size's share of the running time that could be sized,
+ * null when none could, and `unknownShare` the rest's share of all of it.
+ * A shot graded without `scaleTimes` counts whole at its own size.
+ * `frame` { W, H } is the picture's shape as shown, named when it is wider
+ * than 16:9.
+ */
+export function scaleSummary(list, opening = null, frame = null) {
   const graded = list.filter(s => s.scale);
-  const counts = { close: 0, medium: 0, wide: 0 }, byName = {};
-  for (const s of graded) { counts[s.coarse]++; byName[s.scale] = (byName[s.scale] ?? 0) + 1; }
+  const counts = { close: 0, medium: 0, wide: 0, unknown: 0 }, byName = {}, sec = { close: 0, medium: 0, wide: 0, unknown: 0 };
+  for (const s of graded) {
+    // A caller's shots graded before R-46 say 'wide' for a shot with no face.
+    const own = s.scale === 'no face' ? 'unknown' : s.coarse;
+    counts[own]++; byName[s.scale] = (byName[s.scale] ?? 0) + 1;
+    const t = s.scaleTimes ?? { [own]: 1 };
+    for (const c of Object.keys(sec)) sec[c] += (t[c] ?? 0) * s.length;
+  }
   const withFace = graded.filter(s => s.face);
   const fromBody = graded.filter(s => s.scaleFrom === 'body');
   const closestFace = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
   const closestBody = !closestFace && fromBody.length ? fromBody.reduce((a, b) => ((b.body ?? 0) > (a.body ?? 0) ? b : a)) : null;
-  const total = graded.reduce((a, s) => a + s.length, 0) || 1;
-  const timeShare = c => graded.filter(s => s.coarse === c).reduce((a, s) => a + s.length, 0) / total;
+  const sized = sec.close + sec.medium + sec.wide, total = sized + sec.unknown;
+  const timeShare = c => (sized > 0 ? sec[c] / sized : null);
   const res = { counts, byName,
     closest: closestFace
       ? { n: closestFace.n, start: closestFace.start, face: closestFace.face, scale: closestFace.scale }
       : closestBody
         ? { n: closestBody.n, start: closestBody.start, face: null, body: closestBody.body, scale: closestBody.scale, scaleFrom: 'body' }
         : null,
-    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') },
+    timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, unknownShare: total > 0 ? sec.unknown / total : null,
+    changes: graded.filter(s => s.scaleChange).map(s => ({ n: s.n, start: s.start, ...s.scaleChange })),
     noFace: byName['no face'] ?? 0,
     ...(fromBody.length ? { fromBody: fromBody.length } : {}),
     graded: graded.length,
@@ -1330,6 +1421,7 @@ export function scaleSummary(list, opening = null) {
     // "no face found" was said of them too, beside a face line that counted
     // their faces (PLAN R-172, Big Buck Bunny's shot 2).
     someFace: graded.filter(s => s.scale === 'no face' && s.faceIn > 0).length };
+  if (frame?.W > 0 && frame.W / frame.H > scaleWeights().wider * 1.02) res.frame = frame.W / frame.H;
   if (opening) res.opening = opening;
   res.lines = scaleLines(res);
   return res;
@@ -1349,22 +1441,24 @@ export function scaleLines(r) {
   const n = r.graded, c = r.counts;
   const part = (k, word) => (c[k] ? `${c[k]} ${word}${c[k] > 1 ? 's' : ''}` : null);
   const bits = [part('close', 'close shot'), part('medium', 'medium shot'), part('wide', 'wide shot')].filter(Boolean).join(', ');
-  const time = `close ${pct(r.timeShare.close)}, medium ${pct(r.timeShare.medium)}, wide ${pct(r.timeShare.wide)} of the running time`;
-  const some = r.someFace ?? 0, nobody = r.noFace - some;
-  const none = (nobody > 0 ? `; ${nobody} of the wide ${nobody > 1 ? 'have' : 'has'} no face found (wide, or no one in it; an extreme close-up cut by the frame can read so too)` : '')
-    + (some > 0 ? `; ${some} ${some > 1 ? 'shots have' : 'shot has'} a face in under half of ${some > 1 ? 'their' : 'its'} frames, too seldom to size the shot by` : '');
+  const some = r.someFace ?? 0, nobody = r.noFace - some, S = (k, one, more) => (k > 1 ? more : one);
+  const time = r.timeShare.close == null ? '' : ` (close ${pct(r.timeShare.close)}, medium ${pct(r.timeShare.medium)}, wide ${pct(r.timeShare.wide)} of the ${r.unknownShare > 0.005 ? `time a face could be sized; ${pct(r.unknownShare)} of the running time has none` : 'running time'})`;
+  const none = (nobody > 0 ? `; ${nobody} ${S(nobody, 'shot has', 'shots have')} no face found, so no size (a wide shot, no one in it, a face turned away or drawn, or an extreme close-up cut by the frame: grade ${S(nobody, 'it', 'them')} by eye)` : '')
+    + (some > 0 ? `; ${some} ${S(some, 'shot has', 'shots have')} a face in under half of ${S(some, 'its', 'their')} frames, too seldom to size the shot by` : '');
+  const ch = r.changes ?? [], moves = ch.length ? `; ${ch.slice(0, 3).map(c => `shot ${c.n} goes from ${c.from} to ${c.to}`).join(', ')}${ch.length > 3 ? ` and ${ch.length - 3} more change size` : ''}` : '';
+  const wide = r.frame ? `; the frame is ${r.frame.toFixed(2)}:1, so faces are sized as it plays, letterboxed on a 16:9 screen` : '';
   const closest = r.closest
     ? (r.closest.scaleFrom === 'body'
       ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (body ${pct(r.closest.body)} of the frame's height)`
       : `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (face ${pct(r.closest.face)} of the frame's height)`)
     : '';
   const how = r.fromBody ? `from faces; ${r.fromBody} from a body, no face showing` : 'from faces';
-  return [`- shot scale (${how}): ${n === 1 ? 'one shot, ' : ''}${bits} (${time})${closest}${none}`];
+  return [`- shot scale (${how}): ${n === 1 ? 'one shot, ' : ''}${bits || 'no shot sized'}${time}${closest}${moves}${none}${wide}`];
 }
 
 /** For design.json. */
 export function scaleOut(r) {
   if (!r) return null;
-  const { lines, ...rest } = r;
+  const { lines, boxes, ...rest } = r;
   return rest;
 }

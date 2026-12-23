@@ -45,11 +45,15 @@
  *   touches a cut, a fade or a title. A steady fade has no second
  *   difference, so a fade is not flicker; lights pulsing at 2 Hz are.
  *
+ * - tapeLines: thin horizontal dashes that are there for one frame and gone,
+ *   as a worn tape's dropouts are; see dropoutRead() below (PLAN R-179).
+ *
  * Banding (flat steps across a gradient sky) is not here yet: a read that
  * tells banding from a hard-edged graphic needs its own made pictures
  * (PLAN R-40, open).
  */
 
+import { spawn } from 'node:child_process';
 import { toWork } from './watchimage.mjs';
 import { defineWeights } from './watchweights.mjs';
 
@@ -60,7 +64,7 @@ import { defineWeights } from './watchweights.mjs';
  * to a little soft to soft. The working width and the flattest-80% share of
  * the noise estimate are how the measures are taken, so they stay constants.
  */
-export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15, darkMean: 35, blowMean: 235, contrastTail: 0.01 },
+export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15, darkMean: 35, blowMean: 235, contrastTail: 0.01, darkShare: 0.25, blowShare: 0.25, lineLevel: 6, tapeLines: 300, tapeAcross: 2.5, tapeCells: 0.3 },
   'picture quality: clipped levels and the blur words (watchquality.mjs)');
 
 /** The working width the stills are read at. */
@@ -172,8 +176,116 @@ export function qualityLines(q, footage = null) {
     `- **noise** ${f1(q.noise?.med)} grey levels (sigma, in the flattest 80% of each still)`,
     `- **clipped** ${pc(q.clipHigh?.med)} blown, ${pc(q.clipLow?.med)} crushed`,
     `- **flicker** ${f1(q.flicker)} grey levels (RMS of the mean's second difference, cuts and fades left out)`,
+    ...(q.tapeLines ? [`- **thin lines** ${q.tapeLines.perMpx} a megapixel across and ${q.tapeLines.down} down, there for one frame and gone (a tape's dropouts lie across, ${qualityWeights().tapeLines} or more)`] : []),
     ...(footage ? [`- **compression** blockiness ${f2(footage.blockiness)} on the 8 px grid (1 clean, over 1.25 blocky), spectral cutoff ${f2(footage.cutoff)}${footage.bpp != null ? `, ${footage.bpp.toFixed(3)} bits a pixel` : ''}`] : []),
   ];
+}
+
+/**
+ * The thin lines of one frame that are in neither frame beside it: `a`, `b`
+ * and `c` three frames running, 8-bit grey, w by h; the lines counted are `b`'s.
+ * A pixel counts when it stands over `level` grey levels above (or under) the
+ * same pixel before and after, those two agreeing, and the pixels two rows up
+ * and down; a line is 5 to 40 such pixels in a row, all one way. With
+ * `across: false` the same is counted down the columns.
+ *
+ * Why this and not the lines in one still. A dropout is a gap in the tape's
+ * signal: part of one scan line, for one field. A still cannot tell it from
+ * a blind, a caption's strokes or a roof's edge: counted in stills, the tape
+ * clip (YouTube-UGC TelevisionClip_720P-3f4c, dashes in every frame) had 2,715
+ * lines a megapixel and clean clips up to 11,314. Restorers of old film find
+ * dirt by asking what is in one frame and in neither neighbour, and so does
+ * this: 648 for the tape clip, 165 or less for 113 of 114 clean ones. The upper
+ * bound on the length is for a blind or a roller door that moves by half its
+ * pitch a frame: it too is there and gone, in lines as long as the door.
+ */
+export function thinLines(a, b, c, w, h, { level = 6, across = true } = {}) {
+  const n1 = across ? h : w, n2 = across ? w : h, step = across ? 1 : w, side = across ? w : 1;
+  const cells = new Uint32Array(144);
+  let n = 0;
+  for (let i = 2; i < n1 - 2; i++) {
+    let run = 0, way = 0;
+    for (let j = 0; j <= n2; j++) {
+      let s = 0;
+      if (j < n2) {
+        const p = i * side + j * step, v = b[p], x = a[p], y = c[p];
+        if (Math.abs(x - y) <= level) {
+          const u = b[p - 2 * side], d = b[p + 2 * side];
+          if (v - Math.max(x, y, u, d) > level) s = 1;
+          else if (Math.min(x, y, u, d) - v > level) s = -1;
+        }
+      }
+      if (s && s === way) { run++; continue; }
+      if (way && run >= 5 && run <= 40) {
+        n++;
+        const X = across ? j - 1 : i, Y = across ? i : j - 1;
+        cells[Math.min(8, Math.floor((Y * 9) / h)) * 16 + Math.min(15, Math.floor((X * 16) / w))]++;
+      }
+      run = s ? 1 : 0; way = s;
+    }
+  }
+  return { perMpx: (n / (w * h)) * 1e6, cells: cells.reduce((t, v) => t + (v > 0), 0) / 144 };
+}
+
+/**
+ * Tape lines over a clip: thinLines() on frames running at five places, the
+ * median of each number. Returns { perMpx, down, cells, seen, places } (lines a
+ * megapixel of frame across, the same down the columns, the share of a 16 by 9
+ * grid of cells with one, and whether that is a fault), or null when under
+ * three places could be read.
+ *
+ * What makes it a fault (`quality.tapeLines`, `tapeAcross`, `tapeCells`): at
+ * least 300 lines a megapixel, 2.5 times as many across as down (sensor
+ * noise, rain, glitter and fast motion have no such lean), in 0.3 of the
+ * frame's cells or more (a flickering sign is in one). Read on 117 clips, three
+ * pass: the tape clip (648 across, 40 down, 0.67 of the cells) and two nobody had
+ * marked, both of them right when looked at: a hockey game with a comb of
+ * thin tilted lines over the whole ice (955, 126, 0.50) and a game that draws
+ * a bad tape's static over its menu (1,419, 0, 0.84). Of the
+ * other 114 (39 of them fetched after the bars were set) one fast game has
+ * 525 across but 1,428 down, and the rest 165 at most.
+ *
+ * Frames that repeat the one before are dropped first: 24 frames a second
+ * stored as 30, or 25 as 50, have no frame that differs from both neighbours.
+ * A failure costs this number and never the watch.
+ */
+export async function dropoutRead({ ff, file, from = 0, span, pre = '', width = QUALITY_WIDTH }) {
+  const { lineLevel: level, tapeLines, tapeAcross, tapeCells } = qualityWeights();
+  const frames = at => new Promise(resolve => {
+    // PGM pictures down a pipe: each carries its own size.
+    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-ss', at.toFixed(3), '-i', file, '-an', '-vf', `${pre}scale='trunc(min(${width},iw)/2)*2':-2:flags=area,format=gray`, '-frames:v', '6', '-fps_mode', 'passthrough', '-f', 'image2pipe', '-c:v', 'pgm', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const got = [];
+    p.stdout.on('data', d => got.push(d));
+    p.on('error', () => resolve([]));
+    p.on('close', () => {
+      const all = Buffer.concat(got), out = [];
+      for (let o = 0; o < all.length;) {
+        const m = /^P5\s+(\d+)\s+(\d+)\s+(\d+)\s/.exec(all.toString('latin1', o, o + 40));
+        if (!m) break;
+        const w = +m[1], h = +m[2], s = o + m[0].length;
+        if (+m[3] !== 255 || s + w * h > all.length) break;
+        out.push({ L: all.subarray(s, s + w * h), w, h });
+        o = s + w * h;
+      }
+      resolve(out);
+    });
+  });
+  const reads = [];
+  for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const fr = (await frames(from + u * span)).filter((f, i, all) => {
+      if (!i) return true;
+      let s = 0;
+      for (let p = 0; p < f.L.length; p++) s += Math.abs(f.L[p] - all[i - 1].L[p]);
+      return s / f.L.length > 0.1;
+    });
+    if (fr.length < 3) { if (fr.length) reads.push({ perMpx: 0, down: 0, cells: 0 }); continue; }
+    const [{ L: a, w, h }, { L: b }, { L: c }] = fr;
+    reads.push({ ...thinLines(a, b, c, w, h, { level }), down: thinLines(a, b, c, w, h, { level, across: false }).perMpx });
+  }
+  if (reads.length < 3) return null;
+  const mid = k => { const v = reads.map(r => r[k]).sort((x, y) => x - y); return v[v.length >> 1]; };
+  const perMpx = Math.round(mid('perMpx')), down = Math.round(mid('down')), cells = Math.round(mid('cells') * 100) / 100;
+  return { perMpx, down, cells, seen: perMpx >= tapeLines && perMpx >= tapeAcross * down && cells >= tapeCells, places: reads.length };
 }
 
 /**
@@ -213,6 +325,21 @@ export function comfortRead(lum, spread, w = qualityWeights()) {
     highlightBlowoutShare: r3(L.filter(v => v * 255 > w.blowMean).length / L.length),
     contrastRangeMed: c == null ? null : Math.round(c * 10) / 10,
   };
+}
+
+/**
+ * comfortRead as a line under Picture quality (R-212), or none. The shares
+ * are always given; a quarter of the samples (darkShare, blowShare) is where
+ * one is named, because a fade, a title on black or a flash takes a few
+ * percent of nearly any film and says nothing about watching it. Near white
+ * can be a page or a white studio as well as a blown exposure, so the words
+ * say what is there, not that it is wrong. `darkGround`: a liquid show is dye
+ * on black, dark on purpose, and gets the number alone.
+ */
+export function comfortLine(c, { darkGround = false } = {}, w = qualityWeights()) {
+  if (c?.darkCrushShare == null) return [];
+  const dark = !darkGround && c.darkCrushShare >= w.darkShare, white = c.highlightBlowoutShare >= w.blowShare;
+  return [`- **comfort** ${pc(c.darkCrushShare)} of samples very dark overall (mean under ${w.darkMean} of 255), ${pc(c.highlightBlowoutShare)} near white (over ${w.blowMean}); contrast range ${c.contrastRangeMed ?? '–'} levels${dark ? '; much of it is hard to follow on a screen in a lit room' : ''}${white ? '; much of it is a near-white screen (a page or a white set, or blown), bright in a dark room' : ''}`];
 }
 
 /**

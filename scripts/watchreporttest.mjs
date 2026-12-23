@@ -43,6 +43,8 @@
  *       section opens with its sources (measured, published, fitted, model,
  *       rule of thumb, agent), the known ones right, and the page ends with a
  *       key holding exactly the kinds it uses.
+ *       Platform fit (R-159) and frame cadence (R-167 d) are among them and
+ *       say what the summary says;
  *   (j) no table wider than its card (R-165): the Hook table, five columns
  *       of which two are sentences, ran to 1317 px in a 1066 px card at a
  *       1280 px window on the omnibrains.org countdown sample, because it was
@@ -57,6 +59,7 @@
  * half a minute.
  */
 
+import { cadenceSection } from './watchcadence.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -133,6 +136,27 @@ const burstAt = at => (r, t) => { if (t >= at && t < at + 12) Object.assign(r, {
   const edgeRows = rowsOf(120, RATE, (r, t) => { if (t >= 50.5 && t < 63) Object.assign(r, { motion: 2, colour: 0.7, dark: 0.1 }); if (t === 51.5) r.cut = true; });
   const edge = bestMoment(edgeRows, { rate: RATE });
   check('(c) a cut just inside the start moves the window onto it', edge.from === 51.5 && edge.cuts === 0, `${edge.from}, ${edge.cuts} cuts`);
+
+  // (c2) An edited film (R-180): a cut every 3 s, busy and coloured, but for one long shot of
+  // dark, still fog from 60 to 74 s, coloured (a blue cast) and near blank. It has no cut
+  // inside, and it is the weakest stretch of the film.
+  const fog = t => t >= 60 && t < 74;
+  const mix = Array.from({ length: 64 }, () => 1 / 64), blank = Array.from({ length: 64 }, (_, i) => (i === 5 ? 1 : 0));
+  const film = bestMoment(rowsOf(120, RATE, (r, t) => {
+    Object.assign(r, fog(t) ? { motion: 0.3, colour: 0.3, dark: 0.7, hist: blank } : { motion: 1 + 0.3 * Math.sin(t), colour: 0.55 + 0.1 * Math.sin(t / 9), hist: mix });
+    if (near(t % 3, 0, 0.01) && (!fog(t) || t === 60) && t > 0) r.cut = true;
+  }), { rate: RATE });
+  check('(c2) a film cut every 3 s: the one long blank shot is not its best moment', film.to <= 62 || film.from >= 72, `${film.from}-${film.to}: ${film.why}`);
+  check('(c2) and it opens on a cut or well inside a shot, never on a blink of the one before', (() => { const into = film.from % 3; return into < 1e-6 || into <= 2; })() && film.cuts <= 4, `${film.from}, ${film.cuts} cuts inside`);
+  const inFog = bestMoment(rowsOf(120, RATE, (r, t) => {
+    burstAt(70)(r, t); r.hist = mix;
+    if (t >= 74 && t < 76) Object.assign(r, { colour: 0.95, dark: 0, hist: blank });
+  }), { rate: RATE });
+  check('(c2) its still is not a near-blank frame while the window has another', inFog.from === 70 && (inFog.at < 74 || inFog.at >= 76), `still ${inFog.at}`);
+  const allBlank = bestMoment(rowsOf(120, RATE, (r, t) => { burstAt(70)(r, t); r.hist = blank; }), { rate: RATE });
+  check('(c2) a clip of one flat colour throughout still gives its frame', allBlank.from === 70 && allBlank.at >= 70 && allBlank.at < 82, `still ${allBlank.at}`);
+  const talk = bestMoment(rowsOf(120, RATE, (r, t) => { const s = t >= 40 && t < 52; r.loud = s ? -10 : -40 + (t % 3); if (s) { r.motion = 0.49; r.colour = 0.123; } }), { rate: RATE });
+  check('(c2) a window chosen for its sound says so when its motion and colour are under the clip\'s', near(talk.from, 40, 2) && /, louder[a-z ]* than the clip's usual,/.test(talk.why), `${talk.from}: ${talk.why}`);
 
   // (d) Lengths.
   const short = bestMoment(rowsOf(6, RATE), { rate: RATE });
@@ -231,7 +255,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,hook,timeline,shots,pace,camera,slow,movement,read,words,numbers,sheets,detail,sources', ids.join(','));
+check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,hook,timeline,shots,pace,camera,slow,cadence,movement,read,platform,words,numbers,sheets,detail,sources', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.
@@ -259,6 +283,12 @@ check('(f) Markdown is escaped before it is marked up', mdToHtml(['# a <b>', '- 
   const secs = [...html.matchAll(/<section id="([^"]+)">\n<h2>[^<]*<\/h2>\n(?:<p class="src" data-sources="([^"]*)">)?/g)].map(m => ({ id: m[1], kinds: m[2]?.split(' ') ?? null }));
   const unlabelled = secs.filter(x => x.id !== 'sources' && !x.kinds).map(x => x.id);
   const unknown = secs.flatMap(x => x.kinds ?? []).filter(k => !KINDS[k]);
+  // R-159 and R-167 (d): the two reads the page had left out say what the summary says.
+  const part = id => textOf(html.match(new RegExp(`<section id="${id}">([\\s\\S]*?)</section>`))?.[1] ?? '');
+  const plats = Object.values(r.platform.platforms);
+  check('(i) platform fit is on the page: each platform with its count, each failed check', plats.length === 4 && plats.every(p => part('platform').includes(`${p.name}: ${p.fits ? 'fits' : `${p.checks.filter(c => !c.ok).length} to fix`}`) && p.checks.filter(c => !c.ok).every(c => part('platform').includes(c.got))), part('platform').slice(0, 200));
+  const cs = cadenceSection({ ...r.cadence, hitchCount: 1, repeats: 0, skips: 1, stutters: 0, gaps: 0, hitches: [{ t: 2, kind: 'skip', ms: 16.7, frames: 1 }], worst: { t: 2, kind: 'skip', ms: 16.7, frames: 1 } });
+  check('(i) frame cadence is on the page; a hitch is drawn, timed and listed; no read is no section', part('cadence').includes(`${r.cadence.frames} frames`) && /0:02\.00: a skipped frame, 16\.7 ms/.test(cs.html) && /<td>0:02\.00<\/td>/.test(cs.html) && cadenceSection(null) === null && cadenceSection({ error: 'x' }) === null, part('cadence').slice(0, 160));
   check('(i) every section opens with its sources, each a kind the key defines', secs.length >= 11 && !unlabelled.length && !unknown.length, unlabelled.length ? `unlabelled: ${unlabelled.join(', ')}` : unknown.join(', ') || `${secs.length - 1} sections`);
   const k = id => secs.find(x => x.id === id)?.kinds?.join(' ');
   check('(i) the known answers: numbers measured, best measured + rule, words published + rule, read rule', k('numbers') === 'measured' && k('best') === 'measured rule' && k('words') === 'published rule' && k('read') === 'rule rule',

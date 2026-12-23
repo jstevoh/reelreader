@@ -51,6 +51,21 @@
  * opening of black) is null, not infinite: the windows' own numbers say what
  * happened.
  *
+ * End credits. A film's credits can run past the 85% mark (Tears of Steel's
+ * are up at 10:24 of 12:14), and the late window then said "dark, no cuts" of
+ * a stretch that is meant to be (R-199). When the late window is about to be
+ * named and has no cut in it, `findRoll` looks at it once more, small: a roll
+ * is words on one flat ground (`rollGround`, 60% of the picture within a few
+ * levels of one grey) that all move up at one speed for the whole window,
+ * further than the picture is tall. The distance is what makes it safe: a
+ * camera tilting up a night skyline moves the same way, but not past a whole
+ * frame height at one speed for fifteen seconds, and a hand scrolling a phone
+ * stops and starts. Then the roll's start is halved in on, four seconds
+ * at a time, and the late window is taken again just before it, saying so
+ * (`roll`, and `movedFrom` on the window). Anything less certain (credits as
+ * cards that cut or fade, a roll beside a moving picture) is not called a
+ * roll and the window stays where it was.
+ *
  * When it runs: by itself when the file's full length is known and is longer
  * than `autoSec` (150 s) or longer than the span watched, `--probe-arc` to ask
  * for it on anything with a known length, `--no-probe-arc` never. A file with
@@ -60,6 +75,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { audioWeights } from './watchaudio.mjs';
 
 /** Where the windows sit and how they are pictured: how the probe is made, not a judgement, so not weights. */
 export const ARC = Object.freeze({ openSec: 25, windowSec: 15, midAt: 0.48, lateAt: 0.85, fps: 1.5, width: 320 });
@@ -71,6 +87,7 @@ export const ARC = Object.freeze({ openSec: 25, windowSec: 15, midAt: 0.48, late
 export const arcWeights = defineWeights('arc', {
   autoSec: 150, cutScore: 12, silenceDb: -35, silenceSec: 0.6, darkLuma: 35,
   dropDb: 6, motionDrop: 0.5, cutsDrop: 0.5, silenceRise: 0.3, darker: 0.6,
+  rollGround: 0.6, rollMatch: 0.75,
 }, 'the sparse three-window probe of a long file (watcharc.mjs)');
 export const ARC_WEIGHTS = arcWeights.defaults;
 
@@ -202,6 +219,78 @@ function runWindow(ff, args) {
   });
 }
 
+/** How the roll look is taken: small, six pictures a second, each compared with the one half a second on. */
+const ROLL = Object.freeze({ w: 96, h: 180, fps: 6, lag: 3, bands: 6, most: 45 });
+
+/**
+ * Whether a stretch of small grey pictures (ROLL.w × ROLL.h bytes each) is a
+ * credit roll: { heightsPerSec, travel } (frame heights a second, and over the
+ * stretch), or null. Each picture's words are counted by row in ROLL.bands
+ * columns, and the shift that best lines one picture's counts up with those of
+ * half a second later is the speed there; a roll has one speed throughout.
+ */
+export function rollOf(frames, o = arcWeights()) {
+  const { w, h, fps, lag, bands, most } = ROLL, n = frames.length;
+  if (n < 2 * lag + 2) return null;
+  const hist = new Float64Array(256);
+  for (const f of frames) for (let i = 0; i < f.length; i++) hist[f[i]]++;
+  let ground = 0, best = -1;
+  for (let v = 0; v < 256; v++) { let s = 0; for (let u = Math.max(0, v - 6); u <= Math.min(255, v + 6); u++) s += hist[u]; if (s > best) { best = s; ground = v; } }
+  if (best < o.rollGround * n * w * h) return null;
+  const prof = frames.map(f => {
+    const p = new Float64Array(h * bands);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(f[y * w + x] - ground) > 20) p[y * bands + Math.floor((x * bands) / w)]++;
+    return p;
+  });
+  // Pearson's r of picture a's rows s down against picture b's.
+  const match = (a, b, s) => {
+    let sa = 0, sb = 0, aa = 0, bb = 0, ab = 0; const m = (h - s) * bands;
+    for (let i = 0; i < m; i++) { const x = a[i + s * bands], y = b[i]; sa += x; sb += y; aa += x * x; bb += y * y; ab += x * y; }
+    const va = aa - (sa * sa) / m, vb = bb - (sb * sb) / m;
+    return va > 0 && vb > 0 ? (ab - (sa * sb) / m) / Math.sqrt(va * vb) : 0;
+  };
+  const shifts = []; let worded = 0;
+  for (let k = 0; k + lag < n; k++) {
+    if (prof[k].filter(v => v > 0).length < 2 * bands || prof[k + lag].filter(v => v > 0).length < 2 * bands) continue;
+    worded++;
+    let top = { r: 0, s: 0 };
+    for (let s = 0; s <= most; s++) { const r = match(prof[k], prof[k + lag], s); if (r > top.r) top = { r, s }; }
+    if (top.s > 0 && top.r >= o.rollMatch) shifts.push(top.s);
+  }
+  if (worded < (n - lag) / 2 || shifts.length < 0.8 * worded) return null;
+  const mid = median(shifts);
+  if (shifts.filter(s => Math.abs(s - mid) <= 1.5).length < 0.9 * shifts.length) return null;
+  const heightsPerSec = (mid * fps) / lag / h;
+  return { heightsPerSec: r3(heightsPerSec), travel: r3((heightsPerSec * n) / fps) };
+}
+
+function rollFrames(ff, { file, from, len, pre }) {
+  return new Promise(resolve => {
+    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-ss', String(from), '-t', String(len), '-i', file, '-an', '-sn', '-dn',
+      '-vf', `${pre}fps=${ROLL.fps},scale=${ROLL.w}:${ROLL.h}:flags=area,format=gray`, '-f', 'rawvideo', 'pipe:1']);
+    const chunks = [], size = ROLL.w * ROLL.h;
+    p.stdout.on('data', d => chunks.push(d));
+    p.on('error', () => resolve([]));
+    p.on('close', () => { const b = Buffer.concat(chunks); resolve(Array.from({ length: Math.floor(b.length / size) }, (_, i) => b.subarray(i * size, (i + 1) * size))); });
+  });
+}
+
+/**
+ * Where the credits that fill the window at `from` began to roll: { from,
+ * heightsPerSec }, or null when that window is no roll. `after` is the
+ * earliest time looked at.
+ */
+export async function findRoll({ ff, file, from, len, after = 0, pre = '' }, o = arcWeights()) {
+  const whole = rollOf(await rollFrames(ff, { file, from, len, pre }), o);
+  if (!whole || whole.travel < 1) return null;
+  let lo = after, hi = from;
+  while (hi - lo > 1) {
+    const at = (lo + hi) / 2, r = rollOf(await rollFrames(ff, { file, from: at, len: 4, pre }), o);
+    if (r && Math.abs(r.heightsPerSec - whole.heightsPerSec) <= 0.25 * whole.heightsPerSec) hi = at; else lo = at;
+  }
+  return { from: r1(hi), heightsPerSec: whole.heightsPerSec };
+}
+
 /**
  * The probe: the three windows of `file` (a path or anything ffmpeg opens),
  * `duration` seconds long, run side by side. Returns the object design.json
@@ -212,11 +301,25 @@ export async function arcProbe({ ff, file, duration, hasAudio = true, pre = '', 
   const t0 = Date.now();
   const wins = arcWindows(duration);
   if (!wins.length) return null;
-  const res = await Promise.all(wins.map(w => runWindow(ff, arcArgs({ file, from: w.from, len: w.len, hasAudio, pre, threads }, o))
-    .then(({ out, err }) => ({ from: w.from, len: w.len, ...parseArcWindow(out, err, w.len, o) }))));
+  const read = w => runWindow(ff, arcArgs({ file, from: w.from, len: w.len, hasAudio, pre, threads }, o))
+    .then(({ out, err }) => ({ from: w.from, len: w.len, ...parseArcWindow(out, err, w.len, o) }));
+  const res = await Promise.all(wins.map(read));
   const windows = Object.fromEntries(wins.map((w, i) => [w.name, res[i]]));
-  const drift = arcDrift(windows);
-  return { duration: r3(duration), seconds: r3((Date.now() - t0) / 1000), windows, drift, flags: arcFlags(drift, o) };
+  let drift = arcDrift(windows), roll = null;
+  const { mid, late } = windows;
+  if (late.cutsPerMin === 0 && arcFlags(drift, o).some(f => f.window === 'late')) {
+    const after = mid.from + mid.len;
+    roll = await findRoll({ ff, file, from: late.from, len: late.len, after, pre }, o);
+    // Three seconds clear of the roll's start (known to about one: with two the
+    // made film's window ended 1.4 s into its credits), and only when a whole window
+    // fits between the middle one and it.
+    const to = roll ? roll.from - 3 : 0;
+    if (roll && to - ARC.windowSec >= after) {
+      windows.late = { ...await read({ from: r3(to - ARC.windowSec), len: ARC.windowSec }), movedFrom: late.from };
+      drift = arcDrift(windows);
+    }
+  }
+  return { duration: r3(duration), seconds: r3((Date.now() - t0) / 1000), windows, drift, flags: arcFlags(drift, o), ...(roll ? { roll } : {}) };
 }
 
 /** The summary's lines. `stamp` writes a time as m:ss. */
@@ -226,9 +329,14 @@ export function arcLines(arc, stamp = s => `${Math.floor(s / 60)}:${String(Math.
   const { open, mid, late } = arc.windows;
   const three = (k, f = v => v) => [open, mid, late].map(w => (w?.[k] == null ? '–' : f(w[k]))).join(', ');
   const when = [open, mid, late].map(w => `${stamp(w.from)}-${stamp(w.from + w.len)}`).join(', ');
+  // With no window louder than silence there is no loudness to follow (PLAN
+  // R-73): a film with no track read "loudness –, –, –", a silent track three
+  // times ebur128's floor.
+  const heard = [open, mid, late].some(w => w?.lufs != null && w.lufs > audioWeights().heardDb);
   const lines = [
-    `- arc (three windows across the whole ${stamp(arc.duration)}: ${when}): loudness ${three('lufs', v => `${v} LUFS`)}; motion ${three('motionMean', v => v.toFixed(2))}; cuts a minute ${three('cutsPerMin')}; silence ${three('silenceShare', v => `${Math.round(v * 100)}%`)}; brightness ${three('lumaMed')} of 255`,
+    `- arc (three windows across the whole ${stamp(arc.duration)}: ${when}): ${heard ? `loudness ${three('lufs', v => `${v} LUFS`)}; ` : ''}motion ${three('motionMean', v => v.toFixed(2))}; cuts a minute ${three('cutsPerMin')}; ${heard ? `silence ${three('silenceShare', v => `${Math.round(v * 100)}%`)}; ` : ''}brightness ${three('lumaMed')} of 255`,
   ];
+  if (arc.roll) lines.push(`- arc: end credits roll from about ${stamp(arc.roll.from)}${late.movedFrom != null ? ', so the late window was taken just before them' : ' and fill the late window'}`);
   for (const f of arc.flags ?? []) lines.push(`- arc: ${f.label} against the opening: ${f.said.join(', ')}`);
   return lines;
 }
