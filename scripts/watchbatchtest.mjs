@@ -209,6 +209,19 @@ check('(h) froze, stuck and frozen are one theme on three clips', fz?.clips.leng
 check('(h) …a candidate fault check, with its moments and its low marks', fz?.candidate && fz.moments.length === 2 && fz.mean < fz.rest - 1, JSON.stringify({ moments: fz?.moments.map(m => `${m.key} ${m.t}`), mean: fz?.mean, rest: fz?.rest }));
 check('(h) "lovely colours" on two clips is a theme and no fault', lv?.clips.length === 2 && lov?.clips.length === 2 && !lv.candidate && !lov.candidate, JSON.stringify(th.map(t => t.theme)));
 check('(h) a word on one clip is no theme', !th.some(t => t.theme === 'magnificent' || t.theme === 'drained'), th.map(t => t.theme).join(', '));
+{
+  // Another language, and a fault nobody listed (47p-5i). Before, "körnig" split into "k" and "rnig", and a note in
+  // Japanese or Russian left no word at all.
+  const say = (...notes) => Object.fromEntries(notes.map((note, i) => [`n${i}`, { overall: i < 3 ? 1 : 5, note }]));
+  const names = (r, o) => noteThemes(r, { faults: {}, ...o }).map(t => t.theme);
+  const de = names(say('viel zu körnig', 'KÖRNIG am Rand', 'wieder körnig', 'schön')), ja = names(say('画面が止まる', 'また止まる', '止まる', '綺麗')), ru = names(say('картинка замерла', 'снова замерла', 'замерла', 'красиво'));
+  check('(h) a repeated word in German, Japanese or Russian is a theme, whole', de.includes('körnig') && !de.includes('rnig') && ja.includes('止まる') && ru.includes('замерла'), `${de}; ${ja}; ${ru}`);
+  const own = noteThemes(say('das Bild hängt', 'friert ein', 'froze', 'schön'), { faults: { freezes: ['hängt', 'friert ein'], plastic: ['plasticky'] } });
+  const fz2 = own.find(t => t.theme === 'freezes');
+  check('(h) the config\'s own words join a listed fault, a phrase too, and it is a candidate', fz2?.clips.length === 3 && fz2.fault && fz2.candidate, JSON.stringify(own.map(t => [t.theme, t.clips.length])));
+  const plastic = noteThemes(say('plasticky', 'plasticky look', 'so plasticky', 'fine'), { faults: { 'looks like plastic': ['plasticky'] } })[0];
+  check('(h) and can name a fault of its own; without them it is a word', plastic.theme === 'looks like plastic' && plastic.fault && noteThemes(say('plasticky', 'plasticky'), { faults: {} })[0].fault === false, JSON.stringify(plastic?.theme));
+}
 const okKeys = okRows.map(r => r.key);
 const ratedBatch = { [okKeys[0]]: { overall: 2, note: 'froze in the middle' }, [okKeys[1]]: { overall: 1, note: 'frozen', moments: [{ t: 2, note: 'stuck' }] }, [okKeys[2]]: { overall: 5, note: 'froze once but lovely' } };
 const wb = writeBatch({ out, title: 'takes', rows, ratings: ratedBatch, ff, group: 'take' });

@@ -43,7 +43,7 @@
       "to": 180,
       "flags": [],
       "lens": "vj",
-      "expect": { "liquid": false, "cuts": [4, 6] },
+      "expect": { "liquid": true, "cuts": [4, 6] },
       "withLiquid": { "carried": [0.13, 0.26], "ownFlow": [2, 10] }
     }
   ]

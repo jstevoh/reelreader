@@ -31,6 +31,7 @@
  */
 
 import { defineWeights } from './watchweights.mjs';
+import { turnWords, turnSubject, turnedBy } from './watchphysics.mjs';
 
 /**
  * The bars the overall read words its sentences by, adjustable through the
@@ -192,9 +193,9 @@ export function overall(read) {
   }
   // A rigid turn (the physics read's): the whole picture turning as one
   // body is the dish or the camera, said as such (PLAN 47p-5d).
-  const turn = read?.turn;
-  if (turn && Number.isFinite(turn.period)) {
-    sentences.push(`The whole picture turns ${turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${turn.period.toFixed(1)} s: a turned dish or a rolling camera, not the picture's own motion.`);
+  const turning = turnWords(read);
+  if (turning) {
+    sentences.push(`${turnSubject(read).replace(/^./, c => c.toUpperCase())} ${turning}: ${turnedBy(read)}, not the picture's own motion.`);
   }
 
   // The light and the colour across the film: first third against last, in the diff's own steps
@@ -230,7 +231,7 @@ export function overall(read) {
   if (look.length) sentences.push(`The look: ${joinAnd(look)}.`);
 
   const steadyNote = sentences.length
-    ? ['', "The swells, rests and peak come from one take and may vary from take to take; the look and the light's drift hold."] : [];
+    ? ['', "The swells, rests and peak come from one take and may vary from take to take; the light's drift holds, and most of the look's words."] : [];
   return { lines: sentences.length ? [sentences.join(' '), ...steadyNote] : ['Too short or too still to read an arc.'], arc };
 }
 

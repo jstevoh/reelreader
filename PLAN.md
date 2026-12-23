@@ -149,9 +149,14 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-23** a freeze inside the design read: the held frame is counted once a sample, so a long
   freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
   design read as the flow does, or say the look is the moving picture's.
-- **R-22** the turn read finds a steady turn only (one rate over the clip, one centre). A dish
-  that speeds up, stops, or turns back, or two turns in one clip (before and after a cut), reads
-  as the median or as none. A rate per shot would name them; no test clip has one yet.
+- ~~**R-22**~~ shipped (2026-12-22): the turn is read as it goes (`readTurns`, `physics.turns`):
+  a part per run of one sense inside a shot, with its rate, its ends, speeding up or slowing
+  down, and "then stops" or "then turns back" only where that was seen. The good take turned by
+  a known angle eight ways: turned there and back read no turn and own flow 10.9% of the width a
+  second, now both parts (45 and -44 degrees a second, 5.8 s) and 2.0; stopping, 5.7 to 1.8;
+  speeding up from 11 to 80 degrees read one turn in 6.2 s, now 25 to 71. Unturned it is 1.4. Of 189
+  everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
+  with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
 ### Ratings, refit and calibration
 
@@ -654,17 +659,32 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 - **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
   overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
   "title spans" are gone with 47p-5c; the overlays are open.
-- **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
-  fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
-  program's own takes; a real show's splices (3 cuts a minute) should not flip it.
+- ~~**47p-3b**~~ shipped (2026-12-22): the flag (`--liquid`) and the config's `mode` were there and
+  reach a batch and a compare; added `"mode": "liquid"` in a clip's own `<clip>.info.json`, for one
+  clip of a folder. Up to 4 hard cuts a minute, over 40 s or more, are a show's splices where its own
+  motion and a dark ground both hold (the Fillmore film, 3.7, and the 1969 minute, 3, read liquid by their stored
+  numbers; the films themselves could not be fetched to watch again). A rigid turn no longer counts
+  against a take's own motion: the turned take read general at 99% whole-field, now liquid at 19%.
+  A show edited like a film still reads general by itself, on purpose: the flag or sidecar says.
 - **47p-3c** continuous, coloured footage on a dark ground that moves by itself reads liquid though
   it is not (neon street on a tripod, a VJ loop, a fish tank). A fourth cue, rigid motion (blocks
-  moving as solid pieces), would tell them apart.
-- **47x-17** own flow speed on a rigid slide is the read's own floor (0.11 to 0.16% of the width a
-  second), so a ratio between two takes that only slide can still reach most of a step. Take the
-  floor out, as carried does (47v-5), or compare under the floor as held.
-- **47x-9** the overall read against itself: run two takes of one look and mark which sentences
-  hold between takes, as 47x-2 did for the words. No check of its own yet.
+  moving as solid pieces), was tried (2026-12-22) and not shipped: made street 0.88 and tank 0.79
+  of neighbours moving as one, seven app takes 0.02 to 0.25, but oil beads drifting on black, true
+  liquid, 0.59, and a turning, zooming loop 0.00. The share of places that never move (street 0.68,
+  tank 0.51, liquid 0 to 0.16) is now a warning in the Read as line, not a cue: the real shows'
+  films could not be fetched to hold it against. Of 158 everyday 20 s clips (YouTube-UGC) one still
+  reads liquid, a fractal zoom, a loop in all but name; a stage on a tripod is stopped by the faces
+  (its places that never move: 0.23, so the warning would have missed it). Next: run it on those thirteen films; a loop
+  needs another measure (does it repeat, R-9's camera on each piece).
+- ~~**47x-17**~~ shipped (2026-12-22): own flow and turnover compare from the read's floor
+  (`physics.ownFloor`, 0.25% of the width a second; stills slid at 1 to 5% read 0.06 to 0.25). Two
+  slides reading 0.06 and 0.24 were 3.4 steps apart, now held; 1 against 2.5 is as it was. Open:
+  heavy grain on a smooth dark plate slid reads 0.8, over the floor (R-384).
+- ~~**47x-9**~~ shipped (2026-12-22): `watchwordstest.mjs` runs the Overall on two takes of one look
+  (the made stripes, and the good take's two halves). Pace, peak, palette and light: the same
+  sentences twice on both. The look's words mostly: 5 of 6 on the stripes, 4 of 7 on the good take,
+  where "a dark ground" and cells against lobes came and went at their bands' edges. The closing
+  line claimed "the look ... holds"; it now says most of the look's words do.
 - **R-4 fault and jitter reads** (from the old handoff's 7a): frozen and whole-plate turn shipped
   (this PR). Open: drained (the picture emptying to black or a flat field), halo (a ring round
   every form), seam (a hard line that holds), and jitter (the plate shaking: a translation that
@@ -719,8 +739,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   (soft discs, large forms and strokes on flat grey) two-depths read 2, but as 0.25 at 0 px and
   0.75 at 2.05 px where the truth is half and half at 0 and 3 px, and one-plane read 3. Both
   answers are open in `watchknowntest.mjs`.
-- **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
-  turn (a background off the dish) or one that turns at another rate tells them apart.
+- ~~**47q-4**~~ shipped (2026-12-22) for a ground that stands still: a textured ground round the
+  turn, on three sides or more, says the dish was turned (`turnRound`). A made disc on a still
+  textured ground read no turn at all (the ground spoiled the match); now 8.0 s, "the dish is
+  turned". The whole frame turning, a disc on black, and a logo or caption over a turning frame
+  still say "a turned dish or a rolling camera". Not read: a ground that turns at another rate.
 - **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
   refit them on ratings when there are some (47p-5f).
 - **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law: a
@@ -900,7 +923,7 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
   real number; and, with the owner, short videos whose retention is known, the only way to
   test whether any opening measure tracks an audience.
 - **R-15 the pace read on real footage**: run R-8 on an edited film, a talk and a short, and
-  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, is one).
+  log every place it misreads (an edited liquid show's 3 cuts a minute, 47p-3b, was one).
 - **R-70 critiques agree?** Two agents, or one twice, write two critiques of one clip; the
   check holds each to the clip, not to each other. On R-14's narrative set with published
   analyses (or the owner's own notes), measure how often two critiques name the same climax
@@ -1033,10 +1056,16 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   different read as one. The design read's palette per shot would be finer, at a pass's cost.
 - **47p-5h** the beat comes only from music with a steady pulse; ambient, rubato or a live band
   reads "no steady beat". A beat from the motion's own swells would read those.
-- **47p-5i** the notes' themes read English words from a fixed list of fault names; another
-  language, or an unlisted fault, comes up only as a repeated word.
-- **47p-6e** watchmodetest stayed in ChromaGlass (it needs an app's settings map); a version of its
-  general-versus-liquid cases with no map would cover the mode choice here.
+- ~~**47p-5i**~~ shipped (2026-12-22): a word in any language is a theme whole ("körnig" had split
+  in two, Japanese and Russian notes left nothing), and the config's `faults` adds a person's own
+  words to a fault, or names a new one. Endings and stop words are still English only.
+- ~~**47p-6e**~~ done before (found 2026-12-22): `scripts/watchmodetest.mjs` has been here, with no
+  settings map, since 47x-16e, and holds the general films, the thirteen real shows and the bars.
+- **R-384** the own-flow read's floor rises with grain on smooth dark footage: the good take's still
+  slid at 2.5% a second with noise of 12 levels reads own flow 0.80% (clean 0.07), so two grainy
+  slides can still compare as a change. The carried read takes the grain out (47v-5); this does not.
+- **R-385** a clip's info.json `settings` never reach "Settings to try": `watch.mjs` looks for
+  `info.settings`, but `readInfo` does not copy that field, so only `--settings` works.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

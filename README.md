@@ -279,7 +279,8 @@ liquid light shows (overhead projections of oils, inks and water on glass): a ph
 the fluid's own flow, technique guesses, and a seven-canon report card. reelreader reads a clip
 as liquid only when it shows one (one take, motion of its own rather than a camera move,
 coloured light on a dark ground); the summary's **Read as** line says which it chose and the
-numbers that chose it. `--liquid` or `--general` decides instead.
+numbers that chose it. `--liquid` or `--general` decides instead, and so does `"mode": "liquid"`
+in a `<clip>.info.json` beside the file, for one clip of a folder.
 
 ## The judging skill
 
@@ -309,6 +310,7 @@ FILE`, or `$REELREADER_CONFIG`):
 | `settingsMap` | a module turning `--vs` gaps into your app's settings ("Settings to try") | no such section |
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
+| `faults` | your own words for faults in rating notes, by fault: `{ "freezes": ["einfrieren"] }`, or a new fault of your own | the English list |
 | `weights` | your own numbers for any read's weights and thresholds (the card's bands, cut bars, voice gates...), used only from a config named with `--config` or `$REELREADER_CONFIG`; `reelreader weights` prints every default, [docs/weights.md](docs/weights.md) lists them | the defaults in the code |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).

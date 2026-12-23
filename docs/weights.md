@@ -350,11 +350,13 @@ page names a liquid technique. `--liquid` and `--general` override.
 | Key | Default | What it does |
 |---|---|---|
 | `mode.maxCutsPerMin` | 2 | One take: at most this many hard cuts a minute. |
+| `mode.maxSplicesPerMin`, `mode.spliceSec` | 4, 40 | Up to this many are a show's splices, where its own motion and a dark ground both hold, over at least this many seconds watched (47p-3b). |
 | `mode.maxWholeShare`, `mode.minOwnFlow` | 0.5, 0.3 | Its own motion: under this share moving as one whole, and at least this own flow (% of the width a second). |
 | `mode.minNearBlack`, `mode.minColourfulness` | 0.1, 30 | Coloured light on a dark ground: at least this share near black and this colourfulness. |
 | `mode.minFilledColourfulness` | 68 | The light cue's second way, for one take only: strongly coloured light filling the frame, at least this colourfulness whatever the share near black (a projection filmed close, 47x-16e). |
 | `mode.maxFaceShare` | 0.25 | A face in this share or more of eight frames spread over the clip reads it as general, whatever the cues (a light show has no people in it, R-171). |
 | `mode.maxTextShare` | 0.5 | Words on screen (marks not counted) this share of the time or more read the clip as general, whatever the cues and the page say: a card, a page or a lyric video, not a light show. |
+| `mode.stillScene` | 0.45 | A film read as liquid carries a warning when this share of the places that can be followed never move (a fixed camera on a street or a tank, 47p-3c). It does not change the read. |
 | `mode.pageCovers` | 1 | Cues a page's technique words can make up for. |
 
 ### `overall`: the arc and character in sentences (`watchoverall.mjs`)
@@ -403,6 +405,8 @@ Word lists as in `design`.
 | `physics.curlMin`, `physics.turnPeriodMax` | 0.01, 120 | A steady turn is said from this curl, with a period under this many seconds. |
 | `physics.driftMin` | 0.3 | A drift up or down is said from this % of the width a second. |
 | `physics.steps.*` | carried 0.15, spectrum 0.4, wholeShare 0.2, curl 0.05 | A physics gap's just-noticeable step. |
+| `physics.turn.minDeg`, `physics.turn.minSec`, `physics.turn.change` | 30, 1, 1.3 | A part of a turn that changes counts from this many degrees in all and this many seconds; its pace changes when the last third turns this many times faster or slower than the first (R-22). |
+| `physics.ownFloor` | 0.25 | Own flow under this (% of the width a second) is the read's own floor: it compares as this, on flow speed and turnover, so two takes that only slide hold (47x-17). |
 | `physics.ratioStep` | 1.5 | The step of flow speed, turnover and lifetime, as a ratio. |
 | `physics.techniques.turnWhole`, `physics.techniques.turnPeriod` | 0.5, 90 | A turned glass or dish is guessed when whole-field motion is over this share and one turn takes under this many seconds. |
 | `physics.techniques.panWhole`, `physics.techniques.panSpeed` | 0.5, 2 | Otherwise a pan or slid plate, from this share moving at over this % of the width a second. |

@@ -344,6 +344,32 @@ if (watchPair) {
   }
 }
 
+// ─── own flow at the read's floor (47x-17) ───────────────────────────────────
+{
+  const { compareReads } = await import('./watchwords.mjs');
+  const at = own => ({ ...read.drift, words: null, mode: { liquid: true }, design: { ...read.drift.design, physics: { ...read.drift.design.physics, own: { med: own, p90: own }, turnover: 2 / own } } });
+  const flow = d => d.changed.filter(c => /own flow|turnover/.test(c.measure)).map(c => `${c.measure} ${c.steps.toFixed(1)}`);
+  const slides = flow(compareReads(at(0.06), at(0.24))), real = flow(compareReads(at(1), at(2.5)));
+  check('two slides at the read\'s own floor (own flow 0.06 and 0.24, 3.4 steps before) hold; 1 against 2.5 is a change', !slides.length && real.length === 2, `slides: ${slides.join(', ') || 'held'}; flows: ${real.join(', ')}`);
+}
+
+// ─── the Overall against itself (47x-9) ──────────────────────────────────────
+// Its closing line said the swells may vary from take to take and the look and the light's drift hold. Run on two takes of
+// one look the light held and the look's words mostly did (5 of 6, and 4 of 7: a word near its band's edge comes and
+// goes), so the line now says most. The takes: the made stripes at another phase, and the test set's good take, its first eight seconds against its last.
+{
+  const sentences = r => (r?.overall?.lines ?? []).join(' ').split(/(?<=\.)\s+/).filter(s => s && !/^The swells/.test(s));
+  const look = r => (sentences(r).find(s => /^The look: /.test(s)) ?? '').replace(/^The look: |\.$/g, '').split(/, | and /).filter(Boolean);
+  const good = path.join(here, '..', 'skills', 'reelreader', 'testset', 'good-take.mp4');
+  const half = async (from, to) => watchVideo(good, { out: path.join(dir, `good-${from}`), from, to, rate: 10, quiet: true, liquid: true, report: false, metricsOnly: true, faces: false, text: false, cadence: false, structure: false });
+  const again = watchPair ? await watchVideo(files.drift2, { ...opts('drift'), out: path.join(dir, 'o5') }) : null;
+  for (const [name, a, b] of [['drift, drift2', read.drift, again], ['the good take, two halves', await half(0, 8), await half(8, 16)]]) {
+    const sa = sentences(a).filter(s => !/^The look/.test(s)), sb = sentences(b).filter(s => !/^The look/.test(s)), la = look(a), lb = look(b), both = la.filter(x => lb.includes(x));
+    check(`${name}: the Overall's sentences on pace, peak, palette and light are the same twice`, sa.length >= 3 && sa.join('|') === sb.join('|'), sa.join('|') === sb.join('|') ? `${sa.length} sentences` : `${sa.filter(s => !sb.includes(s)).join(' ')} / ${sb.filter(s => !sa.includes(s)).join(' ')}`);
+    check(`${name}: at least half of the look's words are said both times`, la.length && both.length >= 0.5 * Math.max(la.length, lb.length), `both: ${both.join(', ')}; once: ${[...la, ...lb].filter(x => !both.includes(x)).join(', ') || 'none'}`);
+  }
+}
+
 // ─── only the sound changed (R-114) ──────────────────────────────────────────
 // A user's A/B: one picture, two mixes, and the diff said nothing moved. Made here: the same
 // 10 s picture with a quiet steady tone (about -29 dB, no swing) and with a loud tone pulsed

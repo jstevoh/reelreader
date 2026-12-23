@@ -80,7 +80,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
+import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines, turnWords, turnSubject, turnedBy } from './watchphysics.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf, threadArgs } from './watchffmpeg.mjs';
@@ -102,7 +102,7 @@ import { describe } from './watchwords.mjs';
 import { detectAutocrop, analyseFootage, footageLines, footageOut } from './watchfootage.mjs';
 import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs';
 import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
-import { readMode, cueNumbers, generalMotionLines, liquidCues, liquidPageWords, modeWeights } from './watchmode.mjs';
+import { readMode, cueNumbers, sidecarMode, generalMotionLines, liquidCues, liquidPageWords, modeWeights } from './watchmode.mjs';
 import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
 import { shotList, shotsOut, shotSection, writeShotsCsv } from './watchshots.mjs';
 import { paceRead, paceOut, paceSection } from './watchpace.mjs';
@@ -411,7 +411,9 @@ function readInfo(file) {
       // and the links they give, which are where gear lists and tutorials live.
       descriptionFull: full.slice(0, 8000), tags: j.tags ?? [], categories: j.categories ?? [],
       chapters: (j.chapters ?? []).map(c => ({ start: c.start_time, title: c.title })),
-      links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])] };
+      links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])],
+      // What the file's own maker says it is (47p-3b): readMode takes it over the footage.
+      mode: j.mode };
   } catch { return null; }
 }
 
@@ -607,6 +609,7 @@ async function watch() {
     if (!fs.existsSync(opt.file)) fail(`no such file ${opt.file}`, 2);
     info = readInfo(opt.file);
   }
+  try { sidecarMode(info); } catch (e) { fail(e.message, 2); } // before the work, as a config's typo is
   const pr = probe(opt.file);
   const known = pr.duration != null ? Math.max(0, (opt.to > opt.from ? Math.min(opt.to, pr.duration) : pr.duration) - opt.from) : null;
   // About a thousand samples whatever the length, never more than the clip has
@@ -1017,7 +1020,7 @@ async function watch() {
   // (PLAN R-175). Such a clip's stillness is `held`, said as a still in the
   // numbers; `frozen` keeps the stops, which are faults.
   const { held, frozen } = splitHeld(allFrozen, { rows, rate });
-  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt, onField: (k, vs) => move.fields.push({ k, vs }) });
+  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask, still: stillAt, from: opt.from, onField: (k, vs) => move.fields.push({ k, vs }) });
   // The camera's track (R-9), from the same half-size samples before they go:
   // one fit of pan, tilt, push and roll for each pair inside a shot. Titles
   // are left out, freezes are not: a picture standing still is, to the
@@ -1045,7 +1048,11 @@ async function watch() {
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
   const cfgMode = loadConfig().mode;
+  // Said by the flag, then by the clip's own sidecar (47p-3b), then by the
+  // config, which speaks for every clip it is used on.
+  const saidMode = sidecarMode(info);
   const [forced, how] = opt.liquid === true || opt.liquid === false ? [opt.liquid, opt.liquid ? '--liquid' : '--general']
+    : saidMode ? [saidMode === 'liquid', `the clip's info.json, ${saidMode}`]
     : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
   // On-screen text: when words are up, how long, where, how much of the
   // frame, burned-in captions, and the words when a reader is on the machine
@@ -1122,7 +1129,7 @@ async function watch() {
   // the frozen take's five seconds read "one steady pace" while the Footage
   // read dropped them as a title, and the turned take's turn read as fast,
   // churning flow.
-  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, turn: ps.turn, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
+  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, turn: ps.turn, turns: ps.turns, turnRound: ps.turnRound, turnGround: ps.turnGround, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
   const words = describe(readForText, { liquid });
   const ov = overall({ ...readForText, words });   // the whole film's arc and feel, before the words one measure at a time (47x-8)
   // A card fitted to the user's own ratings (--refit, watchfit.mjs) grades any footage.
@@ -1261,7 +1268,7 @@ async function watch() {
     ...(weightsOut ? [`- weights: ${weightsChanged.length} changed from reelreader's defaults by whoever ran it (${weightsChanged.map(c => c.path).join(', ')}), so the scores here are theirs, not the published ones`] : []),
     ...(held ? [`- still: the picture holds one image from start to end (${held.seconds.toFixed(1)} s), a still picture, not a freeze`] : []),
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
-    ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
+    ...(ps.turns ? [`- turning: ${turnSubject(ps)} ${turnWords(ps)}${ps.turn ? ` (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second)` : ''}: ${turnedBy(ps)}, not motion of its own`] : []),
     ...(cutReader ? [cutReader.line] : []),
     ...shots.lines,
     ...(shotScale ? shotScale.lines : []),
@@ -1284,7 +1291,7 @@ async function watch() {
   const lines = [
     `# ${info?.title ?? path.basename(opt.file)}`,
     '',
-    ...(info ? [`${info.uploader ?? ''} · ${info.url}`, info.description ? `> ${info.description}` : '', ''] : []),
+    ...(info && (info.uploader || info.url || info.description) ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description ? `> ${info.description}` : '', ''] : []),
     ...numbers,
     '',
     ...footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }),

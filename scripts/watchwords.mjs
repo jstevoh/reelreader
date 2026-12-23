@@ -10,6 +10,7 @@
  */
 
 import { defineWeights, hasWeights, weightsFor } from './watchweights.mjs';
+import { ownHeld, turnoverHeld } from './watchphysics.mjs';
 
 const UNSTEADY_NOTE = '(may vary from take to take)';
 
@@ -783,7 +784,10 @@ export function compareReads(before, after) {
     let steps = 0;
     if (s.kind === 'ratio' || s.kind === 'tempo') {
       if (from <= 0 || to <= 0) continue;
-      steps = Math.abs(Math.log(to / from)) / Math.log(s.kind === 'tempo' ? W.tempoStep : W.ratioStep);
+      // Flow speed and turnover at the read's own floor (47x-17): two takes
+      // that only slide have no flow to compare.
+      const held = s.id === 'ownSpeed' ? x => ownHeld(x) : s.id === 'turnover' ? (x, m) => turnoverHeld(x, m.ownSpeed) : x => x;
+      steps = Math.abs(Math.log(held(to, am) / held(from, bm))) / Math.log(s.kind === 'tempo' ? W.tempoStep : W.ratioStep);
     } else {
       steps = Math.abs(to - from) / W.steps[s.id];
     }

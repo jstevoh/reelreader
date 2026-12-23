@@ -19,8 +19,11 @@
  *       Bunny's colour (59) fails it even uncut
  *   (d) the words say which way the light cue passed, and what it wanted
  *   (e) `mode.minFilledColourfulness` moves the second way's bar
+ *   (f) a clip's own info.json can say liquid or general, for one clip of a
+ *       folder, under the flags and over the config (47p-3b)
+ *   (g) a scene most of which never moves is warned of, not decided (47p-3c)
  */
-import { liquidCues, readMode, MIN_FILLED_COLOURFULNESS } from './watchmode.mjs';
+import { liquidCues, readMode, sidecarMode, MIN_FILLED_COLOURFULNESS } from './watchmode.mjs';
 import { useWeights } from './watchweights.mjs';
 
 let total = 0, failed = 0;
@@ -55,7 +58,8 @@ const lightOk = m => liquidCues(m).find(c => c.key === 'light').ok;
 // the room is not dark. Six of those seven are one take with colourfulness
 // 70 to 132 and now pass the light cue that way; Analog Visuals (2.2 hard
 // cuts a minute, colourfulness 54) still fails it. Which read liquid
-// overall goes from three to six: liquid-dot, eds-voyage and sixties still
+// overall goes from three to six, and to seven with the Fillmore film, whose
+// 3.7 hard cuts a minute are splices (47p-3b): liquid-dot, eds-voyage and sixties still
 // fail their own-motion cue (the whole picture moving, or too little).
 {
   const shows = [
@@ -73,8 +77,8 @@ const lightOk = m => liquidCues(m).find(c => c.key === 'light').ok;
   const dim = shows.filter(r => r.m.black < 0.1 && r.m.cutsPerMin <= 2).map(r => r.name);
   check('(b) six dim one-take shows pass light by filling the frame', dim.length === 6 && dim.every(n => lightOk(shows.find(r => r.name === n).m)), dim.join(', '));
   const liquid = shows.filter(r => readMode({ m: r.m }).liquid).map(r => r.name);
-  const want = ['bill-ham-lights', 'jls-liquid-loops-1969', 'trippy-show-2', 'optikinetics-bubble-wheel', 'mountaintop-thoughts', 'uk-style-60s'];
-  check('(b) six of thirteen read liquid (was three: bill-ham, liquid-loops, trippy-2)', liquid.join() === want.join(), liquid.join(', '));
+  const want = ['bill-ham-lights', 'jls-fillmore-east-1968', 'jls-liquid-loops-1969', 'trippy-show-2', 'optikinetics-bubble-wheel', 'mountaintop-thoughts', 'uk-style-60s'];
+  check('(b) seven of thirteen read liquid (three before 47x-16e; the Fillmore film with its 3.7 splices a minute since 47p-3b)', liquid.join() === want.join(), liquid.join(', '));
 }
 
 // ─── (c) the second way is for one take only ────────────────────────────────
@@ -103,6 +107,26 @@ const lightOk = m => liquidCues(m).find(c => c.key === 'light').ok;
   check('(c) the bar sits between the bracelet (67.1) and the dim shows\' lowest (70)', MIN_FILLED_COLOURFULNESS > 67.1 && MIN_FILLED_COLOURFULNESS <= 70, String(MIN_FILLED_COLOURFULNESS));
 }
 
+// ─── (c) splices (47p-3b) ───────────────────────────────────────────────────
+// A few hard cuts a minute are a show's splices only where its motion and its
+// dark ground both say show; a cut film with one of them missing stays general.
+{
+  const loops = { cutsPerMin: 3, wholeShare: 0.21, own: 6.64, black: 0.218, colourfulness: 74 }, r = readMode({ m: loops });
+  check('(c) the 1969 loops at three splices a minute read liquid, and the line says so', r.liquid && /nearly one take \(3\.0 hard cuts a minute, few enough for a show's splices\)/.test(r.line), r.line.slice(0, 120));
+  const not = { 'five cuts a minute': { ...loops, cutsPerMin: 5 }, 'no dark ground': { ...loops, black: 0.05 }, 'a camera moving': { ...loops, wholeShare: 0.6 }, 'little motion': { ...loops, own: 0.2 }, 'little colour': { ...loops, colourfulness: 20 },
+    'one cut in 20 s (an animation of beads)': { cutsPerMin: 3, seconds: 20, wholeShare: 0.27, own: 3.95, black: 0.43, colourfulness: 44 } };
+  const wrong = Object.entries(not).filter(([, m]) => readMode({ m }).liquid || liquidCues(m)[0].ok).map(([n]) => n);
+  check('(c) not with five cuts a minute, no dark ground, a camera moving, little motion, little colour, or one cut in a 20 s clip', !wrong.length, wrong.join(', '));
+  check('(c) and a face or words still overrule it', !readMode({ m: { ...loops, faces: 0.5, faceFrames: 8 } }).liquid && !readMode({ m: { ...loops, text: 0.8 } }).liquid);
+}
+
+// ─── (g) a scene that stands still (47p-3c) ─────────────────────────────────
+{
+  const m = { cutsPerMin: 0, wholeShare: 0.1, own: 1, black: 0.3, colourfulness: 80 }, street = readMode({ m: { ...m, still: 0.68 } }), take = readMode({ m: { ...m, still: 0.16 } });
+  check('(g) a fixed camera on moving things is warned of, not decided: still liquid, with the share that never moves', street.liquid && /68% of what can be followed in the frame never moves/.test(street.line) && street.stillScene === 0.68, street.line.slice(-150));
+  check('(g) the good take\'s share (0.16), or none read, says nothing', take.liquid && !/never moves/.test(take.line) && !/never moves/.test(readMode({ m }).line) && !('stillScene' in take));
+}
+
 // ─── (d) the words ──────────────────────────────────────────────────────────
 {
   const filled = liquidCues({ cutsPerMin: 0, black: 0.013, colourfulness: 71 }).find(c => c.key === 'light');
@@ -121,6 +145,29 @@ const lightOk = m => liquidCues(m).find(c => c.key === 'light').ok;
   const k1 = lightOk(m);
   useWeights(null);
   check('(e) mode.minFilledColourfulness: 71 passes at the default and fails at 80', k0 === true && k1 === false && lightOk(m) === true);
+}
+
+// ─── (f) what the clip's maker says it is (47p-3b) ──────────────────────────
+// A drained take has no light and a held one no motion, so the footage cannot
+// say; a word in the clip's own info.json can, for one clip of a folder.
+{
+  const { default: fs } = await import('node:fs'), { default: os } = await import('node:os'), { default: path } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const { watchVideo, findFfmpeg } = await import('./watch.mjs'), { runBatch } = await import('./watchbatch.mjs');
+  check('(f) mode in info.json: liquid, general, auto or nothing', sidecarMode({ mode: 'liquid' }) === 'liquid' && sidecarMode({ mode: 'general' }) === 'general' && sidecarMode({ mode: 'auto' }) === null && sidecarMode({}) === null && sidecarMode(null) === null);
+  let typo = ''; try { sidecarMode({ mode: 'wet' }); } catch (e) { typo = e.message; }
+  check('(f) any other word is an error, not a silent fall back', /not "liquid"/.test(typo), typo);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mode-')), folder = path.join(dir, 'takes'), base = { rate: 4, frames: 4, quiet: true, metricsOnly: true, report: false, faces: false, text: false, cadence: false, structure: false };
+  try {
+    fs.mkdirSync(folder);
+    for (const n of ['drained', 'street']) spawnSync(findFfmpeg(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=12:duration=3', '-vf', 'hue=s=0.1', path.join(folder, `${n}.mp4`)]);
+    fs.writeFileSync(path.join(folder, 'drained.info.json'), JSON.stringify({ mode: 'liquid' }));
+    const own = await watchVideo(path.join(folder, 'drained.mp4'), { ...base, out: path.join(dir, 'a') }), flag = await watchVideo(path.join(folder, 'drained.mp4'), { ...base, liquid: false, out: path.join(dir, 'b') });
+    check('(f) a grey take its info.json calls liquid reads liquid and says who said so; --general still wins', own.mode.liquid && /info\.json/.test(own.mode.line) && !flag.mode.liquid && flag.mode.how === '--general', own.mode.line.slice(0, 90));
+    check('(f) a sidecar with nothing but a mode leaves no empty page line in the summary', !/undefined/.test(fs.readFileSync(path.join(dir, 'a', 'summary.md'), 'utf8').split('\n').slice(0, 6).join('\n')));
+    const { rows } = await runBatch(folder, { ...base, out: path.join(dir, 'batch') }, watchVideo);
+    check('(f) in a batch each clip is read as its own', rows.map(r => `${r.key} ${r.readAs}`).sort().join() === 'drained liquid,street general', rows.map(r => `${r.key} ${r.readAs ?? r.error}`).join(', '));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
