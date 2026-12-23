@@ -15,6 +15,9 @@ from a body counts by its time too.
 black before a title is not a freeze. A long freeze no longer pulls the palette toward its one frame.
 The rim of a round or inset picture is no longer masked as a still overlay.
 
+**A broken file's error** (PLAN R-391) quotes ffmpeg in whole lines and without its memory addresses,
+so the same file gives the same error every time.
+
 **Silent clips** (R-73). A silent or near-silent track reads "no sound" once: `audio` is null, the
 result gains `silentTrack`, and it no longer lowers the hook score or fails a platform's loudness.
 

@@ -424,13 +424,25 @@ function readInfo(file) {
 
 // ─── probing and decoding ────────────────────────────────────────────────────
 
+// The end of what ffmpeg said, for an error: whole lines, and none of its own
+// memory addresses ("[mov,mp4 @ 000001f2c0]", with 0x before it off Windows).
+// The address says nothing to a reader and is another on every run, so the same
+// broken file gave a different error each time; and a cut at so many letters
+// could fall inside one, leaving "c0]" as the first word.
+function lastWords(said, letters) {
+  const s = said.replace(/ @ (0x)?[0-9a-f]{6,}\]/gi, ']').trim();
+  if (s.length <= letters) return s;
+  const end = s.slice(-letters), line = end.indexOf('\n');
+  return s[s.length - letters - 1] === '\n' || line < 0 ? end : end.slice(line + 1);
+}
+
 function probe(file) {
   const r = spawnSync(ff(), ['-hide_banner', '-i', file], { encoding: 'utf8' });
   const s = r.stderr ?? '';
   const d = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(s);
   const fps = /Video:.*?(\d+(?:\.\d+)?) fps/.exec(s) ?? /Video:.*?(\d+(?:\.\d+)?) tbr/.exec(s);
   const size = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(s);
-  if (!size) fail(`no video stream in ${file}\n${s.slice(-400)}`);
+  if (!size) fail(`no video stream in ${file}\n${lastWords(s, 400)}`);
   return {
     duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null,
     fps: fps ? +fps[1] : null,
@@ -473,7 +485,7 @@ function decode(vf, onFrame, extraArgs = []) {
       }
     });
     p.stdout.on('data', d => (w ? feed(d) : pending.push(d)));
-    p.on('close', code => (code === 0 ? resolve({ n, w, h }) : reject(new Error(`ffmpeg exited ${code}\n${err.slice(-800)}`))));
+    p.on('close', code => (code === 0 ? resolve({ n, w, h }) : reject(new Error(`ffmpeg exited ${code}\n${lastWords(err, 800)}`))));
   });
 }
 
