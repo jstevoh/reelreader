@@ -32,15 +32,26 @@
  *     other two, only that a master far from -14 LUFS or peaking over
  *     -1 dBTP is likely to be levelled or to clip in the encode.
  *
- * Where key content sits. Nothing in reelreader reads text yet (on-screen
- * text is its own read, being built beside this one), so two things stand
- * in for "is anything important under the buttons":
+ * Where key content sits. Four things answer "is anything important under the
+ * buttons", the first two since R-136 (before, a caption that was not a still
+ * overlay, or a face behind the like button, went unsaid):
+ *
+ *   - the words the on-screen text read found (watchtext.mjs), each piece that
+ *     is up for `textSec` (1 s) or longer, corner marks left out. A quarter or
+ *     more of a piece under the app is what `boxUnder` asks, and the note
+ *     counts them by kind ("9 of 12 captions") rather than listing each.
+ *   - faces: the largest face in each frame the shot-scale read looked at
+ *     (watchscale.mjs, about one a second). One face passing behind a button
+ *     is nothing; it counts when a quarter of the face is under the app in
+ *     `faceTime` (a quarter) of the frames that have a face.
+ *
+ * and two that need no reader and no model:
  *
  *   - the still sharp overlays watchfootage.mjs already finds (burnt-in
  *     captions, logos, watermarks), as boxes. Any box a quarter or more under
- *     a platform's buttons or caption is named, with where it is. A caller
- *     with real text boxes (the on-screen text read, when it lands) passes
- *     them as `textBoxes` and they are checked the same way.
+ *     a platform's buttons or caption is named, with where it is; one that
+ *     is mostly a text piece is left to the text line, so a burnt-in caption
+ *     is not said twice.
  *   - where the picture's detail is: the luma gradient summed over every
  *     sample, on a grid. A frame of even texture has as much detail under the
  *     buttons as the buttons' share of the screen; a talking head framed low,
@@ -50,7 +61,15 @@
  *     more of the detail under the app). That is a coarse stand-in for "the subject",
  *     chosen because it needs no model and is right about the clear cases
  *     (the test's pattern low in the frame against the same pattern in the
- *     middle); a face or text read will do better, and is the gap R-135 leaves.
+ *     middle).
+ *
+ * A film wider than 16:9 is not a fault (R-189). A 1920x800 scope film was
+ * told "resolution: under 1080 on the short side: upscaled by the app" and
+ * given a wrong shape for YouTube. Nothing scales it: it fills the player's
+ * width at its own 1920 and has bars above and below, as it had in the
+ * cinema. So a frame as long as the recommended one's long side passes on
+ * resolution everywhere, and on YouTube a wider frame passes on shape with a
+ * note. A 1280x534 scope film still fails on resolution: that one is scaled.
  *
  * A video that does not fill the platform's screen is placed the way the
  * app places it, fitted inside and centred, and the zones are read on the
@@ -59,6 +78,7 @@
  */
 
 import { defineWeights } from './watchweights.mjs';
+import { esc } from './watchreport.mjs';
 
 /**
  * The checks' own bars, adjustable through the config's `weights.platform`
@@ -73,7 +93,7 @@ import { defineWeights } from './watchweights.mjs';
 export const platformWeights = defineWeights('platform', {
   screenTol: 0.02, aspectSlack: 0.01, lengthSlack: 0.5,
   loudness: { turnsDownDb: 1, quietDb: 3, loudDb: 3, peakDbtp: -1 },
-  boxUnder: 0.25, clearShare: 0.4,
+  boxUnder: 0.25, clearShare: 0.4, textSec: 1, faceTime: 0.25,
 }, 'platform fit: the bars each platform\'s numbers are checked with (watchplatform.mjs)');
 
 /**
@@ -207,10 +227,13 @@ const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2
  * used), `stored` its stored size "WxH" (for resolution, turned to match the
  * displayed shape when a phone's rotation flag turned it), `duration` in
  * seconds, `loudness` from measureLoudness or null when there is no sound
- * (`hasAudio` false), `detail` a detailAcc, `overlays` and `textBoxes` boxes
- * in video fractions ({x, y, w, h}). Returns { platforms: { id: {...} } }.
+ * (`hasAudio` false), `detail` a detailAcc, `overlays`, `textBoxes` and
+ * `faceBoxes` boxes in fractions of the picture the reads saw ({x, y, w, h}; a
+ * text box may carry the text read's kind, words, from and seconds), and
+ * `crop` where that picture sits in the file's own frame when bars were cut
+ * off first ({x, y, w, h} in fractions). Returns { platforms: { id: {...} } }.
  */
-export function platformRead({ w, h, stored, duration, hasAudio, loudness, detail, overlays = [], textBoxes = [], only = null }) {
+export function platformRead({ w, h, stored, duration, hasAudio, loudness, detail, overlays = [], textBoxes = [], faceBoxes = [], crop = null, only = null }) {
   if (!(w > 0 && h > 0)) return null;
   const a = w / h;
   let [sw, sh] = (stored ?? `${w}x${h}`).split('x').map(Number);
@@ -218,8 +241,11 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
   const short = Math.min(sw, sh);
   const out = { aspect: r2(a), shape: Math.abs(a - 9 / 16) < 0.02 ? '9:16' : Math.abs(a - 16 / 9) < 0.04 ? '16:9' : Math.abs(a - 1) < 0.02 ? '1:1' : Math.abs(a - 4 / 5) < 0.02 ? '4:5' : Math.abs(a - 4 / 3) < 0.02 ? '4:3' : a < 1 ? 'vertical' : a < 16 / 9 ? 'landscape, narrower than 16:9' : 'wide',
     size: `${sw}x${sh}`, duration: duration != null ? r1(duration) : null, loudness: loudness ?? null, platforms: {} };
-  const boxes = [...overlays.map(b => ({ ...b, kind: 'still overlay' })), ...textBoxes.map(b => ({ ...b, kind: 'text' }))];
   const W = platformWeights(), L = W.loudness;
+  const texts = textBoxes.filter(b => b.kind !== 'mark' && (b.seconds == null || b.seconds >= W.textSec)).map(b => ({ ...b, kind: b.kind ?? 'text' }));
+  // A still overlay that is mostly one of the text pieces is that text.
+  const shared = (o, t) => Math.max(0, Math.min(o.x + o.w, t.x + t.w) - Math.max(o.x, t.x)) * Math.max(0, Math.min(o.y + o.h, t.y + t.h) - Math.max(o.y, t.y)) / (o.w * o.h || 1);
+  const boxes = overlays.filter(o => !texts.some(t => shared(o, t) >= 0.5)).map(b => ({ ...b, kind: 'still overlay' }));
 
   for (const [id, p] of Object.entries(PLATFORMS)) {
     if (only && !only.includes(id)) continue;
@@ -230,6 +256,7 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
     const screen = p.vertical ? 9 / 16 : 16 / 9;
     if (p.maxAspect != null && a > p.maxAspect + W.aspectSlack) add('aspect', false, out.shape, 'square or vertical', `wider than square: YouTube files it as a regular video, not a Short`);
     else if (Math.abs(a - screen) / screen <= W.screenTol) add('aspect', true, out.shape, p.vertical ? '9:16' : '16:9');
+    else if (!p.vertical && a > screen) add('aspect', true, out.shape, '16:9 or wider', `letterboxed, plays at full width`);
     else {
       const pl = placeOn(a, screen), fill = pl.w * pl.h;
       add('aspect', false, out.shape, p.vertical ? '9:16' : '16:9', `fills ${Math.round(fill * 100)}% of the screen; the rest is ${pl.w < 1 ? 'bars at the sides' : 'bars above and below'}`);
@@ -245,7 +272,9 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
 
     // Resolution: the short side against the recommended one and the floor.
     const want = Math.min(p.recommended.w, p.recommended.h);
-    if (short >= want) add('resolution', true, out.size, `${p.recommended.w}x${p.recommended.h}`);
+    // A frame as long as the recommended one's long side fills the screen that
+    // way at its own size, however narrow it is the other way (a scope film).
+    if (short >= want || Math.max(sw, sh) >= Math.max(p.recommended.w, p.recommended.h)) add('resolution', true, out.size, `${p.recommended.w}x${p.recommended.h}`);
     else add('resolution', false, out.size, `${p.recommended.w}x${p.recommended.h}`, short < p.minShort ? `under ${p.minShort} on the short side: shown soft on a phone` : `under ${want} on the short side: upscaled by the app`);
 
     // Loudness.
@@ -263,8 +292,21 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
 
     // What sits under the app's buttons and caption.
     if (p.zones.length) {
-      const pl = placeOn(a, screen);
-      const hits = boxes.map(b => ({ b, c: boxCovered(b, pl, p.zones) })).filter(x => x.c >= W.boxUnder);
+      const full = placeOn(a, screen);
+      const pl = crop ? { x: full.x + crop.x * full.w, y: full.y + crop.y * full.h, w: crop.w * full.w, h: crop.h * full.h } : full;
+      const under = bs => bs.map(b => ({ b, c: boxCovered(b, pl, p.zones) })).filter(x => x.c >= W.boxUnder);
+      const hits = under(boxes), textHits = under(texts), faceHits = under(faceBoxes);
+      const facesUnder = faceHits.length > 0 && faceHits.length >= W.faceTime * faceBoxes.length;
+      // Which part of the app a box is under, by where its middle is on the screen.
+      const part = b => { const y = pl.y + (b.y + b.h / 2) * pl.h; return y > 0.6 ? 'caption' : y < 0.2 ? 'top bar' : 'buttons'; };
+      const parts = hs => [...new Set(hs.map(({ b }) => part(b)))].join(', ').replace(/, ([^,]*)$/, ' and $1');
+      const kinds = [...new Set(textHits.map(({ b }) => b.kind))];
+      const plural = (k, n) => (n === 1 ? (k === 'text' ? 'piece of text' : k) : k === 'text' ? 'pieces of text' : `${k}s`);
+      const textNotes = kinds.map(k => {
+        const hs = textHits.filter(x => x.b.kind === k), of = texts.filter(b => b.kind === k).length, { b, c } = hs.reduce((m, x) => (x.c > m.c ? x : m));
+        const said = b.words ? ` "${String(b.words).slice(0, 40)}${String(b.words).length > 40 ? '…' : ''}"` : '';
+        return `${of === 1 ? `the ${plural(k, 1)}` : `${hs.length} of ${of} ${plural(k, of)}`} under the app's ${parts(hs)} (${of === 1 ? '' : 'the most covered, '}${b.from != null ? `at ${mmss(b.from)}` : `at x ${r2(b.x)}, y ${r2(b.y)}`}${said}, ${Math.round(c * 100)}%)`;
+      });
       let zoneShare = null, areaShare = null;
       if (detail?.n) {
         let tot = 0, inZ = 0, cells = 0;
@@ -282,12 +324,17 @@ export function platformRead({ w, h, stored, duration, hasAudio, loudness, detai
       // starved the clear area is works at any zone size.
       const crowded = zoneShare != null && areaShare < 1 && 1 - zoneShare < W.clearShare * (1 - areaShare);
       const notes = [
-        ...hits.map(({ b, c }) => `${b.kind} at x ${r2(b.x)}, y ${r2(b.y)} (${r2(b.w)}×${r2(b.h)}) is ${Math.round(c * 100)}% under the app's ${b.y + b.h / 2 > 0.6 ? 'caption' : b.y + b.h / 2 < 0.2 ? 'top bar' : 'buttons'}`),
+        ...hits.map(({ b, c }) => `${b.kind} at x ${r2(b.x)}, y ${r2(b.y)} (${r2(b.w)}×${r2(b.h)}) is ${Math.round(c * 100)}% under the app's ${part(b)}`),
+        ...textNotes,
+        ...(facesUnder ? [`the main face is a quarter or more under the app's ${parts(faceHits)} in ${Math.round((100 * faceHits.length) / faceBoxes.length)}% of the frames with a face`] : []),
         ...(crowded ? [`${Math.round(zoneShare * 100)}% of the picture's detail sits under the app's buttons and caption, which cover ${Math.round(areaShare * 100)}% of it`] : []),
       ];
-      add('safe zone', !notes.length, zoneShare != null ? `${Math.round(zoneShare * 100)}% of the detail under the app, ${hits.length} box${hits.length === 1 ? '' : 'es'}` : `${hits.length} box${hits.length === 1 ? '' : 'es'}`,
+      const nb = hits.length + textHits.length, count = `${nb} box${nb === 1 ? '' : 'es'}`;
+      add('safe zone', !notes.length, zoneShare != null ? `${Math.round(zoneShare * 100)}% of the detail under the app, ${count}` : count,
         'key content and text clear of the buttons and caption', notes.join('; '));
       checks.at(-1).detailUnderUi = zoneShare != null ? r2(zoneShare) : null;
+      if (texts.length) checks.at(-1).textUnderUi = `${textHits.length} of ${texts.length}`;
+      if (faceBoxes.length) checks.at(-1).faceUnderUi = r2(faceHits.length / faceBoxes.length);
       checks.at(-1).areaUnderUi = areaShare != null ? r2(areaShare) : null;
     }
 
@@ -307,4 +354,20 @@ export function platformLines(pf) {
   }
   lines.push(`- numbers from each platform's pages as read on ${Object.values(pf.platforms)[0]?.checked ?? '?'}; safe zones are the ad templates, and the -14 LUFS sound targets are measured, not published (docs/platforms.md)`);
   return lines;
+}
+
+/**
+ * The read as a report section (R-159): summary.md and design.json had it from
+ * the start and report.html, the page people are sent, had no word of it. A
+ * list a platform and not a table: a failed check's reason is a sentence, and
+ * four columns of sentences do not fit a phone.
+ */
+export function platformSection(pf) {
+  const all = Object.values(pf?.platforms ?? {});
+  if (!all.length) return null;
+  const one = p => {
+    const bad = p.checks.filter(c => !c.ok), good = p.checks.filter(c => c.ok);
+    return `<h3>${esc(p.name)}: ${bad.length ? `${bad.length} to fix` : 'fits'}</h3><ul>${bad.map(c => `<li><strong>${esc(c.check)}</strong>: ${esc(c.got)}; wants ${esc(c.want)}${c.note ? `. ${esc(c.note[0].toUpperCase() + c.note.slice(1))}` : ''}</li>`).join('')}${good.length ? `<li>passes: ${good.map(c => `${esc(c.check)}${c.note ? ` (${esc(c.note)})` : ''}`).join(', ')}</li>` : ''}</ul>`;
+  };
+  return { after: 'read', id: 'platform', title: 'Platform fit', html: `<p>The file as it is, against each platform's own limits as read on ${esc(all[0].checked)}. What the app draws over the picture is taken from the ad templates: no platform publishes it for ordinary posts.</p>${all.map(one).join('')}` };
 }

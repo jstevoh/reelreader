@@ -43,6 +43,8 @@
  *       section opens with its sources (measured, published, fitted, model,
  *       rule of thumb, agent), the known ones right, and the page ends with a
  *       key holding exactly the kinds it uses.
+ *       Platform fit (R-159) and frame cadence (R-167 d) are among them and
+ *       say what the summary says;
  *   (j) no table wider than its card (R-165): the Hook table, five columns
  *       of which two are sentences, ran to 1317 px in a 1066 px card at a
  *       1280 px window on the omnibrains.org countdown sample, because it was
@@ -57,6 +59,7 @@
  * half a minute.
  */
 
+import { cadenceSection } from './watchcadence.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -231,7 +234,7 @@ check('(f) the clip is beside the page and inside it', sources.some(t => t.inclu
 const ids = [...html.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
 // The shot list (47p-5) is piece 5's section, placed after the timeline by writeReport's `extra`,
 // the pace read's (R-8) after the shot list, and the camera's (R-9) after that.
-check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,hook,timeline,shots,pace,camera,slow,movement,read,words,numbers,sheets,detail,sources', ids.join(','));
+check('(f) its sections, in reading order, the key to their sources last (R-79)', ids.join(',') === 'best,story,hook,timeline,shots,pace,cadence,camera,slow,movement,read,platform,words,numbers,sheets,detail,sources', ids.join(','));
 const sheetFigs = (html.split('<section id="sheets">')[1] ?? '').split('</section>')[0].match(/<figure><img src="data:image\//g)?.length ?? 0;
 check('(f) one figure per contact sheet', sheetFigs === r.sheets.length && r.sheets.length > 0, `${sheetFigs} of ${r.sheets.length}`);
 // Every line of the words, as text, inside the words section.
@@ -259,6 +262,12 @@ check('(f) Markdown is escaped before it is marked up', mdToHtml(['# a <b>', '- 
   const secs = [...html.matchAll(/<section id="([^"]+)">\n<h2>[^<]*<\/h2>\n(?:<p class="src" data-sources="([^"]*)">)?/g)].map(m => ({ id: m[1], kinds: m[2]?.split(' ') ?? null }));
   const unlabelled = secs.filter(x => x.id !== 'sources' && !x.kinds).map(x => x.id);
   const unknown = secs.flatMap(x => x.kinds ?? []).filter(k => !KINDS[k]);
+  // R-159 and R-167 (d): the two reads the page had left out say what the summary says.
+  const part = id => textOf(html.match(new RegExp(`<section id="${id}">([\\s\\S]*?)</section>`))?.[1] ?? '');
+  const plats = Object.values(r.platform.platforms);
+  check('(i) platform fit is on the page: each platform with its count, each failed check', plats.length === 4 && plats.every(p => part('platform').includes(`${p.name}: ${p.fits ? 'fits' : `${p.checks.filter(c => !c.ok).length} to fix`}`) && p.checks.filter(c => !c.ok).every(c => part('platform').includes(c.got))), part('platform').slice(0, 200));
+  const cs = cadenceSection({ ...r.cadence, hitchCount: 1, repeats: 0, skips: 1, stutters: 0, gaps: 0, hitches: [{ t: 2, kind: 'skip', ms: 16.7, frames: 1 }], worst: { t: 2, kind: 'skip', ms: 16.7, frames: 1 } });
+  check('(i) frame cadence is on the page; a hitch is drawn, timed and listed; no read is no section', part('cadence').includes(`${r.cadence.frames} frames`) && /0:02\.00: a skipped frame, 16\.7 ms/.test(cs.html) && /<td>0:02\.00<\/td>/.test(cs.html) && cadenceSection(null) === null && cadenceSection({ error: 'x' }) === null, part('cadence').slice(0, 160));
   check('(i) every section opens with its sources, each a kind the key defines', secs.length >= 11 && !unlabelled.length && !unknown.length, unlabelled.length ? `unlabelled: ${unlabelled.join(', ')}` : unknown.join(', ') || `${secs.length - 1} sections`);
   const k = id => secs.find(x => x.id === id)?.kinds?.join(' ');
   check('(i) the known answers: numbers measured, best measured + rule, words published + rule, read rule', k('numbers') === 'measured' && k('best') === 'measured rule' && k('words') === 'published rule' && k('read') === 'rule rule',

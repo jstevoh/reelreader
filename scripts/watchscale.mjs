@@ -735,7 +735,13 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const faces = faceRead(list, perShot, { expr: expressions ? expr : null, exprError });
   faces.profile = prof ? { runs: profRuns, seconds: profSec, unconfirmed } : { error: profError ?? 'turned off (weights.profile.on)' };
   const sum = scaleSummary(list, opening);
-  return { ...sum, faces, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
+  // The largest face of every frame looked at, in fractions of the frame, for
+  // the platform safe zones (R-136, watchplatform.mjs); not in design.json.
+  const boxes = perShot.flat().filter(f => f.faces?.length).map(f => {
+    const b = f.faces.reduce((p, q) => (q.h > p.h ? q : p));
+    return { x: b.x / f.W, y: b.y / f.H, w: b.w / f.W, h: b.h / f.H, t: from + f.t };
+  });
+  return { ...sum, faces, boxes, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
 }
 
 /**
@@ -824,6 +830,6 @@ export function scaleLines(r) {
 /** For design.json. */
 export function scaleOut(r) {
   if (!r) return null;
-  const { lines, ...rest } = r;
+  const { lines, boxes, ...rest } = r;
   return rest;
 }

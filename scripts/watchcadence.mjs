@@ -125,6 +125,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { esc } from './watchreport.mjs';
 
 export const CW = 64, CH = 36;
 /** Frames read at most: 10 minutes at 60 fps. How the read is bounded, not a judgement, so not a weight. */
@@ -369,6 +370,26 @@ export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
   const parts = [['repeated', c.repeats], ['skipped', c.skips], ['stutter', c.stutters], ['gap', c.gaps], ['hold', c.holds]].filter(([, v]) => v).map(([k, v]) => `${v} ${k}${v > 1 && k !== 'repeated' && k !== 'skipped' ? 's' : ''}`).join(', ');
   const w = c.worst;
   return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${start}${pat}${still}`];
+}
+
+/**
+ * The read as a report section (R-167 d), or null without one: the summary's
+ * line, where in the clip the hitches fall (a mark each, taller the longer the
+ * picture was wrong), and the list. A film with none keeps the section and
+ * says so: "no hitch" is the answer someone checking a render came for.
+ */
+export function cadenceSection(c, from = 0) {
+  if (!c || c.error) return null;
+  const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const line = cadenceLines(c, stamp)[0].replace(/^- frame cadence: /, '');
+  let svg = '', list = '';
+  if (c.hitches.length) {
+    const W = 600, H = 60, most = Math.max(...c.hitches.map(h => h.ms), 1);
+    const marks = c.hitches.map(h => { const x = Math.min(W - 1, Math.max(1, ((h.t - from) / c.seconds) * W)), y = H - Math.max(6, (h.ms / most) * (H - 4)); return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="${H}"><title>${esc(`${stamp(h.t)}: ${KIND[h.kind]}, ${h.ms} ms`)}</title></line>`; }).join('');
+    svg = `<figure><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="where the hitches fall"><g stroke="currentColor" stroke-width="2">${marks}</g><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="currentColor" opacity="0.4"/></svg><figcaption>Each hitch from ${esc(stamp(from))} to ${esc(stamp(from + c.seconds))}, taller the longer; the tallest is ${esc(most)} ms${c.hitchCount > c.hitches.length ? `. The first ${c.hitches.length} of ${c.hitchCount}` : ''}</figcaption></figure>`;
+    list = `<details><summary>${c.hitchCount > c.hitches.length ? `The first ${c.hitches.length} hitches` : c.hitches.length > 1 ? `All ${c.hitches.length} hitches` : 'The hitch'}</summary><div class="scroll"><table><thead><tr><th>At</th><th>What</th><th>ms</th><th>Frames</th></tr></thead><tbody>${c.hitches.map(h => `<tr><td>${esc(stamp(h.t))}</td><td>${esc(KIND[h.kind])}</td><td>${esc(h.ms)}</td><td>${esc(h.frames)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  }
+  return { after: 'shots', id: 'cadence', title: 'Frame cadence', html: `<p>${esc(line[0].toUpperCase() + line.slice(1))}.</p>${svg}${list}` };
 }
 
 /**
