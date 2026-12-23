@@ -60,7 +60,7 @@ import { defineWeights } from './watchweights.mjs';
  * to a little soft to soft. The working width and the flattest-80% share of
  * the noise estimate are how the measures are taken, so they stay constants.
  */
-export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15, darkMean: 35, blowMean: 235, contrastTail: 0.01 },
+export const qualityWeights = defineWeights('quality', { clipHigh: 250, clipLow: 5, blurSharp: 0.4, blurSoft: 0.55, flickerFault: 15, darkMean: 35, blowMean: 235, contrastTail: 0.01, darkShare: 0.25, blowShare: 0.25 },
   'picture quality: clipped levels and the blur words (watchquality.mjs)');
 
 /** The working width the stills are read at. */
@@ -213,6 +213,21 @@ export function comfortRead(lum, spread, w = qualityWeights()) {
     highlightBlowoutShare: r3(L.filter(v => v * 255 > w.blowMean).length / L.length),
     contrastRangeMed: c == null ? null : Math.round(c * 10) / 10,
   };
+}
+
+/**
+ * comfortRead as a line under Picture quality (R-212), or none. The shares
+ * are always given; a quarter of the samples (darkShare, blowShare) is where
+ * one is named, because a fade, a title on black or a flash takes a few
+ * percent of nearly any film and says nothing about watching it. Near white
+ * can be a page or a white studio as well as a blown exposure, so the words
+ * say what is there, not that it is wrong. `darkGround`: a liquid show is dye
+ * on black, dark on purpose, and gets the number alone.
+ */
+export function comfortLine(c, { darkGround = false } = {}, w = qualityWeights()) {
+  if (c?.darkCrushShare == null) return [];
+  const dark = !darkGround && c.darkCrushShare >= w.darkShare, white = c.highlightBlowoutShare >= w.blowShare;
+  return [`- **comfort** ${pc(c.darkCrushShare)} of samples very dark overall (mean under ${w.darkMean} of 255), ${pc(c.highlightBlowoutShare)} near white (over ${w.blowMean}); contrast range ${c.contrastRangeMed ?? '–'} levels${dark ? '; much of it is hard to follow on a screen in a lit room' : ''}${white ? '; much of it is a near-white screen (a page or a white set, or blown), bright in a dark room' : ''}`];
 }
 
 /**

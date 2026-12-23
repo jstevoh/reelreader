@@ -41,7 +41,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead, comfortRead, lumaSpread } from './watchquality.mjs';
+import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead, comfortRead, comfortLine, lumaSpread } from './watchquality.mjs';
 import { toWork, blur } from './watchimage.mjs';
 import { cardMetrics } from './watchcard.mjs';
 
@@ -127,6 +127,10 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
   const c = comfortRead([20, 34, 36, 240].map(v => v / 255), [0, 100, 200, 50]);
   ok(c.darkCrushShare === 0.5 && c.highlightBlowoutShare === 0.25 && c.contrastRangeMed === 75, `20, 34, 36, 240: half crushed, a quarter blown, spread median 75 (${JSON.stringify(c)})`);
   ok(comfortRead([], []).darkCrushShare === null, 'no samples: null');
+  // R-212: the line, and what it names.
+  const some = comfortLine({ darkCrushShare: 0.1, highlightBlowoutShare: 0.05, contrastRangeMed: 180 })[0], much = comfortLine(c)[0], dye = comfortLine(c, { darkGround: true })[0];
+  ok(/10\.0% of samples very dark/.test(some) && !/hard to follow|near-white screen/.test(some), `a tenth dark, a twentieth white: numbers, nothing named (${some})`);
+  ok(/hard to follow/.test(much) && /near-white screen/.test(much) && !/hard to follow/.test(dye) && comfortLine(comfortRead([], [])).length === 0, `half dark and a quarter white: both named; on a liquid show's black ground the dark is not (${much})`);
 }
 
 // ─── through watchVideo ───────────────────────────────────────────────────────

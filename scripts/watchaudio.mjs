@@ -88,7 +88,7 @@ export const audioWeights = defineWeights('audio', {
   modMinDepth: 6, modMinRatio: 0.5, syllableLoHz: 3, syllableHiHz: 8, modTopHz: 15, periodicMax: 0.6,
   fillGapSec: 0.2, minSpeechSec: 0.25, holdSec: 1.5,
   voiceShareMin: 0.02, clippedShareMin: 0.001,
-  shockDb: 10,
+  shockDb: 10, joltOverDb: 6, lraWide: 20, peakDbtp: -1,
 }, 'voice and music from the sound alone (watchaudio.mjs)');
 
 const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
@@ -290,8 +290,8 @@ export function audioLines(a, w = audioWeights()) {
  *                    here from the 8 kHz samples: K-weighting is defined at
  *                    48 kHz and the true peak needs the samples between the
  *                    stored ones, which 8 kHz has thrown away.
- *   audioShockRatePm, rmsStdDb  from the 8 kHz samples, one RMS level a
- *                    whole second, each floored at silentDb so a pause is a
+ *   audioShockRatePm, rmsStdDb  from the 8 kHz samples, RMS levels of one
+ *                    second, each floored at silentDb so a pause is a
  *                    level and not minus infinity. A shock is a second
  *                    louder than the one before by shockDb (10 dB, about
  *                    twice as loud to the ear) or more: a cut from a quiet
@@ -301,23 +301,47 @@ export function audioLines(a, w = audioWeights()) {
  *                    rmsStdDb is the standard deviation of the seconds'
  *                    levels over the seconds louder than silentDb: a
  *                    levelled master a dB or two, a talk with music stings
- *                    several. Whole seconds because the brief asks for
+ *                    several. A second long because the brief asks for
  *                    second-to-second jumps, and because a syllable's own
  *                    rise and fall in 32 ms frames swings 20 dB in every
  *                    voice. Null under two whole seconds.
  *
+ *                    The pair of seconds slides by a tenth (R-213). It was
+ *                    first taken on whole seconds of the file, and a jump
+ *                    that landed mid-second was split across two of them: a
+ *                    12 dB step at 5.5 s read 9.3 dB and then 2.7, no
+ *                    shock, while the same step at 5.0 s was one. Now both
+ *                    are one, at the tenth it lands on. Rises within a second
+ *                    of a larger one are that one. rmsStdDb keeps whole
+ *                    seconds: a spread has no edge to straddle.
+ *
+ *   audioJolts       the shocks worth naming, [{ t, db }]: those that land
+ *                    joltOverDb (6 dB) or more over the clip's own usual
+ *                    second (the median of the seconds that are not silent).
+ *                    A talker who stops for a second and goes on is a rise of
+ *                    20 dB and nobody's jump; a sting over the talk is.
+ *
  * `ebu` is measureLoudness's answer ({ integrated, truePeak, lra }) or null.
  * Checked on made sound in watchaudiotest.mjs (j).
  */
-export function audioComfort(pcm, ebu = null, w = audioWeights()) {
+export function audioComfort(pcm, ebu = null, w = audioWeights(), from = 0) {
   const secs = pcm ? Math.floor(pcm.length / SR) : 0;
   const lv = [];
   for (let s = 0; s < secs; s++) {
     let e = 0; for (let i = s * SR; i < (s + 1) * SR; i++) e += pcm[i] * pcm[i];
     lv.push(Math.max(w.silentDb, 20 * Math.log10(Math.sqrt(e / SR) / 32768 + 1e-9)));
   }
-  let shocks = 0;
-  for (let s = 1; s < lv.length; s++) if (lv[s] - lv[s - 1] >= w.shockDb) shocks++;
+  // The same levels sliding by a tenth of a second: level[j] is the second
+  // that starts at j tenths, so a rise is level[j + 10] against level[j].
+  const hop = SR / 10, tenths = pcm ? Math.floor(pcm.length / hop) : 0, sum = new Float64Array(tenths + 1);
+  for (let j = 0; j < tenths; j++) { let e = 0; for (let i = j * hop; i < (j + 1) * hop; i++) e += pcm[i] * pcm[i]; sum[j + 1] = sum[j] + e; }
+  const level = [];
+  for (let j = 0; j + 10 <= tenths; j++) level.push(Math.max(w.silentDb, 20 * Math.log10(Math.sqrt((sum[j + 10] - sum[j]) / SR) / 32768 + 1e-9)));
+  const usual = quant(level.filter(x => x > w.silentDb), 0.5);
+  const shocks = [];
+  level.map((x, j) => ({ j: j + 10, db: level[j + 10] - x })).filter(x => x.db >= w.shockDb).sort((a, b) => b.db - a.db || a.j - b.j)
+    .forEach(x => { if (!shocks.some(y => Math.abs(y.j - x.j) < 10)) shocks.push(x); });
+  const jolts = shocks.filter(x => usual != null && level[x.j] - usual >= w.joltOverDb).sort((a, b) => a.j - b.j);
   const loudS = lv.filter(x => x > w.silentDb);
   const m = loudS.reduce((a, b) => a + b, 0) / (loudS.length || 1);
   const sd = loudS.length >= 2 ? Math.sqrt(loudS.reduce((a, b) => a + (b - m) ** 2, 0) / loudS.length) : null;
@@ -326,7 +350,31 @@ export function audioComfort(pcm, ebu = null, w = audioWeights()) {
     ebur128Lufs: r1(ebu?.integrated ?? null),
     ebur128LraLu: r1(ebu?.lra ?? null),
     truePeakDbfs: r1(ebu?.truePeak ?? null),
-    audioShockRatePm: secs >= 2 ? Math.round((shocks / (pcm.length / SR / 60)) * 100) / 100 : null,
+    audioShockRatePm: secs >= 2 ? Math.round((shocks.length / (pcm.length / SR / 60)) * 100) / 100 : null,
     rmsStdDb: secs >= 2 ? r1(sd) : null,
+    audioJolts: secs >= 2 ? jolts.slice(0, 20).map(x => ({ t: r1(from + x.j / 10), db: r1(x.db) })) : null,
   };
+}
+
+/**
+ * The comfort numbers as a summary line (R-212), or none with nothing
+ * measured. The numbers are always given; what is named after them is what a
+ * person at home would act on, each bar a rule of thumb with its reason:
+ *
+ *   range over lraWide (20 LU)   the loud passages play four times as loud to
+ *                    the ear as the quiet ones, so one volume setting does not
+ *                    serve both in a living room. A feature film's cinema mix
+ *                    sits near there; talk and music video are far under.
+ *   peak over peakDbtp (-1)      EBU R 128's own ceiling, and the platform
+ *                    read's: over it a lossy encode may clip.
+ *   any jolt         the times are given, so each can be listened to.
+ */
+export function comfortLines(a, w = audioWeights()) {
+  if (a?.ebur128Lufs == null) return [];
+  const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  const jolts = a.audioJolts ?? [], named = [];
+  if (a.ebur128LraLu > w.lraWide) named.push('a wide range: the quiet parts want the volume up and the loud ones down');
+  if (a.truePeakDbfs > w.peakDbtp) named.push(`peaks over ${w.peakDbtp} dBTP, which may clip once a platform encodes it`);
+  if (jolts.length) named.push(`${jolts.length} sudden jump${jolts.length > 1 ? 's' : ''} well over the usual level, at ${jolts.slice(0, 5).map(x => `${stamp(x.t)} (+${Math.round(x.db)} dB)`).join(', ')}${jolts.length > 5 ? ', …' : ''}`);
+  return [`- loudness comfort: ${a.ebur128Lufs} LUFS${a.ebur128LraLu != null ? `, range ${a.ebur128LraLu} LU` : ''}${a.truePeakDbfs != null ? `, true peak ${a.truePeakDbfs} dBTP` : ''}${a.audioShockRatePm != null ? `, ${a.audioShockRatePm} rises of ${w.shockDb} dB or more a minute` : ''}${named.length ? `; ${named.join('; ')}` : '; nothing to reach for the remote over'}`];
 }
