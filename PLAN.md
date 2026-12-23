@@ -437,11 +437,18 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-47** a shot that moves from wide to close is graded by its closest frame for all its
   length: shot 3 opens wide (the character small by a tree) and ends close, reads "close-up" and
   gives 26% of the running time to close. Grade by the time at each scale within the shot.
-- **R-48** camera moves call a large moving subject the camera: the same clip reads "2 handheld"
-  in a CG film, and shots 3, 6 and 7 (the character walking into the lens, rising behind
-  flowers, rolling on grass) read as tilt, push in and pull out with shake. Shot 8's pan right
-  is right. Fit the camera to the background only (outside the largest moving region), or say
-  "subject motion" when the fit holds only on the subject.
+- ~~**R-48**~~ and ~~**R-174**~~ shipped (this PR): each shot's motion now has a source (`camera`,
+  `subject`, `screen`, `graphics` or `unsure`) and a trust (`scripts/watchcamera.mjs`). A fit that
+  holds on one moving region while the frame's border is still or goes its own way is "subject
+  motion"; a strict up-down or sideways slide between fixed bars is a "scrolling screen"; a
+  wipe or text growing on a card is "graphics moving"; still panels over a moving view lower the
+  trust ("may be a game's view"). Of 12 made pans and pushes over photographs, 10 never shown to
+  the build, all 12 stay the camera's. An animated trailer's five title cards were "push in" and
+  are "graphics moving". Three shots of 18 liquid films, pushes and rolls before, are now
+  "subject motion". Left open:
+  - **R-349** a game with no panels on screen still reads as a camera, and the clips R-174 was
+    written from were not at hand to try again.
+  - **R-350** only one phone recording was tried, and the build saw it.
 - **R-49** the Overall contradicts itself on the same clip: "strongest at 0:06, about a third of
   the way in", while the best moment is 0:08 to 0:20 (frame 0:17.9) and the intensity peak
   0:17.5. "Rests longest at 0:09, for 4 s" runs across the 0:11.3 cut. "From start to end it
@@ -504,14 +511,6 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   wall) missed, "I came back..." found for 1.5 of 5 s; up 40% against the true 57%. A logo up from
   0.4 s read from 2.8 s (TelevisionClip_720P-1b61). Chinese (the news clip's lower third and
   headline) is never read: Tesseract runs English only.
-- **R-174** motion that is not a camera is read as a camera move. Game mouse-look
-  (Gaming_720P-2dbe) "2 handheld, shake 1.58%"; a phone screen recording's scrolling feed
-  (VerticalVideo_720P-0f61) "handheld, push in, tilt down, shake 2.32%"; a motion-graphics wipe
-  (Animation_720P-13b7, 18.1 s) "pan left and push in and roll anticlockwise"; lyric text growing
-  on a card "push in 89%" of the runtime; a POV ride forward (Sports_720P-00a1) "pull out 60%";
-  the same Tears of Steel footage cropped to 9:16 "10 of 11 shots move" against "3 of 10" uncropped,
-  with the background still. Large text, a screen or a game, and an actor filling a narrow frame
-  should each lower the trust in a camera call.
 - ~~**R-175**~~ shipped (a picture held from the first sample to the last is `held`, said as a still, not a freeze: the terminal and lyric-sheet clips before "a frozen picture" 0:00 to 0:20, after "a still picture, not a freeze"). a held picture is a fault on one line and "clean" on the next. A terminal screenshot
   and a lyric sheet (HowTo_720P-06eb, LyricVideo_720P-068d, both meant to be still) read "the
   picture stands still 0:00.0 to 0:20.0: a frozen picture, the fault an audience sees first",

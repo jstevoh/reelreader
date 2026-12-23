@@ -43,6 +43,12 @@ a fast shot, cuts to and from black, and most dissolves, moving shots included: 
 two made reels, from 65. Shot counts and lengths can change on a clip read before. New keys in
 `weights.cuts`; `--cuts transnet` is unchanged.
 
+**What moved, the camera or the picture** (PLAN R-48, R-174): each shot in the camera read says what
+its motion came from, and how sure it is. A large moving subject reads "subject motion", a phone
+recording "scrolling screen", a wipe or a growing title "graphics moving"; a view under still
+panels says it "may be a game's view". New `source` and `trust` for each shot, `nonCamera` and
+`unsure` counts. Shots that are not the camera's no longer count toward "shots move".
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

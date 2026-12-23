@@ -1020,7 +1020,18 @@ async function watch() {
   // camera, a static shot (a tripod on a still scene is a freeze to
   // freezes(), and with them left out the made test's tripod shot read
   // "not read").
-  const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
+  // Downsample the overlay mask to half size for the camera track (same rule
+  // as physicsSummary in watchphysics.mjs) so watermarks and captions do not
+  // pull the camera's similarity fit.
+  let camMask2 = null;
+  if (mask && phys.frames.length) {
+    const hw = phys.frames[0].w, hh = phys.frames[0].h;
+    camMask2 = new Uint8Array(hw * hh);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      if (mask[2 * y * w + 2 * x] || mask[2 * y * w + 2 * x + 1] || mask[(2 * y + 1) * w + 2 * x] || mask[(2 * y + 1) * w + 2 * x + 1]) camMask2[y * hw + x] = 1;
+    }
+  }
+  const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), mask2: camMask2, onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
   const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
@@ -1189,8 +1200,9 @@ async function watch() {
   // How the liquid flows, whether the camera is doing it, and how often something
   // new appears (R-300, scripts/watchmovement.mjs), on the physics read's own fields.
   const movement = movementRead(move, { rate, W: w, H: h, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), from: opt.from, what: liquid ? 'the liquid' : 'the subject' });
-  // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
-  const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
+  // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9),
+  // and whether the motion is the camera's or a subject, screen, graphics or HUD view (R-48, R-174).
+  const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span, overlayMask: mask, text, footage });
   // The evidence a critique is written from and checked against, and the brief (R-69).
   const subsFile = opt.subs || findSidecarSubs(opt.file);
   let subs = null;

@@ -163,6 +163,21 @@ the track is taken and stay in the code.
 | `camera.residMax` | 0.6 | A tracked point whose block match left more than this residual is not used. |
 | `camera.readMin` | 0.5 | A shot is "not read" when under this share of its pairs gave a fit. |
 | `camera.squeezeMin`, `camera.squeezeOff`, `camera.squeezeShare` | 0.2, 0.6, 0.6 | A squeeze (a picture shrunk into a box or grown out of one, an editor's move, not the camera's): pairs growing or shrinking `squeezeMin` a second or more about a point `squeezeOff` of the way from the centre to the edge, fitted on `squeezeShare` of their blocks, barely turning; two in a row about the same place, or one at twice the growth and four fifths fitted. |
+| `camera.borderRing` | 2 | Blocks inward from the outer valid ring counted as border on wide sides (narrow sides use 1). |
+| `camera.fitTolPct`, `camera.fitTolFloor` | 0.35, 0.8 | Residual allowance as a share of predicted speed and floor (% of width/s) for an inlier block. |
+| `camera.stillSpeedMax`, `camera.stillPredMin` | 0.4, 1.0 | Speed (% of width/s) below which a block is still, and minimum predicted speed before a still border block argues against the fit. |
+| `camera.bgStillMin`, `camera.bgAgreeMin` | 0.45, 0.40 | Share of predicted-moving border blocks sitting still that marks subject motion, and minimum agreeing share on border blocks. |
+| `camera.subjectPairShare`, `camera.inlierCompMin` | 0.40, 0.70 | Share of moving pairs failing background support to call subject motion, and connected-component share of moving inliers when the border moves otherwise. |
+| `camera.flatGradMax`, `camera.flatGroundMin` | 0, 0.70 | Floor gradient grey levels for flat synthetic ground (raised from the pair's still-part codec noise), and share of flat pixels for synthetic cards/feeds. |
+| `camera.exactDiffMax`, `camera.exactStillFrac` | 2, 0.97 | Floor pixel difference grey levels for unchanged / exact-still pixels (raised from still-part codec noise), and unchanged share for a pause of exact stillness. |
+| `camera.codecDiffCap`, `camera.quietRowFrac`, `camera.quietRowZero` | 6, 0.90, 0.65 | Upper bound on measured still-part codec noise floor, quiet-pixel share, and strictly unchanged share for a row to count in noise estimation. |
+| `camera.localPauseStillFrac`, `camera.localPauseBoxMax` | 0.70, 0.35 | Unchanged share and maximum changing-patch bounding-box area share for a pause while a small video plays inside a feed. |
+| `camera.scrollAxisRatio`, `camera.scrollRigidMin`, `camera.scrollPairShare` | 0.15, 0.75, 0.60 | Off-axis ratio, rigid block share, and moving-pair share for a strictly vertical or horizontal scrolling screen. |
+| `camera.scrollProfileInlier`, `camera.scrollProfileErrMax` | 0.70, 0.30 | Share of moving interior pixels matching a whole-row/column scroll shift, and maximum shifted-to-zero-shift error ratio. |
+| `camera.barDiffMax`, `camera.barRowSpan`, `camera.barMinShare`, `camera.barMaxShare`, `camera.barEdgeMin`, `camera.barBleedFrac` | 1.5, 0.80, 0.04, 0.35, 0.02, 0.015 | Fixed header/footer/side bar limits: floor mean diff, still span across a line, thickness range, minimum sharp edge share, and seam padding so bar borders are not HUD widgets. |
+| `camera.wipeChangeMin`, `camera.wipeChangeMax`, `camera.wipeStillFrac`, `camera.wipeMoveFrac`, `camera.wipeSideMin` | 0.02, 0.60, 0.90, 0.50, 0.12 | Wipe front limits: frame change range, still-side textured share, moving-side line threshold, and minimum still-side share. |
+| `camera.gfxTextEdgeMin`, `camera.gfxPairShare` | 0.08, 0.35 | Sharp edge share inside changing pixels for growing text on a card, and moving-pair share for graphics moving. |
+| `camera.hudMinBoxes`, `camera.hudMaxBoxShare`, `camera.hudEdgeMin`, `camera.hudStillFrac`, `camera.hudMoveMin`, `camera.hudTrust` | 2, 0.12, 0.08, 0.85, 0.45, 0.40 | Game HUD limits: distinct small sharp still regions (excluding captions/marks), max box area, edge share, still-pair share, textured moving share, and lowered trust for unsure views. |
 
 ### `card`: the report card (`watchcard.mjs`)
 
