@@ -49,6 +49,10 @@ recording "scrolling screen", a wipe or a growing title "graphics moving"; a vie
 panels says it "may be a game's view". New `source` and `trust` for each shot, `nonCamera` and
 `unsure` counts. Shots that are not the camera's no longer count toward "shots move".
 
+**Voices under music** (PLAN R-178): speech is heard under a score far more often, and plain speech for
+more of its length. `speechActiveShare` rises on most clips with talk, and `firstSpeechSec` can move
+earlier. New keys in `weights.audio`. An hour of sound takes about 17 s to read, from 2.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

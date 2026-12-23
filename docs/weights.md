@@ -125,6 +125,26 @@ enough.
 | `audio.fillGapSec` | 0.2 | Gaps between voiced frames up to this long are filled. |
 | `audio.minSpeechSec` | 0.25 | The first voiced run at least this long is where speech starts (`firstSpeechSec`). |
 | `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
+| `audio.combLoHz`, `audio.combHiHz` | 80, 300 | Fundamental pitch range searched for a voice's moving harmonic comb (24 steps an octave). |
+| `audio.combBandLoHz`, `audio.combBandHiHz` | 280, 3050 | Frequency range over which the harmonic comb's peaks and midpoints are scored. |
+| `audio.combQuantile` | 0.4 | Quantile of harmonic peaks compared against the median midpoint peak; below 0.5 so any subharmonic (`note / k`, `k >= 2`) collapses to the trough. |
+| `audio.combMinDb` | 8 | Least 90th-percentile comb contrast (dB above the trough) in a 1 s window for the comb path to fire. |
+| `audio.combFrameMinDb` | 5 | Least comb contrast on a single frame inside a passing window (keeps inter-phrase pauses out). |
+| `audio.bandCombMinDb` | 5 | Least 90th-percentile comb contrast (dB) on the whole-band path: keeps higher-pitched melodies out without refusing noisy-mix voices the whole-band path already hears. |
+| `audio.bandFallbackMin`, `audio.bandFallbackFlat` | 0.7, 0.14 | On the whole-band path, a window without measurable formant movement still passes when its median speech-band share and flatness exceed these (dominant broadband speech-band energy). |
+| `audio.bandPerLoSec`, `audio.bandPerMaxSec`, `audio.bandPerWinSec` | 0.2, 1.0, 3.0 | Autocorrelation lag range and window for the repetition test on the whole-band path, kept separate from the comb path's longer span so a slow repeating loop under a clear voice does not refuse it. |
+| `audio.combModMinDepth` | 4.5 | Least swing (dB) of the comb contrast over a 1 s window. |
+| `audio.combModMinRatio` | 0.38 | Least share of the comb swing's spectrum at syllable rates (`syllableLoHz` to `syllableHiHz`). |
+| `audio.formantCohMin` | 0.4 | Least mean pairwise correlation of the three formant-region residual envelopes (300–800, 800–2000, 2000–3050 Hz) over 1 s. |
+| `audio.fmtIndMinDb` | 2.8 | Least RMS residual spread (dB) of the mean-centered 6-band harmonic-peak residual envelope across voiced frames in a 1 s window after linearly regressing out log-pitch (formants moving independently of pitch). |
+| `audio.fmtVelMinDb`, `audio.fmtVelMinPairs` | 2.8, 4 | When a window has at least `fmtVelMinPairs` voiced frame pairs 96 ms apart whose pitch stayed within 1.5 semitones, their median spectral-shape step (dB) must exceed `fmtVelMinDb` (stops legato instruments whose note jumps inflate the window spread). |
+| `audio.pitchStayMax` | 0.88 | Most share of consecutive voiced pairs whose pitch moves under 0.12 semitones (discrete-note plateaus sit higher than gliding speech). |
+| `audio.pitchDwellMax` | 0.72 | Most share of voiced frames in a single 1-semitone bin (stops repeating single-note synths and pads). |
+| `audio.perMaxSec`, `audio.perWinSec` | 1.6, 3.5 | Longest autocorrelation lag and window for the repetition test (catches repeating bars and arpeggio loops past 1 s; shortest lag is `1 / syllableHiHz`). |
+| `audio.combFloor` | 0.0001 | Floor added to the 1024-point FFT power before taking dB, keeping quiet recordings above the floor without letting silence spike. |
+| `audio.repeatMinLagSec`, `audio.repeatSearchSec` | 1.0, 16 | Minimum spacing between a passing 1 s window and each repeating copy (and between copies), and search radius either side (seconds) for catching repeating bars and multi-bar phrases longer than `bandPerMaxSec`. |
+| `audio.repeatCorrMin`, `audio.repeatSpecMin` | 0.9, 0.76 | Least speech-band level correlation and 12-subband log-spectrum correlation between a passing 1 s window and each repeating copy (rules out accidental cadence matches with different vowels or notes). |
+| `audio.repeatMinCount` | 2 | Distinct non-overlapping repeating copies required before refusing a passing 1 s window as a repeating loop. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
 | `audio.shockDb` | 10 | A second louder than the one before by this many dB or more is a shock (`audioShockRatePm`, rises only). |

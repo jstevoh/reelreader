@@ -525,9 +525,17 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   in a screen recording as "captions, 3"; a terminal line as a "title"; the stand-by card's
   ticker as "captions, 14" with 54 of its 85 text pieces unread (`words: null`); two-line
   captions on the 9:16 clip split into a "caption" and a "text" (10 captions for 6).
-- **R-178** (part shipped: the speech band's level above each bin's own floor over 1.5 s (`audio.holdSec`) is tested for the syllable swing too, so a voice under a held score is heard: made check watchaudiotest (k), the made voice under the chord at its own level, before 0% voice, after 79%; Big Buck Bunny, Spring and the stand-by card, no dialogue, 3.5, 2.6 and 0% voice before, 3.7, 3.0 and 0% after. Open: the Sintel trailer still 0.3%: at its spoken line near 1:08 the band holds 0.2 of the energy under a bass-heavy score and the line stands 4 dB above the floor, under the 6 dB swing; untimed by ear, so not tuned to it) speech under an orchestral score reads as "no voice". Sintel trailer: speech share
-  0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
-  trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
+- ~~**R-178**~~ shipped (this PR, after a part in 0.3.10): a voice under music (`scripts/watchaudio.mjs`).
+  A voice's harmonics are followed between the music's notes, and must move as speech does: the
+  vowels' shape changing apart from the pitch, no locking onto notes, no bar that repeats.
+  Three synthetic voices over 12 pieces of music, clips heard of 36 at +6, 0, -3, -6 and -10 dB:
+  36, 28, 21, 12, 5 before; 36, 31, 30, 23, 13 after. The music alone reads 0.01 at worst (0.12
+  before). The voices with no music: 0.20, 0.57 and 0.79 of the time before, 0.82, 0.73 and 0.81
+  after. The build saw half the pieces and two of the voices. Left open:
+  - **R-351** over one drum loop, a voice that starts at 4 s is found but dated 1.8 s: the loop's
+    first bar no longer has enough copies once speech covers the others.
+  - **R-352** no real film dialogue with known times yet (R-122); at -10 dB two mixes in three are
+    still missed, and dense noise hides a voice near its own level.
 - **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
   tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
   against 0.19 on a studio clip), but "## Footage" says "clean".
