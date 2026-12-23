@@ -124,8 +124,8 @@ misreads on liquid footage. In order within each group, groups in order.
   Left open:
   - **R-344** a soft-edged picture hides a pull: all 3 misses were one soft liquid film, and an
     earlier set of soft clips read 2 of 12. The ratio is already high there and has little room.
-  - **R-345** a dissolve the cut rules miss can read as a pull (one liquid film of 18, 16.9 to
-    19.9 s). The cut reads in R-84 find that dissolve; check again once both are in.
+  - ~~**R-345**~~ a dissolve the cut rules missed read as a pull (one liquid film of 18, 16.9 to
+    19.9 s). With the cut reads of R-84 in, the dissolve is found (19.5 s) and no pull is claimed.
   - **R-346** no real lens pull has been tried: a rack that breathes (the frame grows as focus moves)
     may be turned down by the zoom guard.
 - ~~**R-82**~~ and ~~**R-84**~~ shipped (this PR): cuts into fast shots, cuts to and from black, and
