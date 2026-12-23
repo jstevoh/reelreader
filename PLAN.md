@@ -745,7 +745,14 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   after. Of 117 real clips none gained a piece and 110 read as before, every HUD, logo and banner
   among them; 7 lost some: letterbox and drawing edges, a phone app's icons up for half the clip,
   a sports title's ball seen only because its black opening was counted. Tried and dropped: finding
-  the pieces by the moving samples alone, which gave a drawing that stops growing 49 of them.
+  the pieces by the moving samples alone, which gave a drawing that stops growing 49 of them. With a newer
+  ffmpeg (9.1, on Windows) the frozen take still kept one, from two measures that sat at their bars:
+  "beside moving picture" hung on the sampling rate (1.00 of the rim at 4 samples a second, 0.53 at
+  15, bar 0.5) and is now "beside the picture that hangs together with what moves"; "beside the
+  ground" was a fixed 4 px and is now a fortieth of the short side (0.91 before, bar 0.95). Every rim
+  piece of the four takes reads 1.00 on both, with ffmpeg 6.1 and 9.1 alike. Of 143 real clips 141 read
+  as before; one lost two pieces of its letterbox edge, and a sports hall filmed from a tripod, whose
+  own seats read as overlays before and after, changed three of its twenty.
 - ~~**47p-3b**~~ shipped (2026-12-22): the flag (`--liquid`) and the config's `mode` were there and
   reach a batch and a compare; added `"mode": "liquid"` in a clip's own `<clip>.info.json`, for one
   clip of a folder. Up to 4 hard cuts a minute, over 40 s or more, are a show's splices where its own

@@ -170,7 +170,8 @@ check('(g) orange to red held for 6 of 10 s, moving for 2 as blue does: the free
   const hold = boxes(make(100, (x, y, k) => { const j = Math.max(0, k - 75); return x < 120 ? liquid(x, y, 3 * j) : ((x + 4 * (j >> 1)) >> 3) % 2 ? 90 : 122; }));
   check('(h) a picture held for three quarters of the clip gives its slow part no overlay', hold.length === 0, say(hold));
 }
-check('(h) the good take and the frozen take have no still overlay (before, 4 each)', !gd.footage?.overlays?.length && !fz.footage?.overlays?.length, `${gd.footage?.overlays?.length ?? 0} and ${fz.footage?.overlays?.length ?? 0}`);
+const still2 = r => (r.footage?.overlays ?? []).map(b => [b.x, b.y, b.w, b.h].map(v => v.toFixed(2)).join(' ')).join(', ') || 'none';
+check('(h) the good take and the frozen take have no still overlay (before, 4 each)', !gd.footage?.overlays?.length && !fz.footage?.overlays?.length, `${still2(gd)}; ${still2(fz)}`);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);

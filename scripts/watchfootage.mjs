@@ -524,9 +524,9 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
   // of the frame. So: grow the plain ground in from the frame's border over
   // still pixels, never across a step of `surroundStep`; when it covers
   // `surroundSide` of every side it is a surround, and a piece with
-  // `surroundEdge` of its seeds within 4 px of it, half of them within 4 px of
-  // moving picture too, is the rim. A logo printed on the surround is away
-  // from the moving picture; a badge, a ticker or a game's bar over the
+  // `surroundEdge` of its seeds beside it, half of them beside the picture
+  // too, is the rim. A logo printed on the surround is away
+  // from the picture; a badge, a ticker or a game's bar over the
   // picture has no such ground (the most a side of four real clips with HUDs,
   // boards or graphics got on its barest side: 0.00 to 0.09; the dish 0.61).
   const far = (p, q) => Math.max(Math.abs(meanRgb[p * 3] - meanRgb[q * 3]), Math.abs(meanRgb[p * 3 + 1] - meanRgb[q * 3 + 1]), Math.abs(meanRgb[p * 3 + 2] - meanRgb[q * 3 + 2]));
@@ -545,8 +545,42 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
   for (let x = 0; x < W; x++) { sides[0] += ground[x] / W; sides[1] += ground[(H - 1) * W + x] / W; }
   for (let y = 0; y < H; y++) { sides[2] += ground[y * W] / H; sides[3] += ground[y * W + W - 1] / H; }
   const surround = Math.min(...sides) >= W_.overlay.surroundSide;
-  const nearGround = surround ? dilate(ground, 4) : null;
-  const nearMoving = surround ? dilate(still.map(v => (v ? 0 : 1)), 4) : null;
+  // How far a rim's own width reaches: a fortieth of the picture's short side,
+  // and no less than the 4 px the pieces are bridged by. A glass rim has two
+  // lines, the table's and the liquid's, and with the black bars cropped away
+  // the good take's dish fills the sampled frame, so its inner line lies 5 to 6
+  // px in, just past a fixed 4: 9% of the left rim's points were "not by the
+  // ground" (4% on another build of ffmpeg), against the 5% a piece may have.
+  const reach = Math.max(4, Math.round(Math.min(W, H) / 40));
+  const nearGround = surround ? dilate(ground, reach) : null;
+  // Which side is the picture's: everything that is not ground and hangs
+  // together with a real part (a tenth) of what moves. It was "within 4 px of a
+  // pixel that moves", and that share hangs on how fast the clip is sampled: the
+  // more samples a second, the less a slow picture changes between two, and the
+  // further from the rim its first moving pixel lies. The frozen take's long
+  // left rim read 1.00 at 4 samples a second, 0.74 at 8 and 0.53 at 15, against
+  // a bar of 0.5, and a newer ffmpeg, which rounds a colour the other way here
+  // and there, tipped it over: one overlay, on Windows only. A rim hangs
+  // together with its picture at any rate; a logo printed on the ground has
+  // ground all round it and hangs together with nothing.
+  const picture = new Uint8Array(N);
+  if (surround) {
+    let moves = 0;
+    for (let p = 0; p < N; p++) if (!still[p]) moves++;
+    const been = new Uint8Array(ground);
+    for (let s0 = 0; s0 < N; s0++) {
+      if (been[s0]) continue;
+      const part = [s0]; been[s0] = 1;
+      let own = 0;
+      for (let k = 0; k < part.length; k++) {
+        const p = part[k], x = p % W;
+        if (!still[p]) own++;
+        for (const q of [x > 0 ? p - 1 : -1, x + 1 < W ? p + 1 : -1, p - W, p + W]) if (q >= 0 && q < N && !been[q]) { been[q] = 1; part.push(q); }
+      }
+      if (own >= 0.1 * moves) for (const p of part) picture[p] = 1;
+    }
+  }
+  const nearPicture = surround ? dilate(picture, reach) : null;
 
   // Bridge nearby still pixels (up to 2 px inside still regions + 1 px edge fringe)
   // without expanding the reported overlay box deep into moving background pixels.
@@ -562,14 +596,14 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
   for (let s0 = 0; s0 < N; s0++) {
     if (!dilated[s0] || seen[s0]) continue;
     let top = 0; stack[top++] = s0; seen[s0] = 1;
-    let seedsInComp = 0, byGround = 0, byMoving = 0, held = 0;
+    let seedsInComp = 0, byGround = 0, byPicture = 0, held = 0;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
     const pts = [];
     while (top) {
       const p = stack[--top];
       pts.push(p);
-      if (seed[p]) { seedsInComp++; held += holds(p); if (surround) { byGround += nearGround[p]; byMoving += nearMoving[p]; } }
+      if (seed[p]) { seedsInComp++; held += holds(p); if (surround) { byGround += nearGround[p]; byPicture += nearPicture[p]; } }
       const x = p % W, y = (p - x) / W;
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -585,7 +619,7 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
     if (seedsInComp < 12) continue;
     keptCount += pts.length; // a piece dropped next still counts toward "this is the whole picture"
     if (held < 0.5 * seedsInComp) continue;
-    if (surround && byGround >= W_.overlay.surroundEdge * seedsInComp && byMoving >= 0.5 * seedsInComp) continue;
+    if (surround && byGround >= W_.overlay.surroundEdge * seedsInComp && byPicture >= 0.5 * seedsInComp) continue;
     for (const p of pts) kept[p] = 1;
     if (bx1 < bx0) { bx0 = x0; by0 = y0; bx1 = x1; by1 = y1; }
     boxes.push({
