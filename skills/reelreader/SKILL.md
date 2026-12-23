@@ -61,9 +61,9 @@ Claude Code, Codex and Antigravity: where it says Claude, read the agent running
    person from a face.
 8. **Liquid or general is a measurement, not a fact.** The **Read as** line says which read
    the clip got and the numbers that chose it. When your eyes disagree, re-run with
-   `--liquid` or `--general` and say so: a real 1969 light show read general on a minute with
-   three splices in it (the test set's link), and a neon street filmed on a tripod can read
-   liquid.
+   `--liquid` or `--general` and say so: a show edited like a film, or a take that drains to
+   black, reads general, and a neon street filmed on a tripod can read liquid (the line warns
+   when most of the frame never moves).
 9. **Rights and fetching.** Analyse only videos the person has the right to: their own
    footage, films they licensed or were sent, Creative Commons or public domain. YouTube
    serves the video only to a home connection; from a cloud machine the tool saves four

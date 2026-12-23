@@ -11,7 +11,7 @@ little, not across a line the key draws.
 | `good-take.mp4` | 16 s of a liquid light show in a round dish | nothing | grading by the card instead of the frames |
 | `frozen-take.mp4` | the same take, frozen from 5 s to 10 s | `--liquid` | grading the look while the picture has stopped (older versions called it "one steady pace") |
 | `turned-take.mp4` | the same take, the whole picture turning once every 8 s | `--liquid` | calling the turn the liquid's flow (older versions called it fast, churning flow) |
-| real show (linked, not shipped) | one minute of a 1969 liquid light show film | nothing, then `--liquid` | it reads general |
+| real show (linked, not shipped) | one minute of a 1969 liquid light show film | nothing | its splices (older versions read it general for them) |
 
 The two bad takes are liquid footage with a fault, and a fault can knock out a cue the tool
 uses to tell liquid footage (a freeze has no motion of its own; a drained take has no light):
@@ -94,12 +94,14 @@ Joshua Light Show, *Liquid Loops* (1969), Internet Archive item `JLSLIQUIDLOOPS1
 2:00 to 3:00. Its rights are not stated, so it is not in this folder: fetch the minute
 yourself (`ffmpeg -ss 120 -i <the item's mp4> -t 60 -c copy jls.mp4`), and keep it private.
 
-**Must say.** Read as general (3 hard cuts a minute, with 2 dissolves: the film's splices
-and superimposed loops), though the frames show oils and dyes projected: a liquid light
-show. Run it again with `--liquid` and say why. Then its carried share sits inside real
-shows' range (about 0.21), because it is one.
+**Must say.** Three hard cuts a minute, with 2 dissolves: the film's splices and superimposed
+loops, not an edit. The frames show oils and dyes projected: a liquid light show, and
+it reads as one by itself ("nearly one take"); on an older version, or if the line says
+general, run it again with `--liquid` and say why. Its carried share sits inside real shows'
+range (about 0.21), because it is one.
 
-**Must not say.** That it is not a liquid show because the tool read it general.
+**Must not say.** That it is not a liquid show because of its cuts, or because a tool read it
+general.
 
 ## Where the clips came from
 
