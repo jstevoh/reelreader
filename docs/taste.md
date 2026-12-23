@@ -63,7 +63,19 @@ a result. The next round is the test.
 report says how many were left out. `unsure` is kept from everything. A round made with
 `duel --views` carries its views, so they need giving only once.
 
-So write its guesses down **before** the person picks, and score them. Its picks are a model's:
+## The test, and its answer
+
+It was promised that the model would be dropped unless it beat the autorater (docs/duels.md) on a
+round neither had seen. Both wrote their guesses down, then the person judged 39 pairs. Of the 33
+decided the taste model had 23, the autorater 24 and 3 ties; against real shows both did worse than
+saying "always the show" (8 and 9 of 13, against 10). So the model stays as it is, a way to choose
+pairs, and is not to be used for sorting. Where both agreed on two versions of one look they were
+right 17 of 19 times, which was noticed afterwards and needs a round of its own.
+
+What the round did give was the person's notes on what they saw. Those became reads: rims that blink
+(PLAN R-318), more than one kind of movement at once, texture.
+
+If you try it on your own picks, write its guesses down **before** the person picks, and score them. Its picks are a model's:
 `duel --score` prints them beside the person's and never adds them to the standing.
 
 ## Choosing the next pairs

@@ -60,7 +60,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'structure', 'cadenceMaxSec', 'ffmpegThreads'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -122,6 +122,19 @@ function smallJpeg(file, ff, width = 960) {
   return r.status === 0 && r.stdout?.length ? `data:image/jpeg;base64,${r.stdout.toString('base64')}` : dataUri(file, null, { jpeg: false });
 }
 
+/**
+ * What a clip measures, for setting two clips side by side: the report card's
+ * figures, and the reads a round of duels asked for, which no card grades (R-316).
+ */
+export const clipReads = r => ({
+  ...cardMetrics(r),
+  linearity: r.design?.coherence?.med ?? null,
+  flowSpeed: r.movement?.liquid?.speed ?? null, movementKinds: r.movement?.kinds?.kinds ?? null, sliding: r.movement?.kinds?.slide ?? null,
+  swell: r.waves?.swell ?? null, turnback: r.waves?.turnback ?? null,
+  textured: r.texture?.cover ?? null, grain: r.texture?.grain ?? null, fineness: r.texture?.fine ?? null,
+  blinking: r.blink?.found == null ? null : r.blink.found ? r.blink.depth : 0,
+});
+
 /** One clip's row of the table, from its watchVideo result. */
 export function batchRow(key, item, r) {
   const motions = r.rows.filter((x, k) => k > 0 && !x.cut && !x.fade).map(x => x.motion).sort((a, b) => a - b);
@@ -137,7 +150,7 @@ export function batchRow(key, item, r) {
     best: r.best ? { from: r.best.from, to: r.best.to } : null,
     // The repetition read (R-123), so a benchmark can place a loop among loops (R-130).
     uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
-    read: cardMetrics(r),
+    read: clipReads(r),
   };
 }
 

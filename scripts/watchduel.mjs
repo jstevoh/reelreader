@@ -86,8 +86,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BATCH_RATE, batchItems, clipKeys } from './watchbatch.mjs';
-import { cardMetrics } from './watchcard.mjs';
+import { BATCH_RATE, batchItems, clipKeys, clipReads } from './watchbatch.mjs';
 import { loadConfig } from './watchconfig.mjs';
 import { asRatings, marksLeads } from './watchfit.mjs';
 import { judgeFrom, judgeRound } from './watchjudge.mjs';
@@ -443,7 +442,7 @@ export async function readRound(dir, watchVideo, { quiet = false } = {}) {
   try {
     for (const [i, [, c]] of todo.entries()) {
       if (!quiet) console.log(`reading ${i + 1} of ${todo.length}`);
-      try { c.read = cardMetrics(await watchVideo(path.join(dir, c.video), { out: path.join(tmp, String(i)), rate: BATCH_RATE, metricsOnly: true, report: false, quiet: true })); }
+      try { c.read = clipReads(await watchVideo(path.join(dir, c.video), { out: path.join(tmp, String(i)), rate: BATCH_RATE, metricsOnly: true, report: false, quiet: true })); }
       catch (e) { console.error(`duel: ${c.video} could not be read: ${e.message}`); }
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

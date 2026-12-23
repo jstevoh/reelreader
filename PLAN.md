@@ -56,7 +56,8 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.5.0 | blind side-by-side duels against a bar (R-270) | ~~shipped~~ 2026-12-22 |
 | 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | ~~shipped~~ 2026-12-22 |
 | 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | ~~shipped~~ 2026-12-22 |
-| 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | releasing 2026-12-22 |
+| 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | ~~shipped~~ 2026-12-22 |
+| 0.8.0 | four reads asked for by round two's notes: blinking detail, kinds of movement at once, texture, waves (R-314 to R-318); duels on five points and views (R-308, R-309); the taste model, tested and stopped (R-301, R-305); fetching that says why it failed (R-312) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
 | R-3 | 0.2.0 release (R-1 + R-2), then ChromaGlass drops its copy and pins the package | ~~shipped~~ #4 (version bump; release run from the Actions tab) |
@@ -200,26 +201,30 @@ misreads on liquid footage. In order within each group, groups in order.
     - **R-335** a lamp fixed to the camera but well off its centre reads as a lamp in the room, so a
       handheld glide with one could be called the plate.
     - **R-336** a lamp off centre only across the slide, not along it, is missed (cannot tell).
-- ~~**R-301**~~ shipped (this PR): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
+- ~~**R-301**~~ shipped (0.8.0): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
   docs/taste.md), a Gaussian process on one person's picks over the movement read and a video
   model's fingerprint of each clip (V-JEPA 2 ViT-L, MIT; DINOv2 base, Apache 2.0, for the look).
   First result, one person: on 15 clips marked in one sitting it guessed pairs of unseen entries
   56 of 68 from V-JEPA 2 alone, but marks shuffled among the shows and among the takes give 45 on
   average and did as well 5 times in 60, and on the duels a month later every kind of evidence sat
   at a coin (4 to 11 of 16).
-  - **R-305** the test that was promised: its guesses and the autorater's, both written down before
-    the person opens round two, scored on the same picks. If it is no better, it stops there.
-  - **R-306** more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
+  - ~~**R-305**~~ answered, and it stops there: the promised test. Its guesses and the autorater's were
+    both written down before the person opened round two. Of 33 decided pairs the taste model had 23
+    (0.95 bits) and the autorater 24, with 3 ties: 15 of 20 against 15 of 17 between versions of one
+    look, 8 of 13 against 9 of 13 with the bar, where "always the bar" gets 10. No better, so no more
+    work on the model and no more clips for it. Seen afterwards, a lead for the next round: where the
+    two agreed on a pair of versions they were right 17 of 19.
+  - ~~**R-306**~~ closed with R-305: more picks, on the pairs it asks for (`--next`), from the collected liquid clips. First
     14 pairs answered: guessed 8 of the 13 decided, 0.95 bits, on the pairs it was least sure of. A
     second page of 31: 9 of 24 decided. No more are asked for until R-305 is answered.
     Look at stills of the pool first: some collected clips were a band, or carried a burnt-in clock.
-  - ~~**R-307**~~ shipped (this PR): a repeat answered "no preference" was reported as "no pair was
+  - ~~**R-307**~~ shipped (0.8.0): a repeat answered "no preference" was reported as "no pair was
     answered twice"; the standing now says how many repeats moved to or from no preference.
-  - ~~**R-308**~~ shipped (this PR): duels answered on five points, and one reason in place of several, or "other" in the person's words.
+  - ~~**R-308**~~ shipped (0.8.0): duels answered on five points, and one reason in place of several, or "other" in the person's words.
     On made people, 40 graded answers taught the taste model 91.0% of 3600 unseen pairs, plain wins
     88.7%. On 63 real duels they did not:
     27 of 53 graded, 28 of 53 as plain wins. Strong answers came back the same when repeated.
-  - ~~**R-309**~~ shipped (this PR): views (`--views`, `viewsApart`). 19 of the first 70 pairs set a
+  - ~~**R-309**~~ shipped (0.8.0): views (`--views`, `viewsApart`). 19 of the first 70 pairs set a
     macro close-up against a whole plate and the macro film won 87% of them; without those the model
     guesses 26 of 37 held-out pairs, 0.95 bits, where with them it guessed 27 of 53, 1.01. With
     room shots apart as well, which the person asked for, 20 of 30, 0.97: a lead, not a result.
@@ -236,12 +241,43 @@ misreads on liquid footage. In order within each group, groups in order.
     won 14% of 11, mirrored ones 25% of 8, bursts from a centre 72% of 9; made or filmed, old or new,
     drops or ribbons were level. Label them in the next rounds. Perhaps to be kept apart like macro and
     room: edited films against single takes.
-- ~~**R-312**~~ shipped: fetching that says why it failed (`scripts/watchfetch.mjs`, docs/fetching.md).
+- ~~**R-312**~~ shipped (0.8.0): fetching that says why it failed (`scripts/watchfetch.mjs`, docs/fetching.md).
   Of 25 of yt-dlp's failure messages, 4 got an explanation before, always "the address", which was
   wrong for an age check and a guess for a 403; now all 25 are named (`watchfetchtest.mjs` a). Setup check, one retry for what can pass, a pause between YouTube
   links, and none after the bot check. `reelreader fetch` for a list, resumable.
 - **R-313** open, from R-312: how much the 20 s pause buys is not measured. The bot check came after
   about ten downloads with no pause; note where it comes with one, from ordinary use, not by probing.
+- ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
+  said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
+  the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
+  clips it finds all 14 that share the blinking setting, at 2.0 a second, and none of the 2 versions
+  without a steady one; of 12 clips of real shows it names 2, both edited films whose whole picture
+  pulses, and says that. Tried and dropped: whole-frame regularity alone (waves passing are as
+  regular; the tiles' shared moment tells them apart), rates over 5 a second and shallow ones at the
+  key frames' rate (the encoder's own pulse, found by the made clips).
+- **R-319** spots that blink out of step with each other: they cancel in the whole frame, and in a tile
+  one blinking bubble could not be told from one passing. Needs the bubble followed.
+- ~~**R-314**~~ shipped (0.8.0): kinds of movement at once (`scripts/watchkinds.mjs`). Notes in round
+  two praised "two different types of movement" and "movement that is not just flow", and the
+  movement read's medians over the frame could not tell a plate that slides here and turns there
+  from one that does the same all over. On 25 of the round's clips it runs from 1.1 to 3.2; the
+  version that won all its pairs has the most of the versions (2.8, 3.0), the one that lost all has
+  2.2 and 2.9, and against real shows the winner had more in 6 of 10. A description, not a score.
+  Tried and changed: kinds by energy alone (a whirl over half the frame read a tenth turning).
+  Not seen: two layers crossing in one place, which is the depth work's.
+- ~~**R-315**~~ shipped (0.8.0): texture (`scripts/watchtexture.mjs`). "Texture is really important
+  - and we probably don't lean into that enough", with a wow for the film that had it. On round two's
+  clips the renders read 0.27 to 0.41 fine and 17 to 33% grain, real shows mostly 0.38 to 0.63 and 31
+  to 73%. The winner was finer in 7 of 10 pairs of versions and 10 of 13 with a show, grainier in 7
+  and 10 (the version that lost everything left out; with it, 9 of 20 and 12 of 20). A lead for the next round to test. Tried
+  and changed: comparing the two frames in place (a fast close-up lost two thirds of its texture to its own movement).
+- ~~**R-316**~~ shipped (0.8.0): `duel --reads` and batch rows carry flow speed, kinds of movement, texture,
+  linearity and the blink, which the score's "what winners have more of" then reads.
+- ~~**R-317**~~ shipped (0.8.0): waves (`scripts/watchwaves.mjs`). "B is too smooth. A has acceleration
+  and deceleration of the waves": A reads 4.3 doublings of speed up and down in place, B 0.7. The wide
+  versions of the look read 0.5 to 1.1, the one that won most the highest; real shows 0.6 to 4.3. The
+  winner had more in 5 of 10 pairs of versions and 6 of 9 with a show, so no score. A second note
+  about realistic waves is not explained by it (0.6 against 0.6): that film is only faster.
 - **R-271** which measures follow duels: once two or three rounds are in, the leads the score
   prints (within contenders, within the bar) against a round made on purpose to move them. A
   measure that holds in a second round is the first thing here that may be called a hint of
