@@ -67,6 +67,10 @@ export const footageWeights = defineWeights('footage', {
     diffMax: 0.015,
     edgeMin: 0.08,
     maxShare: 0.35,
+    pairMoves: 0.00025,
+    surroundSide: 0.2,
+    surroundStep: 0.03,
+    surroundEdge: 0.95,
   },
 }, "the footage check: black bars, title cards, still overlays (watchfootage.mjs)");
 
@@ -403,20 +407,36 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
   const meanRgb = new Float32Array(N * 3);
   let pairs = 0;
 
+  // An overlay is what stands still while the picture moves, so two samples
+  // between which nothing moved at all say nothing about one: a hockey shot
+  // held for 5 of 11 s had two "still overlays" on its ice (PLAN 47p-5e). The
+  // pieces are found over every pair, and one is dropped below when over the
+  // moving pairs alone most of its points do not stand still. Why not find them
+  // by the moving pairs in the first place: the bars that say "this is the whole
+  // picture, not an overlay" then let through a drawing that stops growing,
+  // with 49 overlays. This way round a piece can only go, never come.
+  const step = new Float32Array(N), diffMoving = new Float64Array(N), stillMoving = new Int32Array(N);
+  let moving = 0;
   for (let idx = 0; idx < active.length; idx++) {
     const px = frames[active[idx]].px ?? frames[active[idx]];
     for (let i = 0; i < N * 3; i++) meanRgb[i] += px[i] / 255;
     if (idx === 0 || active[idx] !== active[idx - 1] + 1) continue;
     const prev = frames[active[idx - 1]].px ?? frames[active[idx - 1]];
     pairs++;
+    let sum = 0;
     for (let p = 0, i = 0; p < N; p++, i += 3) {
       const d = (Math.abs(px[i] - prev[i]) + Math.abs(px[i + 1] - prev[i + 1]) + Math.abs(px[i + 2] - prev[i + 2])) / (3 * 255);
+      step[p] = d; sum += d;
       diffSum[p] += d;
       if (d < 0.025) stillCnt[p]++;
     }
+    if (sum / N < W_.overlay.pairMoves) continue;
+    moving++;
+    for (let p = 0; p < N; p++) { diffMoving[p] += step[p]; if (step[p] < 0.025) stillMoving[p]++; }
   }
   if (pairs < 3) return { mask: null, boxes: [] };
   for (let i = 0; i < N * 3; i++) meanRgb[i] /= active.length;
+  const holds = p => moving < 3 || (stillMoving[p] / moving >= OVERLAY_STILL_FRAC && diffMoving[p] / moving < OVERLAY_DIFF_MAX);
 
   const still = new Uint8Array(N);
   let movingPixels = 0;
@@ -494,6 +514,40 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
     return out;
   };
 
+  // The picture's own rim is no overlay (PLAN 47p-5e). A round dish on a
+  // black table, a porthole, a phone's screen on a plain ground: the ground
+  // stands still, the picture inside it moves, and the line between them is a
+  // sharp still edge, which is all a seed asks for. The test set's good take,
+  // a dish filmed from above, had its rim masked as four overlays, one with
+  // the whole left quarter. What sets a rim apart is what it is the edge of:
+  // a plain, still ground that goes round the picture, reaching all four sides
+  // of the frame. So: grow the plain ground in from the frame's border over
+  // still pixels, never across a step of `surroundStep`; when it covers
+  // `surroundSide` of every side it is a surround, and a piece with
+  // `surroundEdge` of its seeds within 4 px of it, half of them within 4 px of
+  // moving picture too, is the rim. A logo printed on the surround is away
+  // from the moving picture; a badge, a ticker or a game's bar over the
+  // picture has no such ground (the most a side of four real clips with HUDs,
+  // boards or graphics got on its barest side: 0.00 to 0.09; the dish 0.61).
+  const far = (p, q) => Math.max(Math.abs(meanRgb[p * 3] - meanRgb[q * 3]), Math.abs(meanRgb[p * 3 + 1] - meanRgb[q * 3 + 1]), Math.abs(meanRgb[p * 3 + 2] - meanRgb[q * 3 + 2]));
+  const ground = new Uint8Array(N), gstack = [];
+  const grow = p => { if (still[p] && !ground[p]) { ground[p] = 1; gstack.push(p); } };
+  for (let x = 0; x < W; x++) { grow(x); grow((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { grow(y * W); grow(y * W + W - 1); }
+  while (gstack.length) {
+    const p = gstack.pop(), x = p % W, y = (p - x) / W;
+    if (x > 0 && far(p, p - 1) <= W_.overlay.surroundStep) grow(p - 1);
+    if (x + 1 < W && far(p, p + 1) <= W_.overlay.surroundStep) grow(p + 1);
+    if (y > 0 && far(p, p - W) <= W_.overlay.surroundStep) grow(p - W);
+    if (y + 1 < H && far(p, p + W) <= W_.overlay.surroundStep) grow(p + W);
+  }
+  const sides = [0, 0, 0, 0];
+  for (let x = 0; x < W; x++) { sides[0] += ground[x] / W; sides[1] += ground[(H - 1) * W + x] / W; }
+  for (let y = 0; y < H; y++) { sides[2] += ground[y * W] / H; sides[3] += ground[y * W + W - 1] / H; }
+  const surround = Math.min(...sides) >= W_.overlay.surroundSide;
+  const nearGround = surround ? dilate(ground, 4) : null;
+  const nearMoving = surround ? dilate(still.map(v => (v ? 0 : 1)), 4) : null;
+
   // Bridge nearby still pixels (up to 2 px inside still regions + 1 px edge fringe)
   // without expanding the reported overlay box deep into moving background pixels.
   const bridged = dilate(filled, 2);
@@ -503,18 +557,19 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
   const stack = new Int32Array(N);
   const kept = new Uint8Array(N);
   const boxes = [];
+  let keptCount = 0;
 
   for (let s0 = 0; s0 < N; s0++) {
     if (!dilated[s0] || seen[s0]) continue;
     let top = 0; stack[top++] = s0; seen[s0] = 1;
-    let seedsInComp = 0;
+    let seedsInComp = 0, byGround = 0, byMoving = 0, held = 0;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
     const pts = [];
     while (top) {
       const p = stack[--top];
       pts.push(p);
-      if (seed[p]) seedsInComp++;
+      if (seed[p]) { seedsInComp++; held += holds(p); if (surround) { byGround += nearGround[p]; byMoving += nearMoving[p]; } }
       const x = p % W, y = (p - x) / W;
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -528,6 +583,9 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
       if (y + 1 < H && dilated[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[top++] = p + W; }
     }
     if (seedsInComp < 12) continue;
+    keptCount += pts.length; // a piece dropped next still counts toward "this is the whole picture"
+    if (held < 0.5 * seedsInComp) continue;
+    if (surround && byGround >= W_.overlay.surroundEdge * seedsInComp && byMoving >= 0.5 * seedsInComp) continue;
     for (const p of pts) kept[p] = 1;
     if (bx1 < bx0) { bx0 = x0; by0 = y0; bx1 = x1; by1 = y1; }
     boxes.push({
@@ -538,9 +596,7 @@ export function detectOverlays(frames, lums, isTitle, W, H) {
     });
   }
 
-  let keptCount = 0;
-  for (let p = 0; p < N; p++) if (kept[p]) keptCount++;
-  if (!keptCount || keptCount / N > OVERLAY_MAX_SHARE) return { mask: null, boxes: [] };
+  if (!boxes.length || keptCount / N > OVERLAY_MAX_SHARE) return { mask: null, boxes: [] };
   return { mask: kept, boxes };
 }
 
@@ -747,7 +803,10 @@ export function footageLines(ft, q = null, { flickerFault = 15 } = {}) {
   // 0.003. Over `quality.flickerFault` (15) it is a fault a viewer sees.
   const flick = q?.flicker != null && q.flicker > flickerFault
     ? `- flicker: the brightness pumps ${q.flicker.toFixed(1)} grey levels from sample to sample (over ${flickerFault}: strobe light, a camera's exposure hunting, mains flicker or a tape fault)` : null;
-  if (!ft) return ['## Footage', '', ...(flick ? [flick] : ['clean'])];
+  // Tape dropouts (the same clip's other fault, in every frame of it).
+  const tl = q?.tapeLines;
+  const tape = tl?.seen ? `- thin lines: short horizontal lines flicker over ${pct(tl.cells)} of the picture, new ones in every frame (${tl.perMpx} a megapixel): a worn tape's dropouts, a bad transfer, or an effect made to look like one` : null;
+  if (!ft) return ['## Footage', '', ...(flick || tape ? [flick, tape].filter(Boolean) : ['clean'])];
   if (ft.autocrop) {
     const a = ft.autocrop;
     const sides = [
@@ -774,6 +833,7 @@ export function footageLines(ft, q = null, { flickerFault = 15 } = {}) {
     items.push(`- compression softness: detail measures unreliable (${ft.reliable.reason}; blockiness ${ft.blockiness?.toFixed(2) ?? '–'}, cutoff ${ft.cutoff?.toFixed(2) ?? '–'}${ft.bpp != null ? `, ${ft.bpp.toFixed(3)} bpp` : ''})`);
   }
   if (flick) items.push(flick);
+  if (tape) items.push(tape);
   return ['## Footage', '', ...(items.length ? items : ['clean'])];
 }
 

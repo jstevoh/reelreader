@@ -136,7 +136,7 @@ export function hookRead({ rows = [], from = 0, cutTimes = [], opening = null, a
     const parts = [soundSec == null ? 'quiet the whole opening' : `sound from ${soundSec.toFixed(1)} s`];
     if (voiceRead) parts.push(voiceSec != null && voiceSec < o.seconds ? `a voice at ${voiceSec.toFixed(1)} s` : 'no voice in it');
     c.sound = { score: s, soundSec, voiceSec, why: parts.join(', ') };
-  } else c.sound = { score: null, why: hasAudio ? 'not read' : 'not read (no sound track)' };
+  } else c.sound = { score: null, why: hasAudio ? 'not read' : 'not read (no sound)' };
 
   const used = Object.keys(o.weights).filter(k => c[k].score != null && o.weights[k] > 0);
   const wsum = used.reduce((a, k) => a + o.weights[k], 0);

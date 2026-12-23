@@ -14,7 +14,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order: R-86 a freeze across a key frame, R-85 a focus pull, 47p-5f the refit
+The top five, in order (R-86 shipped 2026-12-22): R-85 a focus pull, 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -108,16 +108,14 @@ misreads on liquid footage. In order within each group, groups in order.
   fast shot, a cut to black, dissolves) or make the model the default once it is fast enough.
   Also: `bykind.mjs` in R-78's shared scripts counts a dissolve that starts 0.1 s after a hard
   cut as found by the cut's detection, so its per-kind counts add to one more than the total.
-- **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
-  held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
-  no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
-  against a still bar of 0.005, so the stillness splits into 2.6 to 4.0 s and 4.1 to 5.5 s, each
-  under the 2 s a freeze needs. Every freeze of 2 s or more in footage with a 2 s group of pictures
-  holds a key frame. `freezes()` already bridges such a blip (`blipSeconds`, measured on
-  ChromaGlass's recorder) but only when asked; a general read should bridge one sample whose
-  change is under a key frame's re-send, when the picture is still again straight after (on a
-  soft texture the re-send was under the bar and the freeze read 2.6 to 5.5 s). Check: the reel's
-  `freeze` (open; take that off when this ships).
+- ~~**R-86**~~ shipped (2026-12-22): a freeze across a key frame. The reel's `freeze`: before none,
+  after 2.6 to 5.5 s (made at 2.5 to 5.5). A key frame sends the whole held picture again: one
+  sample, 0.04 to 1.20% on average over five real clips and the reel held at CRF 18 to 36, so no bar
+  on the average holds it (over 0.3 on five of the six at CRF 30: 5 s holds read as two of 2 s).
+  What a re-send does not do is move any part of the picture: the most a 16 by 9 cell shifted was
+  1.8 grey levels, against 4.1 and 86 for real one-sample changes on a phone screen and in a game.
+  `freezes()` carries one such sample (a row's `moved`, `freeze.read.resendMoved` 2). No new freeze
+  on 15 real clips.
 - **R-85** a focus pull is not read. The known-answer reel's `focus-pull` (a held shot whose blur
   grows evenly from 0 to 4 px over 6 s; its re-blur ratio, measured on the encoded file, rises
   0.35 to 0.55) says nothing about focus: the quality read keeps one median blur over its
@@ -139,16 +137,17 @@ misreads on liquid footage. In order within each group, groups in order.
   agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
   P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
   alarms can be counted.
-- **R-73** a silent clip still gets sound sentences. The Apollo 11 launch reel (no audio track
-  worth the name: loudness median -64 dB over 210 s) reads "the motion keeps its own time, apart
-  from the music (r 0.06)" in the Overall and "loudness -0 dB against the rest" in the opening.
-  Below a loudness floor the summary should say "no sound" once and leave out motion-against-sound,
-  the beat and the opening's loudness. Check: a made clip with a silent track: the known-answer
-  reel's `silent` (a pan with a track of digital silence) prints "motion vs loudness by window"
-  (open in `watchknowntest.mjs`; take that off when this ships).
-- **R-23** a freeze inside the design read: the held frame is counted once a sample, so a long
-  freeze weighs the palette and forms toward one frame. Leave the frozen samples out of the
-  design read as the flow does, or say the look is the moving picture's.
+- ~~**R-73**~~ shipped (2026-12-22): a silent track is no sound. With under 0.5 s in all over -50 dB
+  (`audio.heardDb`, `heardSec`; time, not the median, so one spoken line in a quiet film is still a
+  sound) the track is dropped before any read, and the summary says "no sound; the track is silent"
+  with its level. The reel's `silent`: before a hook marked 0 for sound (60 of 100), "motion vs
+  loudness by window", "no steady beat found in the sound", "silent 100%" and a loudness of -70 LUFS
+  to fix on every platform; after, none of them. A made film of hiss at -64 dB the same. Also: a
+  track too even to compare with the motion said "no audio track"; it now gives its level.
+- ~~**R-23**~~ shipped (2026-12-22): a held picture weighs once in the design read (its first sample
+  stays, the rest of the freeze is left out, as the flow does). A clip half orange and half blue whose
+  orange is held for 6 s more: before 80% orange to red over 100 samples, after 51% over 41. A clip
+  still from start to end keeps every sample.
 - ~~**R-22**~~ shipped (2026-12-22): the turn is read as it goes (`readTurns`, `physics.turns`):
   a part per run of one sense inside a shot, with its rate, its ends, speeding up or slowing
   down, and "then stops" or "then turns back" only where that was seen. The good take turned by
@@ -404,6 +403,12 @@ misreads on liquid footage. In order within each group, groups in order.
   noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
   hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
   (T-3) marks over 4,543 clips before any fit leans on them.
+  Banding tried and failed, 2026-12-22: the share of a still in staircases (three or more flat runs
+  of 6 px up, joined by steps of 2 to 8 levels the same way). Made ramps posterised to steps of 4 and 6
+  levels read 100%, a clean ramp and a hard-edged graphic 0%, but so did a posterised ramp under
+  3 levels of grain; and on 117 YouTube-UGC clips the highest were an ordinary chalkboard lecture (8.1%)
+  and a filmed game's dark surround (8.4%), with a plain web page at 2.0%, none visibly banded. It
+  needs real clips marked as banded to set a bar on.
   Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
   with no bin); it reads grey now.
 - **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
@@ -547,7 +552,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   picture stands still 0:00.0 to 0:20.0: a frozen picture, the fault an audience sees first",
   while "## Footage" says "clean". A whole clip held from the first frame is a still, not a
   freeze, and the two sections must agree.
-- ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). a fade to black that holds black under the sound reads as a freeze and an end card.
+- ~~**R-176**~~ shipped (black is not a freeze, and a fade is looked for before a held black: the Sintel trailer's ending before "end card", held frame, freeze 2:00.6 to 2:03.5; after "fade" to black, no freeze). Left over, shipped 2026-12-22: black before a film's first title read as a frozen picture when it is not quite 0 (made at video levels 24 and 28, brightness 0.031 and 0.047: before, a freeze 0:00.0 to 0:02.4; after, none); black is now also every pixel under a tenth of full brightness (`freeze.read.blackShare`). a fade to black that holds black under the sound reads as a freeze and an end card.
   Sintel trailer 1:59.5–2:00.6 fades (luma 33 to 16), then black to 2:03.5 with the score going
   on: read "freezes 2:00.6 to 2:03.5", `ending.kind` "end card", `card` "held frame", `fadeTo` null.
 - **R-177** (part shipped: two lines up together are one piece, one kind, counted and read once (made check (j): two caption lines, before 2 pieces and 2 readings, after 1). Open: game menus as cuts, tooltips and tweets as captions, the ticker. Tried and failed for the menus, 2026-12-06: how many of a 8×6 grid's textured cells keep their pattern across the cut (Pearson's r 0.7 or more, gain-free, so a dimmed world behind a menu would keep it): the Minecraft menu's three "cuts" 0.13, 0.29, 0.00, while real cuts on a news clip with its graphics up read 0.02 to 0.55; no bar between them) game and app pictures read as edits and captions. Minecraft's inventory screen
@@ -559,9 +564,24 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - **R-178** (part shipped: the speech band's level above each bin's own floor over 1.5 s (`audio.holdSec`) is tested for the syllable swing too, so a voice under a held score is heard: made check watchaudiotest (k), the made voice under the chord at its own level, before 0% voice, after 79%; Big Buck Bunny, Spring and the stand-by card, no dialogue, 3.5, 2.6 and 0% voice before, 3.7, 3.0 and 0% after. Open: the Sintel trailer still 0.3%: at its spoken line near 1:08 the band holds 0.2 of the energy under a bass-heavy score and the line stands 4 dB above the floor, under the 6 dB swing; untimed by ear, so not tuned to it) speech under an orchestral score reads as "no voice". Sintel trailer: speech share
   0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
   trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
-- **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
-  tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
-  against 0.19 on a studio clip), but "## Footage" says "clean".
+- ~~**R-179**~~ shipped (2026-12-22, the flicker earlier: `quality.flickerFault`, TelevisionClip_720P-3f4c 29.6,
+  the most of 16 others 9.3): "clean" footage with visible faults. The dashed tape lines are now
+  read (`dropoutRead`, `quality.tapeLines`): short horizontal lines in one frame and in neither
+  neighbour. TelevisionClip_720P-3f4c 648 a megapixel (40 down the columns), before "clean", after "thin
+  lines ... over 67% of the picture". On 116 other clips two more are named, both right when looked
+  at (Sports_720P-2191 has a comb of thin lines over the ice; a game draws tape static over its
+  menu); of the other 114 (39 fetched after the bars were set) one fast game has 525 across but 1,428
+  down, which the lean tells apart, and the rest 165 at most. Tried and
+  failed: the same lines counted in single stills (the tape 2,715, clean clips up to 11,314).
+  Costs about one more decode of a short clip.
+- **R-360** a title card held over 2 s after a raised black is a freeze (found on R-176's made clip: white letters on
+  video level 24, up from 2.8 to 5.4 s, no title span, "freezes 2.9 to 5.5"): the title read does
+  not take a card that comes up out of its own black, and on true black the card is missed by the
+  freeze read only because its mean is under `blackBelow`.
+- **R-361** a locked camera's still background reads as still overlays: Lecture_720P-07e0's board
+  (0.14, 0, 0.86, 0.61) and the coloured panels behind TelevisionClip_480P-3c64's presenter. Groups
+  of the clip in which the edge holds do not tell them from a game's HUD (at least 5 of 8 groups:
+  70% of the board's edge points, 59% of a minimap's).
 - **R-180** (part shipped: a rest ends at a cut or a dissolve (made check: calm 10 to 22 s with a cut at 16 reads 6 s, not 12; spring-90s before "rests longest at 0:24, for 14 s" across the 0:24.3 dissolve, after 0:25 for 13 s). Open: the best moment and its frame in dark fog, not reproduced without TransNet's cuts) the best moment can be the weakest stretch. Spring 0:17–0:29, its frame at 0:25.5 a
   near-uniform dark fog (luma 23 to 24), quoted as "motion 0.9× the clip's median, colour over 53%
   (the clip's mean 64%)": below the clip on both of its own reasons. "Rests longest at 0:24, for
@@ -656,9 +676,15 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   (d) No report.html section yet; the hitch list is in design.json only.
 
-- **47p-5e** the Footage read misfires on a slow dark liquid take: the good take gets four "still
-  overlays" masked, none on the sheets (one a strip down the left quarter). The three 0.4 s
-  "title spans" are gone with 47p-5c; the overlays are open.
+- ~~**47p-5e**~~ shipped (2026-12-22): false "still overlays" on a slow dark take. They were the dish's own
+  rim against the black table (the whole left quarter among them), a sharp still edge. A plain still
+  ground reaching all four sides of the frame is now a surround, and an edge between it and the
+  moving picture is the picture's rim (`footage.overlay.surround*`); and a piece that stands still only
+  because the picture was held (`pairMoves`) is dropped. Good take and frozen take 4 each before, 0
+  after. Of 117 real clips none gained a piece and 110 read as before, every HUD, logo and banner
+  among them; 7 lost some: letterbox and drawing edges, a phone app's icons up for half the clip,
+  a sports title's ball seen only because its black opening was counted. Tried and dropped: finding
+  the pieces by the moving samples alone, which gave a drawing that stops growing 49 of them.
 - ~~**47p-3b**~~ shipped (2026-12-22): the flag (`--liquid`) and the config's `mode` were there and
   reach a batch and a compare; added `"mode": "liquid"` in a clip's own `<clip>.info.json`, for one
   clip of a folder. Up to 4 hard cuts a minute, over 40 s or more, are a show's splices where its own

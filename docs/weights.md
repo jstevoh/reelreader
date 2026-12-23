@@ -111,6 +111,7 @@ enough.
 
 | Key | Default | What it does |
 |---|---|---|
+| `audio.heardDb`, `audio.heardSec` | -50, 0.5 | A track with less than `heardSec` seconds in all over `heardDb` is silent: the summary says "no sound" once and reads nothing from it (R-73). |
 | `audio.silentDb` | -45 | A frame quieter than this (dB of full scale) is silence: not voiced, and left out of the loudness range and the medians. |
 | `audio.clip` | 32700 | A sample at or past this (of 32767) counts as clipped. |
 | `audio.bandLoHz`, `audio.bandHiHz` | 300, 3400 | The speech band, the telephone band. |
@@ -309,6 +310,8 @@ length and rises (a config that breaks either is an error).
 | `footage.title.nearest` | 3 | Or from the nearest footage sample anywhere by this × the footage's one-sample change. |
 | `footage.overlay.stillFrac`, `footage.overlay.diffMax` | 0.9, 0.015 | A still overlay's pixels hold still in `stillFrac` of the samples, changing under `diffMax`... |
 | `footage.overlay.edgeMin`, `footage.overlay.maxShare` | 0.08, 0.35 | ...seeded where their still edge is over `edgeMin`; past `maxShare` of the frame it is the picture, not an overlay. |
+| `footage.overlay.pairMoves` | 0.00025 | Two samples whose mean change is under this (0 to 1) are a held picture and say nothing about an overlay. |
+| `footage.overlay.surroundSide`, `footage.overlay.surroundStep`, `footage.overlay.surroundEdge` | 0.2, 0.03, 0.95 | A plain still ground (no step over `surroundStep`) reaching `surroundSide` of all four sides of the frame goes round the picture; a still edge with `surroundEdge` of its points beside it is the picture's rim, not an overlay. |
 
 ### `freeze`: when the picture stands still (`watch.mjs`)
 
@@ -319,6 +322,8 @@ length and rises (a config that breaks either is an error).
 | `freeze.read.blipSeconds`, `freeze.read.blipBelow`, `freeze.read.blipShare` | 0.5, 0.3, 0.25 | A change up to `blipSeconds` long, every sample under `blipBelow` %, and at most `blipShare` of the stillness so far, does not end it (an encoder re-sending a held frame). |
 | `freeze.read.changedBelow` | 0.0001 | The share of pixels that changed by more than 8 levels in a sample must be under this too: a small figure moving in a locked, dark shot is not a freeze (R-170). |
 | `freeze.read.blackBelow` | 0.02 | A sample darker than this on average is black, not a held picture: a fade held black under the sound is not a freeze (R-176). |
+| `freeze.read.blackShare` | 0.9999 | So is a sample with at least this share of its pixels under a tenth of full brightness: a film's raised black before its first title (R-176). |
+| `freeze.read.resendBelow`, `freeze.read.resendMoved` | 1.5, 2 | One sample changing by less than this %, with no part of the picture (16 by 9 cells) lighter or darker by `resendMoved` grey levels, and still again straight after, is a key frame sending the held picture again and does not end a freeze (R-86). |
 | `freeze.still` | 0.1 | Under this median % change a sample, the whole take is a still: no swells, calm or arc are read from it. |
 
 ### `hook`: one score for the opening (`watchhook.mjs`)
@@ -446,6 +451,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
 | `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
+| `quality.lineLevel` | 6 | A thin line stands out from the frames before and after, and from the rows above and below, by over this many grey levels. |
+| `quality.tapeLines`, `quality.tapeAcross`, `quality.tapeCells` | 300, 2.5, 0.3 | Tape lines are named in `## Footage` at this many short horizontal lines a megapixel, `tapeAcross` times as many as vertical ones, in `tapeCells` of the frame's 16 by 9 cells (R-179). |
 | `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
 | `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
 
