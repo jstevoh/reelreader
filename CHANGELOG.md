@@ -58,7 +58,9 @@ earlier. New keys in `weights.audio`. An hour of sound takes about 17 s to read,
 **Titles read whole** (PLAN R-194, R-173, R-163): a growing or fading title is one piece with its full
 words, where it was split into many. Coloured text as bright as its ground, soft white on dark,
 outlined letters and big outlined clocks are found. A text reader that does not answer is reported
-("the reader did not answer") and tried again, where every title was dropped without a word.
+("the reader did not answer") and tried again, where every title was dropped without a word. With
+Tesseract, a line one frame reads nothing in is read again from the mean of eight moments, so a
+caption over heavy grain no longer depends on which frame was picked.
 
 ## 0.8.0 (2026-12-22)
 

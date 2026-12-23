@@ -168,6 +168,18 @@ else {
   check(`(h) the summary quotes them with their times`, /words on screen/.test(rw.lines[1] ?? '') && /0:01\.0 "HELLO WORLD"/.test(rw.lines[1] ?? ''), rw.lines[1]);
   const rn = await read(noisy, 6);
   check('(h) the caption on noise reads "words show" in it', rn.pieces.length === 1 && /words show/.test(norm(rn.pieces[0].words)), show(rn));
+  // One frame of noise is luck: at two of these eight seeds a single frame read
+  // as nothing. Tesseract is asked by name, so a Mac that has it checks this too.
+  if (reader.kind === 'tesseract' || findReader({ ...process.env, REELREADER_OCR: 'tesseract' })) {
+    const got = [], none = [];
+    for (let seed = 0; seed < 8; seed++) {
+      const n = `noise=alls=60:allf=t:all_seed=${seed}`;
+      const a = await read(clip(`noisy-s${seed}`, `color=c=gray:${S}`, [lay('noisy', 287, 2, 5)], 6, n), 6, { REELREADER_OCR: 'tesseract' });
+      got.push(a.pieces.some(p => /words/.test(norm(p.words))));
+      if (seed < 3) none.push((await read(clip(`noise-s${seed}`, `color=c=gray:${S}`, [], 6, n), 6, { REELREADER_OCR: 'tesseract' })).pieces.length);
+    }
+    check('(h) tesseract: the caption is read at each of eight noise patterns, and nothing in noise alone', got.every(Boolean) && none.every(k => k === 0), `${got.filter(Boolean).length} of 8; ${none}`);
+  }
   const rf = await read(fractal, 6);
   check('(h) the fractal\'s title reads "Fractal" in it', rf.pieces.some(p => /fractal/.test(norm(p.words))), show(rf));
   for (const [name, f] of [['noise', noise0], ['a fractal', fractal0]]) {

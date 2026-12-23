@@ -1513,6 +1513,11 @@ Space, a liquids benchmark, the directory and community listings, the site's car
     their cases pass.
   - **R-354** a live-action trailer's title that grows and glows over smoke is found (it was missed)
     but as three overlapping pieces, and a title card gained a stray "W".
+  - **R-355** ~~a caption over heavy grain read as nothing when the one frame picked was an unlucky
+    one~~ (shipped, this PR): with Tesseract, a line read as nothing is read again from the mean of
+    eight moments. The made caption reads at 8 of 8 noise patterns, from 6; five films with no text
+    still read none; a real title a made reel's read had dropped is found. macOS Vision is not given
+    the second look, since it did not need it on these clips.
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
   whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~

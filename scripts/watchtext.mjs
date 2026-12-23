@@ -88,6 +88,7 @@ const SIZES = Object.freeze({
   height: 360,      // lines every frame is decoded at
   cell: 6,          // pixels a side of a cell
   readHeight: 720,  // lines the frames a piece is read from are decoded at
+  meanFrames: 8,    // moments averaged for a piece Tesseract read nothing in
 });
 
 /**
@@ -1732,6 +1733,7 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
       const mx = 3 * C, my = Math.max(1.5, lineH / 3) * C;
       const x0 = Math.round((b.x * C - mx) * sx), y0 = Math.round((b.y * C - my) * sy);
       const x1 = Math.round(((b.x + b.w) * C + mx) * sx), y1 = Math.round(((b.y + b.h) * C + my) * sy);
+      p._rect = { x0, y0, x1, y1 };
       p.crop = cropOf(f.g, f.W, f.H, x0, y0, x1, y1);
       if (o.chroma) {
         const s = Array.from(p.crop.g).sort((u, v) => u - v);
@@ -1749,6 +1751,31 @@ export async function textRead({ ff, seek, pre = '', from = 0, span, env = proce
     const readRes = runReadWords(todo, { env, platform, o, timeoutMs });
     reader = readRes.reader;
     readerFailed = readRes.failed;
+    // A line Tesseract reads nothing in is read once more from the mean of
+    // several moments while it is up: letters hold still and grain does not.
+    // One frame of heavy noise is a matter of luck (the made noisy caption
+    // read as nothing at two of eight noise seeds).
+    const again = reader === 'tesseract' && o.meanFrames > 1 ? todo.filter(p => p.crop && p.words === '') : [];
+    if (again.length) {
+      const asks = again.map(p => {
+        const t0 = Math.max(...p.members.map(m => m.from)), t1 = Math.min(...p.members.map(m => m.to));
+        return t1 > t0 ? Array.from({ length: o.meanFrames }, (_, k) => t0 + (t1 - t0) * (0.1 + 0.8 * k / (o.meanFrames - 1))) : [];
+      });
+      const got = await greyAt({ ff, seek, pre, from, times: asks.flat(), height: o.readHeight });
+      let at = 0;
+      const second = [];
+      again.forEach((p, i) => {
+        const fs_ = got.slice(at, at += asks[i].length).filter(Boolean);
+        if (fs_.length < 2) return;
+        const { x0, y0, x1, y1 } = p._rect, crops = fs_.map(f => cropOf(f.g, f.W, f.H, x0, y0, x1, y1));
+        const g = Buffer.alloc(crops[0].g.length);
+        for (let k = 0; k < g.length; k++) { let v = 0; for (const c of crops) v += c.g[k]; g[k] = Math.round(v / crops.length); }
+        second.push({ p, q: { from: p.members[0].from, to: p.members[0].to, crop: { ...crops[0], g } } });
+      });
+      if (second.length && !runReadWords(second.map(x => x.q), { env, platform, o, timeoutMs }).failed) {
+        for (const { p, q } of second) if (q.words) { p.words = q.words; p.conf = q.conf; }
+      }
+    }
     for (const bl of blocks) for (const m of bl.members) { m.words = bl.words ?? null; if (bl.conf != null) m.conf = bl.conf; }
   }
   for (const p of pieces) { delete p._t; delete p._cells; }
