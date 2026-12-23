@@ -38,6 +38,11 @@ quality now says when focus is pulled off, pulled in or racked, with the times a
 moved. `focus` and `quality.blurTrend` in design.json, new weights section `focus`. A picture with
 only soft edges can hide a pull, so "no pull or rack found" is not proof of none.
 
+**Cuts and dissolves** (PLAN R-82, R-84, R-125, docs/agreement.md): the default reader finds cuts into
+a fast shot, cuts to and from black, and most dissolves, moving shots included: 84 of 94 joins on
+two made reels, from 65. Shot counts and lengths can change on a clip read before. New keys in
+`weights.cuts`; `--cuts transnet` is unchanged.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

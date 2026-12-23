@@ -102,11 +102,10 @@ misreads on liquid footage. In order within each group, groups in order.
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known
   miss. A transition could also be taken where the every-frame head passes 0.9 and the one-frame
   head 0.3, but only after checking on real footage (R-83's UGC clips) that it adds no false alarm.
-- **R-125 the rules' own cut misses stay** (R-82, R-84): `--cuts transnet` reads them right, but
-  a default run still misses 12 of the made reels' 46 boundaries. Fix the rules (a cut into a
-  fast shot, a cut to black, dissolves) or make the model the default once it is fast enough.
-  Also: `bykind.mjs` in R-78's shared scripts counts a dissolve that starts 0.1 s after a hard
-  cut as found by the cut's detection, so its per-kind counts add to one more than the total.
+- ~~**R-125**~~ shipped (this PR) as far as the rules go: see R-82 and R-84. TransNet V2 stays the
+  better reader where it is asked for. Still open: `bykind.mjs` in R-78's shared scripts counts a
+  dissolve that starts 0.1 s after a hard cut as found by the cut's detection, so its per-kind
+  counts add to one more than the total.
 - **R-86** a freeze across a key frame is missed. The reel's `freeze` clip (a pan whose frame is
   held from 2.5 to 5.5 s, encoded with a key frame every 2 s, as phones and editors do) reads
   no freeze: the held frame is re-sent at the key frame at 4.0 s, its change there 0.32%
@@ -129,16 +128,15 @@ misreads on liquid footage. In order within each group, groups in order.
     19.9 s). The cut reads in R-84 find that dissolve; check again once both are in.
   - **R-346** no real lens pull has been tried: a rack that breathes (the frame grows as focus moves)
     may be turned down by the zoom guard.
-- **R-82** hard cuts missed that PySceneDetect and TransNet V2 both find (R-78's made reels,
-  `docs/agreement.md`): 28 of 33. A cut into a fast shot is judged against the larger side's
-  median motion (reel A 7.7 s: change 30 at the cut, about 36 needed, because the new shot moves 6 to
-  10 a sample), and a cut to black reads motion 0 so the `motion > 2` gate drops it (29.1 s).
-  Judge a cut against the old shot alone when the new one is fast, and a cut into or out of
-  black by brightness. Check: the two reels' 33 cuts, and the self-test's calm-into-fast case.
-- **R-84** dissolves: 6 of 13 on the made reels (PySceneDetect 3 to 5, TransNet V2 12). A 1 s
-  fade between two made test pictures is found inside its span but called a hard cut
-  (`watchagreetest`'s made clip: 8.72 s, "cut"). The dissolve read (47w-2) asks for a mix of
-  its two ends; a check of which of the 13 failed which of its four steps comes first.
+- ~~**R-82**~~ and ~~**R-84**~~ shipped (this PR): cuts into fast shots, cuts to and from black, and
+  dissolves, in `scripts/watchcuts.mjs`. Two new made reels (94 joins); the build saw the first and
+  not the second. Both: 65 of 94 found before, 84 after (hard cuts 28 to 29 of 30, black 24 to
+  27 of 28, dissolves 13 to 28 of 36). The unseen one alone: 32 to 41 of 47. Every find not in the
+  key was looked at and is a real join inside a source film. On 18 liquid films nothing new is
+  raised but one real dissolve. R-78's own reels were not at hand, so its table stands. Left open:
+  - **R-347** dissolves still missed: 8 of 36, most of them 1.5 s ones into a fast shot, between
+    two dim shots, or where the old picture comes back within 3 s.
+  - **R-348** a fade through white reads as two joins (into the white, out of it), one transition.
 - **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
   agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
   P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false

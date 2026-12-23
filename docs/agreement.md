@@ -85,6 +85,22 @@ dissolve starts 0.1 s after a hard cut, so the two count as one boundary. The ru
 reel A's 1,888 frames on four cloud cores (about 26 frames a second, decoding included); the
 port, on the same cores, about three times as fast.
 
+### The rules after R-82 and R-84 (2026-12-22)
+
+R-78's reels were not at hand, so two new ones were made the same way: 47 joins each, 0.5 to 1.5 s
+dissolves, hard cuts and cuts to and from black, windows from two open films and liquid films.
+The rules were built with the first in sight and never the second.
+
+| joins found by the rules | before | after |
+|---|---|---|
+| reel the build saw | 33 / 47 | 43 / 47 |
+| reel it did not see | 32 / 47 | 41 / 47 |
+| hard cuts, both | 28 / 30 | 29 / 30 |
+| to or from black, both | 24 / 28 | 27 / 28 |
+| dissolves, both | 13 / 36 | 28 / 36 |
+
+The finds outside the key (4 and 7) were each looked at: all are joins inside the source films.
+
 ### Real footage, no key
 
 On the 36 YouTube-UGC clips themselves, as they are (20 s each, mostly unedited phone footage,

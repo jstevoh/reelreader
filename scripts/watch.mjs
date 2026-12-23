@@ -784,15 +784,16 @@ async function watch() {
   // motion only; a cut from a calm shot into a fast one sat in a window half
   // fast, and the last sample of a fast shot before a calm one looked like
   // a cut against the calm samples after it. The self-test holds both.
-  // The finder lives in watchcuts.mjs (hardCuts), where its windows are in seconds (R-121).
-  const cuts = hardCuts(rows, rate);
+  // The finder lives in watchcuts.mjs (hardCuts), where its windows are in seconds (R-121),
+  // with thumbnails for fast-shot cuts, black cuts and strobe/flash guards (R-82).
+  const cuts = hardCuts(rows, rate, { thumbs });
   // Dissolves (47w-2): a take boundary spread over a second, which no one
   // sample shows; scripts/watchcuts.mjs says how they are told from the
   // liquid's own change. Each counts as one cut, at its middle sample, and
   // every sample inside it is a `fade`: left out of whatever reads motion or
   // flow, as a cut sample is, since a mix of two takes moves like neither.
   const turnedDown = [];
-  const dissolves = findDissolves({ thumbs, cuts, rate, rejected: turnedDown });
+  const dissolves = findDissolves({ thumbs, cuts, rate, rejected: turnedDown, rows });
   for (const v of dissolves) {
     for (let j = v.from + 1; j <= v.to; j++) rows[j].fade = true;
     rows[v.mid].cut = rows[v.mid].dissolve = true;

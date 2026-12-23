@@ -213,6 +213,10 @@ raised change that is a mix of its two ends.
 | `cuts.hard.colourMin`, `cuts.hard.colourOver`, `cuts.hard.colourPlus` | 0.25, 3, 0.05 | A colour cut: histogram change over `colourMin` and over `colourOver ×` the neighbours' median `+ colourPlus`. |
 | `cuts.hard.motionMin`, `cuts.hard.motionOver`, `cuts.hard.motionPlus` | 8, 4, 1 | A picture cut: motion over `motionMin` % and over `motionOver ×` the neighbours' median `+ motionPlus`. |
 | `cuts.hard.motionFloor` | 2 | Either kind needs at least this much motion (%). |
+| `cuts.hard.fastOver`, `cuts.hard.fastThumbMin`, `cuts.hard.fastThumbOver` | 2, 6, 1.6 | Into or out of a fast shot: motion over `fastOver ×` the fast side's median, thumbnail step over `fastThumbMin` % and over `fastThumbOver ×` the fast side's median, and unlike every picture on the calm side. |
+| `cuts.hard.blackLum`, `cuts.hard.blackTitleLum`, `cuts.hard.blackTitleDark`, `cuts.hard.blackJump`, `cuts.hard.blackOver`, `cuts.hard.blackPlus` | 0.03, 0.08, 0.85, 0.025, 3, 0.01 | A cut to or from black: one side dark (`lum <= blackLum`, or a dark title card with `dark >= blackTitleDark` and `lum <= blackTitleLum`), the other not, and the brightness jump over `blackJump` and over `blackOver ×` the neighbours' median `+ blackPlus` (so a fade to black is not a hard cut). |
+| `cuts.hard.rampShare` | 0.35 | Inside a smooth multi-sample linear colour ramp (a dissolve), neighbours carry at least this share of the step; suppresses hard-cut fires inside dissolves. |
+| `cuts.hard.flashReturn` | 0.25 | A cut whose picture returns within `sameSec` to within this share of the step from the sample before is a strobe or flash, not a cut. |
 | `cuts.hard.sameSec` | 0.33 | A cut closer than this (s) to the last is the same cut. |
 | `cuts.hard.blend` | 0.8 | A cut on the very next sample is the same cut (a two-sample blend) when the change across both is over this share of their sum. |
 | `cuts.dissolve.baseSec` | 3 | The window either side (s) for the baseline change. |
@@ -221,6 +225,10 @@ raised change that is a mix of its two ends.
 | `cuts.dissolve.gapMin`, `cuts.dissolve.gapOver` | 4, 2.5 | The run's ends must differ by over `gapMin` % and over `gapOver ×` what each take changes by itself. |
 | `cuts.dissolve.leftMax` | 0.1 | Most share the mix of the two ends leaves unexplained in the frames between. |
 | `cuts.dissolve.revisitSec`, `cuts.dissolve.revisitShare` | 3, 0.5 | Neither end may come back within `revisitSec` s nearer than `revisitShare ×` the gap (a light that dims and returns is not a dissolve). |
+| `cuts.dissolve.histOver`, `cuts.dissolve.histPlus`, `cuts.dissolve.histGapMin`, `cuts.dissolve.histLineMin` | 3, 0.01, 0.25, 0.45 | Moving-shot colour-histogram dissolve path: histogram change raised over `histOver ×` baseline `+ histPlus`, ends differing by over `histGapMin`, moving straight (`hGap / Σ hd > histLineMin`). |
+| `cuts.dissolve.corrMax`, `cuts.dissolve.gradCorrMin` | 0.75, 0.6 | Maximum active-picture correlation and spatial gradient correlation between the ends (skipping dark letterbox/pillarbox rows and columns) when neither is flat black/white; rejects exposure ramps, lamp dims and global tint shifts while allowing letterboxed or similarly framed dissolves whose edges change. |
+| `cuts.dissolve.projMinSec`, `cuts.dissolve.projMaxSec`, `cuts.dissolve.projEndSec` | 0.4, 2.0, 0.45 | Projection span finder (moving shots with missing or fragment runs): span lengths tried (s) and outside averaging window (s) on each side inside its take. |
+| `cuts.dissolve.projEndMax`, `cuts.dissolve.projSlopeMax`, `cuts.dissolve.projLeftMax`, `cuts.dissolve.projLinR2Min`, `cuts.dissolve.projHistStepOver` | 0.18, 0.4, 0.1, 0.9, 2.0 | Projection span finder gates: flat ends within `projEndMax` of 0 and 1, outside slope at most `projSlopeMax ×` inside slope, mean residual under `projLeftMax`, linear rise R² at least `projLinR2Min`, and median colour-histogram step inside at least `projHistStepOver ×` outside. |
 
 ### `deadStretches`: nothing new in the picture or the sound (`watchdead.mjs`)
 
