@@ -436,7 +436,7 @@ export function cameraLines(c) {
   if (!c.read) return ['- camera: no shot had texture enough to follow its motion'];
   const out = [];
   const moves = Object.entries(c.share).filter(([k]) => k !== 'still' && !k.startsWith('squeeze')).map(([k, v]) => `${k} ${pc(v)}`);
-  out.push(`- camera: ${c.moving} of ${c.read} shots move (${pc(c.moving / c.read)}; in Hollywood films 16% of shots in 1959, 6% in 1999)${c.handheld ? `, ${c.handheld} handheld` : ''}; still ${pc(c.share.still ?? 0)} of the runtime${moves.length ? `, ${moves.join(', ')}` : ''} (pans and tilts may be trucks and cranes, pushes may be zooms or dollies: one viewpoint cannot tell them apart)`);
+  out.push(`- camera: ${c.moving} of ${c.read} shots ${c.read < c.shots.length ? `it could read (of the run's ${c.shots.length}) ` : ''}move (${pc(c.moving / c.read)}; in Hollywood films 16% of shots in 1959, 6% in 1999)${c.handheld ? `, ${c.handheld} handheld` : ''}; still ${pc(c.share.still ?? 0)} of the runtime${moves.length ? `, ${moves.join(', ')}` : ''} (pans and tilts may be trucks and cranes, pushes may be zooms or dollies: one viewpoint cannot tell them apart)`);
   const shown = c.shots.filter(s => s.move !== 'static' && s.move !== 'not read');
   const say = s => {
     const what = s.parts.length > 1
