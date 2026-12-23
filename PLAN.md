@@ -636,10 +636,20 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   (`rimRead`) and taken where it stands farther from the core in brightness than the gap does:
   the same rafts read +0.93, with dim grey cores +0.59 (was −0.83), in ink on white −0.81 (was
   +0.25). The thin-walled honeycomb (+0.89, −0.66) and filled discs (−0.93) are unchanged.
-- **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
-  `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
-  from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
-  still read on the segmentation's border pixels: an edge map of its own would be truer.
+- **R-18** (half shipped 2026-12-22) the "illustrated" index reads 0.26 to 0.33 (photographic side)
+  on the CG cartoon `general-film.mp4`, which may be fair for a rendered film; a CG test clip would
+  tell (split from R-16): still open. The light line's "the strong edges hold N× their share" on a
+  non-tiling is now read on an edge map of its own, the finest scale's border strength: drawn bright
+  lines holding 2.42 to 2.56× their share read 0.86 to 1.35 on the segmentation's borders and 1.64
+  to 1.80 now, low because the map takes in each line's flanks.
+- **R-378** the dark-field index on a picture that is no tiling still comes from the segmentation's
+  borders, not R-18's edge map: the index asks for middles as well as edges, and a scene without
+  closed regions has no agreed middle. Wants a known answer before it is changed.
+- **R-379** colour by structure on a raft of rimmed bubbles names the gaps' colours as "border flanks"
+  and "cores", and mixes the rims into the interiors; the rims R-75 finds (`rimRead`'s mask) are the
+  walls there. Not printed for round forms (R-19), but it is in the JSON.
+- **R-380** the dish 47q-2 finds is known to the structure read only: the palette, edges, motion and
+  composition reads still count the black corners.
 - ~~**R-19**~~ shipped (2026-12-22): a field of separate discs crossed the tiling line easily once
   packed: gaps 0.12 to 0.49 of a disc and knots near 120°, a foam by both tests. What tells them is
   the outline (`roundness`): made discs spread 0.009 to 0.025 about their middles, a honeycomb's
@@ -702,10 +712,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   lens. After R-50 the YouTube-UGC clips tried (360p to 720p, two of them also re-encoded at crf 47
   and as MPEG-4) read no fringe, 0.00 to 0.16 px, so most of what this entry saw was colour
   boundaries. Interlacing is not looked for, and no real old film was at hand.
-- **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
-  (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
-  percentile of luminance; among the strongest cues of a photograph against a render. R-40's
-  blown and crushed shares are the start.
+- ~~**R-54**~~ shipped (2026-12-22): a **range** line (`toneRead`, `tone` in the JSON) from the
+  stills' own pixels: the share of each channel at 0 and 255, the darkest 1%, the 99.9th percentile
+  over the middle tone in stops of linear light, and how white is met. One ramp of light, cut off at
+  white, through a film's shoulder and underexposed, reads hard (0.50 at 255), shoulder (0.00) and
+  under. A white page piles up at white as a hard clip does, and the line says it may be either.
 - **R-56** depth of field: the focus layers count blur levels, not whether blur grows smoothly
   with depth, nor the bokeh's shape (discs, a polygon iris, cat's-eye at the corners).
 - **R-57** refraction: whether a background is seen bent through drops or cells, and a Fresnel
@@ -716,11 +727,11 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   against hue that changes in any order.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
-- **R-61** a still's container facts beside its picture facts: bit depth, colour space or ICC
-  profile (sRGB or Display P3), HDR (a PQ or HLG transfer, a gain map), and a flag when the
-  values sit inside 0 to 255 sRGB under a hard ceiling. Without them a drawn-or-photographed read
-  cannot tell a render that clips at white from a camera file that holds highlight headroom;
-  read with R-54.
+- ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
+  (`watchcontainer.mjs`): bits a channel, colour space or ICC profile, PQ or HLG, a gain map, and
+  "nothing is held above white" for an 8-bit file with none of them. Checked on PNG and JPEG files
+  written by hand and on ffmpeg's own wording; HEIC and AVIF gain maps are looked for by name only
+  and no real one was at hand.
 
 ### Our own tooling
 

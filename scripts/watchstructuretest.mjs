@@ -43,11 +43,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { structureFrame, structureSummary, structureLines, structureRead, readFile, classifyProfile, illustrated, hueSplit, suppressSpecks, speckNeighbours } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
-import { toWork, blur, findDisc } from './watchimage.mjs';
+import { toWork, blur, findDisc, toneRead } from './watchimage.mjs';
+import { containerFacts, containerLine } from './watchcontainer.mjs';
 
 let fails = 0, oks = 0;
 const ok = (cond, msg) => { if (cond) { oks++; console.log(`ok    ${msg}`); } else { fails++; console.log(`FAIL  ${msg}`); } };
@@ -171,7 +173,7 @@ ok(bright.cells.whole >= 30 && Math.abs(bright.cells.sides - 6) < 0.3, `bright f
   const ink = structureFrame(raft(many, 6, { fg: 25, bg: 235 }));
   ok(ink.light.darkField < -0.25, `the same raft in ink on white: index ${f2(ink.light.darkField)} (under -0.25)`);
   const filled = structureFrame(raft(pack(3, 60, 14, 30, 8), 99));
-  ok(filled.light.darkField < -0.5 && filled.light.lightOn === 'borders', `filled bright discs on black (no rims): index ${f2(filled.light.darkField)}, the borders' answer as before (-0.93)`);
+  ok(filled.light.darkField < -0.5 && filled.light.lightOn !== 'rims', `filled bright discs on black (no rims): index ${f2(filled.light.darkField)}, the borders' answer as before (-0.93)`);
   ok(hexF.light.lightOn === 'borders' && bright.light.lightOn === 'borders', 'the thin-walled honeycomb is read on its walls, both ways');
 }
 const cored = structureFrame(foam(hex, { core: true, wall: 12 }));
@@ -319,6 +321,51 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
   ok(full.specks.n >= 100 && full.specks.n <= 122, `and ${full.specks.n} specks at 1280, each counted once (100 to 122)`);
   ok(full.edges.width < 0.7 * low.edges.width, `edge width ${f2(low.edges.width)}% of the width at 640, ${f2(full.edges.width)}% at 1280 (hard edges: under 0.7 of it)`);
   ok(/scaled from 1280 wide .*--work-width 1280/.test(low.lines.join('\n')) && !/scaled from/.test(full.lines.join('\n')), 'the summary says when a still was scaled down, and which flag reads it whole');
+}
+
+// ─── the light on edges that are no cell's (R-18), and the range (R-54, R-61) ─
+{
+  // Bright lines wandering over grey, and over shading: their true share of
+  // the light over their share of the area is known from the drawing.
+  for (const [name, seed, shade] of [['on grey', 1, false], ['on grey, another draw', 2, false], ['on shading', 1, true]]) {
+    const r = rng(seed), on = new Uint8Array(W * H);
+    for (let k = 0; k < 14; k++) { let x = r() * W, y = r() * H, a = r() * 6.28; for (let i = 0; i < 500; i++) { a += (r() - 0.5) * 0.12; x += Math.cos(a); y += Math.sin(a); for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const X = Math.round(x + dx), Y = Math.round(y + dy); if (X >= 0 && Y >= 0 && X < W && Y < H) on[Y * W + X] = 1; } } }
+    const at = (x, y) => (on[y * W + x] ? 235 : shade ? 90 + 60 * Math.sin(x / 70) * Math.cos(y / 90) : 90);
+    let sl = 0, n = 0, sa = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = at(x, y); sa += v; if (on[y * W + x]) { sl += v; n++; } }
+    const fr = structureFrame(img((x, y) => Array(3).fill(at(x, y)))), truth = (sl / sa) / (n / (W * H));
+    ok(!fr.cells.tiling && fr.light.edgeLight > 1.5 && fr.light.edgeLight < truth, `bright lines ${name}, no tiling: the strong edges hold ${f2(fr.light.edgeLight)}× their share (over 1.5; the lines alone ${f2(truth)}; 0.86 to 1.24 on the segmentation's borders)`);
+  }
+  // One scene of light, even from nothing to twice white, through three ends.
+  const scene = curve => { const px = Buffer.alloc(400 * 300 * 3); for (let p = 0; p < 400 * 300; p++) px.fill(Math.round(255 * Math.min(1, Math.max(0, curve(2 * (p % 400) / 399)))), p * 3, p * 3 + 3); return toneRead(px, 400, 300); };
+  const hard = scene(v => v), film = scene(v => 1 - Math.exp(-2 * v)), dim = scene(v => 0.4 * v);
+  ok(hard.top === 'hard' && Math.abs(hard.clip255[0] - 0.5) < 0.01, `light cut off at white: ${hard.top}, ${f2(hard.clip255[0])} at 255 (half)`);
+  ok(film.top === 'shoulder' && film.clip255[0] < 0.01, `the same light through a film's shoulder: ${film.top}, ${f2(film.clip255[0])} at 255`);
+  ok(dim.top === 'under' && dim.clip255.every(v => v === 0), `the same light underexposed: ${dim.top}`);
+  const one = Buffer.alloc(3000); for (let p = 0; p < 1000; p++) { one[p * 3] = p < 300 ? 255 : 100; one[p * 3 + 1] = p < 200 ? 0 : 100; one[p * 3 + 2] = 100; }
+  const sp = toneRead(one, 1000, 1);
+  ok(sp.clip255.join() === '0.3,0,0' && sp.clip0.join() === '0,0.2,0', `red at 255 in 0.3 of a picture, green at 0 in 0.2: read ${sp.clip255.join(', ')} and ${sp.clip0.join(', ')}`);
+  // 2.0 stops: middle grey 118 is 0.18 of white in linear light, 232 is 0.81.
+  const st = Buffer.alloc(3000, 118); st.fill(232, 0, 30);
+  ok(Math.abs(toneRead(st, 1000, 1).stops - 2.13) < 0.05, `highlights at 232 over 118: ${f2(toneRead(st, 1000, 1).stops)} stops (2.13)`);
+
+  // Files whose facts are written in by hand.
+  const chunk = (t, d) => { const o = Buffer.alloc(12 + d.length); o.writeUInt32BE(d.length, 0); o.write(t, 4, 'latin1'); d.copy(o, 8); return o; };
+  const ihdr = bits => { const d = Buffer.alloc(13); d.writeUInt32BE(8, 0); d.writeUInt32BE(8, 4); d[8] = bits; d[9] = 2; return chunk('IHDR', d); };
+  const png = (bits, ...c) => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ihdr(bits), ...c, chunk('IDAT', Buffer.alloc(4))]);
+  const icc = name => { const t = Buffer.from(name, 'utf16le').swap16(), b = Buffer.alloc(144 + 28 + t.length); b.writeUInt32BE(1, 128); b.write('desc', 132, 'latin1'); b.writeUInt32BE(144, 136); b.write('mluc', 144, 'latin1'); b.writeUInt32BE(1, 152); b.writeUInt32BE(12, 156); b.writeUInt32BE(t.length, 164); b.writeUInt32BE(28, 168); t.copy(b, 172); return b; };
+  const app = (m, d) => { const o = Buffer.alloc(4); o[0] = 0xff; o[1] = m; o.writeUInt16BE(d.length + 2, 2); return Buffer.concat([o, d]); };
+  const jpg = (...c) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...c, app(0xc0, Buffer.from([8, 0, 8, 0, 8, 3])), Buffer.from([0xff, 0xda, 0, 2])]);
+  const p3 = Buffer.concat([Buffer.from('p\0\0', 'latin1'), zlib.deflateSync(icc('Display P3'))]), iccApp = Buffer.concat([Buffer.from('ICC_PROFILE\0\x01\x01', 'latin1'), icc('sRGB IEC61966-2.1')]);
+  const a = containerFacts(png(8, chunk('sRGB', Buffer.from([0])))), b = containerFacts(png(16, chunk('iCCP', p3))), c = containerFacts(png(16, chunk('cICP', Buffer.from([9, 16, 0, 1])))), d = containerFacts(jpg(app(0xe2, iccApp))), e = containerFacts(jpg(app(0xe1, Buffer.from('http://ns.adobe.com/xap/1.0/\0 hdrgm:Version="1.0"')))), n = containerFacts(jpg());
+  ok(a.bits === 8 && a.space === 'sRGB' && !a.hdr && !a.wide, 'an 8-bit sRGB PNG: 8 bits, sRGB, no HDR');
+  ok(b.bits === 16 && b.profile === 'Display P3' && b.wide && !b.hdr, `a 16-bit PNG with a Display P3 profile: ${b.bits} bits, "${b.profile}", wide`);
+  ok(c.transfer === 'PQ' && c.space === 'BT.2020' && c.hdr, `a PNG tagged BT.2020 PQ: ${c.space}, ${c.transfer}`);
+  ok(d.bits === 8 && d.profile === 'sRGB IEC61966-2.1' && !d.wide && !d.gainMap, `a JPEG with an sRGB profile: "${d.profile}"`);
+  ok(e.gainMap && e.hdr && !n.gainMap && n.space === null && n.profile === null, 'a JPEG with a gain map says so; a bare one names no colour space');
+  const v = containerFacts(null, 'Stream #0:0: Video: av1 (Main), yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67), 8x8, 25 fps');
+  ok(v.bits === 10 && v.transfer === 'HLG' && v.wide, `ffmpeg's own words for a 10-bit HLG still: ${v.bits} bits, ${v.transfer}`);
+  ok(containerFacts(null, 'Video: hevc, p010le(tv), 8x8').bits === 10 && containerFacts(null, 'Video: png, rgb48be(pc), 8x8').bits === 16 && containerFacts(null, 'Video: h264 (High), yuv420p(tv, bt709), 8x8').bits === 8, 'p010, rgb48 and yuv420p: 10, 16 and 8 bits');
+  ok(/8 bits a channel, sRGB; nothing is held above white, and the picture clips hard/.test(containerLine(a, hard)) && !/above white/.test(containerLine(c, hard)), 'the hard ceiling is flagged for the 8-bit sRGB file and not for the PQ one');
 }
 
 // ─── a round dish in a black frame (47q-2) ──────────────────────────────────

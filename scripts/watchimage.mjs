@@ -41,6 +41,42 @@ export function toWork(px, W, H, maxW = 640) {
   return { w, h, R, G, B, L, scale: s };
 }
 
+/**
+ * How a still's tones meet the two ends of the range (PLAN R-54), on its own
+ * pixels (RGB24), not the working frame's means, which pull a clipped pixel
+ * off the end:
+ *
+ *   clip0, clip255  the share of each channel [R, G, B] at 0 and at 255
+ *   dark            the darkest 1%'s level, 0 to 255 luminance
+ *   stops           the 99.9th percentile of luminance over the middle one, in
+ *                   linear light and stops: how far the highlights stand above
+ *                   the picture
+ *   top             how the brightest end is met. `under`: nothing much gets
+ *                   there (the 99.9th percentile under 235). `hard`: a pile at
+ *                   the last two levels, eight times or more what a level
+ *                   just below holds, light cut off mid-climb. `shoulder`: the
+ *                   tones thin out or crowd toward white with no such pile,
+ *                   as film and a camera's curve do.
+ *
+ * The brightest channel is what is read for `top`: a red highlight clips in
+ * red long before its luminance is near white.
+ */
+export function toneRead(px, W, H) {
+  const c = [0, 1, 2].map(() => new Float64Array(256)), Y = new Float64Array(256), M = new Float64Array(256), n = W * H;
+  for (let p = 0, q = 0; p < n; p++, q += 3) {
+    const r = px[q], g = px[q + 1], b = px[q + 2];
+    c[0][r]++; c[1][g]++; c[2][b]++; M[r > g ? (r > b ? r : b) : g > b ? g : b]++;
+    Y[Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]++;
+  }
+  const level = (hist, share) => { let s = 0; for (let v = 0; v < 256; v++) { s += hist[v]; if (s >= share * n) return v; } return 255; };
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const mid = level(Y, 0.5), high = level(Y, 0.999), pile = M[254] + M[255];
+  let below = 0;
+  for (let v = 236; v < 252; v++) below += M[v] / 16;
+  return { clip0: c.map(k => k[0] / n), clip255: c.map(k => k[255] / n), dark: level(Y, 0.01), mid, high, stops: high > 0 ? Math.log2(lin(high) / lin(Math.max(1, mid))) : null,
+    top: level(M, 0.999) < 235 ? 'under' : pile > 0.001 * n && pile >= 8 * below ? 'hard' : 'shoulder' };
+}
+
 /** Separable Gaussian blur, edges clamped. */
 export function blur(src, w, h, sigma) {
   if (!(sigma > 0.3)) return Float32Array.from(src);
