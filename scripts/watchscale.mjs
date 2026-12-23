@@ -784,7 +784,13 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   }
   const openFaces = of.map(f => f.faces);
   // How sure each is, for design.json (R-81).
-  for (const [s, x] of list.entries()) if (x.scale) Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: scaleMargin(x) });
+  // The margin is taken on the height the size was graded by: on a scope frame
+  // that is the 16:9 frame it was cut from (screenHeight, R-188), or a shot sitting
+  // on a line would read as sure.
+  for (const [s, x] of list.entries()) if (x.scale) {
+    const { H, shownW } = perShot[s][0];
+    Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: scaleMargin({ ...x, face: x.face && (x.face * H) / screenHeight(shownW, H) }) });
+  }
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.

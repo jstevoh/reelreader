@@ -637,6 +637,11 @@ LATER" at 0:42.5, the title at 1:07, "SIMULATION READY", "MEMORY OVERWRITE", "PL
 "ERROR!!!" and the pink lines written across the houses at 5:14 and 5:53 missed), "rests longest
 at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title cards 0:00 to
 0:08 called frozen pictures (R-176, shipped on main after 0.3.6: recheck on the next release).
+Rechecked on 0.3.8 (same clip and transcript, 2026-12-06): the title "TEARS OF STEEL" at 1:07.5
+is now read (three pieces of text, not two), and the TransNet line now says "588.0 s of video,
+read in 931 s" (R-183 fixed). Still wrong: the 2 s of pure black before the first title card,
+0:00.0 to 0:02.0, is "a frozen picture, the fault an audience sees first" (R-176 says black is
+not a freeze, so the opening black escapes it), and every other miss below is unchanged.
 
 - ~~**R-187**~~ shipped (2026-12-22): story sheets take their frames from the film's own, not from the
   run's samples (two a second on a long film). Every shot of three frames or more has its three pictures,
