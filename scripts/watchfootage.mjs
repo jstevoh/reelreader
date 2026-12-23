@@ -799,7 +799,10 @@ export function footageLines(ft, q = null, { flickerFault = 15 } = {}) {
   // 0.003. Over `quality.flickerFault` (15) it is a fault a viewer sees.
   const flick = q?.flicker != null && q.flicker > flickerFault
     ? `- flicker: the brightness pumps ${q.flicker.toFixed(1)} grey levels from sample to sample (over ${flickerFault}: strobe light, a camera's exposure hunting, mains flicker or a tape fault)` : null;
-  if (!ft) return ['## Footage', '', ...(flick ? [flick] : ['clean'])];
+  // Tape dropouts (the same clip's other fault, in every frame of it).
+  const tl = q?.tapeLines;
+  const tape = tl?.seen ? `- thin lines: short horizontal lines flicker over ${pct(tl.cells)} of the picture, new ones in every frame (${tl.perMpx} a megapixel): a worn tape's dropouts, a bad transfer, or an effect made to look like one` : null;
+  if (!ft) return ['## Footage', '', ...(flick || tape ? [flick, tape].filter(Boolean) : ['clean'])];
   if (ft.autocrop) {
     const a = ft.autocrop;
     const sides = [
@@ -826,6 +829,7 @@ export function footageLines(ft, q = null, { flickerFault = 15 } = {}) {
     items.push(`- compression softness: detail measures unreliable (${ft.reliable.reason}; blockiness ${ft.blockiness?.toFixed(2) ?? '–'}, cutoff ${ft.cutoff?.toFixed(2) ?? '–'}${ft.bpp != null ? `, ${ft.bpp.toFixed(3)} bpp` : ''})`);
   }
   if (flick) items.push(flick);
+  if (tape) items.push(tape);
   return ['## Footage', '', ...(items.length ? items : ['clean'])];
 }
 

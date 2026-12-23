@@ -109,7 +109,7 @@ import { textRead, textOut } from './watchtext.mjs';
 import { movementAcc, movementFrame, movementRead, movementOut, movementSection } from './watchmovement.mjs';
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead } from './watchstructure.mjs';
-import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread } from './watchquality.mjs';
+import { qualityRead, qualityLines, qualityWeights, comfortRead, lumaSpread, dropoutRead } from './watchquality.mjs';
 import { audioRead, audioLines, audioComfort, silentTrack } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { INSTALL, findPython, findYtDlp, isMainModule, whichBin } from './watchtools.mjs';
@@ -1044,6 +1044,9 @@ async function watch() {
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;
   const qual = qualityRead(qStills, { lum: rows.map(r => r.lum), skip: rows.map(r => !!(r.cut || r.fade || r.title)) });
+  // Thin lines that live one frame (PLAN R-179): needs frames running, which
+  // neither the samples nor the native stills are.
+  qual.tapeLines = await dropoutRead({ ff: ff(), file: opt.file, from: opt.from, span, pre }).catch(() => null);
   phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
@@ -1275,7 +1278,7 @@ async function watch() {
     ...(info ? [`${info.uploader ?? ''} · ${info.url}`, info.description ? `> ${info.description}` : '', ''] : []),
     ...numbers,
     '',
-    ...footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }),
+    ...footageLines(footage, qual, qualityWeights()),
     '',
     ...(platform ? [...platformLines(platform), ''] : []),
     '## Read as',
@@ -1311,7 +1314,7 @@ async function watch() {
   fs.writeFileSync(path.join(out, 'summary.md'), lines.join('\n') + '\n');
   if (opt.report) {
     result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
-      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, { flickerFault: qualityWeights().flickerFault }), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
+      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage, qual, qualityWeights()), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
       refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [storySection(story, critique), hookSection(hook), shotSection(shots), paceSection(pace), cameraSection(camera), movementSection(movement), slowSection(slow, rows, rate, opt.from)].filter(Boolean),
         sources: { scaled: !!shots?.shots?.some(x => x.scale !== undefined), cutModel: cutReader && !cutReader.error ? cutReader.model : null, hookFace: hook.components.face.score != null, hookTuned: hook.tuned ?? null, critique, fit: rated.fitNote ?? null } });
   }

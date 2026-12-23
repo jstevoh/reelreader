@@ -356,6 +356,12 @@ misreads on liquid footage. In order within each group, groups in order.
   noise), clipping and flicker near 0. Open: banding (flat steps across a gradient, told from a
   hard-edged graphic), and checking blur and noise against Maxwell's sharpness (T-1) and noise
   (T-3) marks over 4,543 clips before any fit leans on them.
+  Banding tried and failed, 2026-12-22: the share of a still in staircases (three or more flat runs
+  of 6 px up, joined by steps of 2 to 8 levels the same way). Made ramps posterised to steps of 4 and 6
+  levels read 100%, a clean ramp and a hard-edged graphic 0%, but so did a posterised ramp under
+  3 levels of grain; and on 117 YouTube-UGC clips the highest were an ordinary chalkboard lecture (8.1%)
+  and a filmed game's dark surround (8.4%), with a plain web page at 2.0%, none visibly banded. It
+  needs real clips marked as banded to set a bar on.
   Also fixed on the way: a grey clip through a 4:2:0 codec crashed the structure read (a hue
   with no bin); it reads grey now.
 - **R-21** rate.html (`scripts/watchrate.mjs`) likely loses score taps while the note box has focus
@@ -511,9 +517,16 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
 - **R-178** (part shipped: the speech band's level above each bin's own floor over 1.5 s (`audio.holdSec`) is tested for the syllable swing too, so a voice under a held score is heard: made check watchaudiotest (k), the made voice under the chord at its own level, before 0% voice, after 79%; Big Buck Bunny, Spring and the stand-by card, no dialogue, 3.5, 2.6 and 0% voice before, 3.7, 3.0 and 0% after. Open: the Sintel trailer still 0.3%: at its spoken line near 1:08 the band holds 0.2 of the energy under a bass-heavy score and the line stands 4 dB above the floor, under the 6 dB swing; untimed by ear, so not tuned to it) speech under an orchestral score reads as "no voice". Sintel trailer: speech share
   0.003 and the hook "no voice in it", while the shaman visibly speaks at 1:07.6–1:09.1 and the
   trailer has spoken lines throughout (not yet heard and timed by ear: confirm with a transcript).
-- **R-179** (part shipped: flicker over 15 grey levels is named in `## Footage` (`quality.flickerFault`): TelevisionClip_720P-3f4c 29.6, before "clean", after "flicker: the brightness pumps 29.6 grey levels"; the most of 16 other clips 9.3. Open: the dashed tape lines) "clean" footage with visible faults. TelevisionClip_720P-3f4c has dashed horizontal
-  tape lines in every frame and strobe flicker that design.json measures (`quality.flicker` 29.7,
-  against 0.19 on a studio clip), but "## Footage" says "clean".
+- ~~**R-179**~~ shipped (2026-12-22, the flicker earlier: `quality.flickerFault`, TelevisionClip_720P-3f4c 29.6,
+  the most of 16 others 9.3): "clean" footage with visible faults. The dashed tape lines are now
+  read (`dropoutRead`, `quality.tapeLines`): short horizontal lines in one frame and in neither
+  neighbour. TelevisionClip_720P-3f4c 648 a megapixel (40 down the columns), before "clean", after "thin
+  lines ... over 67% of the picture". On 116 other clips two more are named, both right when looked
+  at (Sports_720P-2191 has a comb of thin lines over the ice; a game draws tape static over its
+  menu); of the other 114 (39 fetched after the bars were set) one fast game has 525 across but 1,428
+  down, which the lean tells apart, and the rest 165 at most. Tried and
+  failed: the same lines counted in single stills (the tape 2,715, clean clips up to 11,314).
+  Costs about one more decode of a short clip.
 - **R-360** a title card held over 2 s after a raised black is a freeze (found on R-176's made clip: white letters on
   video level 24, up from 2.8 to 5.4 s, no title span, "freezes 2.9 to 5.5"): the title read does
   not take a card that comes up out of its own black, and on true black the card is missed by the

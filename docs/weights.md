@@ -447,6 +447,8 @@ targets) are not weights: they are facts with a source and a date, in
 | `quality.clipHigh`, `quality.clipLow` | 250, 5 | 8-bit luminance at or over `clipHigh` is blown, at or under `clipLow` crushed. |
 | `quality.blurSharp`, `quality.blurSoft` | 0.4, 0.55 | Re-blur ratio under `blurSharp` reads sharp, under `blurSoft` a little soft, else soft. |
 | `quality.flickerFault` | 15 | Flicker over this many grey levels is named in `## Footage` as a fault (R-179). |
+| `quality.lineLevel` | 6 | A thin line stands out from the frames before and after, and from the rows above and below, by over this many grey levels. |
+| `quality.tapeLines`, `quality.tapeAcross`, `quality.tapeCells` | 300, 2.5, 0.3 | Tape lines are named in `## Footage` at this many short horizontal lines a megapixel, `tapeAcross` times as many as vertical ones, in `tapeCells` of the frame's 16 by 9 cells (R-179). |
 | `quality.darkMean`, `quality.blowMean` | 35, 235 | A sample whose mean luminance (8-bit) is under `darkMean` counts toward `darkCrushShare`, over `blowMean` toward `highlightBlowoutShare`. |
 | `quality.contrastTail` | 0.01 | `contrastRangeMed` takes each frame's brightest and darkest this share in from each end, so one hot pixel does not read as full contrast. |
 

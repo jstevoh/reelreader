@@ -30,6 +30,14 @@
  *   and 240 of 255, two are crushed (under 35) and one blown (over 235).
  *   Through watchVideo, a clip half at 20 and half at 245 reads about half
  *   crushed and half blown.
+ * - tape lines (R-179): 1 px dashes 8 to 20 px long, new in every frame over a
+ *   still texture, are counted near the number drawn (fewer over a drifting
+ *   one, where before and after disagree at its edges); the drift alone,
+ *   sensor noise of 4 levels, rain (the same dashes upright), blinds that move
+ *   by half their pitch a frame, and one flashing sign are not a fault.
+ *   Through a codec and `dropoutRead`, at 30 frames a second and with every
+ *   frame stored twice, the dashed clip is and the clean one is not; the
+ *   Footage section says it only then.
  * - the watch itself: a drifting texture encoded clean, blurred and noisy
  *   through `watchVideo`, each read in design.json and summary.md, the soft
  *   one softer and the noisy one noisier, and cardMetrics carrying them.
@@ -41,7 +49,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead, comfortRead, lumaSpread } from './watchquality.mjs';
+import { blurRatio, noiseSigma, qualityFrame, flicker, qualityRead, comfortRead, lumaSpread, thinLines, dropoutRead } from './watchquality.mjs';
 import { toWork, blur } from './watchimage.mjs';
 import { cardMetrics } from './watchcard.mjs';
 
@@ -179,6 +187,45 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
     }
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ─── tape lines (R-179) ──────────────────────────────────────────────────────
+{
+  const W = 640, H = 360;
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const base = (x, y, k) => 90 + 45 * Math.sin((x + 2 * k) / 23) * Math.cos((y + k) / 17) + 12 * Math.sin((x + y + 3 * k) / 5);
+  const frame = (k, draw = null, f = base) => { const L = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) L[y * W + x] = f(x, y, k); draw?.(L); return L; };
+  // 160 dashes a frame: 694 a megapixel.
+  const dash = upright => L => { for (let i = 0; i < 160; i++) { const n = 8 + Math.floor(rnd() * 13), x = Math.floor(rnd() * (W - 24)), y = 3 + Math.floor(rnd() * (H - 30)), v = rnd() < 0.5 ? 40 : -40; for (let j = 0; j < n; j++) { const p = upright ? (y + j) * W + x : y * W + x + j; L[p] = Math.max(0, Math.min(255, L[p] + v)); } } };
+  const read = (draw, f) => { const [a, b, c] = [0, 1, 2].map(k => frame(k, draw, f)); return { x: thinLines(a, b, c, W, H), y: thinLines(a, b, c, W, H, { across: false }) }; };
+  const say = r => `${r.x.perMpx.toFixed(0)} across, ${r.y.perMpx.toFixed(0)} down, ${r.x.cells.toFixed(2)} of the cells`;
+  const still = (x, y) => base(x, y, 0), tape = read(dash(false), still), rain = read(dash(true), still), clean = read(null), drift = read(dash(false));
+  ok(tape.x.perMpx > 590 && tape.x.perMpx < 720 && tape.y.perMpx < 20 && tape.x.cells > 0.5, `694 dashes a megapixel, new each frame: ${say(tape)}`);
+  ok(drift.x.perMpx > 300 && drift.y.perMpx < 20, `the same over a drifting texture, still over the bar of 300: ${say(drift)}`);
+  ok(rain.x.perMpx < 20 && rain.y.perMpx > 590, `the same dashes upright (rain) lie down, not across: ${say(rain)}`);
+  ok(clean.x.perMpx < 20, `the drifting texture alone has none: ${say(clean)}`);
+  const noisy = read(L => { for (let p = 0; p < L.length; p++) L[p] = Math.max(0, Math.min(255, L[p] + 4 * Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(6.2832 * rnd()))); });
+  ok(noisy.x.perMpx < 100, `sensor noise of 4 levels is not lines: ${say(noisy)}`);
+  const blinds = read(null, (x, y, k) => (((y + 4 * k) >> 1) % 4 === 0 ? 180 : 60));
+  ok(blinds.x.perMpx < 20, `blinds moving half their pitch a frame are too long to be dashes: ${say(blinds)}`);
+
+  const { findFfmpeg, watchVideo } = await import('./watch.mjs');
+  const ff = findFfmpeg(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-tape-'));
+  const film = (name, draw, twice = 1, rate = 30) => {
+    const file = path.join(dir, `${name}.mp4`), all = Array.from({ length: 60 }, (_, k) => frame(k, draw)).flatMap(L => Array(twice).fill(L));
+    spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${W}x${H}`, '-r', String(rate), '-i', 'pipe:0', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', file], { input: Buffer.concat(all) });
+    return file;
+  };
+  const sign = L => { for (let i = 0; i < 12; i++) if (rnd() < 0.5) L.fill(230, (20 + 6 * i) * W + 30, (20 + 6 * i) * W + 60); };
+  const A = film('tape', dash(false)), B = film('twice', dash(false), 2, 60), C = film('clean', null), S = film('sign', sign);
+  const rd = f => dropoutRead({ ff, file: f, from: 0, span: 2 });
+  const [ra, rb, rc, rs] = [await rd(A), await rd(B), await rd(C), await rd(S)];
+  ok(ra?.seen && rb?.seen, `through H.264 the dashed clip is a fault, and so with every frame stored twice: ${JSON.stringify(ra)} ${JSON.stringify(rb)}`);
+  ok(rc && !rc.seen && rs && !rs.seen, `the clean clip is not, nor one flashing sign: ${JSON.stringify(rc)} ${JSON.stringify(rs)}`);
+  const foot = async (f, n) => { const out = path.join(dir, n); await watchVideo(f, { out, quiet: true, metricsOnly: true, report: false, faces: false, text: false, liquid: false }); return fs.readFileSync(path.join(out, 'summary.md'), 'utf8').split('## Footage')[1].split('\n## ')[0]; };
+  const fa = await foot(A, 'a'), fc = await foot(C, 'c');
+  ok(/- thin lines: short horizontal lines flicker over \d+% of the picture/.test(fa) && !/thin lines/.test(fc), `## Footage names them on the dashed clip only: ${fa.trim().split('\n').at(-1).slice(0, 90)}`);
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 console.log(`\n${oks} ok, ${fails} failed`);
