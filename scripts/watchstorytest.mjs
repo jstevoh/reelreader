@@ -274,6 +274,8 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
   const both = b([shot(1, 'no face', 'static'), shot(2, 'close-up', 'tilt up and push in')]), none = b([shot(1, 'close-up', 'static'), shot(2, 'medium', 'not read'), shot(3, null, null)]), cam = b([shot(1, 'medium', 'pan right')]);
   check('(j) a camera move and a shot with no size are marked to check on the sheet', /scale \(from faces; check on the sheet\) \| camera \(check on the sheet\) \|/.test(both) && /Check on the sheet before you say either as fact:\n- camera moves: .*\n- scale: /.test(both));
   check('(j) nothing to check, nothing said', !/check on the sheet/i.test(none) && none.includes('| scale (from faces) | camera |'));
+  const sure = b([{ ...shot(1, 'medium', 'pan right'), moveSure: true }]), unsure = b([{ ...shot(1, 'medium', 'pan right'), moveSure: true }, { ...shot(2, 'medium', 'push in'), moveSure: false }]);
+  check('(j) a move the camera read is sure of is not doubted, one it is unsure of is (R-48, R-174)', !/check on the sheet/i.test(sure) && /camera \(check on the sheet\)/.test(unsure));
   check('(j) only the camera when only the camera is in doubt', /before you say it as fact/.test(cam) && !/"no face"/.test(cam) && cam.includes('| scale (from faces) | camera (check on the sheet) |'));
 }
 

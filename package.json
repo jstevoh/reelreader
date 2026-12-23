@@ -70,6 +70,7 @@
     "scripts/watchnotes.mjs",
     "scripts/watchoverall.mjs",
     "scripts/watchpace.mjs",
+    "scripts/watchpeople.mjs",
     "scripts/watchslow.mjs",
     "scripts/watchkinds.mjs",
     "scripts/watchmovement.mjs",
@@ -95,6 +96,7 @@
     "scripts/watchreport.mjs",
     "scripts/watchscale.mjs",
     "scripts/watchfaces.mjs",
+    "scripts/watchfocus.mjs",
     "scripts/watchtext.mjs",
     "scripts/watchshots.mjs",
     "scripts/watchsource.mjs",
@@ -113,7 +115,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchfetchtest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchpacetest.mjs && node scripts/watchslowtest.mjs && node scripts/watchformtest.mjs && node scripts/watcharrivetest.mjs && node scripts/watchmovementtest.mjs && node scripts/watchhandtest.mjs && node scripts/watchblinktest.mjs && node scripts/watchkindstest.mjs && node scripts/watchtexturetest.mjs && node scripts/watchwavestest.mjs && node scripts/watchscaletest.mjs && node scripts/watchcameratest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchplatetest.mjs && node scripts/watchfittest.mjs && node scripts/watchdepthtest.mjs && node scripts/watchstructuretest.mjs && node scripts/watchqualitytest.mjs && node scripts/watchstorytest.mjs && node scripts/reelsettest.mjs && node scripts/watchknowntest.mjs && node scripts/watchinstalltest.mjs && node scripts/watchagreetest.mjs && node scripts/hfdatasettest.mjs && node scripts/watchconfigtest.mjs && node scripts/watchcutstest.mjs && node scripts/watchcutratetest.mjs && node scripts/watchaudiotest.mjs && node scripts/watchrepeattest.mjs && node scripts/watchdeadtest.mjs && node scripts/watchcomparetest.mjs && node scripts/watchdueltest.mjs && node scripts/watchjudgetest.mjs && node scripts/watchtastetest.mjs && node scripts/watchfacestest.mjs && node scripts/watchprofiletest.mjs && node scripts/watchtransnettest.mjs && node scripts/watchhooktest.mjs && node scripts/watchtexttest.mjs && node scripts/watchplatformtest.mjs && node scripts/macrunnertest.mjs && node scripts/watchendingtest.mjs && node scripts/watchcadencetest.mjs && node scripts/watcharctest.mjs && node scripts/watchscripttest.mjs && node scripts/watchweightstest.mjs && node scripts/loadclocktest.mjs && node scripts/watchmodetest.mjs && node scripts/watchpagetest.mjs && node scripts/watchturntest.mjs && node scripts/watchtoolstest.mjs && node scripts/repotest.mjs",
+    "test": "node scripts/watch.mjs --selftest && node scripts/watchwordstest.mjs && node scripts/watchfetchtest.mjs && node scripts/watchreporttest.mjs && node scripts/watchshotstest.mjs && node scripts/watchpacetest.mjs && node scripts/watchslowtest.mjs && node scripts/watchformtest.mjs && node scripts/watcharrivetest.mjs && node scripts/watchmovementtest.mjs && node scripts/watchhandtest.mjs && node scripts/watchblinktest.mjs && node scripts/watchkindstest.mjs && node scripts/watchtexturetest.mjs && node scripts/watchwavestest.mjs && node scripts/watchscaletest.mjs && node scripts/watchpeopletest.mjs && node scripts/watchcameratest.mjs && node scripts/watchbatchtest.mjs && node scripts/watchfaulttest.mjs && node scripts/watchplatetest.mjs && node scripts/watchfittest.mjs && node scripts/watchdepthtest.mjs && node scripts/watchstructuretest.mjs && node scripts/watchqualitytest.mjs && node scripts/watchfocustest.mjs && node scripts/watchstorytest.mjs && node scripts/reelsettest.mjs && node scripts/watchknowntest.mjs && node scripts/watchinstalltest.mjs && node scripts/watchagreetest.mjs && node scripts/hfdatasettest.mjs && node scripts/watchconfigtest.mjs && node scripts/watchcutstest.mjs && node scripts/watchcutratetest.mjs && node scripts/watchaudiotest.mjs && node scripts/watchrepeattest.mjs && node scripts/watchdeadtest.mjs && node scripts/watchcomparetest.mjs && node scripts/watchdueltest.mjs && node scripts/watchjudgetest.mjs && node scripts/watchtastetest.mjs && node scripts/watchfacestest.mjs && node scripts/watchprofiletest.mjs && node scripts/watchtransnettest.mjs && node scripts/watchhooktest.mjs && node scripts/watchtexttest.mjs && node scripts/watchplatformtest.mjs && node scripts/macrunnertest.mjs && node scripts/watchendingtest.mjs && node scripts/watchcadencetest.mjs && node scripts/watcharctest.mjs && node scripts/watchscripttest.mjs && node scripts/watchweightstest.mjs && node scripts/loadclocktest.mjs && node scripts/watchmodetest.mjs && node scripts/watchpagetest.mjs && node scripts/watchturntest.mjs && node scripts/watchtoolstest.mjs && node scripts/repotest.mjs",
     "repotest": "node scripts/repotest.mjs",
     "skillzip": "node scripts/skillzip.mjs"
   }

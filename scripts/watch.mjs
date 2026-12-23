@@ -116,6 +116,7 @@ import { movementAcc, movementFrame, movementRead, movementOut, movementSection 
 import { cameraTrack, cameraRead, cameraOut, cameraSection } from './watchcamera.mjs';
 import { structureRead, workWidthOf } from './watchstructure.mjs';
 import { qualityRead, qualityLines, qualityWeights, comfortRead, comfortLine, lumaSpread, dropoutRead } from './watchquality.mjs';
+import { focusFrame, focusRead, focusLines } from './watchfocus.mjs';
 import { audioRead, audioLines, audioComfort, comfortLines, silentTrack } from './watchaudio.mjs';
 import { storyEvidence, writeStory, storySection, checkCritique, parseSubtitles, findSidecarSubs, applyCritique, storyPicks, storyTileSize, writeStorySheets } from './watchstory.mjs';
 import { checkSetup, command as fetchCommand, failureLines, isList, isYoutube, runFetch } from './watchfetch.mjs';
@@ -664,6 +665,7 @@ async function watch() {
   // first frame (watchquality.mjs lumaSpread; the tail bound once, not a
   // weights getter a frame).
   const spread = [], spreadTail = qualityWeights().contrastTail;
+  const focusFrames = [];
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
   // Form scale scratch (R-276) and small colour arrivals accumulator (R-283).
@@ -739,6 +741,8 @@ async function watch() {
     } else {
       thumbs.push(thumb(cur, W, H));
     }
+    try { focusFrames.push(isTitle[k] ? null : focusFrame(cur, W, H, mask)); }
+    catch { focusFrames.push(null); }
     physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
     plateFrame(px, W, H, plate, k, { mask, skip: isTitle[k], totalSamples: sampled.length });
     movementFrame(px, W, H, move, { mask });
@@ -810,15 +814,16 @@ async function watch() {
   // motion only; a cut from a calm shot into a fast one sat in a window half
   // fast, and the last sample of a fast shot before a calm one looked like
   // a cut against the calm samples after it. The self-test holds both.
-  // The finder lives in watchcuts.mjs (hardCuts), where its windows are in seconds (R-121).
-  const cuts = hardCuts(rows, rate);
+  // The finder lives in watchcuts.mjs (hardCuts), where its windows are in seconds (R-121),
+  // with thumbnails for fast-shot cuts, black cuts and strobe/flash guards (R-82).
+  const cuts = hardCuts(rows, rate, { thumbs });
   // Dissolves (47w-2): a take boundary spread over a second, which no one
   // sample shows; scripts/watchcuts.mjs says how they are told from the
   // liquid's own change. Each counts as one cut, at its middle sample, and
   // every sample inside it is a `fade`: left out of whatever reads motion or
   // flow, as a cut sample is, since a mix of two takes moves like neither.
   const turnedDown = [];
-  const dissolves = findDissolves({ thumbs, cuts, rate, rejected: turnedDown });
+  const dissolves = findDissolves({ thumbs, cuts, rate, rejected: turnedDown, rows });
   for (const v of dissolves) {
     for (let j = v.from + 1; j <= v.to; j++) rows[j].fade = true;
     rows[v.mid].cut = rows[v.mid].dissolve = true;
@@ -1043,7 +1048,18 @@ async function watch() {
   // camera, a static shot (a tripod on a still scene is a freeze to
   // freezes(), and with them left out the made test's tripod shot read
   // "not read").
-  const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
+  // Downsample the overlay mask to half size for the camera track (same rule
+  // as physicsSummary in watchphysics.mjs) so watermarks and captions do not
+  // pull the camera's similarity fit.
+  let camMask2 = null;
+  if (mask && phys.frames.length) {
+    const hw = phys.frames[0].w, hh = phys.frames[0].h;
+    camMask2 = new Uint8Array(hw * hh);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      if (mask[2 * y * w + 2 * x] || mask[2 * y * w + 2 * x + 1] || mask[(2 * y + 1) * w + 2 * x] || mask[(2 * y + 1) * w + 2 * x + 1]) camMask2[y * hw + x] = 1;
+    }
+  }
+  const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), mask2: camMask2, onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
   const { lines: stLines, ...st } = structureRead(nativeFrames, { footage, workWidth: opt.workWidth ?? 640, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
@@ -1055,6 +1071,13 @@ async function watch() {
   // Plate fault reads (PLAN R-4: halo, hard seam, shaking plate), reusing
   // stills, Pass 1's seam accumulator and phys.frames with no extra decode.
   const plateRes = plateRead(plate, { stills: qStills, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), mask, W: w, H: h });
+  // Focus over time (PLAN R-85): pulls off, pulls in and racks inside each
+  // shot from the per-sample 320-wide re-blur frames. A failure costs this
+  // line and never the watch.
+  let focus = null;
+  try { focus = focusRead({ frames: focusFrames, rows, rate, camera: camTrack }); }
+  catch (e) { focus = { events: [], blurTrend: null, samples: 0, shotsRead: 0, error: String(e.message ?? e).split('\n')[0] }; }
+  focusFrames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
     for (const k of ['edgeWidth', 'scaleX', 'scaleY', 'forms']) {
@@ -1064,7 +1087,8 @@ async function watch() {
   }
   ds.physics = ps;
   ds.structure = st;
-  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread) };
+  ds.focus = focus;
+  ds.quality = { ...qual, ...comfortRead(rows.map(r => r.lum), spread), blurTrend: focus?.blurTrend ?? null };
   // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
   // words, the techniques, the report card, the wet show's words and Settings
   // to try are a liquid light show's, so only liquid footage gets them.
@@ -1106,7 +1130,7 @@ async function watch() {
     try { texture = await textureRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
     catch (e) { texture = { error: String(e.message ?? e).split('\n')[0] }; }
   }
-  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
@@ -1179,7 +1203,7 @@ async function watch() {
   // missing model does, { error, lines }.
   let shotScale = null;
   if (opt.faces) {
-    try { shotScale = await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from, expressions: opt.expressions }); }
+    try { shotScale = await scaleRead({ shots, ff: ff(), seek: seekArgs(), pre, from: opt.from, expressions: opt.expressions, liquid }); }
     catch (e) { const msg = String(e.message ?? e).split('\n')[0]; shotScale = { error: msg, lines: [`- shot scale: not read, ${msg}`] }; }
   }
   if (shotScale && !shotScale.error) { shots.scaleLine = shotScale.lines[0]; if (out) writeShotsCsv(shots, out); }
@@ -1261,8 +1285,9 @@ async function watch() {
   phys.frames.length = 0;
   // (The report's Movement section lists the movement read's lines, so the waves' go with them.)
   if (movement?.lines) movement.lines.push(...wavesLines(waves));
-  // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9).
-  const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span });
+  // What the camera does in each shot: static, pan, tilt, push, roll, handheld (R-9),
+  // and whether the motion is the camera's or a subject, screen, graphics or HUD view (R-48, R-174).
+  const camera = cameraRead({ track: camTrack, shots, from: opt.from, end: opt.from + span, overlayMask: mask, text, footage });
   // The evidence a critique is written from and checked against, and the brief (R-69).
   const subsFile = opt.subs || findSidecarSubs(opt.file);
   let subs = null;

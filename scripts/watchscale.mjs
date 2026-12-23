@@ -126,6 +126,7 @@ import { anyOf } from './watchffmpeg.mjs';
 import { faceRead, faceLines, faceScore, headTurn, loadExpressions } from './watchfaces.mjs';
 import { defineWeights } from './watchweights.mjs';
 import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
+import { bodyScaleOf, detectPeople, loadPeople, peopleLines, peopleRead, peopleWeights } from './watchpeople.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -317,7 +318,246 @@ export function readOnnx(bytes) {
 /** A tensor: shape and a Float32Array, batch of one, channels first. */
 const T = (shape, data = new Float32Array(shape.reduce((a, b) => a * b, 1))) => ({ shape, data });
 
-function conv(x, w, b, at) {
+// ---------------------------------------------------------------- Conv 1x1 SIMD kernel
+
+/**
+ * Dense pointwise Conv (1x1, stride 1, no pad, group 1) in WebAssembly with
+ * standard 128-bit SIMD (Node 16+; verified by WebAssembly.validate at first
+ * use, with a plain JavaScript fallback below). Follows the same zero-build
+ * byte-emitter style as watchtransnet.mjs, minus its sparse gather because
+ * NanoDet's and the face models' 1x1 layers are dense.
+ *
+ * Signature: k(xPtr, wPtr, bPtr, yPtr, M, C, P, act, alpha)
+ *   - X is [C, P], W is [M, C], B is [M] (or bPtr === 0 for no bias), Y is [M, P]
+ *   - act: 0 = none, 1 = Relu, 2 = LeakyRelu(alpha)
+ *
+ * Computes 4 output channels by 16 pixels (four v128 registers) at a time so
+ * every input vector and every weight scalar is reused four times in
+ * registers, then handles 4-pixel and 1-pixel tails and remaining 1..3 output
+ * channels. Uses only standard SIMD v1.0 instructions (f32x4.mul + f32x4.add,
+ * max/min; no relaxed-simd), so it runs identically on Node 20+ on macOS,
+ * Linux and Windows.
+ */
+function leb(n, signed = false) {
+  const out = [];
+  for (;;) {
+    let b = n & 0x7f;
+    n = signed ? n >> 7 : n >>> 7;
+    const done = signed ? (n === 0 && !(b & 0x40)) || (n === -1 && (b & 0x40)) : n === 0;
+    if (!done) b |= 0x80;
+    out.push(b);
+    if (done) return out;
+  }
+}
+
+export function conv1x1Wasm() {
+  const get = i => [0x20, i], set = i => [0x21, i], tee = i => [0x22, i];
+  const simd = op => [0xfd, ...leb(op)];
+  const i32c = n => [0x41, ...leb(n, true)];
+  const f32c = v => { const b = new ArrayBuffer(4); new Float32Array(b)[0] = v; return [0x43, ...new Uint8Array(b)]; };
+  const vload = (off = 0) => [...simd(0x00), 0x02, ...leb(off)]; // 4-byte alignment works for odd P
+  const vstore = (off = 0) => [...simd(0x0b), 0x02, ...leb(off)];
+  const fload = (off = 0) => [0x2a, 0x02, ...leb(off)];
+  const fstore = (off = 0) => [0x38, 0x02, ...leb(off)];
+  const vsplat = simd(0x13), vmul = simd(0xe6), vadd = simd(0xe4), vmin = simd(0xe8), vmax = simd(0xe9);
+
+  // Params: xPtr, wPtr, bPtr, yPtr, M, C, P, act, alpha
+  const XP = 0, WP = 1, BP = 2, YP = 3, M = 4, C = 5, P = 6, ACT = 7, ALPHA = 8;
+  // i32 locals: 9..24
+  const M0 = 9, P0 = 10, CC = 11, W0 = 12, W1 = 13, W2 = 14, W3 = 15, XADDR = 16, YADDR = 17, MEND = 18, PEND16 = 19, PEND4 = 20, PBYTES = 21, CBYTES = 22;
+  // v128 locals: 23..45 (x0..x3, wv, zero, alv, a[0..3][0..3])
+  const X0 = 23, WV = 27, ZERO = 28, ALV = 29;
+  const A = (j, k) => 30 + j * 4 + k;
+  // f32 locals: 46..50 (s0..s3, sv)
+  const S0 = 46, SV = 50;
+
+  const yRow = j => [...get(YP), ...get(M0), ...(j ? [...i32c(j), 0x6a] : []), ...get(PBYTES), 0x6c, 0x6a, ...get(P0), ...i32c(2), 0x74, 0x6a];
+  const actStoreV = (reg, off, actCode) => [
+    ...get(YADDR), ...get(reg),
+    ...(actCode === 1 ? [...get(ZERO), ...vmax]
+      : actCode === 2 ? [...get(ZERO), ...vmax, ...get(reg), ...get(ZERO), ...vmin, ...get(ALV), ...vmul, ...vadd]
+        : []),
+    ...vstore(off),
+  ];
+  const dispatchAct = (emit) => [
+    ...get(ACT), 0x45, 0x04, 0x40, ...emit(0),
+    0x05, ...get(ACT), ...i32c(1), 0x46, 0x04, 0x40, ...emit(1), 0x05, ...emit(2), 0x0b, 0x0b,
+  ];
+  const scalarAct = sLocal => [
+    ...get(ACT), 0x45, 0x04, 0x7d, ...get(sLocal),
+    0x05, ...get(sLocal), ...f32c(0), 0x60, 0x04, 0x7d, ...get(sLocal), // f32.ge
+    0x05, ...get(ACT), ...i32c(1), 0x46, 0x04, 0x7d, ...f32c(0), 0x05, ...get(sLocal), ...get(ALPHA), 0x94, 0x0b,
+    0x0b, 0x0b,
+  ];
+
+  const initBias = (rows) => [
+    ...get(BP), 0x45, 0x04, 0x40,
+    ...Array.from({ length: rows }, (_, j) => [...get(ZERO), ...tee(A(j, 0)), ...tee(A(j, 1)), ...tee(A(j, 2)), ...set(A(j, 3))]).flat(),
+    0x05,
+    ...Array.from({ length: rows }, (_, j) => [...get(BP), ...get(M0), ...i32c(2), 0x74, 0x6a, ...fload(j * 4), ...vsplat, ...tee(A(j, 0)), ...tee(A(j, 1)), ...tee(A(j, 2)), ...set(A(j, 3))]).flat(),
+    0x0b,
+  ];
+  const initBias1v = (rows) => [
+    ...get(BP), 0x45, 0x04, 0x40,
+    ...Array.from({ length: rows }, (_, j) => [...get(ZERO), ...set(A(j, 0))]).flat(),
+    0x05,
+    ...Array.from({ length: rows }, (_, j) => [...get(BP), ...get(M0), ...i32c(2), 0x74, 0x6a, ...fload(j * 4), ...vsplat, ...set(A(j, 0))]).flat(),
+    0x0b,
+  ];
+  const initBiasS = (rows) => [
+    ...get(BP), 0x45, 0x04, 0x40,
+    ...Array.from({ length: rows }, (_, j) => [...f32c(0), ...set(S0 + j)]).flat(),
+    0x05,
+    ...Array.from({ length: rows }, (_, j) => [...get(BP), ...get(M0), ...i32c(2), 0x74, 0x6a, ...fload(j * 4), ...set(S0 + j)]).flat(),
+    0x0b,
+  ];
+  const storeRows = (rows, vecs) => dispatchAct(actCode =>
+    Array.from({ length: rows }, (_, j) => [
+      ...yRow(j), ...set(YADDR),
+      ...Array.from({ length: vecs }, (_, k) => actStoreV(A(j, k), k * 16, actCode)).flat(),
+    ]).flat(),
+  );
+
+  // One output-channel block (`rows` is 4 or 1): loops over P in chunks of 16, 4, then 1.
+  const runRows = (rows) => [
+    ...get(WP), ...get(M0), ...get(CBYTES), 0x6c, 0x6a,
+    ...(rows === 4 ? [...tee(W0), ...get(CBYTES), 0x6a, ...tee(W1), ...get(CBYTES), 0x6a, ...tee(W2), ...get(CBYTES), 0x6a, ...set(W3)] : [...set(W0)]),
+    ...i32c(0), ...set(P0),
+    // 16 pixels at a time
+    0x02, 0x40, 0x03, 0x40,
+      ...get(P0), ...get(PEND16), 0x4a, 0x0d, 0x01,
+      ...initBias(rows),
+      ...get(XP), ...get(P0), ...i32c(2), 0x74, 0x6a, ...set(XADDR),
+      ...i32c(0), ...set(CC),
+      0x02, 0x40, 0x03, 0x40,
+        ...get(CC), ...get(C), 0x4f, 0x0d, 0x01,
+        ...get(XADDR), ...vload(0), ...set(X0),
+        ...get(XADDR), ...vload(16), ...set(X0 + 1),
+        ...get(XADDR), ...vload(32), ...set(X0 + 2),
+        ...get(XADDR), ...vload(48), ...set(X0 + 3),
+        ...Array.from({ length: rows }, (_, j) => [
+          ...get(W0 + j), ...get(CC), ...i32c(2), 0x74, 0x6a, ...fload(0), ...vsplat, ...set(WV),
+          ...[0, 1, 2, 3].flatMap(k => [...get(A(j, k)), ...get(WV), ...get(X0 + k), ...vmul, ...vadd, ...set(A(j, k))]),
+        ]).flat(),
+        ...get(XADDR), ...get(PBYTES), 0x6a, ...set(XADDR),
+        ...get(CC), ...i32c(1), 0x6a, ...set(CC),
+        0x0c, 0x00,
+      0x0b, 0x0b,
+      ...storeRows(rows, 4),
+      ...get(P0), ...i32c(16), 0x6a, ...set(P0),
+      0x0c, 0x00,
+    0x0b, 0x0b,
+    // 4 pixels at a time
+    0x02, 0x40, 0x03, 0x40,
+      ...get(P0), ...get(PEND4), 0x4a, 0x0d, 0x01,
+      ...initBias1v(rows),
+      ...get(XP), ...get(P0), ...i32c(2), 0x74, 0x6a, ...set(XADDR),
+      ...i32c(0), ...set(CC),
+      0x02, 0x40, 0x03, 0x40,
+        ...get(CC), ...get(C), 0x4f, 0x0d, 0x01,
+        ...get(XADDR), ...vload(0), ...set(X0),
+        ...Array.from({ length: rows }, (_, j) => [
+          ...get(A(j, 0)), ...get(W0 + j), ...get(CC), ...i32c(2), 0x74, 0x6a, ...fload(0), ...vsplat, ...get(X0), ...vmul, ...vadd, ...set(A(j, 0)),
+        ]).flat(),
+        ...get(XADDR), ...get(PBYTES), 0x6a, ...set(XADDR),
+        ...get(CC), ...i32c(1), 0x6a, ...set(CC),
+        0x0c, 0x00,
+      0x0b, 0x0b,
+      ...storeRows(rows, 1),
+      ...get(P0), ...i32c(4), 0x6a, ...set(P0),
+      0x0c, 0x00,
+    0x0b, 0x0b,
+    // 1 pixel at a time
+    0x02, 0x40, 0x03, 0x40,
+      ...get(P0), ...get(P), 0x4f, 0x0d, 0x01,
+      ...initBiasS(rows),
+      ...get(XP), ...get(P0), ...i32c(2), 0x74, 0x6a, ...set(XADDR),
+      ...i32c(0), ...set(CC),
+      0x02, 0x40, 0x03, 0x40,
+        ...get(CC), ...get(C), 0x4f, 0x0d, 0x01,
+        ...get(XADDR), ...fload(0), ...set(SV),
+        ...Array.from({ length: rows }, (_, j) => [
+          ...get(S0 + j), ...get(W0 + j), ...get(CC), ...i32c(2), 0x74, 0x6a, ...fload(0), ...get(SV), 0x94, 0x92, ...set(S0 + j),
+        ]).flat(),
+        ...get(XADDR), ...get(PBYTES), 0x6a, ...set(XADDR),
+        ...get(CC), ...i32c(1), 0x6a, ...set(CC),
+        0x0c, 0x00,
+      0x0b, 0x0b,
+      ...Array.from({ length: rows }, (_, j) => [...yRow(j), ...scalarAct(S0 + j), ...fstore(0)]).flat(),
+      ...get(P0), ...i32c(1), 0x6a, ...set(P0),
+      0x0c, 0x00,
+    0x0b, 0x0b,
+  ];
+
+  const body = [
+    0x03, 14, 0x7f, 23, 0x7b, 5, 0x7d, // locals: 14 i32 (9..22), 23 v128 (23..45), 5 f32 (46..50)
+    ...f32c(0), ...vsplat, ...set(ZERO),
+    ...get(ALPHA), ...vsplat, ...set(ALV),
+    ...get(P), ...i32c(2), 0x74, ...set(PBYTES),
+    ...get(C), ...i32c(2), 0x74, ...set(CBYTES),
+    ...get(M), ...i32c(~3), 0x71, ...set(MEND),
+    ...get(P), ...i32c(16), 0x6b, ...set(PEND16),
+    ...get(P), ...i32c(4), 0x6b, ...set(PEND4),
+    ...i32c(0), ...set(M0),
+    0x02, 0x40, 0x03, 0x40,
+      ...get(M0), ...get(MEND), 0x4f, 0x0d, 0x01,
+      ...runRows(4),
+      ...get(M0), ...i32c(4), 0x6a, ...set(M0),
+      0x0c, 0x00,
+    0x0b, 0x0b,
+    0x02, 0x40, 0x03, 0x40,
+      ...get(M0), ...get(M), 0x4f, 0x0d, 0x01,
+      ...runRows(1),
+      ...get(M0), ...i32c(1), 0x6a, ...set(M0),
+      0x0c, 0x00,
+    0x0b, 0x0b,
+    0x0b,
+  ];
+  const sec = (id, bytes) => [id, ...leb(bytes.length), ...bytes];
+  return new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    ...sec(1, [0x01, 0x60, 0x09, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7d, 0x00]),
+    ...sec(2, [0x01, 0x01, 0x6d, 0x03, 0x6d, 0x65, 0x6d, 0x02, 0x00, 0x01]),
+    ...sec(3, [0x01, 0x00]),
+    ...sec(7, [0x01, 0x01, 0x6b, 0x00, 0x00]),
+    ...sec(10, [0x01, ...leb(body.length), ...body]),
+  ]);
+}
+
+let simd1x1 = undefined;
+/** Reusable Conv 1x1 SIMD kernel and scratch memory, or null if unsupported. */
+function getConv1x1Simd() {
+  if (simd1x1 !== undefined) return simd1x1;
+  try {
+    const bytes = conv1x1Wasm();
+    if (typeof WebAssembly !== 'object' || !WebAssembly.validate(bytes)) { simd1x1 = null; return null; }
+    const memory = new WebAssembly.Memory({ initial: 64 });
+    const { k } = new WebAssembly.Instance(new WebAssembly.Module(bytes), { m: { mem: memory } }).exports;
+    simd1x1 = { k, memory, f32: new Float32Array(memory.buffer) };
+  } catch { simd1x1 = null; }
+  return simd1x1;
+}
+
+function ensureSimdMem(kern, bytesNeed) {
+  const cur = kern.memory.buffer.byteLength;
+  if (bytesNeed <= cur) return kern.f32;
+  kern.memory.grow(Math.ceil((bytesNeed - cur) / 65536));
+  kern.f32 = new Float32Array(kern.memory.buffer);
+  return kern.f32;
+}
+
+const applyAct = (Y, act, alpha) => {
+  if (act === 1) { for (let i = 0; i < Y.length; i++) if (Y[i] < 0) Y[i] = 0; }
+  else if (act === 2) { for (let i = 0; i < Y.length; i++) if (Y[i] < 0) Y[i] *= alpha; }
+};
+
+let padScratch = new Float32Array(0);
+function getPadScratch(len) {
+  if (padScratch.length < len) padScratch = new Float32Array(len);
+  return padScratch;
+}
+
+function conv(x, w, b, at, act = 0, alpha = 0) {
   const [, C, H, W] = x.shape, [M, Cg, KH, KW] = w.dims;
   const g = at.group ?? 1, [sh, sw] = at.strides ?? [1, 1], [pt, pl] = at.pads ?? [0, 0, 0, 0];
   // Dilation (a kernel spread over every dh-th row, dw-th column) is the
@@ -328,16 +568,29 @@ function conv(x, w, b, at) {
   const OH = Math.floor((H + pt + pb - (KH - 1) * dh - 1) / sh) + 1, OW = Math.floor((W + pl + pr - (KW - 1) * dw - 1) / sw) + 1;
   const y = T([1, M, OH, OW]), X = x.data, Y = y.data, Wt = w.data, Mg = M / g, plane = OH * OW;
   if (C !== Cg * g) throw new Error('Conv channels do not match');
-  if (KH === 1 && KW === 1 && sh === 1 && sw === 1 && pt === 0 && pl === 0 && g === 1) {
-    // A pointwise Conv is a matrix product; done in blocks of the picture so
-    // the block being summed stays in the processor's nearest cache (three
-    // times faster than whole planes at 576x320).
+  if (KH === 1 && KW === 1 && sh === 1 && sw === 1 && pt === 0 && pl === 0 && pb === 0 && pr === 0 && g === 1) {
+    const kern = getConv1x1Simd();
+    if (kern && M > 0 && C > 0 && plane > 0) {
+      // Offset 16 keeps every valid pointer non-zero so bPtr === 0 safely means "no bias".
+      const xPtr = 16;
+      const wPtr = (xPtr + X.length * 4 + 15) & ~15;
+      const bPtr = b ? ((wPtr + Wt.length * 4 + 15) & ~15) : 0;
+      const yPtr = ((b ? bPtr + M * 4 : wPtr + Wt.length * 4) + 15) & ~15;
+      const f32 = ensureSimdMem(kern, yPtr + Y.length * 4);
+      f32.set(X, xPtr >> 2);
+      f32.set(Wt, wPtr >> 2);
+      if (b) f32.set(b.data, bPtr >> 2);
+      kern.k(xPtr, wPtr, bPtr, yPtr, M, C, plane, act, alpha);
+      Y.set(f32.subarray(yPtr >> 2, (yPtr >> 2) + Y.length));
+      return y;
+    }
+    // Plain JS fallback: pointwise Conv as a matrix product in cache-sized
+    // blocks of the picture, four output channels at once.
     const B = 512, acc = new Float32Array(4 * B);
     for (let m0 = 0; m0 < M; m0 += 4) {
       const mn = Math.min(4, M - m0);
       for (let p0 = 0; p0 < plane; p0 += B) {
         const n = Math.min(B, plane - p0);
-        // Four output channels at once: each input value is read once for four sums.
         for (let j = 0; j < 4; j++) acc.fill(j < mn && b ? b.data[m0 + j] : 0, j * B, j * B + n);
         for (let c = 0; c < C; c++) {
           const k0 = Wt[m0 * C + c], k1 = mn > 1 ? Wt[(m0 + 1) * C + c] : 0, k2 = mn > 2 ? Wt[(m0 + 2) * C + c] : 0, k3 = mn > 3 ? Wt[(m0 + 3) * C + c] : 0;
@@ -347,22 +600,29 @@ function conv(x, w, b, at) {
             acc[p] += k0 * v; acc[B + p] += k1 * v; acc[2 * B + p] += k2 * v; acc[3 * B + p] += k3 * v;
           }
         }
-        for (let j = 0; j < mn; j++) Y.set(acc.subarray(j * B, j * B + n), (m0 + j) * plane + p0);
+        for (let j = 0; j < mn; j++) {
+          const off = j * B, out = (m0 + j) * plane + p0;
+          if (act === 1) for (let p = 0; p < n; p++) { const v = acc[off + p]; Y[out + p] = v > 0 ? v : 0; }
+          else if (act === 2) for (let p = 0; p < n; p++) { const v = acc[off + p]; Y[out + p] = v >= 0 ? v : v * alpha; }
+          else Y.set(acc.subarray(off, off + n), out);
+        }
       }
     }
     return y;
   }
   if (g === C && M === C && Cg === 1 && KH === 3 && KW === 3 && dh === 1 && dw === 1 && pt === 1 && pl === 1 && pb === 1 && pr === 1) {
     // A depthwise 3x3 (every channel its own kernel): each plane copied once
-    // into a frame one pixel wider all round, so the nine taps need no edge
-    // tests. Both face models are mostly this and the pointwise Conv above;
-    // on YuNet's 576x320 these went from 56 to about 25 ms a frame (R-186,
-    // when the second face model made the read's cost matter again).
-    const PW = W + 2, pad = new Float32Array((H + 2) * PW);
+    // into a reused frame one pixel wider all round, so the nine taps need no
+    // edge tests, with any fused activation applied before writing out.
+    const PW = W + 2, PH = H + 2, pad = getPadScratch(PH * PW);
+    pad.fill(0, 0, PW); // top border
+    pad.fill(0, (H + 1) * PW, PH * PW); // bottom border
+    for (let yy = 1; yy <= H; yy++) { pad[yy * PW] = 0; pad[yy * PW + W + 1] = 0; } // left & right borders
     for (let c = 0; c < C; c++) {
-      for (let yy = 0; yy < H; yy++) pad.set(X.subarray((c * H + yy) * W, (c * H + yy + 1) * W), (yy + 1) * PW + 1);
-      const k = Wt.subarray(c * 9, c * 9 + 9), bias = b ? b.data[c] : 0, base = c * plane;
-      const [k0, k1, k2, k3, k4, k5, k6, k7, k8] = k;
+      const cin = c * H * W;
+      for (let yy = 0; yy < H; yy++) pad.set(X.subarray(cin + yy * W, cin + (yy + 1) * W), (yy + 1) * PW + 1);
+      const ko = c * 9, k0 = Wt[ko], k1 = Wt[ko + 1], k2 = Wt[ko + 2], k3 = Wt[ko + 3], k4 = Wt[ko + 4], k5 = Wt[ko + 5], k6 = Wt[ko + 6], k7 = Wt[ko + 7], k8 = Wt[ko + 8];
+      const bias = b ? b.data[c] : 0, base = c * plane;
       for (let oy = 0; oy < OH; oy++) {
         const r0 = oy * sh * PW, r1 = r0 + PW, r2 = r1 + PW, orow = base + oy * OW;
         for (let ox = 0; ox < OW; ox++) {
@@ -372,6 +632,52 @@ function conv(x, w, b, at) {
             + k6 * pad[r2 + i] + k7 * pad[r2 + i + 1] + k8 * pad[r2 + i + 2];
         }
       }
+      if (act === 1) for (let i = base, e = base + plane; i < e; i++) { if (Y[i] < 0) Y[i] = 0; }
+      else if (act === 2) for (let i = base, e = base + plane; i < e; i++) { if (Y[i] < 0) Y[i] *= alpha; }
+    }
+    return y;
+  }
+  if (g === 1 && C === 3 && KH === 3 && KW === 3 && dh === 1 && dw === 1 && pt === 1 && pl === 1 && pb === 1 && pr === 1) {
+    // RGB 3x3 stem conv (used by NanoDet, YuNet and the profile model): pad
+    // the three input planes once into a reused buffer so every output pixel
+    // accumulates all 27 taps in registers and writes Y once instead of 27
+    // read-modify-write passes.
+    const PW = W + 2, PH = H + 2, pStride = PW * PH, pad = getPadScratch(3 * pStride);
+    for (let c = 0; c < 3; c++) {
+      const dst = c * pStride, src = c * H * W;
+      pad.fill(0, dst, dst + PW);
+      pad.fill(0, dst + (H + 1) * PW, dst + pStride);
+      for (let yy = 0; yy < H; yy++) {
+        const drow = dst + (yy + 1) * PW;
+        pad[drow] = 0;
+        pad[drow + W + 1] = 0;
+        pad.set(X.subarray(src + yy * W, src + (yy + 1) * W), drow + 1);
+      }
+    }
+    for (let m = 0; m < M; m++) {
+      const wo = m * 27;
+      const a0 = Wt[wo], a1 = Wt[wo + 1], a2 = Wt[wo + 2], a3 = Wt[wo + 3], a4 = Wt[wo + 4], a5 = Wt[wo + 5], a6 = Wt[wo + 6], a7 = Wt[wo + 7], a8 = Wt[wo + 8];
+      const b0 = Wt[wo + 9], b1 = Wt[wo + 10], b2 = Wt[wo + 11], b3 = Wt[wo + 12], b4 = Wt[wo + 13], b5 = Wt[wo + 14], b6 = Wt[wo + 15], b7 = Wt[wo + 16], b8 = Wt[wo + 17];
+      const c0 = Wt[wo + 18], c1 = Wt[wo + 19], c2 = Wt[wo + 20], c3 = Wt[wo + 21], c4 = Wt[wo + 22], c5 = Wt[wo + 23], c6 = Wt[wo + 24], c7 = Wt[wo + 25], c8 = Wt[wo + 26];
+      const bias = b ? b.data[m] : 0, base = m * plane;
+      for (let oy = 0; oy < OH; oy++) {
+        const y0 = oy * sh * PW, y1 = y0 + PW, y2 = y1 + PW, orow = base + oy * OW;
+        for (let ox = 0; ox < OW; ox++) {
+          const i = ox * sw, i1 = i + pStride, i2 = i1 + pStride;
+          Y[orow + ox] = bias
+            + a0 * pad[y0 + i] + a1 * pad[y0 + i + 1] + a2 * pad[y0 + i + 2]
+            + a3 * pad[y1 + i] + a4 * pad[y1 + i + 1] + a5 * pad[y1 + i + 2]
+            + a6 * pad[y2 + i] + a7 * pad[y2 + i + 1] + a8 * pad[y2 + i + 2]
+            + b0 * pad[y0 + i1] + b1 * pad[y0 + i1 + 1] + b2 * pad[y0 + i1 + 2]
+            + b3 * pad[y1 + i1] + b4 * pad[y1 + i1 + 1] + b5 * pad[y1 + i1 + 2]
+            + b6 * pad[y2 + i1] + b7 * pad[y2 + i1 + 1] + b8 * pad[y2 + i1 + 2]
+            + c0 * pad[y0 + i2] + c1 * pad[y0 + i2 + 1] + c2 * pad[y0 + i2 + 2]
+            + c3 * pad[y1 + i2] + c4 * pad[y1 + i2 + 1] + c5 * pad[y1 + i2 + 2]
+            + c6 * pad[y2 + i2] + c7 * pad[y2 + i2 + 1] + c8 * pad[y2 + i2 + 2];
+        }
+      }
+      if (act === 1) for (let i = base, e = base + plane; i < e; i++) { if (Y[i] < 0) Y[i] = 0; }
+      else if (act === 2) for (let i = base, e = base + plane; i < e; i++) { if (Y[i] < 0) Y[i] *= alpha; }
     }
     return y;
   }
@@ -396,36 +702,161 @@ function conv(x, w, b, at) {
       }
     }
   }
+  if (act) applyAct(Y, act, alpha);
   return y;
 }
 
 function maxPool(x, at) {
   const [, C, H, W] = x.shape, [kh, kw] = at.kernel_shape, [sh, sw] = at.strides ?? [kh, kw];
-  if ((at.pads ?? []).some(p => p) || at.ceil_mode) throw new Error('padded MaxPool not run here');
-  const OH = Math.floor((H - kh) / sh) + 1, OW = Math.floor((W - kw) / sw) + 1, y = T([1, C, OH, OW]);
+  const [pt, pl, pb, pr] = at.pads ?? [0, 0, 0, 0];
+  if (at.ceil_mode) throw new Error('MaxPool with ceil_mode not run here');
+  const OH = Math.floor((H + pt + pb - kh) / sh) + 1, OW = Math.floor((W + pl + pr - kw) / sw) + 1, y = T([1, C, OH, OW]);
+  const X = x.data, Y = y.data;
+  if (kh === 3 && kw === 3) {
+    // Unrolled 3x3 path: interior pixels need no bounds checks; border rows
+    // and columns skip out-of-bounds taps (ONNX MaxPool pads with -Infinity).
+    const oyIn0 = Math.max(0, Math.ceil(pt / sh)), oyIn1 = Math.min(OH, Math.floor((H - 3 + pt) / sh) + 1);
+    const oxIn0 = Math.max(0, Math.ceil(pl / sw)), oxIn1 = Math.min(OW, Math.floor((W - 3 + pl) / sw) + 1);
+    const poolEdge = (cin, cout, oy, ox) => {
+      let m = -Infinity;
+      for (let ky = 0; ky < 3; ky++) {
+        const iy = oy * sh - pt + ky;
+        if (iy < 0 || iy >= H) continue;
+        const r = cin + iy * W;
+        for (let kx = 0; kx < 3; kx++) {
+          const ix = ox * sw - pl + kx;
+          if (ix < 0 || ix >= W) continue;
+          const v = X[r + ix]; if (v > m) m = v;
+        }
+      }
+      Y[cout + oy * OW + ox] = m;
+    };
+    for (let c = 0; c < C; c++) {
+      const cin = c * H * W, cout = c * OH * OW;
+      for (let oy = 0; oy < oyIn0; oy++) for (let ox = 0; ox < OW; ox++) poolEdge(cin, cout, oy, ox);
+      for (let oy = oyIn0; oy < oyIn1; oy++) {
+        for (let ox = 0; ox < oxIn0; ox++) poolEdge(cin, cout, oy, ox);
+        const r0 = cin + (oy * sh - pt) * W - pl, r1 = r0 + W, r2 = r1 + W, orow = cout + oy * OW;
+        for (let ox = oxIn0; ox < oxIn1; ox++) {
+          const i = ox * sw;
+          let m = X[r0 + i];
+          let v = X[r0 + i + 1]; if (v > m) m = v;
+          v = X[r0 + i + 2]; if (v > m) m = v;
+          v = X[r1 + i]; if (v > m) m = v;
+          v = X[r1 + i + 1]; if (v > m) m = v;
+          v = X[r1 + i + 2]; if (v > m) m = v;
+          v = X[r2 + i]; if (v > m) m = v;
+          v = X[r2 + i + 1]; if (v > m) m = v;
+          v = X[r2 + i + 2]; if (v > m) m = v;
+          Y[orow + ox] = m;
+        }
+        for (let ox = oxIn1; ox < OW; ox++) poolEdge(cin, cout, oy, ox);
+      }
+      for (let oy = Math.max(oyIn0, oyIn1); oy < OH; oy++) for (let ox = 0; ox < OW; ox++) poolEdge(cin, cout, oy, ox);
+    }
+    return y;
+  }
+  // Out-of-bounds taps are skipped (ONNX MaxPool pads with -Infinity).
   for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) for (let ox = 0; ox < OW; ox++) {
     let m = -Infinity;
-    for (let ky = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++) m = Math.max(m, x.data[(c * H + oy * sh + ky) * W + ox * sw + kx]);
-    y.data[(c * OH + oy) * OW + ox] = m;
+    for (let ky = 0; ky < kh; ky++) {
+      const iy = oy * sh - pt + ky;
+      if (iy < 0 || iy >= H) continue;
+      for (let kx = 0; kx < kw; kx++) {
+        const ix = ox * sw - pl + kx;
+        if (ix < 0 || ix >= W) continue;
+        m = Math.max(m, X[(c * H + iy) * W + ix]);
+      }
+    }
+    Y[(c * OH + oy) * OW + ox] = m;
   }
   return y;
 }
 
-function resize(x, scales, at) {
-  if (at.mode !== 'nearest') throw new Error(`Resize mode ${at.mode} not run here`);
-  const [, C, H, W] = x.shape, fy = scales[2], fx = scales[3];
-  const OH = Math.floor(H * fy), OW = Math.floor(W * fx), y = T([1, C, OH, OW]);
-  // asymmetric coordinates, floor: output pixel o reads input floor(o / f).
-  for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) {
-    const iy = Math.min(H - 1, Math.floor(oy / fy));
-    for (let ox = 0; ox < OW; ox++) y.data[(c * OH + oy) * OW + ox] = x.data[(c * H + iy) * W + Math.min(W - 1, Math.floor(ox / fx))];
+function resize(x, scales, sizes, at) {
+  const [, C, H, W] = x.shape;
+  const OH = sizes?.length ? sizes[2] : Math.floor(H * scales[2]);
+  const OW = sizes?.length ? sizes[3] : Math.floor(W * scales[3]);
+  const y = T([1, C, OH, OW]);
+  if (at.mode === 'nearest') {
+    const fy = sizes?.length ? OH / H : scales[2], fx = sizes?.length ? OW / W : scales[3];
+    // asymmetric coordinates, floor: output pixel o reads input floor(o / f).
+    for (let c = 0; c < C; c++) for (let oy = 0; oy < OH; oy++) {
+      const iy = Math.min(H - 1, Math.floor(oy / fy));
+      for (let ox = 0; ox < OW; ox++) y.data[(c * OH + oy) * OW + ox] = x.data[(c * H + iy) * W + Math.min(W - 1, Math.floor(ox / fx))];
+    }
+    return y;
   }
-  return y;
+  if (at.mode === 'linear') {
+    if (at.coordinate_transformation_mode && at.coordinate_transformation_mode !== 'pytorch_half_pixel') {
+      throw new Error(`Resize coordinate_transformation_mode ${at.coordinate_transformation_mode} not run here`);
+    }
+    // Bilinear Resize with pytorch_half_pixel coordinates (used by NanoDet's
+    // feature pyramid, watchpeople.mjs): output pixel o maps to
+    // (o + 0.5) * (in / out) - 0.5, clamped to [0, in - 1].
+    const ys = new Float32Array(OH), y0s = new Int32Array(OH), y1s = new Int32Array(OH);
+    const xs = new Float32Array(OW), x0s = new Int32Array(OW), x1s = new Int32Array(OW);
+    for (let oy = 0; oy < OH; oy++) {
+      const v = OH > 1 ? Math.max(0, Math.min(H - 1, (oy + 0.5) * (H / OH) - 0.5)) : 0;
+      const i0 = Math.floor(v); y0s[oy] = i0; y1s[oy] = Math.min(H - 1, i0 + 1); ys[oy] = v - i0;
+    }
+    for (let ox = 0; ox < OW; ox++) {
+      const v = OW > 1 ? Math.max(0, Math.min(W - 1, (ox + 0.5) * (W / OW) - 0.5)) : 0;
+      const i0 = Math.floor(v); x0s[ox] = i0; x1s[ox] = Math.min(W - 1, i0 + 1); xs[ox] = v - i0;
+    }
+    const X = x.data, Y = y.data;
+    for (let c = 0; c < C; c++) {
+      const cin = c * H * W, cout = c * OH * OW;
+      for (let oy = 0; oy < OH; oy++) {
+        const r0 = cin + y0s[oy] * W, r1 = cin + y1s[oy] * W, fy = ys[oy], orow = cout + oy * OW;
+        for (let ox = 0; ox < OW; ox++) {
+          const x0 = x0s[ox], x1 = x1s[ox], fx = xs[ox];
+          Y[orow + ox] = (X[r0 + x0] * (1 - fx) + X[r0 + x1] * fx) * (1 - fy) + (X[r1 + x0] * (1 - fx) + X[r1 + x1] * fx) * fy;
+        }
+      }
+    }
+    return y;
+  }
+  throw new Error(`Resize mode ${at.mode} not run here`);
+}
+
+/** Split tensor `x` along `axis` into pieces of lengths `sizes` (used by NanoDet). */
+function split(x, axis, sizes) {
+  const s = x.shape, ax = axis < 0 ? axis + s.length : axis;
+  const outer = s.slice(0, ax).reduce((p, v) => p * v, 1);
+  const inner = s.slice(ax + 1).reduce((p, v) => p * v, 1);
+  const outs = sizes.map(sz => { const ns = [...s]; ns[ax] = sz; return T(ns); });
+  const X = x.data;
+  let src = 0;
+  for (let o = 0; o < outer; o++) {
+    for (let k = 0; k < sizes.length; k++) {
+      const n = sizes[k] * inner;
+      outs[k].data.set(X.subarray(src, src + n), o * n);
+      src += n;
+    }
+  }
+  return outs;
 }
 
 function transpose(x, perm) {
   const s = x.shape, ns = perm.map(p => s[p]), y = T(ns), n = s.length;
   const st = new Array(n); st[n - 1] = 1; for (let i = n - 2; i >= 0; i--) st[i] = st[i + 1] * s[i + 1];
+  // When trailing axes keep their original order (as in channel shuffle
+  // [0, 2, 1, 3, 4], which NanoDet runs 16 times), copy whole contiguous runs
+  // instead of one float at a time.
+  let tail = n;
+  while (tail > 0 && perm[tail - 1] === tail - 1) tail--;
+  const block = tail < n ? ns.slice(tail).reduce((a, b) => a * b, 1) : 1;
+  if (block > 1 && tail > 0) {
+    const outer = y.data.length / block, idx = new Array(tail).fill(0);
+    const X = x.data, Y = y.data;
+    for (let o = 0; o < outer; o++) {
+      let src = 0; for (let i = 0; i < tail; i++) src += idx[i] * st[perm[i]];
+      Y.set(X.subarray(src, src + block), o * block);
+      for (let i = tail - 1; i >= 0; i--) { if (++idx[i] < ns[i]) break; idx[i] = 0; }
+    }
+    return y;
+  }
   const idx = new Array(n).fill(0);
   for (let o = 0; o < y.data.length; o++) {
     let src = 0; for (let i = 0; i < n; i++) src += idx[i] * st[perm[i]];
@@ -457,7 +888,8 @@ function concat(xs, axis) {
   let o = 0;
   for (let i = 0; i < outer; i++) for (const x of xs) {
     const n = x.shape[ax] * inner, src = i * n;
-    for (let j = 0; j < n; j++) y.data[o++] = x.data[src + j];
+    if (ints) { for (let j = 0; j < n; j++) y.data[o++] = x.data[src + j]; }
+    else { y.data.set(x.data.subarray(src, src + n), o); o += n; }
   }
   return y;
 }
@@ -482,21 +914,51 @@ function slice(x, at) {
   return y;
 }
 
+// Cached per graph so g.nodes is never mutated (watchscaletest (a) checks raw counts).
+const fusionCache = new WeakMap();
+function fusionPlan(g) {
+  let plan = fusionCache.get(g);
+  if (plan) return plan;
+  const uses = new Map();
+  for (const nd of g.nodes) for (const x of nd.inputs) if (x) uses.set(x, (uses.get(x) ?? 0) + 1);
+  const outs = new Set(g.outputs);
+  plan = new Array(g.nodes.length).fill(null);
+  for (let i = 0; i + 1 < g.nodes.length; i++) {
+    const nd = g.nodes[i], next = g.nodes[i + 1];
+    if (nd.op !== 'Conv' || nd.attrs._relu) continue;
+    const out = nd.outputs[0];
+    if (outs.has(out) || uses.get(out) !== 1 || next.inputs[0] !== out) continue;
+    if (next.op === 'Relu') plan[i] = { act: 1, alpha: 0, out: next.outputs[0] };
+    else if (next.op === 'LeakyRelu') plan[i] = { act: 2, alpha: next.attrs.alpha ?? 0.01, out: next.outputs[0] };
+  }
+  fusionCache.set(g, plan);
+  return plan;
+}
+
 /** Run a graph read by readOnnx on one input tensor. Returns every output by name. */
 export function runOnnx(g, input) {
   const env = new Map([[g.inputs.find(n => !g.init.has(n)), input]]);
   const get = n => env.get(n) ?? (g.init.has(n) ? asTensor(g.init.get(n)) : undefined);
-  for (const nd of g.nodes) {
-    const [a, b, c] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
+  const plan = fusionPlan(g);
+  for (let ni = 0; ni < g.nodes.length; ni++) {
+    const nd = g.nodes[ni];
+    const [a, b, c, d] = nd.inputs.map(n => (n ? get(n) : null)), at = nd.attrs;
     let y;
     switch (nd.op) {
       case 'Conv': {
-        y = conv(a, b, c, at);
+        const fuse = plan[ni];
+        if (fuse) {
+          y = conv(a, b, c, at, fuse.act, fuse.alpha);
+          env.set(fuse.out, y);
+          ni++;
+          continue;
+        }
         // A Relu folded into the Conv before it (watchprofile.mjs fold).
-        if (at._relu) { const Y = y.data; for (let i = 0; i < Y.length; i++) if (Y[i] < 0) Y[i] = 0; }
+        y = conv(a, b, c, at, at._relu ? 1 : 0, 0);
         break;
       }
       case 'Relu': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] > 0 ? A[i] : 0; break; }
+      case 'LeakyRelu': { const al = at.alpha ?? 0.01; y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = A[i] >= 0 ? A[i] : al * A[i]; break; }
       case 'Sigmoid': { y = T(a.shape); const A = a.data, Y = y.data; for (let i = 0; i < A.length; i++) Y[i] = 1 / (1 + Math.exp(-A[i])); break; }
       // Add, Sub, Mul and Div of two tensors the same size, or of a tensor
       // and one number (the profile model's box decoding ends in these).
@@ -505,7 +967,14 @@ export function runOnnx(g, input) {
       case 'Mul': y = binary(a, b, (p, q) => p * q); break;
       case 'Div': y = binary(a, b, (p, q) => p / q); break;
       case 'MaxPool': y = maxPool(a, at); break;
-      case 'Resize': y = resize(a, Array.from(c.data), at); break;
+      case 'Resize': y = resize(a, c?.data?.length ? Array.from(c.data) : null, d?.data?.length ? Array.from(d.data) : null, at); break;
+      case 'Split': {
+        const ax = at.axis ?? 0, norm = ax < 0 ? ax + a.shape.length : ax;
+        const sizes = at.split?.length ? at.split : Array(nd.outputs.length).fill(a.shape[norm] / nd.outputs.length);
+        const outs = split(a, norm, sizes);
+        nd.outputs.forEach((name, k) => env.set(name, outs[k]));
+        continue;
+      }
       case 'Transpose': y = transpose(a, at.perm); break;
       // PRelu, Flatten and Gemm are the expression model's (watchfaces.mjs:
       // MobileFaceNet, a per-channel PRelu after most Convs and one Gemm at
@@ -733,7 +1202,7 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
  * decode the picture again. Returns the summary { counts, closest, widest,
  * lines } or, with no detector to be had, { error, lines }.
  */
-export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, profile = null, expressions = false, exprModel = null }) {
+export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = process.env, detector = null, profile = null, people = null, expressions = false, exprModel = null, liquid = false }) {
   const t0 = Date.now();
   let g = detector;
   if (!g) {
@@ -754,6 +1223,14 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // the config) the read goes on with YuNet alone and says so.
   let prof = null, profError = null;
   if (profileWeights().on) { try { prof = profile ?? await loadProfile({ env }); } catch (e) { profError = e.message; } }
+  // The body detector (watchpeople.mjs, R-160), for people seen from behind
+  // or turned away where no face is found. Not run on liquid footage (real
+  // liquid light shows mistake glowing round forms for bodies; design.json
+  // records why). Offline or turned off means one line saying why, never a
+  // lost watch.
+  let ppl = null, pplError = null;
+  const pplSkip = liquid ? 'liquid footage: the body detector is not run on liquid light shows, where it mistakes glowing round forms for bodies' : null;
+  if (!liquid && peopleWeights().on) { try { ppl = people ?? await loadPeople({ env }); } catch (e) { pplError = e.message; } }
   const shotAt = t => list.findIndex(s => t >= s.start - 1e-6 && t < s.start + s.length);
   let k = 0;
   const perShot = [];
@@ -775,12 +1252,50 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   const all = [...new Set(frames.filter(Boolean))];
   const tp = Date.now(), profRuns = prof ? profilePass(prof, all) : 0, profSec = (Date.now() - tp) / 1000;
   const unconfirmed = prof ? confirmProfiles(all, { share: scaleWeights().faceShare }) : 0;
+  // Run the body detector only on frames where no face was found (a face is a
+  // person already), so a talking-head clip pays no extra inference time.
+  const tb = Date.now();
+  let pplRuns = 0;
+  if (ppl) {
+    for (const f of all) {
+      if (f.faces?.length) continue;
+      if (f.people === undefined) { f.people = detectPeople(ppl, f.px, f.W, f.H); pplRuns++; }
+    }
+  }
+  const pplSec = (Date.now() - tb) / 1000;
+  const pplSum = ppl
+    ? { ...peopleRead(list, perShot), runs: pplRuns, seconds: pplSec }
+    : pplSkip
+      ? { skipped: pplSkip }
+      : { error: pplError ?? 'turned off (weights.people.on)' };
   for (let s = 0; s < list.length; s++) {
     const ff_ = perShot[s];
     if (!ff_.length) { Object.assign(list[s], { scale: null, coarse: null, face: null, faces: 0, scaleTimes: null, scaleChange: null }); continue; }
     const found = ff_.map(f => f.faces);
     const r = shotScaleFrom(found, ff_[0].H, ff_[0].shownW);
-    Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, scaleTimes: r.times, scaleChange: r.change, faceIn: found.filter(x => x.length).length / found.length });
+    // By shot number: a shot with no decoded frame has no row, so an index would slip.
+    const ps = ppl ? pplSum.perShot.find(p => p.n === list[s].n) ?? null : null;
+    if (r.name === 'no face' && ps?.body != null) {
+      // On a scope frame, against the 16:9 frame it was cut from, as a face is (R-188).
+      const { H, shownW } = ff_[0], bs = bodyScaleOf((ps.body * H) / screenHeight(shownW, H), ps.bodyAspect);
+      Object.assign(list[s], {
+        scale: `${bs.name}, from a body, no face showing`,
+        coarse: bs.coarse,
+        scaleFrom: 'body',
+        scaleTimes: { close: 0, medium: 0, wide: 0, unknown: 0, [bs.coarse]: 1 },
+        scaleChange: null,
+        face: null,
+        faces: 0,
+        faceIn: found.filter(x => x.length).length / found.length,
+        body: ps.body,
+        bodyAspect: ps.bodyAspect,
+        peopleCount: ps.peopleCount,
+        seenFromBehind: ps.seenFromBehind,
+      });
+    } else {
+      Object.assign(list[s], { scale: r.name, coarse: r.coarse, face: r.face, faces: r.faces, scaleTimes: r.times, scaleChange: r.change, faceIn: found.filter(x => x.length).length / found.length });
+      if (ps) Object.assign(list[s], { body: ps.body, bodyAspect: ps.bodyAspect, peopleCount: ps.peopleCount, seenFromBehind: ps.seenFromBehind });
+    }
   }
   const openFaces = of.map(f => f.faces);
   // How sure each is, for design.json (R-81).
@@ -789,9 +1304,19 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // on a line would read as sure.
   for (const [s, x] of list.entries()) if (x.scale) {
     const { H, shownW } = perShot[s][0];
-    Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: scaleMargin({ ...x, face: x.face && (x.face * H) / screenHeight(shownW, H) }) });
+    Object.assign(x, { faceScore: faceScore(perShot[s].map(f => f.faces)), scaleMargin: x.scaleFrom === 'body' ? null : scaleMargin({ ...x, face: x.face && (x.face * H) / screenHeight(shownW, H) }) });
   }
   const opening = openingFrom(openFaces, of[0]?.H ?? INPUT_H);
+  if (ppl && of.length) {
+    const openBodyHits = of.filter(f => !f.faces?.length && f.people?.length);
+    const openBar = peopleWeights().personShare;
+    const openNeed = openBar <= 0 ? 0 : Math.max(of.length >= 2 ? 2 : 1, Math.ceil(of.length * openBar));
+    if (openBodyHits.length > 0 && openBodyHits.length >= openNeed) {
+      opening.hasPerson = true;
+      opening.personCount = Math.max(...of.map(f => Math.max(f.faces?.length ?? 0, f.people?.length ?? 0)));
+      opening.maxBodyHeight = Math.max(...openBodyHits.flatMap(f => f.people.map(p => p.h / f.H)));
+    }
+  }
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
   if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (q.h > p.h ? q : p)).kps)?.toward).length / of.length;
@@ -808,7 +1333,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
     const b = f.faces.reduce((p, q) => (q.h > p.h ? q : p));
     return { x: b.x / f.W, y: b.y / f.H, w: b.w / f.W, h: b.h / f.H, t: from + f.t };
   });
-  return { ...sum, faces, boxes, lines: [...sum.lines, ...faceLines(faces)], seconds: (Date.now() - t0) / 1000 };
+  return { ...sum, faces, people: pplSum, boxes, lines: [...sum.lines, ...faceLines(faces), ...peopleLines(pplSum)], seconds: (Date.now() - t0) / 1000 };
 }
 
 /**
@@ -875,13 +1400,22 @@ export function scaleSummary(list, opening = null, frame = null) {
     for (const c of Object.keys(sec)) sec[c] += (t[c] ?? 0) * s.length;
   }
   const withFace = graded.filter(s => s.face);
-  const closest = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
+  const fromBody = graded.filter(s => s.scaleFrom === 'body');
+  const closestFace = withFace.length ? withFace.reduce((a, b) => (b.face > a.face ? b : a)) : null;
+  const closestBody = !closestFace && fromBody.length ? fromBody.reduce((a, b) => ((b.body ?? 0) > (a.body ?? 0) ? b : a)) : null;
   const sized = sec.close + sec.medium + sec.wide, total = sized + sec.unknown;
   const timeShare = c => (sized > 0 ? sec[c] / sized : null);
-  const res = { counts, byName, closest: closest && { n: closest.n, start: closest.start, face: closest.face, scale: closest.scale },
+  const res = { counts, byName,
+    closest: closestFace
+      ? { n: closestFace.n, start: closestFace.start, face: closestFace.face, scale: closestFace.scale }
+      : closestBody
+        ? { n: closestBody.n, start: closestBody.start, face: null, body: closestBody.body, scale: closestBody.scale, scaleFrom: 'body' }
+        : null,
     timeShare: { close: timeShare('close'), medium: timeShare('medium'), wide: timeShare('wide') }, unknownShare: total > 0 ? sec.unknown / total : null,
     changes: graded.filter(s => s.scaleChange).map(s => ({ n: s.n, start: s.start, ...s.scaleChange })),
-    noFace: byName['no face'] ?? 0, graded: graded.length,
+    noFace: byName['no face'] ?? 0,
+    ...(fromBody.length ? { fromBody: fromBody.length } : {}),
+    graded: graded.length,
     // Of the shots with no size, those where the detector did find a face,
     // in fewer than half the frames looked at (scaleWeights().faceShare):
     // "no face found" was said of them too, beside a face line that counted
@@ -895,6 +1429,10 @@ export function scaleSummary(list, opening = null, frame = null) {
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const pct = v => `${Math.round(v * 100)}%`;
+const scalePhrase = scale => {
+  const s = scale.replace(/^(full|long)(?=$|,)/, '$1 shot');
+  return `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;
+};
 
 /** The summary's line for the scale read. */
 export function scaleLines(r) {
@@ -909,8 +1447,13 @@ export function scaleLines(r) {
     + (some > 0 ? `; ${some} ${S(some, 'shot has', 'shots have')} a face in under half of ${S(some, 'its', 'their')} frames, too seldom to size the shot by` : '');
   const ch = r.changes ?? [], moves = ch.length ? `; ${ch.slice(0, 3).map(c => `shot ${c.n} goes from ${c.from} to ${c.to}`).join(', ')}${ch.length > 3 ? ` and ${ch.length - 3} more change size` : ''}` : '';
   const wide = r.frame ? `; the frame is ${r.frame.toFixed(2)}:1, so faces are sized as it plays, letterboxed on a 16:9 screen` : '';
-  const closest = r.closest ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, a ${r.closest.scale} (face ${pct(r.closest.face)} of the frame's height)` : '';
-  return [`- shot scale (from faces): ${n === 1 ? 'one shot, ' : ''}${bits || 'no shot sized'}${time}${closest}${moves}${none}${wide}`];
+  const closest = r.closest
+    ? (r.closest.scaleFrom === 'body'
+      ? `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (body ${pct(r.closest.body)} of the frame's height)`
+      : `; closest shot ${r.closest.n} at ${stamp(r.closest.start)}, ${scalePhrase(r.closest.scale)} (face ${pct(r.closest.face)} of the frame's height)`)
+    : '';
+  const how = r.fromBody ? `from faces; ${r.fromBody} from a body, no face showing` : 'from faces';
+  return [`- shot scale (${how}): ${n === 1 ? 'one shot, ' : ''}${bits || 'no shot sized'}${time}${closest}${moves}${none}${wide}`];
 }
 
 /** For design.json. */

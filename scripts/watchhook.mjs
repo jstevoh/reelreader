@@ -102,7 +102,10 @@ export function hookRead({ rows = [], from = 0, cutTimes = [], opening = null, a
   if (opening && opening.frames !== 0) {
     const h = opening.maxFaceHeight ?? 0;
     const s = opening.hasFace ? r2(0.5 + 0.5 * clamp01(h / o.faceFull)) : 0;
-    c.face = { score: s, why: opening.hasFace ? `a face ${Math.round(h * 100)}% of the frame tall${opening.faceCount > 1 ? `, ${opening.faceCount} at once` : ''}` : 'no face in the first three seconds' };
+    // Bodies do not change the face-calibrated hook score (watchpeople.mjs, R-160);
+    // only the wording notes a person seen from behind or turned away.
+    const behind = !opening.hasFace && opening.hasPerson ? ' (a person seen from behind or turned away)' : '';
+    c.face = { score: s, why: opening.hasFace ? `a face ${Math.round(h * 100)}% of the frame tall${opening.faceCount > 1 ? `, ${opening.faceCount} at once` : ''}` : `no face in the first three seconds${behind}` };
   } else c.face = { score: null, why: 'not read (no face detector ran)' };
 
   const moving = open.filter(r => !r.title);

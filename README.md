@@ -234,6 +234,14 @@ offline, `REELREADER_PROFILE_MODEL`) looks for a face turned away, in profile; a
 only when its shot holds a person and a face is beside it a moment before or after, and the faces
 line says how many were found turned away. `weights.profile.on: false` turns it off.
 
+**People with no face showing.** On the frames where no face is found, a small body detector
+(NanoDet, Apache 2.0, 3.8 MB, from the OpenCV model zoo, fetched and checked the same way;
+offline, `REELREADER_PEOPLE_MODEL`) looks for people seen from behind or turned away. The `people`
+line gives the share of the running time with a person in it and how many were seen without a
+face, and a shot sized by a body says so ("medium, from a body, no face showing"). It adds about
+a twentieth of a second for each such frame, counts crowds low, and does not run on liquid light, where it
+takes glowing round forms for bodies. `weights.people.on: false` turns it off.
+
 **Cuts by TransNet V2.** `--cuts transnet` has TransNet V2 (Souček and Lokoč 2020, MIT licence,
 code and weights) read the cuts and dissolves instead of reelreader's own rules. It sees every
 frame, so it finds the cuts the rules miss (into a fast shot, to black) and most dissolves, and

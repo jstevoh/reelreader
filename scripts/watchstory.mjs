@@ -306,7 +306,8 @@ export function storyEvidence({ storySheets = [], shots, camera = null, pace = n
       // A still stretch broken by a jump (R-115) goes in the camera column: the user's
       // freeze-then-lurch shot read "static" here, the spike only in the timeline.
       const lurch = s.lurch ? `still ${stamp(s.lurch.from)}–${stamp(s.lurch.to)}, then a sudden jump at ${stamp(s.lurch.at)} (motion ${s.lurch.still.toFixed(1)} to ${s.lurch.jump.toFixed(1)})` : null;
-      return { n: s.n, start: r2(s.start), end: r2(s.end), length: r2(s.length), after: s.startsWith, scale: s.scaleChange ? `${s.scaleChange.from} to ${s.scaleChange.to}` : s.scale ?? null, move: lurch ? (move ? `${move}; ${lurch}` : lurch) : move, lurchAt: s.lurch ? r2(s.lurch.at) : null };
+      return { n: s.n, start: r2(s.start), end: r2(s.end), length: r2(s.length), after: s.startsWith, scale: s.scaleChange ? `${s.scaleChange.from} to ${s.scaleChange.to}` : s.scale ?? null, move: lurch ? (move ? `${move}; ${lurch}` : lurch) : move, lurchAt: s.lurch ? r2(s.lurch.at) : null,
+        moveSure: c?.source ? c.source !== 'unsure' && c.trust >= 0.6 : null };
     }),
     sections: (pace?.sections ?? []).map(s => ({ from: r2(s.from), to: r2(s.to), pace: s.pace, shots: s.shots })),
     // The look's own chapters, drifts and slow cycles (R-275): where a film with no cuts and no words turns.
@@ -326,12 +327,14 @@ export function storyEvidence({ storySheets = [], shots, camera = null, pace = n
  * The measures in the brief that a known gap still covers, so its reader looks
  * before it quotes them (PLAN R-71: a critique was handed "tilt up and push in"
  * for a character walking into a still lens, as a fact). `on` says whether this
- * clip's evidence has any of it; `why` is what goes wrong. Take an entry out
- * when its gap is closed: camera moves are PLAN R-48 and R-174; a shot with no
- * size is what the face detector cannot know, and stays.
+ * clip's evidence has any of it; `why` is what goes wrong. The camera read now
+ * says what moved and how far to trust it (R-48, R-174), so a move is doubted
+ * only where that read does itself (`moveSure`: a source, trusted at 0.6 or
+ * more) or was not asked; a shot with no size is what the face detector cannot
+ * know, and stays.
  */
 export const CHECK_ON_SHEET = Object.freeze([
-  { id: 'camera', on: ev => ev.shots.some(s => s.move && s.move !== 'static' && s.move !== 'not read'), why: 'camera moves: a large subject that moves through a still frame can read as a pan, tilt or push, and as handheld. The camera moved only if the background did' },
+  { id: 'camera', on: ev => ev.shots.some(s => s.move && s.move !== 'static' && s.move !== 'not read' && s.moveSure !== true), why: 'camera moves: a large subject that moves through a still frame can read as a pan, tilt or push, and as handheld. The camera moved only if the background did' },
   { id: 'scale', on: ev => ev.shots.some(s => s.scale === 'no face'), why: 'scale: "no face" is not a size. The face detector misses drawn faces, faces turned away and a face the frame cuts: give those shots their size by eye' },
 ]);
 
@@ -366,7 +369,7 @@ export function storyBrief(ev) {
     ...(ev.best ? [`- best moment ${stamp(ev.best.from)} to ${stamp(ev.best.to)}, its frame at ${stamp(ev.best.at)}`] : []),
     '',
     ...(checks.length ? ['Check on the sheet before you say either as fact:'.replace('either', checks.length > 1 ? 'either' : 'it'), ...checks.map(c => `- ${c.why}.`), ''] : []),
-    `| shot | in | out | length | after | scale (from faces${has('scale') ? '; check on the sheet' : ''}) | camera${has('camera') ? ' (check on the sheet)' : ''} |`,
+    `| shot | in | out | length | after | scale (from faces${ev.shots.some(s => /from a body/.test(s.scale ?? '')) ? ' or body' : ''}${has('scale') ? '; check on the sheet' : ''}) | camera${has('camera') ? ' (check on the sheet)' : ''} |`,
     '|---|---|---|---|---|---|---|',
     ...ev.shots.map(s => `| ${s.n} | ${stamp(s.start)} | ${stamp(s.end)} | ${s.length.toFixed(1)} s | ${s.after} | ${s.scale ?? ''} | ${s.move ?? ''} |`),
     '',

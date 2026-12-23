@@ -142,6 +142,26 @@ enough.
 | `audio.fillGapSec` | 0.2 | Gaps between voiced frames up to this long are filled. |
 | `audio.minSpeechSec` | 0.25 | The first voiced run at least this long is where speech starts (`firstSpeechSec`). |
 | `audio.holdSec` | 1.5 | The window over which each speech-band bin's floor (its minimum) is taken; the band's level above that floor is tested for the syllable swing as well as the band's own level, so a voice under a held score is heard. |
+| `audio.combLoHz`, `audio.combHiHz` | 80, 300 | Fundamental pitch range searched for a voice's moving harmonic comb (24 steps an octave). |
+| `audio.combBandLoHz`, `audio.combBandHiHz` | 280, 3050 | Frequency range over which the harmonic comb's peaks and midpoints are scored. |
+| `audio.combQuantile` | 0.4 | Quantile of harmonic peaks compared against the median midpoint peak; below 0.5 so any subharmonic (`note / k`, `k >= 2`) collapses to the trough. |
+| `audio.combMinDb` | 8 | Least 90th-percentile comb contrast (dB above the trough) in a 1 s window for the comb path to fire. |
+| `audio.combFrameMinDb` | 5 | Least comb contrast on a single frame inside a passing window (keeps inter-phrase pauses out). |
+| `audio.bandCombMinDb` | 5 | Least 90th-percentile comb contrast (dB) on the whole-band path: keeps higher-pitched melodies out without refusing noisy-mix voices the whole-band path already hears. |
+| `audio.bandFallbackMin`, `audio.bandFallbackFlat` | 0.7, 0.14 | On the whole-band path, a window without measurable formant movement still passes when its median speech-band share and flatness exceed these (dominant broadband speech-band energy). |
+| `audio.bandPerLoSec`, `audio.bandPerMaxSec`, `audio.bandPerWinSec` | 0.2, 1.0, 3.0 | Autocorrelation lag range and window for the repetition test on the whole-band path, kept separate from the comb path's longer span so a slow repeating loop under a clear voice does not refuse it. |
+| `audio.combModMinDepth` | 4.5 | Least swing (dB) of the comb contrast over a 1 s window. |
+| `audio.combModMinRatio` | 0.38 | Least share of the comb swing's spectrum at syllable rates (`syllableLoHz` to `syllableHiHz`). |
+| `audio.formantCohMin` | 0.4 | Least mean pairwise correlation of the three formant-region residual envelopes (300–800, 800–2000, 2000–3050 Hz) over 1 s. |
+| `audio.fmtIndMinDb` | 2.8 | Least RMS residual spread (dB) of the mean-centered 6-band harmonic-peak residual envelope across voiced frames in a 1 s window after linearly regressing out log-pitch (formants moving independently of pitch). |
+| `audio.fmtVelMinDb`, `audio.fmtVelMinPairs` | 2.8, 4 | When a window has at least `fmtVelMinPairs` voiced frame pairs 96 ms apart whose pitch stayed within 1.5 semitones, their median spectral-shape step (dB) must exceed `fmtVelMinDb` (stops legato instruments whose note jumps inflate the window spread). |
+| `audio.pitchStayMax` | 0.88 | Most share of consecutive voiced pairs whose pitch moves under 0.12 semitones (discrete-note plateaus sit higher than gliding speech). |
+| `audio.pitchDwellMax` | 0.72 | Most share of voiced frames in a single 1-semitone bin (stops repeating single-note synths and pads). |
+| `audio.perMaxSec`, `audio.perWinSec` | 1.6, 3.5 | Longest autocorrelation lag and window for the repetition test (catches repeating bars and arpeggio loops past 1 s; shortest lag is `1 / syllableHiHz`). |
+| `audio.combFloor` | 0.0001 | Floor added to the 1024-point FFT power before taking dB, keeping quiet recordings above the floor without letting silence spike. |
+| `audio.repeatMinLagSec`, `audio.repeatSearchSec` | 1.0, 16 | Minimum spacing between a passing 1 s window and each repeating copy (and between copies), and search radius either side (seconds) for catching repeating bars and multi-bar phrases longer than `bandPerMaxSec`. |
+| `audio.repeatCorrMin`, `audio.repeatSpecMin` | 0.9, 0.76 | Least speech-band level correlation and 12-subband log-spectrum correlation between a passing 1 s window and each repeating copy (rules out accidental cadence matches with different vowels or notes). |
+| `audio.repeatMinCount` | 2 | Distinct non-overlapping repeating copies required before refusing a passing 1 s window as a repeating loop. |
 | `audio.voiceShareMin` | 0.02 | Under this share of voiced frames the summary says "no voice heard". |
 | `audio.clippedShareMin` | 0.001 | From this share of clipped samples the summary names the clipping. |
 | `audio.shockDb` | 10 | A second louder than the second before it by this many dB or more, wherever the pair falls, is a shock (`audioShockRatePm`, rises only). |
@@ -184,6 +204,21 @@ the track is taken and stay in the code.
 | `camera.residMax` | 0.6 | A tracked point whose block match left more than this residual is not used. |
 | `camera.readMin` | 0.5 | A shot is "not read" when under this share of its pairs gave a fit. |
 | `camera.squeezeMin`, `camera.squeezeOff`, `camera.squeezeShare` | 0.2, 0.6, 0.6 | A squeeze (a picture shrunk into a box or grown out of one, an editor's move, not the camera's): pairs growing or shrinking `squeezeMin` a second or more about a point `squeezeOff` of the way from the centre to the edge, fitted on `squeezeShare` of their blocks, barely turning; two in a row about the same place, or one at twice the growth and four fifths fitted. |
+| `camera.borderRing` | 2 | Blocks inward from the outer valid ring counted as border on wide sides (narrow sides use 1). |
+| `camera.fitTolPct`, `camera.fitTolFloor` | 0.35, 0.8 | Residual allowance as a share of predicted speed and floor (% of width/s) for an inlier block. |
+| `camera.stillSpeedMax`, `camera.stillPredMin` | 0.4, 1.0 | Speed (% of width/s) below which a block is still, and minimum predicted speed before a still border block argues against the fit. |
+| `camera.bgStillMin`, `camera.bgAgreeMin` | 0.45, 0.40 | Share of predicted-moving border blocks sitting still that marks subject motion, and minimum agreeing share on border blocks. |
+| `camera.subjectPairShare`, `camera.inlierCompMin` | 0.40, 0.70 | Share of moving pairs failing background support to call subject motion, and connected-component share of moving inliers when the border moves otherwise. |
+| `camera.flatGradMax`, `camera.flatGroundMin` | 0, 0.70 | Floor gradient grey levels for flat synthetic ground (raised from the pair's still-part codec noise), and share of flat pixels for synthetic cards/feeds. |
+| `camera.exactDiffMax`, `camera.exactStillFrac` | 2, 0.97 | Floor pixel difference grey levels for unchanged / exact-still pixels (raised from still-part codec noise), and unchanged share for a pause of exact stillness. |
+| `camera.codecDiffCap`, `camera.quietRowFrac`, `camera.quietRowZero` | 6, 0.90, 0.65 | Upper bound on measured still-part codec noise floor, quiet-pixel share, and strictly unchanged share for a row to count in noise estimation. |
+| `camera.localPauseStillFrac`, `camera.localPauseBoxMax` | 0.70, 0.35 | Unchanged share and maximum changing-patch bounding-box area share for a pause while a small video plays inside a feed. |
+| `camera.scrollAxisRatio`, `camera.scrollRigidMin`, `camera.scrollPairShare` | 0.15, 0.75, 0.60 | Off-axis ratio, rigid block share, and moving-pair share for a strictly vertical or horizontal scrolling screen. |
+| `camera.scrollProfileInlier`, `camera.scrollProfileErrMax` | 0.70, 0.30 | Share of moving interior pixels matching a whole-row/column scroll shift, and maximum shifted-to-zero-shift error ratio. |
+| `camera.barDiffMax`, `camera.barRowSpan`, `camera.barMinShare`, `camera.barMaxShare`, `camera.barEdgeMin`, `camera.barBleedFrac` | 1.5, 0.80, 0.04, 0.35, 0.02, 0.015 | Fixed header/footer/side bar limits: floor mean diff, still span across a line, thickness range, minimum sharp edge share, and seam padding so bar borders are not HUD widgets. |
+| `camera.wipeChangeMin`, `camera.wipeChangeMax`, `camera.wipeStillFrac`, `camera.wipeMoveFrac`, `camera.wipeSideMin` | 0.02, 0.60, 0.90, 0.50, 0.12 | Wipe front limits: frame change range, still-side textured share, moving-side line threshold, and minimum still-side share. |
+| `camera.gfxTextEdgeMin`, `camera.gfxPairShare` | 0.08, 0.35 | Sharp edge share inside changing pixels for growing text on a card, and moving-pair share for graphics moving. |
+| `camera.hudMinBoxes`, `camera.hudMaxBoxShare`, `camera.hudEdgeMin`, `camera.hudStillFrac`, `camera.hudMoveMin`, `camera.hudTrust` | 2, 0.12, 0.08, 0.85, 0.45, 0.40 | Game HUD limits: distinct small sharp still regions (excluding captions/marks), max box area, edge share, still-pair share, textured moving share, and lowered trust for unsure views. |
 
 ### `card`: the report card (`watchcard.mjs`)
 
@@ -234,6 +269,10 @@ raised change that is a mix of its two ends.
 | `cuts.hard.colourMin`, `cuts.hard.colourOver`, `cuts.hard.colourPlus` | 0.25, 3, 0.05 | A colour cut: histogram change over `colourMin` and over `colourOver ×` the neighbours' median `+ colourPlus`. |
 | `cuts.hard.motionMin`, `cuts.hard.motionOver`, `cuts.hard.motionPlus` | 8, 4, 1 | A picture cut: motion over `motionMin` % and over `motionOver ×` the neighbours' median `+ motionPlus`. |
 | `cuts.hard.motionFloor` | 2 | Either kind needs at least this much motion (%). |
+| `cuts.hard.fastOver`, `cuts.hard.fastThumbMin`, `cuts.hard.fastThumbOver` | 2, 6, 1.6 | Into or out of a fast shot: motion over `fastOver ×` the fast side's median, thumbnail step over `fastThumbMin` % and over `fastThumbOver ×` the fast side's median, and unlike every picture on the calm side. |
+| `cuts.hard.blackLum`, `cuts.hard.blackTitleLum`, `cuts.hard.blackTitleDark`, `cuts.hard.blackJump`, `cuts.hard.blackOver`, `cuts.hard.blackPlus` | 0.03, 0.08, 0.85, 0.025, 3, 0.01 | A cut to or from black: one side dark (`lum <= blackLum`, or a dark title card with `dark >= blackTitleDark` and `lum <= blackTitleLum`), the other not, and the brightness jump over `blackJump` and over `blackOver ×` the neighbours' median `+ blackPlus` (so a fade to black is not a hard cut). |
+| `cuts.hard.rampShare` | 0.35 | Inside a smooth multi-sample linear colour ramp (a dissolve), neighbours carry at least this share of the step; suppresses hard-cut fires inside dissolves. |
+| `cuts.hard.flashReturn` | 0.25 | A cut whose picture returns within `sameSec` to within this share of the step from the sample before is a strobe or flash, not a cut. |
 | `cuts.hard.sameSec` | 0.33 | A cut closer than this (s) to the last is the same cut. |
 | `cuts.hard.blend` | 0.8 | A cut on the very next sample is the same cut (a two-sample blend) when the change across both is over this share of their sum. |
 | `cuts.dissolve.baseSec` | 3 | The window either side (s) for the baseline change. |
@@ -242,6 +281,10 @@ raised change that is a mix of its two ends.
 | `cuts.dissolve.gapMin`, `cuts.dissolve.gapOver` | 4, 2.5 | The run's ends must differ by over `gapMin` % and over `gapOver ×` what each take changes by itself. |
 | `cuts.dissolve.leftMax` | 0.1 | Most share the mix of the two ends leaves unexplained in the frames between. |
 | `cuts.dissolve.revisitSec`, `cuts.dissolve.revisitShare` | 3, 0.5 | Neither end may come back within `revisitSec` s nearer than `revisitShare ×` the gap (a light that dims and returns is not a dissolve). |
+| `cuts.dissolve.histOver`, `cuts.dissolve.histPlus`, `cuts.dissolve.histGapMin`, `cuts.dissolve.histLineMin` | 3, 0.01, 0.25, 0.45 | Moving-shot colour-histogram dissolve path: histogram change raised over `histOver ×` baseline `+ histPlus`, ends differing by over `histGapMin`, moving straight (`hGap / Σ hd > histLineMin`). |
+| `cuts.dissolve.corrMax`, `cuts.dissolve.gradCorrMin` | 0.75, 0.6 | Maximum active-picture correlation and spatial gradient correlation between the ends (skipping dark letterbox/pillarbox rows and columns) when neither is flat black/white; rejects exposure ramps, lamp dims and global tint shifts while allowing letterboxed or similarly framed dissolves whose edges change. |
+| `cuts.dissolve.projMinSec`, `cuts.dissolve.projMaxSec`, `cuts.dissolve.projEndSec` | 0.4, 2.0, 0.45 | Projection span finder (moving shots with missing or fragment runs): span lengths tried (s) and outside averaging window (s) on each side inside its take. |
+| `cuts.dissolve.projEndMax`, `cuts.dissolve.projSlopeMax`, `cuts.dissolve.projLeftMax`, `cuts.dissolve.projLinR2Min`, `cuts.dissolve.projHistStepOver` | 0.18, 0.4, 0.1, 0.9, 2.0 | Projection span finder gates: flat ends within `projEndMax` of 0 and 1, outside slope at most `projSlopeMax ×` inside slope, mean residual under `projLeftMax`, linear rise R² at least `projLinR2Min`, and median colour-histogram step inside at least `projHistStepOver ×` outside. |
 
 ### `deadStretches`: nothing new in the picture or the sound (`watchdead.mjs`)
 
@@ -315,6 +358,39 @@ length and rises (a config that breaks either is an error).
 | `faces.pitchFront`, `faces.pitch` | 0.49, 0.17 | Nose down from the eye line, as a share of the eye-to-mouth drop, for a frontal face, and the room either side. |
 | `faces.exprMinPx` | 32 | The smallest face (box height in pixels at 320 high) whose expression is read. |
 | `faces.exprMax` | 60 | At most this many faces go to the expression model, spread over the frames. |
+
+### `focus`: focus pulls and racks over time (`watchfocus.mjs`)
+
+The 8×6 block grid and the 9-pixel Crete box are how the measure is defined
+and stay in the code.
+
+| Key | Default | What it does |
+|---|---|---|
+| `focus.smoothSec` | 0.5 | Moving-average smoothing window (s) after a 3-sample median spike filter. |
+| `focus.reversal` | 0.025 | Minimum turn-back (re-blur ratio) to reverse a leg in the zig-zag rule. |
+| `focus.minRise` | 0.08 | Minimum change in whole-frame blur ratio for a focus pull event. |
+| `focus.minSec` | 0.5 | Minimum duration (s) of a focus pull or rack leg. |
+| `focus.minDirRise` | 0.04 | Minimum change in the smaller of the horizontal and vertical blur ratios. |
+| `focus.dirBalance` | 0.35 | Minimum ratio of the smaller directional change to the larger (rejects directional motion blur while allowing pulls on anisotropic detail such as text). |
+| `focus.minBlockTex` | 0.008 | Upper cap for the mean neighbour luminance difference (0 to 1) required for a block to count as textured. |
+| `focus.minTexFloor` | 0.002 | Lower floor for the noise-relative block texture bar on very clean dark or low-contrast frames. |
+| `focus.noiseTexMult` | 2 | Multiplier on the frame's median Immerkaer noise estimate for the block texture bar (clamped to `minTexFloor`–`minBlockTex`). |
+| `focus.blockMinRise` | 0.03 | Minimum change in both directions inside a block to vote for a whole-frame pull. |
+| `focus.minAgreeShare` | 0.6 | Minimum share of textured blocks agreeing in both directions for a whole-frame pull. |
+| `focus.contSec` | 0.3 | Spacing (s) between neighbouring samples checked for coarse luminance continuity all through a leg. |
+| `focus.minContCorr` | 0.8 | Minimum Pearson correlation of coarse 8×6 block luminances between samples `contSec` apart all through a leg. |
+| `focus.minCoarseStd` | 0.015 | Below this spatial std of coarse block luminances, there is no layout to correlate. |
+| `focus.minHalfRatio` | 0.3 | Minimum change in the half-size re-blur ratio as a fraction of the whole-frame blur change, in the same direction (rejects enlargement of sharp texture). |
+| `focus.maxZoomGain` | 0.06 | Maximum correlation gain from radially scaling the start frame's 8×6 coarse grid to match the end frame (rejects push-ins and pull-outs even without a camera track). |
+| `focus.minZoomCorr` | 0.85 | Minimum scaled-grid correlation required before `maxZoomGain` rejects a leg as a zoom (avoids false hits on rearranging footage). |
+| `focus.maxLogZoom` | 0.2 | Maximum absolute cumulative log-scale (`|ln(zoom)|`) from the camera track over a leg (rejects push-ins even on soft footage). |
+| `focus.maxWrongGradLog` | 0.15 | Maximum log change in mean gradient strength allowed in the wrong optical direction (rejects darkening with clipping that mimics sharpening). |
+| `focus.minRackBlocks` | 4 | Minimum textured blocks in each trading group (softening and sharpening) for a rack. |
+| `focus.minRackShare` | 0.15 | Minimum share of textured blocks in each trading group for a rack. |
+| `focus.minRackActiveShare` | 0.55 | Minimum combined share of textured blocks softening or sharpening during a rack (rejects rearranging scenes where only a scattering of blocks drift). |
+| `focus.rackBlockRise` | 0.045 | Minimum change in both directions inside a block to join a rack's softening or sharpening group. |
+| `focus.rackMinSwing` | 0.08 | Minimum swing between the softening and sharpening groups' mean blur across a rack leg. |
+| `focus.minBlockPx` | 64 | Minimum unmasked pixels in a block for it to be used. |
 
 ### `footage`: black bars, title cards, still overlays (`watchfootage.mjs`)
 
@@ -428,6 +504,18 @@ page names a liquid technique. `--liquid` and `--general` override.
 | `pace.splitRatio` | 1.5 | Neighbouring sections whose average lengths differ by less than this ratio are joined. |
 | `pace.paceRatio` | 1.33 | A section is quick or slow when its average shot is this ratio off the clip's. |
 | `pace.curve.windowDiv`, `pace.curve.windowMinSec` | 10, 5 | The intensity curve's windows: a tenth of the span, 5 s at least. |
+
+### `people`: people (bodies) seen without a face (`watchpeople.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `people.on` | true | Runs the body detector on frames where no face was found (skipped in liquid mode, where liquid light shows trigger false bodies). `false` skips it. |
+| `people.minScore` | 0.55 | Person-class confidence bar (calibrated above every made liquid-like texture tested, max 0.481, while keeping the test profile image at 0.571). |
+| `people.nmsIou` | 0.45 | Non-maximum suppression overlap bar for person boxes. |
+| `people.personShare` | 0.5 | Share of a shot's frames that must hold a body to count bodies in that shot (and at least two frames where the shot has two or more). |
+| `people.from.extremeCloseUp`, `people.from.closeUp`, `people.from.mediumCloseUp`, `people.from.medium`, `people.from.full` | 0.96, 0.9, 0.7, 0.4, 0.2 | Body box height (a share of the frame's) where each shot size begins when no face is found. Under `full` is a long shot. |
+| `people.fullAspect` | 0.5 | Width-to-height ratio at or below which a body box is capped at `full` (standing bodies are about 0.3 to 0.45 wide for their height; the test profile image is 0.618, the test portrait is 0.770). |
+| `people.closeAspect` | 0.85 | Width-to-height ratio below which a body box is capped at `medium close-up` (head and shoulders alone are near 1 or wider; the test portrait pasted at face share 0.45 is 0.924). |
 
 ### `physics`: the rigid turn, the flow words, the gap steps, the technique guesses (`watchphysics.mjs`)
 
@@ -733,14 +821,18 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 
 | Key | Default | What it does |
 |---|---|---|
-| `text.edge`, `text.across`, `text.down`, `text.contrast` | 56, 4, 2, 100 | A cell is texty with `across` vertical and `down` horizontal edges (a grey step of `edge` over two pixels) and `contrast` from darkest to lightest. |
+| `text.edge`, `text.across`, `text.down`, `text.contrast` | 56, 4, 2, 100 | A cell is texty with `across` vertical and `down` horizontal edges (a step of `edge` over two pixels) and `contrast` from darkest to lightest. |
+| `text.chroma` | true | Also measure edge steps and contrast in the largest RGB channel difference alongside luminance (catches low-luma-contrast coloured text, R-173). |
 | `text.gap`, `text.run` | 2, 4 | Gaps up to `gap` cells are closed along a row; a run needs `run` cells. |
 | `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
 | `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
 | `text.coarse` | true | Look for lines again at half the size, for big letters: a line found there is kept where none was found, or where it holds the full-size lines it touches and is wider. |
+| `text.calm`, `text.calmEdge`, `text.calmContrast`, `text.calmRatio`, `text.calmRingBusy`, `text.outlineMaxH` | true, 30, 55, 3, 0.08, 0.26 | On non-busy frames, look again at the lower calm bars (and reach 2 for doubled 180-line sources) and for tall outlined/3D lines up to `outlineMaxH` tall; keep a box only when its median contrast is `calmRatio` times its calm surrounding ring's (`calmRingBusy` or fewer active ring cells). |
+| `text.minRowPairs`, `text.shortRowPairs`, `text.shortMaxW`, `text.shortPairBal`, `text.minStrokeInlier` | 8, 4, 24, 0.5, 0.65 | Opposite-edge pairs along a row (75th percentile) and share of the stronger polarity's stroke widths near the median width (drops bubble rings and fractal wisps); a crisp short word at most `shortMaxW` cells wide and 4 cells tall between `shortRowPairs` and `minRowPairs` passes when its weaker-to-stronger polarity pair count ratio reaches `shortPairBal`. |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
-| `text.sameCell`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column this alike: the same words grown or faded a little (R-173). |
+| `text.sameCell`, `text.sameInk`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column (`sameCell`) or trimmed to the ink's extent and resampled (`sameInk`, R-194) this alike: the same words grown or faded a little (R-173). |
 | `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples (or the run of pieces in its place, each following the last, does), and may be missed for `miss` and go on. |
+| `text.backdateSec`, `text.backdateCorr`, `text.backdateMin` | 4, 0.5, 0.06 | Search up to `backdateSec` earlier in a streaming ring buffer when a piece is confirmed; backdate each sample whose signed gradient correlates at `backdateCorr` with at least `backdateMin` relative edge energy (R-173). |
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
