@@ -53,6 +53,11 @@ panels says it "may be a game's view". New `source` and `trust` for each shot, `
 more of its length. `speechActiveShare` rises on most clips with talk, and `firstSpeechSec` can move
 earlier. New keys in `weights.audio`. An hour of sound takes about 17 s to read, from 2.
 
+**Titles read whole** (PLAN R-194, R-173, R-163): a growing or fading title is one piece with its full
+words, where it was split into many. Coloured text as bright as its ground, soft white on dark,
+outlined letters and big outlined clocks are found. A text reader that does not answer is reported
+("the reader did not answer") and tried again, where every title was dropped without a word.
+
 ## 0.7.0 (2026-12-22)
 
 Two pieces: an autorater that says why a clip lost, and a read of how the liquid moves.

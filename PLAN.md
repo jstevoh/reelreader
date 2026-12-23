@@ -401,7 +401,7 @@ misreads on liquid footage. In order within each group, groups in order.
   remote cameras on the launch tower (shots 1 to 12) are bolted down and shaken by the launch.
   reelreader calls 6 of 15 shots handheld. Shake that rises and falls with the picture's own
   loudness or motion, with no drift between shakes, is a mount, not a hand.
-- **R-163** a large burnt-in clock is not found as on-screen text. The omnibrains.org NASA
+- **R-163** (part shipped: made outlined clocks on 180 lines, one of them white only 85 over smoke, are found; the real tape is not tried again and its digits may still not be read, R-353) a large burnt-in clock is not found as on-screen text. The omnibrains.org NASA
   countdown sample (0.3.5, 2026-12-06, 320x180 tape) shows the count ("02 37" down to "00 08")
   in a corner, on one camera's shots (0:10–0:22, 0:42–0:55, 1:38–1:44, 2:35–2:39), yet the
   text read finds only the camera number "005", first at 2:43.5. Tried 2026-12-06, not shipped:
@@ -501,7 +501,7 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   scale and hook lines drop faces the detector did find: Big Buck Bunny's shot 2 (0:00.7–3.8, a
   close-up of the rabbit) has a face in `scale.faces.perShot`, yet the summary says "14 of the
   wide have no face found" and the hook "face 0". Sample by time (one a second), not by shot.
-- **R-173** (part shipped: big bold letters are looked for again at half the size (`text.coarse`) and a run of pieces in one place counts toward `minSeen` together, so a title growing on the screen reads up the whole time whatever scaler drew it: watchtexttest (j), five ffmpeg scalers, before 37% to 67% (58% on Linux's default, 50% on the Mac's, which failed main's Mac CI), after 67% on all five; the 12 UGC clips' text shares equal or a little higher (NewsClip 0.53 to 0.59, MusicVideo's RETTI title 0.18 to 0.20); the same words grown or faded a little are tracked by cell columns (`text.sameCell`), stacked lines are read together, a big line's crop keeps its letters' tops and bottoms, and Tesseract reads every language installed: LyricVideo_720P-1c89 up 15% to 68% (true about 85%), the cartoon's "Cycle Commission" box read 7 to 13 s (was dropped), the music video's "RETTI" found at 0.5 s (first text was at 6.25 s), Chinese read when the pack is there; made check (j), a growing title, share 0 to 0.58. Open: low-contrast large text (the cartoon's green "$100" on pale grey, contrast under 100), the news clip's 3D "Accurate Fast", the made caption clip's plain white line on a dark wall, a logo up from 0.4 s read from 2.8 s) on-screen text that moves, fades or is large is missed, and the hook scores text 0
+- **R-173** (part shipped, more in this PR: coloured text whose brightness matches its ground, soft white on a dark wall, hollow and 3D outlines, a fade-in dated from its first sight, and a reader that does not answer said as such. An animated trailer's titles went from 26 pieces to its 6 whole titles, and a live-action trailer the build never saw gained its main title. The real clips below are not tried again, R-353. Before that: big bold letters are looked for again at half the size (`text.coarse`) and a run of pieces in one place counts toward `minSeen` together, so a title growing on the screen reads up the whole time whatever scaler drew it: watchtexttest (j), five ffmpeg scalers, before 37% to 67% (58% on Linux's default, 50% on the Mac's, which failed main's Mac CI), after 67% on all five; the 12 UGC clips' text shares equal or a little higher (NewsClip 0.53 to 0.59, MusicVideo's RETTI title 0.18 to 0.20); the same words grown or faded a little are tracked by cell columns (`text.sameCell`), stacked lines are read together, a big line's crop keeps its letters' tops and bottoms, and Tesseract reads every language installed: LyricVideo_720P-1c89 up 15% to 68% (true about 85%), the cartoon's "Cycle Commission" box read 7 to 13 s (was dropped), the music video's "RETTI" found at 0.5 s (first text was at 6.25 s), Chinese read when the pack is there; made check (j), a growing title, share 0 to 0.58. Open: low-contrast large text (the cartoon's green "$100" on pale grey, contrast under 100), the news clip's 3D "Accurate Fast", the made caption clip's plain white line on a dark wall, a logo up from 0.4 s read from 2.8 s) on-screen text that moves, fades or is large is missed, and the hook scores text 0
   over it. Lyric cards fading in and out (LyricVideo_720P-1c89): read "up 15%", all within 0–3 s;
   cards are up about 85%. A cartoon's big "$100" and centred "Cycle Commission" box
   (Animation_720P-13b7, 0–3.7 s and 7–13 s) missed. 3D title words "Accurate Fast" at 0.4–2.0 s
@@ -1446,7 +1446,12 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
-- **R-194** a growing title is tracked as several pieces: it reads up the whole time (R-173) but as four to eight titles a quarter to a second each, because the half-size look's edge signature changes as it grows. One piece would want a signature that survives scaling (the ink's extent, not the box's cells).
+- ~~**R-194**~~ shipped (this PR): a growing title is one piece. Signatures are compared over the
+  ink's extent, and pieces on the same line at the same time are joined. Left open:
+  - **R-353** the real clips R-163 and R-173 were written from were not at hand; only made copies of
+    their cases pass.
+  - **R-354** a live-action trailer's title that grows and glows over smoke is found (it was missed)
+    but as three overlapping pieces, and a title card gained a stray "W".
 - **R-193** a second sample report on omnibrains.org, from a narrative film with dialogue,
   faces and people moving: Blender's "Tears of Steel" (CC-BY 3.0, credited on the page) with a
   whisper.cpp transcript and a critique (142 cited moments, every check passed). ~~shipped~~

@@ -687,14 +687,18 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 
 | Key | Default | What it does |
 |---|---|---|
-| `text.edge`, `text.across`, `text.down`, `text.contrast` | 56, 4, 2, 100 | A cell is texty with `across` vertical and `down` horizontal edges (a grey step of `edge` over two pixels) and `contrast` from darkest to lightest. |
+| `text.edge`, `text.across`, `text.down`, `text.contrast` | 56, 4, 2, 100 | A cell is texty with `across` vertical and `down` horizontal edges (a step of `edge` over two pixels) and `contrast` from darkest to lightest. |
+| `text.chroma` | true | Also measure edge steps and contrast in the largest RGB channel difference alongside luminance (catches low-luma-contrast coloured text, R-173). |
 | `text.gap`, `text.run` | 2, 4 | Gaps up to `gap` cells are closed along a row; a run needs `run` cells. |
 | `text.maxH`, `text.minH`, `text.minW`, `text.aspect`, `text.fill` | 0.2, 2, 8, 1.6, 0.4 | A line's box: under `maxH` of the frame, at least `minH` by `minW` cells, `aspect` times as wide as tall, and `fill` of its cells texty. |
 | `text.busy`, `text.hardEdge`, `text.hardContrast` | 0.25, 150, 180 | A frame with more than `busy` of its cells texty is read again with these harder bars. |
 | `text.coarse` | true | Look for lines again at half the size, for big letters: a line found there is kept where none was found, or where it holds the full-size lines it touches and is wider. |
+| `text.calm`, `text.calmEdge`, `text.calmContrast`, `text.calmRatio`, `text.calmRingBusy`, `text.outlineMaxH` | true, 30, 55, 3, 0.08, 0.26 | On non-busy frames, look again at the lower calm bars (and reach 2 for doubled 180-line sources) and for tall outlined/3D lines up to `outlineMaxH` tall; keep a box only when its median contrast is `calmRatio` times its calm surrounding ring's (`calmRingBusy` or fewer active ring cells). |
+| `text.minRowPairs`, `text.shortRowPairs`, `text.shortMaxW`, `text.shortPairBal`, `text.minStrokeInlier` | 8, 4, 24, 0.5, 0.65 | Opposite-edge pairs along a row (75th percentile) and share of the stronger polarity's stroke widths near the median width (drops bubble rings and fractal wisps); a crisp short word at most `shortMaxW` cells wide and 4 cells tall between `shortRowPairs` and `minRowPairs` passes when its weaker-to-stronger polarity pair count ratio reaches `shortPairBal`. |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
-| `text.sameCell`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column this alike: the same words grown or faded a little (R-173). |
+| `text.sameCell`, `text.sameInk`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column (`sameCell`) or trimmed to the ink's extent and resampled (`sameInk`, R-194) this alike: the same words grown or faded a little (R-173). |
 | `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples (or the run of pieces in its place, each following the last, does), and may be missed for `miss` and go on. |
+| `text.backdateSec`, `text.backdateCorr`, `text.backdateMin` | 4, 0.5, 0.06 | Search up to `backdateSec` earlier in a streaming ring buffer when a piece is confirmed; backdate each sample whose signed gradient correlates at `backdateCorr` with at least `backdateMin` relative edge energy (R-173). |
 | `text.minConf`, `text.minLine` | 20, 60 | A reader's word counts from `minConf`; a reading is words from a mean of `minLine`. |
 | `text.maxRead` | 40 | Pieces read at most (the longest first). |
 
