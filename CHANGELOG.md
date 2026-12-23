@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Faults of a liquid render** (PLAN R-320, `scripts/watchplate.mjs`): three more faults are named in
+the summary when they are there, and kept in `design.json` as `plate`: a **halo** (a ring of one
+width round nearly every form), a **seam** (a straight line that holds its place while the picture
+moves through it, or a mirror join) and a **shake** (the whole picture jittering, with its size and
+rate). Bubbles drawn as rings, letterbox bars, captions, a film's printed frame edge, a glide and a
+lamp's flicker are not faults and are not called one. New weights section `plate`.
+
 `reelreader taste` (PLAN R-301, docs/taste.md): a small model of one person's picks. It learns
 from their duels, guesses a new round before they see it, and names the pairs it would learn the
 most from. New module `scripts/watchtaste.mjs`, new weights section `taste`; `duel` takes

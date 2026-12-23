@@ -80,6 +80,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
+import { plateAcc, plateFrame, plateRead, plateOut, plateLines } from './watchplate.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
 import { clipAudio, ffmpegVersion, anyOf, threadArgs } from './watchffmpeg.mjs';
@@ -616,7 +617,7 @@ async function watch() {
   const aw = 320;
 
   // Pass 1: every sample, small, for the footage checks and the reads.
-  const rows = [], slit = [], design = [], thumbs = [], pacc = paletteAcc(), phys = physicsAcc(), move = movementAcc();
+  const rows = [], slit = [], design = [], thumbs = [], pacc = paletteAcc(), phys = physicsAcc(), move = movementAcc(), plate = plateAcc();
   // The spectrum costs an FFT a sample: take it on about 400 of them.
   phys.spectrumEvery = known ? Math.max(1, Math.ceil((known * rate) / 400)) : 1;
   // Autocrop black letterbox/pillarbox bars unless `--crop` or `--no-autocrop` is given.
@@ -656,6 +657,8 @@ async function watch() {
   const spread = [], spreadTail = qualityWeights().contrastTail;
   // Where the picture's detail sits, for the platform safe zones (R-135).
   const placeDetail = detailAcc();
+  // Cap seam accumulation to about 120 samples on long clips (no extra decode).
+  plate.every = Math.max(1, Math.floor(sampled.length / 120));
   for (let k = 0; k < sampled.length; k++) {
     const px = sampled[k], W = w, H = h;
     detailFrame(placeDetail, px, W, H);
@@ -726,6 +729,7 @@ async function watch() {
     }
     if (!isTitle[k]) design.push(designFrame(px, W, H, pacc, mask));
     physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
+    plateFrame(px, W, H, plate, k, { mask, skip: isTitle[k], totalSamples: sampled.length });
     movementFrame(px, W, H, move, { mask });
     const col = Buffer.alloc(H * 3);
     for (let y = 0; y < H; y++) px.copy(col, y * 3, (y * W + (W >> 1)) * 3, (y * W + (W >> 1)) * 3 + 3);
@@ -1030,6 +1034,9 @@ async function watch() {
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;
   const qual = qualityRead(qStills, { lum: rows.map(r => r.lum), skip: rows.map(r => !!(r.cut || r.fade || r.title)) });
+  // Plate fault reads (PLAN R-4: halo, hard seam, shaking plate), reusing
+  // stills, Pass 1's seam accumulator and phys.frames with no extra decode.
+  const plateRes = plateRead(plate, { stills: qStills, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((r, k) => !!(r.title || stillAt[k])), mask, W: w, H: h });
   phys.frames.length = 0;
   footage.cameraShare = ps.cameraShare;
   if (footage.reliable?.detail === false) {
@@ -1218,9 +1225,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, slow, camera, movement, repetition, ending, cadence, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, shots, scale: shotScale, text, hook, pace, slow, camera, movement, plate: plateRes, repetition, ending, cadence, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
@@ -1235,6 +1242,7 @@ async function watch() {
     ...(held ? [`- still: the picture holds one image from start to end (${held.seconds.toFixed(1)} s), a still picture, not a freeze`] : []),
     ...(frozen.length ? [`- freezes: the picture stands still ${frozen.map(z => `${stamp(z.from)} to ${stamp(z.to)} (${z.seconds.toFixed(1)} s)`).join(', ')}: a frozen picture, the fault an audience sees first`] : []),
     ...(ps.turn ? [`- turning: the whole picture turns ${ps.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} as one body, once every ${ps.turn.period.toFixed(1)} s (${Math.abs(ps.turn.degPerSec).toFixed(0)}° a second): a turned dish or a rolling camera, not motion of its own`] : []),
+    ...plateLines(plateRes, { camera }),
     ...(cutReader ? [cutReader.line] : []),
     ...shots.lines,
     ...(shotScale ? shotScale.lines : []),

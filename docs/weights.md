@@ -418,6 +418,33 @@ Word lists as in `design`.
 | `physics.techniques.darkP5`, `physics.techniques.darkColour` | 0.05, 45 | Colour on a dark ground (projected or UV): 5th luminance under the first, colourfulness over the second. |
 | `physics.techniques.montageCuts` | 6 | An edited montage: over this many cuts a minute. |
 
+### `plate`: halo, hard seam and shaking plate (`watchplate.mjs`)
+
+Three independent fault reads for liquid renders and video; each returns null when there are too few edges, samples or pairs to judge.
+
+| Key | Default | What it does |
+|---|---|---|
+| `plate.halo.minEdges` | 24 | Strong edges needed across the working stills before judging a halo (fewer gives null). |
+| `plate.halo.minStep`, `plate.halo.minStepShare` | 0.08, 0.32 | Minimum brightness step between the two plateaus and minimum share of local profile range so ring-drawn bubbles and cell walls are not mistaken for step overshoots. |
+| `plate.halo.minOvershoot`, `plate.halo.minRelOvershoot` | 0.025, 0.07 | Least absolute luminance overshoot and share of the edge step for one edge to carry a halo. |
+| `plate.halo.minShare` | 0.55 | Share of strong edges that must carry the same-sign, consistent-width overshoot. |
+| `plate.halo.maxWidthCv` | 0.55 | Most robust spread (IQR-based CV) of the overshoot widths across edges. |
+| `plate.halo.minHalfShare`, `plate.halo.minHalfRatio` | 0.3, 0.45 | Least overshoot share on the weaker half of any normal-angle split, and its ratio to the stronger half (rejects directional rim light). |
+| `plate.seam.minSamples` | 8 | Active samples needed before judging a seam (fewer gives null). |
+| `plate.seam.minStep`, `plate.seam.flankRatio` | 0.05, 2.5 | Per-sample RGB step across a pixel and how many times above its parallel neighbours 2–3 px away it must stand. |
+| `plate.seam.minPixelHold` | 0.35 | Share of lit samples a pixel must exceed the step bar to join a seam segment. |
+| `plate.seam.minLengthShare`, `plate.seam.minHoldShare` | 0.3, 0.45 | Shortest contiguous share of the line's length across the frame, and median hold share along that segment. |
+| `plate.seam.edge` | 0.04 | Share of the width and height next to each side of the frame where a line is taken for the picture's own border, not a seam. |
+| `plate.seam.minSideStd`, `plate.seam.minSideLit` | 0.015, 0.06 | Temporal luma spread and peak brightness required on both sides of the seam (rejects black borders and still overlays). |
+| `plate.seam.minLineRatio` | 2.0 | Mean step across the whole seam segment over its parallel neighbours. |
+| `plate.seam.mirrorCorr`, `plate.seam.mirrorMaxRatio`, `plate.seam.mirrorHoldShare` | 0.93, 0.35, 0.65 | Mirror-join correlation across the strip, max mirrored-over-unflipped error ratio, and share of sampled frames that must hold. |
+| `plate.shake.minPairs` | 12 | Textured consecutive sample pairs needed before judging shake (fewer gives null). |
+| `plate.shake.minHz` | 1.0 | Lowest shake frequency (Hz); slower sway falls below the shake band. |
+| `plate.shake.minSize` | 0.2 | Least high-pass RMS rigid displacement (% of width) to call a shake. |
+| `plate.shake.minRigidShare` | 0.55 | Least share of rapid quadrant motion explained by one rigid translation (rejects liquid boil and beat zoom). |
+| `plate.shake.maxNetRatio` | 0.45 | Most net travel over total oscillatory travel (rejects steady glides). |
+| `plate.shake.nyquistShare` | 0.35 | Share of the sample rate from which the shake line warns the rate is near Nyquist. |
+
 ### `platform`: the bars a platform's numbers are checked with (`watchplatform.mjs`)
 
 The platforms' own numbers (length limits, sizes, safe zones, loudness
