@@ -524,6 +524,9 @@ export function spectrumSlope(px, W, H, { hann = true, mask = null } = {}) {
 export const MIN_ROWS = 64;
 
 /** A running physics read: half-size luminance of every sample, and the spectra. */
+/** A place that moves under this (% of the width a second, about a quarter pixel) stood still over the second. */
+const STANDS = 0.2;
+
 export function physicsAcc() { return { frames: [], spectra: [], title: [] }; }
 
 /** Add one sample (RGB24, W×H). The spectrum is taken on at most 400 samples, spread evenly by the caller's index. */
@@ -591,7 +594,7 @@ function turnResid(A, B, th, cx, cy, m = null, sh = null) {
     t += Math.abs((A.d[p] * (1 - fx) * (1 - fy) + A.d[p + 1] * fx * (1 - fy) + A.d[p + w] * (1 - fx) * fy + A.d[p + w + 1] * fx * fy - ma) * ga - (B.d[y * w + x] - mb));
     n++;
   }
-  return n > (w * h) >> 2 ? t / n : Infinity;
+  return n > (m?.free ?? w * h) / 4 ? t / n : Infinity;
 }
 
 /** The angle in [lo, hi] by `step` whose turn best explains B, about (cx, cy). */
@@ -627,7 +630,7 @@ function bestAngle(A, B, cx, cy, lo, hi, step, m) {
  * nothing). The bar sits at 0.75, under the good take's least; a clip turns
  * when 60% of its pairs do (the turned take's 81%), 80% of them one way.
  */
-const TURN_D = Object.freeze({ ratio: 0.75, pairs: 0.6, sense: 0.8 });
+const TURN_D = Object.freeze({ ratio: 0.75, pairs: 0.6, sense: 0.8, minDeg: 30, minSec: 1, change: 1.3 });
 
 /**
  * The physics read's bars, adjustable through the config's `weights.physics`
@@ -648,7 +651,7 @@ export const physicsWeights = defineWeights('physics', {
   words: { own: [0.5, 2, 6, 15], div: [-0.02, 0.02], carried: [0.2, 0.5, 0.75], spectrum: [-2.8, -1.8], turnover: [0.5, 2, 6] },
   curlMin: 0.01, turnPeriodMax: 120, driftMin: 0.3,
   steps: { carried: 0.15, spectrum: 0.4, wholeShare: 0.2, curl: 0.05 },
-  ratioStep: 1.5,
+  ratioStep: 1.5, ownFloor: 0.25,
   techniques: { turnWhole: 0.5, turnPeriod: 90, panWhole: 0.5, panSpeed: 2, spread: 0.03, gravity: 0.5, viscousOwn: 1.5, viscousLife: 8, fastOwn: 12, filamentEl: 0.35, filamentCoh: 0.5, cellsEl: 0.75, cellsForms: 8, mirror: 0.85, softEdge: 2.5, sharpEdge: 0.5, sharpSlope: -2.2, darkP5: 0.05, darkColour: 45, montageCuts: 6 },
 }, 'the physics read: the rigid turn, the flow words, the gap steps, the technique guesses (watchphysics.mjs)', (v, where) => {
   for (const [k, list] of Object.entries(v.words)) {
@@ -665,29 +668,266 @@ const cutsOf = (edges, words) => words.map((w, i) => [i < edges.length ? edges[i
  * pixels), share (of the pairs that turned), ratio (their median residual
  * against no move or the best shift) }.
  */
-export function findTurn(F, { rate, title = [], shotOf, mask2 = null }) {
-  const { ratio: TURN_RATIO, pairs: TURN_PAIRS, sense: TURN_SENSE } = physicsWeights().turn;
+export function findTurn(F, opts) {
+  const R = turnReader(F, opts);
+  return R ? steadyTurn(R, R.anchors(24).map(k => R.pair(k))) : null;
+}
+
+/**
+ * The turn as it goes (PLAN R-22): `{ turn, turns, round, ground }`, `turn` findTurn's one
+ * steady turn or null, `turns` its parts in order, or null with no turn at
+ * all, `round` what stands still about it (turnRound), and `ground` the pixels
+ * left out as a standing ground, where that is what found it.
+ *
+ * Why. One rate over the clip is one answer to a question that often has
+ * three: a dish spun by hand speeds up, stops, and is turned back; an edit
+ * joins two turned takes. Each of those read as the middle rate or, once a
+ * third of the pairs were out of the turn, as no turn, and then the blocks
+ * of the flow read were matched on a picture nothing had turned back, which
+ * reads a rigid turn as churning liquid. The good take turned by the rotate
+ * filter: there and back, own flow 10.9% of the width a second for the
+ * unturned take's 1.4, now 2.0; stopping halfway, 5.7, now 1.8; speeding up,
+ * one turn in 6.2 s and 4.2, now 25 to 71 degrees a second and 2.0
+ * (watchturntest.mjs). Of 189 everyday clips it first named two, and `minSec`
+ * and `minDeg` were set over them: a spin of 0.7 s in an animation, and a
+ * skier's camera leaning 18 to 20 degrees four times.
+ *
+ * How. The same measure of the same pair of samples (`pair`), closer
+ * together, about four a second, and only when the first 24 looks saw a turn
+ * at all, so a clip with none costs what it did. Each look is a turn one way,
+ * the other, or none. One sample apart a slow turn moves the picture less
+ * than the liquid in it does, so a look that found none is taken again over
+ * half a second. A look that failed the bar but whose best angle agrees with a
+ * neighbouring turn is that turn seen badly (the turned take has five such in
+ * 27). A run of one sense inside one shot is a part. A part has to last
+ * `minSec` and turn `minDeg` in all: a phone held in a hand rolls a few
+ * degrees each way all the time, and that is not a turn. Its rate is read over a second about
+ * each look, as the steady turn's is; first third against last, a change past
+ * `change` times is speeding up or slowing down.
+ *
+ * What ends a part is said only where it was seen: `then` is `stops` when the
+ * looks after it found the picture standing (their best angle under a fifth
+ * of its rate), `turns back` when the next part goes the other way, and null
+ * when the turn only grew too slow, or the picture too different, to tell.
+ * `before` is `stands` where a part began from a standing picture.
+ */
+export function readTurns(F, opts) {
+  const R = turnReader(F, opts);
+  if (!R) return { turn: null, turns: null, round: null, ground: null };
+  const whole = turnsOf(R);
+  if (whole.turns) return { ...whole, ground: null };
+  // A dish on a table fills half the frame, and the table standing still
+  // spoils the match of a turn over the whole of it: a made disc turning once
+  // every 8 s on a still textured ground read "no turn". So where part of the
+  // picture never changes, look again at the rest.
+  const ground = standing(R), R2 = ground ? turnReader(F, opts, ground) : null, part = R2 ? turnsOf(R2) : null;
+  return part?.turns ? { ...part, ground } : { ...whole, ground: null };
+}
+
+/** The quarter-size pixels that never change over the clip, or null when they are too few or too many to matter. */
+function standing(R) {
+  const { Q, w, h, n } = R, lag = Math.max(1, Math.round(R.rate / 2)), sum = new Float64Array(w * h), step = Math.max(1, Math.floor((n - lag) / 24));
+  let looks = 0;
+  for (let k = 0; k + lag < n; k += step) {
+    if (R.title[k] || R.title[k + lag] || R.shotOf[k] !== R.shotOf[k + lag]) continue;
+    const a = Q[k].d, b = Q[k + lag].d; looks++;
+    for (let i = 0; i < sum.length; i++) sum[i] += Math.abs(a[i] - b[i]);
+  }
+  if (looks < 3) return null;
+  const g = new Uint8Array(w * h); let still = 0;
+  for (let i = 0; i < g.length; i++) if (sum[i] / looks < 2) { g[i] = 1; still++; }
+  return still > 0.15 * g.length && still < 0.92 * g.length ? g : null;
+}
+
+function turnsOf(R) {
+  const T = physicsWeights().turn, first = R.anchors(24).map(k => R.pair(k)), turn = steadyTurn(R, first);
+  const isTurn = p => !p.still && p.ratio < T.ratio && p.th !== 0;
+  const done = (one, parts) => ({ turn: one, turns: parts, round: parts ? turnRound(R, parts.reduce((a, t) => (t.k1 - t.k0 > a.k1 - a.k0 ? t : a))) : null });
+  if (first.filter(isTurn).length < 3) return done(turn, turn ? [wholeTurn(R, turn)] : null);
+  const every = Math.max(1, Math.round(R.rate / 4), Math.ceil(R.n / 240)), half = Math.max(1, Math.round(R.rate / 2));
+  const seen = new Map(first.map(p => [p.k, p]));
+  const looks = R.anchors((R.n - 1) / every).map(k => {
+    const p = seen.get(k) ?? R.pair(k);
+    if (isTurn(p) || p.still || half < 2 || k + half >= R.n || R.title[k + half] || R.shotOf[k + half] !== R.shotOf[k]) return p;
+    return R.pair(k, half);
+  });
+  // The sense of each look: +1 clockwise, −1 anticlockwise, 0 none.
+  const sense = looks.map(p => (isTurn(p) ? Math.sign(p.th) : 0));
+  looks.forEach((p, i) => {
+    if (sense[i] || p.still || !p.th) return;
+    for (const j of [i - 1, i - 2, i + 1, i + 2]) {
+      const q = looks[j];
+      if (q && isTurn(q) && R.shotOf[q.k] === R.shotOf[p.k] && Math.abs(p.th - q.th) < 0.35 * Math.abs(q.th)) { sense[i] = Math.sign(q.th); return; }
+    }
+  });
+  // One look alone against both its neighbours is the look, not the dish.
+  for (let i = 1; i + 1 < looks.length; i++) if (sense[i - 1] === sense[i + 1] && sense[i] !== sense[i - 1] && R.shotOf[looks[i - 1].k] === R.shotOf[looks[i + 1].k]) sense[i] = sense[i - 1];
+  const runs = [];
+  looks.forEach((p, i) => {
+    const r = runs.at(-1);
+    if (r && r.sense === sense[i] && r.shot === R.shotOf[p.k]) r.looks.push(p);
+    else runs.push({ sense: sense[i], shot: R.shotOf[p.k], looks: [p] });
+  });
+  const L = Math.max(1, Math.round(R.rate)), turns = [];
+  // Standing: at least three looks running that found no turn, half of them
+  // with a best angle that says none (a look the liquid spoiled has any angle).
+  const stands = (r, omega) => !!r && !r.sense && r.looks.length >= 3 && r.looks.filter(p => p.still || Math.abs(p.th * R.rate) < 0.2 * Math.abs(omega)).length >= 0.5 * r.looks.length;
+  for (const [i, r] of runs.entries()) {
+    if (!r.sense || r.looks.length < 3) continue;
+    const good = r.looks.filter(p => isTurn(p) && Math.sign(p.th) === r.sense);
+    if (good.length < 3) continue;
+    const cx = medOf(good.map(p => p.cx)), cy = medOf(good.map(p => p.cy)), end = r.looks.at(-1).k + 1;
+    // Each look's rate (radians a second), over the second that starts at it
+    // where the part lasts that long, and that second's own middle.
+    const rates = good.map(p => {
+      const o = p.k + L <= end ? turnOver(R, p.k, L, medOf(good.filter(q => q.k >= p.k && q.k <= p.k + L).map(q => q.th)) * L, cx, cy) : null;
+      return o != null ? { k: p.k + L / 2, w: o * R.rate / L } : { k: p.k + 0.5, w: p.th * R.rate };
+    }).sort((a, b) => a.k - b.k);
+    const from = r.looks[0].k, third = Math.max(1, Math.round(rates.length / 3));
+    const start = medOf(rates.slice(0, third).map(x => x.w)), stop = medOf(rates.slice(-third).map(x => x.w)), omega = medOf(rates.map(x => x.w));
+    let deg = 0;
+    for (let k = from; k < end; k++) deg += Math.abs(rateAt(rates, k + 0.5)) / R.rate / DEG;
+    if (deg < T.minDeg || end - from < T.minSec * R.rate) continue;
+    const g = Math.abs(stop / start);
+    const next = runs[i + 1]?.shot === r.shot ? runs[i + 1] : null, prev = runs[i - 1]?.shot === r.shot ? runs[i - 1] : null;
+    turns.push({ looks: r.looks.length, then: stands(next, omega) ? 'stops' : null, before: stands(prev, omega) ? 'stands' : null, from: from / R.rate, to: end / R.rate, k0: from, k1: end, shot: r.shot, omega, omegaFrom: start, omegaTo: stop, deg, how: g >= T.change ? 'speeds up' : g <= 1 / T.change ? 'slows down' : 'steady',
+      cx: 2 * cx + 0.5, cy: 2 * cy + 0.5, ratio: medOf(good.map(p => p.ratio)), rates });
+  }
+  if (!turns.length) return done(turn, turn ? [wholeTurn(R, turn)] : null);
+  // Two parts one after the other in a shot, the second the other way.
+  turns.forEach((t, i) => { const o = turns[i + 1]; if (o && o.shot === t.shot && o.omega * t.omega < 0 && (t.then || o.k0 - t.k1 <= R.rate)) t.then = t.then === 'stops' ? 'stops, then turns back' : 'turns back'; });
+  // The steady turn's own answer, to the digit, where the parts only repeat
+  // it: every one steady, one sense, one rate, over four fifths of the clip.
+  // So nothing that read well before reads differently (one dish turning
+  // under a dozen cuts is still one turn).
+  const agrees = t => t.how === 'steady' && t.omega * turn.omega > 0 && Math.max(t.omega / turn.omega, turn.omega / t.omega) < T.change;
+  if (turn && turns.every(agrees) && turns.reduce((a, t) => a + t.looks, 0) > 0.8 * looks.length) return done(turn, [wholeTurn(R, turn)]);
+  // Not one turn, whatever the middle rate says: two parts, a change of pace,
+  // or a part that starts late or ends early. `turn` is the API's one steady
+  // turn, so it is withdrawn and the parts speak.
+  return done(null, turns);
+}
+const wholeTurn = (R, t) => ({ from: 0, to: (R.n - 1) / R.rate, k0: 0, k1: R.n - 1, shot: null, omega: t.omega, omegaFrom: t.omega, omegaTo: t.omega, deg: Math.abs(t.omega) * (R.n - 1) / R.rate / DEG, how: 'steady', then: null, before: null, cx: t.cx, cy: t.cy, ratio: t.ratio, rates: [{ k: 0, w: t.omega }] });
+
+/**
+ * Dish or camera (PLAN 47q-4). A picture that turns as one body says nothing
+ * of which turned; what does is anything in the frame that did not. The table
+ * the dish stands on, the rim's own scratches, the edge of the projector's
+ * stage: textured picture standing still all round what turns means the dish
+ * was turned, since a rolling camera would have rolled them too.
+ *
+ * Each cell of the picture is asked which explains it better over a tenth of
+ * a turn or so: the turn, or standing. Only cells with something in them are
+ * asked, so black round a dish is no witness either way. A channel's logo
+ * stands still under a rolling camera as well, so the still cells have to lie
+ * on at least three of the four sides and farther out than what turns; and
+ * the turn has to pass a quarter, since a camera fixed to a bike or in a
+ * cockpit holds its surround still too while the world outside it leans.
+ * Returns `{ still, sides, dish }`: the share of textured cells that stand,
+ * how many sides they lie on, and whether that says a dish. `dish` false is
+ * "nothing says so", never "it is the camera": a dish that fills the frame, or
+ * stands on black, turns exactly as a rolled camera's picture does.
+ */
+function turnRound(R, part) {
+  const { Q, w, h } = R, S = 5, nx = Math.floor(w / S), ny = Math.floor(h / S), cx = (part.cx - 0.5) / 2, cy = (part.cy - 0.5) / 2;
+  const stand = new Float64Array(nx * ny), turn = new Float64Array(nx * ny), tex = new Float64Array(nx * ny);
+  const lag = Math.max(1, Math.min(part.k1 - part.k0, Math.round((36 * DEG * R.rate) / Math.max(1e-6, Math.abs(part.omega))))), room = part.k1 - part.k0 - lag;
+  let looks = 0;
+  for (let i = 0; i < 8; i++) {
+    const k = part.k0 + Math.round((room * i) / 7);
+    if (R.shotOf[k] !== R.shotOf[k + lag] || R.title[k] || R.title[k + lag]) continue;
+    let th = 0; for (let j = 0; j < lag; j++) th += rateAt(part.rates, k + j + 0.5) / R.rate;
+    const A = Q[k], B = Q[k + lag], T = turnImg(A, th, cx, cy);
+    looks++;
+    for (let j = 0; j < ny; j++) for (let i2 = 0; i2 < nx; i2++) {
+      let m = 0, s = 0, t = 0, d = 0, n = 0;
+      for (let y = j * S; y < (j + 1) * S; y++) for (let x = i2 * S; x < (i2 + 1) * S; x++) m += B.d[y * w + x];
+      m /= S * S;
+      for (let y = j * S; y < (j + 1) * S; y++) for (let x = i2 * S; x < (i2 + 1) * S; x++) { const q = y * w + x, b = B.d[q]; d += Math.abs(b - m); s += Math.abs(A.d[q] - b); t += Math.abs(T.d[q] - b); n++; }
+      const c = j * nx + i2; stand[c] += s / n; turn[c] += t / n; tex[c] += d / n;
+    }
+  }
+  if (!looks) return null;
+  let textured = 0, rStill = [], rTurn = [], side = [0, 0, 0, 0];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = j * nx + i, x = (i + 0.5) * S - cx, y = (j + 0.5) * S - cy;
+    if (tex[c] / looks < 3) continue;
+    textured++;
+    if (stand[c] < 0.5 * turn[c]) { rStill.push(Math.hypot(x, y)); side[Math.abs(x) * h > Math.abs(y) * w ? (x > 0 ? 0 : 1) : (y > 0 ? 2 : 3)]++; }
+    else if (turn[c] < 0.7 * stand[c]) rTurn.push(Math.hypot(x, y));
+  }
+  const still = textured ? rStill.length / textured : 0, sides = side.filter(n => n >= 2).length;
+  return { still, sides, dish: part.deg >= 90 && still >= 0.08 && sides >= 3 && rTurn.length >= 6 && medOf(rStill) > medOf(rTurn) };
+}
+
+const stampT = s => { const t = Math.round(s * 10) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
+const senseOf = w => (w > 0 ? 'clockwise' : 'anticlockwise');
+const everyS = deg => `once every ${(360 / Math.abs(deg)).toFixed(1)} s`;
+/** What turned: the picture, or, on a ground that stands still, what moves on it. */
+export function turnSubject(p) { return p?.turnGround ? 'what moves in the picture' : 'the whole picture'; }
+/** Who turned it, as far as the picture says (turnRound). */
+export function turnedBy(p) { return p?.turnRound?.dish ? 'the dish is turned (what lies round it stands still), not the camera' : 'a turned dish or a rolling camera'; }
+/**
+ * The turn in words, for the summary, the Overall and the physics read alike:
+ * "turns clockwise as one body, once every 8.0 s", or, where it changes, its
+ * parts with their times. '' with no turn.
+ */
+export function turnWords(p) {
+  if (p?.turn) return `turns ${senseOf(p.turn.omega)} as one body, once every ${p.turn.period.toFixed(1)} s`;
+  if (!p?.turns?.length) return '';
+  const part = t => {
+    const pace = t.how === 'steady' ? everyS(t.degPerSec) : `${t.how === 'speeds up' ? 'speeding up' : 'slowing down'} from ${everyS(t.degFrom)} to ${everyS(t.degTo)}`;
+    return `${senseOf(t.degPerSec)} from ${stampT(t.from)} to ${stampT(t.to)}, ${pace}${t.before === 'stands' ? ', from standing' : ''}${t.then ? `, then ${t.then}` : ''}`;
+  };
+  const max = 6, ts = p.turns;
+  return `turns as one body, ${ts.slice(0, max).map(part).join('; ')}${ts.length > max ? `; and ${ts.length - max} more turns` : ''}`;
+}
+/** A rate between two looks, on the line between them; held at the ends. */
+function rateAt(rates, k) {
+  if (k <= rates[0].k) return rates[0].w;
+  for (let i = 1; i < rates.length; i++) if (k <= rates[i].k) { const a = rates[i - 1], b = rates[i]; return b.k > a.k ? a.w + (b.w - a.w) * (k - a.k) / (b.k - a.k) : b.w; }
+  return rates.at(-1).w;
+}
+
+const DEG = Math.PI / 180;
+
+/** The quarter-size frames, the mask on them, and the turn between a sample and the next (`pair`). */
+function turnReader(F, { rate, title = [], shotOf, mask2 = null }, ground = null) {
   const n = F.length;
   if (n < 4) return null;
   const Q = F.map(halve), w = Q[0].w, h = Q[0].h;
   if (w < 24 || h < 24) return null;
   let m = null;
   if (mask2) { m = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = mask2[2 * y * F[0].w + 2 * x]; }
-  const anchors = [], want = 24, step = Math.max(1, Math.floor((n - 1) / want));
-  for (let k = 0; k + 1 < n; k += step) if (!title[k] && !title[k + 1] && shotOf[k + 1] === shotOf[k]) anchors.push(k);
-  if (anchors.length < 3) return null;
-  const DEG = Math.PI / 180, span = Math.min(60, Math.max(20, 240 / rate)) * DEG;
-  const found = [];
-  for (const k of anchors) {
-    const A = Q[k], B = Q[k + 1];
+  // The search's first centre is the frame's middle, or the middle of what
+  // moves where the ground is left out.
+  let mx = (w - 1) / 2, my = (h - 1) / 2;
+  if (ground) {
+    m = m ? m.map((v, i) => v | ground[i]) : ground;
+    let sx = 0, sy = 0, n2 = 0;
+    for (let i = 0; i < m.length; i++) if (!m[i]) { sx += i % w; sy += Math.floor(i / w); n2++; }
+    if (n2 < 0.08 * m.length) return null;
+    m.free = n2; mx = sx / n2; my = sy / n2;
+  }
+  const anchors = want => {
+    const out = [], step = Math.max(1, Math.floor((n - 1) / want));
+    for (let k = 0; k + 1 < n; k += step) if (!title[k] && !title[k + 1] && shotOf[k + 1] === shotOf[k]) out.push(k);
+    return out;
+  };
+  const span = Math.min(60, Math.max(20, 240 / rate)) * DEG;
+  // One pair, a sample and the one `lag` after it: `still` when nothing
+  // changed between the two (`r0` under half a grey level), else the turn a
+  // sample that best explains the second from the first.
+  const pair = (k, lag = 1) => {
+    const A = Q[k], B = Q[k + lag];
     const r0 = turnResid(A, B, 0, 0, 0, m, [0, 0]);
-    if (!(r0 > 0.5)) continue; // nothing changed: no turn to find
+    if (!(r0 > 0.5)) return { k, still: true, th: 0, ratio: 1, lag }; // nothing changed: no turn to find
     let rT = r0;
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx || dy) rT = Math.min(rT, turnResid(A, B, 0, 0, 0, m, [dx, dy]));
     // The angle about the middle, coarse then to a twentieth of a degree;
     // then the centre over the middle 40% of the width, the angle again,
     // the centre finer, and the angle to a hundredth.
-    let cx = (w - 1) / 2, cy = (h - 1) / 2;
+    let cx = mx, cy = my;
     let b = bestAngle(A, B, cx, cy, -span, span, DEG, m);
     const grid = (rad, st) => {
       let best = { cx, cy, r: Infinity };
@@ -701,29 +941,38 @@ export function findTurn(F, { rate, title = [], shotOf, mask2 = null }) {
       grid(0.025 * w, 0.005 * w);
       b = bestAngle(A, B, cx, cy, b.th - 0.1 * DEG, b.th + 0.1 * DEG, 0.01 * DEG, m);
     }
-    found.push({ k, th: b.th, ratio: b.r / Math.max(1e-9, Math.min(r0, rT)), cx, cy });
-  }
+    return { k, th: b.th / lag, ratio: b.r / Math.max(1e-9, Math.min(r0, rT)), cx, cy, lag };
+  };
+  return { Q, m, w, h, n, rate, title, shotOf, anchors, pair };
+}
+
+const medOf = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+
+/** The turn over the `L` samples from `k`, searched near `guess`, or null where no turn explains them. */
+function turnOver(R, k, L, guess, cx, cy) {
+  if (k + L >= R.n || R.title[k + L] || R.shotOf[k + L] !== R.shotOf[k]) return null;
+  const A = R.Q[k], B = R.Q[k + L], wid = Math.max(3 * DEG, 0.2 * Math.abs(guess));
+  let b = bestAngle(A, B, cx, cy, guess - wid, guess + wid, 0.25 * DEG, R.m);
+  b = bestAngle(A, B, cx, cy, b.th - 0.25 * DEG, b.th + 0.25 * DEG, 0.02 * DEG, R.m);
+  return b.r < physicsWeights().turn.ratio * turnResid(A, B, 0, 0, 0, R.m, [0, 0]) ? b.th : null;
+}
+
+/** One steady turn over the whole clip, from its pairs, or null (findTurn's words above). */
+function steadyTurn(R, pairs) {
+  const { ratio: TURN_RATIO, pairs: TURN_PAIRS, sense: TURN_SENSE } = physicsWeights().turn;
+  const { rate } = R, found = pairs.filter(f => !f.still);
   if (found.length < 3) return null;
   const turning = found.filter(f => f.ratio < TURN_RATIO && f.th !== 0);
   if (turning.length < TURN_PAIRS * found.length) return null;
   const cw = turning.filter(f => f.th > 0).length;
   if (Math.max(cw, turning.length - cw) < TURN_SENSE * turning.length) return null;
-  const med = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  const med = medOf;
   const th1 = med(turning.map(f => f.th)), cx = med(turning.map(f => f.cx)), cy = med(turning.map(f => f.cy));
   // The rate over about a second, from the turn one sample apart: a turn of
   // a few degrees read to a hundredth of one is a rate to a few per cent;
   // over ten samples the same precision is ten times finer.
   const L = Math.max(1, Math.round(rate));
-  const longs = [];
-  for (const f of turning) {
-    const k = f.k;
-    if (k + L >= n || title[k + L] || shotOf[k + L] !== shotOf[k]) continue;
-    const A = Q[k], B = Q[k + L], guess = th1 * L, wid = Math.max(3 * DEG, 0.2 * Math.abs(guess));
-    let b = bestAngle(A, B, cx, cy, guess - wid, guess + wid, 0.25 * DEG, m);
-    b = bestAngle(A, B, cx, cy, b.th - 0.25 * DEG, b.th + 0.25 * DEG, 0.02 * DEG, m);
-    const r0 = turnResid(A, B, 0, 0, 0, m, [0, 0]);
-    if (b.r < TURN_RATIO * r0) longs.push(b.th / L);
-  }
+  const longs = turning.map(f => turnOver(R, f.k, L, th1 * L, cx, cy)).filter(x => x != null).map(x => x / L);
   const perSample = longs.length >= 3 ? med(longs) : th1;
   const omega = perSample * rate;
   return { omega, period: (2 * Math.PI) / Math.abs(omega), cx: 2 * cx + 0.5, cy: 2 * cy + 0.5, share: turning.length / found.length, ratio: med(turning.map(f => f.ratio)), pairs: found.length };
@@ -737,7 +986,7 @@ export function findTurn(F, { rate, title = [], shotOf, mask2 = null }) {
  * (watchflow.mjs) works on the same fields, and matching the blocks is most of
  * what a watch costs, so they are not matched twice.
  */
-export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = null, onField = null }) {
+export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = null, onField = null, from = 0 }) {
   const F = acc.frames, n = F.length;
   // `still[k]`: sample k inside a freeze (watch.mjs, freezes()). Left out
   // like a title card's samples: a picture stopped dead has no flow, and its
@@ -755,6 +1004,9 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
   for (let k = 1; k < n; k++) shotOf[k] = shotOf[k - 1] + (cut[k] || title[k] || title[k - 1] ? 1 : 0);
   const long = Math.max(1, Math.round(rate)); // about a second
   const pairs = [];
+  // How often each place in the frame was followed, and found standing: the
+  // share of places that never move while the rest does (`stillShare`, 47p-3c).
+  const places = new Map();
   const stride = Math.max(1, Math.ceil(n / 300));
   // Anchors a second from the end of their shot, so every pair spans the
   // second: a pair one sample apart sees a slow flow move a fraction of a
@@ -765,11 +1017,20 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
   // A rigid turn, found first and taken out of every pair (findTurn): frame
   // k + j turned back by the turn's j samples, about its centre, so the
   // blocks match the liquid's own motion and positions stay in frame k's.
-  const turn = findTurn(F, { rate, title, shotOf, mask2 });
-  const back = (k, j) => (turn && j ? turnImg(F[k + j], -turn.omega * j / rate, turn.cx, turn.cy) : F[k + j]);
-  // The turn's own velocity at a block (% of the width a second), added back
-  // to each vector: positions are % of the width, so ω in radians a second.
-  const tcx = turn ? (turn.cx * 2 / W) * 100 : 0, tcy = turn ? (turn.cy * 2 / W) * 100 : 0;
+  // A turn that changes (readTurns) is taken out part by part: `angle[k]` is
+  // how far the picture has turned by sample k, all parts together, and a
+  // pair is turned back by the difference about its own part's centre.
+  const { turn, turns, round, ground } = readTurns(F, { rate, title, shotOf, mask2 });
+  // The ground a dish turns on is left out of the flow, as an overlay is:
+  // turned back with the dish, it would be the only thing moving.
+  if (ground) {
+    const hw = F[0].w, hh = F[0].h, gw = hw >> 1, gh = hh >> 1;
+    mask2 = mask2 ? mask2.slice() : new Uint8Array(hw * hh);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) if (ground[Math.min(gh - 1, y >> 1) * gw + Math.min(gw - 1, x >> 1)]) mask2[y * hw + x] = 1;
+  }
+  const angle = new Float64Array(n + 1), partOf = (k, j) => (turns ?? []).find(t => k < t.k1 && k + j > t.k0) ?? null;
+  for (let k = 0; k < n; k++) { const t = partOf(k, 1); angle[k + 1] = angle[k] + (t ? rateAt(t.rates, k + 0.5) / rate : 0); }
+  const back = (k, j) => { const t = j ? partOf(k, j) : null; return t ? turnImg(F[k + j], angle[k] - angle[k + j], t.cx, t.cy) : F[k + j]; };
   for (let k = 0; k + 1 < n; k += stride) {
     if (title[k]) continue;
     const L = useLong ? (k + long < n && !title[k + long] && shotOf[k + long] === shotOf[k] ? long : 0) : (!title[k + 1] && shotOf[k + 1] === shotOf[k] ? 1 : 0);
@@ -781,6 +1042,9 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
     let fl = fs, at = 1;
     while (at < L) { const next = Math.min(L, Math.round(at * 2.5)); fl = flowField(F[k], next === L ? FL : back(k, next), fl, next / at, mask2); at = next; }
     if (!fl) fl = flowField(F[k], FL, null, 1, mask2);
+    // The turn's own velocity at a block (% of the width a second), added back
+    // to each vector: positions are % of the width, so ω in radians a second.
+    const part = partOf(k, L), tcx = part ? (part.cx * 2 / W) * 100 : 0, tcy = part ? (part.cy * 2 / W) * 100 : 0;
     const vs = [];
     fl.v.forEach((f, i) => {
       let g = f, lag = L;
@@ -792,9 +1056,11 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
       // Half-size pixels over `lag` samples → % of the width per second.
       const s = (2 / W) * 100 * (rate / lag);
       const x = (g.x * 2 / W) * 100, y = (g.y * 2 / W) * 100;
-      vs.push(turn ? { x, y, u: g.dx * s - turn.omega * (y - tcy), w: g.dy * s + turn.omega * (x - tcx) } : { x, y, u: g.dx * s, w: g.dy * s });
+      const om = part ? ((angle[k + lag] - angle[k]) * rate) / lag : 0;
+      vs.push(part ? { x, y, u: g.dx * s - om * (y - tcy), w: g.dy * s + om * (x - tcx) } : { x, y, u: g.dx * s, w: g.dy * s });
     });
     onField?.(k, vs.slice());
+    for (const v of vs) { const at = `${v.x.toFixed(1)},${v.y.toFixed(1)}`, e = places.get(at) ?? [0, 0]; e[1]++; if (Math.hypot(v.u, v.w) < STANDS) e[0]++; places.set(at, e); }
     const valid = fl.v.filter(Boolean).length;
     // Carried over the second when the long field held for most blocks
     // (a move of a fraction of a pixel a sample is lost in the codec's noise
@@ -810,6 +1076,14 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
       const keep = vs.filter(v => off(v) <= 3 * mad + 0.05 * (Math.abs(af.u) + Math.abs(af.v) + 0.1));
       if (keep.length >= 6 && keep.length < vs.length) { vs.length = 0; vs.push(...keep); af = affine(vs); }
     }
+    // The whole-field share with the turn taken out, for the liquid-or-general
+    // cue (watchmode.mjs): the fit's residual is the same with or without a
+    // rigid turn, so only what it is a share of changes.
+    let shareLess = null;
+    if (part && af) {
+      const om = ((angle[k + L] - angle[k]) * rate) / L, tot = vs.reduce((a, v) => a + (v.u + om * (v.y - tcy)) ** 2 + (v.w - om * (v.x - tcx)) ** 2, 0) / vs.length;
+      shareLess = tot > 0 ? Math.max(0, 1 - af.rmsOwn ** 2 / tot) : 0;
+    }
     const cam = estimateCamera(vs);
     let flDrift = null;
     if (cam && vs.length >= 4) {
@@ -822,7 +1096,7 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
         flDrift = { u: 0, v: 0, speed: 0 };
       }
     }
-    pairs.push({ k, vs, af, cam, flDrift, matched: valid ? vs.length / valid : 0, c1 });
+    pairs.push({ k, vs, af, shareLess: shareLess ?? af?.share, cam, flDrift, matched: valid ? vs.length / valid : 0, c1 });
   }
   const speeds = pairs.flatMap(p => p.vs.map(v => Math.hypot(v.u, v.w)));
   const own = pairs.map(p => p.af?.rmsOwn).filter(x => x != null);
@@ -862,7 +1136,7 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
   for (let s = 1; s <= maxLag; s = Math.max(s + 1, Math.round(s * 1.25))) lagS.push(s);
   for (const L of lagS) {
     const cs = [];
-    for (let k = 0; k + L < n; k += Math.max(1, Math.ceil((n - L) / 60))) if (!title[k] && !title[k + L] && shotOf[k + L] === shotOf[k]) { const c = corr(qs[k], turn ? halve(back(k, L)) : qs[k + L]); if (c != null) cs.push(c); }
+    for (let k = 0; k + L < n; k += Math.max(1, Math.ceil((n - L) / 60))) if (!title[k] && !title[k + L] && shotOf[k + L] === shotOf[k]) { const c = corr(qs[k], turns ? halve(back(k, L)) : qs[k + L]); if (c != null) cs.push(c); }
     if (cs.length < 3) { lifeCapped = true; break; }
     const c = cs.reduce((a, b) => a + b, 0) / cs.length;
     if (c < 0.5) { const prevL = lagS[lagS.indexOf(L) - 1] ?? 0; lifetime = (prevL + ((prevC - 0.5) / Math.max(1e-6, prevC - c)) * (L - prevL)) / rate; break; }
@@ -880,6 +1154,8 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
     return best / rate;
   })();
 
+  const seenPlaces = [...places.values()].filter(e => e[1] >= Math.max(4, 0.2 * pairs.length));
+  const stillShare = seenPlaces.length >= 20 ? seenPlaces.filter(e => e[0] >= 0.8 * e[1]).length / seenPlaces.length : null;
   const ownMed = quant(own, 0.5);
   // The decoded sample's height (the frames are pooled to half size). The
   // flow is read in 8-pixel blocks at half size, the outer ring left out, so
@@ -894,7 +1170,8 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
     speed: { med: quant(speeds, 0.5), p90: quant(speeds, 0.9) },
     own: { med: ownMed, p90: quant(own, 0.9) },
     whole: { med: quant(whole, 0.5), p90: quant(whole, 0.9) },
-    wholeShare: quant(share, 0.5),
+    wholeShare: quant(share, 0.5), stillShare,
+    ...(turns ? { wholeShareLessTurn: quant(pairs.map(p => p.shareLess), 0.5) } : {}),
     camera: { med: quant(camSpeeds, 0.5), p90: quant(camSpeeds, 0.9), u: quant(camU, 0.5), v: quant(camV, 0.5) },
     cameraShare: quant(camShares, 0.5),
     fluid: { speed: quant(flSpeed, 0.5), horizontal: quant(flU, 0.5), vertical: quant(flV, 0.5) },
@@ -908,6 +1185,10 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
     spectrum: { med: quant(acc.spectra, 0.5), p10: quant(acc.spectra, 0.1), p90: quant(acc.spectra, 0.9) },
     // Centre as a share of the sample's width and height.
     turn: turn ? { omega: turn.omega, degPerSec: turn.omega * 180 / Math.PI, period: turn.period, x: turn.cx / F[0].w, y: turn.cy / F[0].h, share: turn.share, ratio: turn.ratio } : null,
+    // The same turn as it goes, part by part (R-22): null with no turn at all,
+    // one part over the clip for a steady one.
+    turnRound: round, turnGround: !!ground,
+    turns: turns ? turns.map(t => ({ from: from + t.from, to: from + t.to, degPerSec: t.omega / DEG, degFrom: t.omegaFrom / DEG, degTo: t.omegaTo / DEG, how: t.how, then: t.then, before: t.before, deg: t.deg, x: t.cx / F[0].w, y: t.cy / F[0].h, shot: t.shot })) : null,
   };
 }
 
@@ -1011,7 +1292,9 @@ export function physicsLines(p) {
     `- **flow**: the fluid's own speed (whole-field motion taken out) median ${f(own, 1)}${realNote('own', own)}, 90th ${f(p.own.p90, 1)}: ${pace}. Block speeds median ${f(p.speed.med, 1)}, 90th ${f(p.speed.p90, 1)}; ${f((p.matched ?? 0) * 100, 0)}% of textured blocks matched`,
     `- **whole-field motion** (camera, or the dish slid, turned or zoomed): median ${f(p.whole.med, 1)}, and it explains ${f((p.wholeShare ?? 0) * 100, 0)}% of the motion${p.cameraShare != null ? ` (camera pan ${f(p.cameraShare * 100, 0)}%)` : ''}`,
     p.turn
-      ? `- **rotation**: the whole picture turns ${p.turn.omega > 0 ? 'clockwise' : 'anticlockwise'} on screen as one body, once every ${f(p.turn.period, 1)} s (${f(Math.abs(p.turn.degPerSec), 0)}° a second) about ${f(p.turn.x * 100, 0)}% across, ${f(p.turn.y * 100, 0)}% down: a turned dish or a rolling camera, not the fluid's flow. The flow, carried, turnover and lifetime here are read with the turn taken out; curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}) with it`
+      ? `- **rotation**: ${turnSubject(p)} ${turnWords(p)} (${f(Math.abs(p.turn.degPerSec), 0)}° a second) about ${f(p.turn.x * 100, 0)}% across, ${f(p.turn.y * 100, 0)}% down: ${turnedBy(p)}, not the fluid's flow. The flow, carried, turnover and lifetime here are read with the turn taken out; curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}) with it`
+      : p.turns
+      ? `- **rotation**: ${turnSubject(p)} ${turnWords(p)}: ${turnedBy(p)}, not the fluid's flow. The flow, carried, turnover and lifetime here are read with the turn taken out, part by part; curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}) with it`
       : `- **rotation**: curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}): ${turn}`,
     `- **spreading**: divergence median ${f(dv, 3)}/s (${f(p.div.p10, 3)} to ${f(p.div.p90, 3)}): ${spread}`,
     `- **carried**: ${f(car, 2)} (${f(p.carried.p10, 2)} to ${f(p.carried.p90, 2)}, over ${p.carried.n} changing pairs)${realNote('carried', car, 2)} of the change from one sample to the next (the grain, about ${f(p.noiseFloor, 1)} grey levels of it, taken out) is the flow moving material: ${carriedWord}`,
@@ -1022,17 +1305,35 @@ export function physicsLines(p) {
   ];
 }
 
+/**
+ * An own flow speed for a ratio: held at the read's own floor (47x-17).
+ *
+ * A picture that only slides has no flow of its own, yet the read never says
+ * 0: the block match rounds, the codec smears, and what is left reads as a
+ * little flow. Stills of the good take and an animated film slid at 1 to 5%
+ * of the width a second, H.264 at two qualities, read 0.06 to 0.25. As a
+ * ratio, 0.06 against 0.25 is four times faster, over three steps, between
+ * two takes in which nothing flowed. So speeds under the floor compare as the
+ * floor: two under it hold, and one over it is that much over the least the
+ * read can tell from none. Turnover is a form's size over this speed, so it
+ * takes the same floor (`turnoverHeld`). The numbers printed stay as measured.
+ * Heavy grain on a smooth dark plate reads higher (0.8, noise of 12 levels):
+ * the floor is a clean clip's.
+ */
+export function ownHeld(own) { return own == null || !Number.isFinite(own) ? own : Math.max(own, physicsWeights().ownFloor); }
+export function turnoverHeld(turnover, own) { return turnover == null || !(own > 0) ? turnover : (turnover * own) / ownHeld(own); }
+
 /** Structured physics gaps between `ref` and `cur`, biggest first. */
 export function physicsGaps(ref, cur) {
   const rows = [], P = physicsWeights();
   const skipped = [];
-  const add = (key, label, a, b, kind, words, reliable = true) => {
+  const add = (key, label, a, b, kind, words, reliable = true, held = x => x) => {
     if (!reliable) { skipped.push(label); return; }
     if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) return;
     let size, say;
     if (kind === 'ratio') {
       if (a <= 0 || b <= 0) return;
-      size = Math.abs(Math.log(b / a)) / Math.log(P.ratioStep);
+      size = Math.abs(Math.log(held(b, cur) / held(a, ref))) / Math.log(P.ratioStep);
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? `${f(b / a, 1)}× ${words[0]}` : `${f(a / b, 1)}× ${words[1]}`}`;
     } else {
       size = Math.abs(b - a) / P.steps[key];
@@ -1040,9 +1341,9 @@ export function physicsGaps(ref, cur) {
     }
     rows.push({ key, label, ref: a, cur: b, size, direction: b < a ? 'raise' : 'lower', words, say });
   };
-  add('own', 'own flow speed (% width/s)', ref.own?.med, cur.own?.med, 'ratio', ['faster', 'slower']);
+  add('own', 'own flow speed (% width/s)', ref.own?.med, cur.own?.med, 'ratio', ['faster', 'slower'], true, ownHeld);
   add('carried', 'carried share', ref.carried?.med, cur.carried?.med, 0.15, ['more transported', 'more changing in place']);
-  add('turnover', 'turnover (s)', ref.turnover, cur.turnover, 'ratio', ['more stately', 'more churning']);
+  add('turnover', 'turnover (s)', ref.turnover, cur.turnover, 'ratio', ['more stately', 'more churning'], true, (x, p) => turnoverHeld(x, p.own?.med));
   add('lifetime', 'lifetime (s)', ref.lifetime, cur.lifetime, 'ratio', ['longer-lived forms', 'shorter-lived forms']);
   add('spectrum', 'spectrum slope', ref.spectrum?.med, cur.spectrum?.med, 0.4, ['more fine detail', 'smoother, less fine detail'], ref.spectrum?.reliable !== false && cur.spectrum?.reliable !== false);
   add('wholeShare', 'whole-field share', ref.wholeShare, cur.wholeShare, 0.2, ['more of the motion is the whole picture', 'more of the motion is the fluid\'s own']);
