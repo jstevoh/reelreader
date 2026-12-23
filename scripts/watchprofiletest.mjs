@@ -156,6 +156,14 @@ for (const take of ['good-take', 'turned-take', 'frozen-take']) {
   check('(e) a shot of profiles: two probes find them, then the rest run (6)', frames.slice(0, 6).every(f => f.faces.length === 1 && f.faces[0].profile));
   check('(e) a faceless shot: two probes, nothing more (2 of 8)', frames.slice(6, 14).every(f => f.faces.length === 0));
   check('(e) a shot with a frontal face: every faceless frame looked at (2)', runs === 6 + 2 + 2, `${runs} detections`);
+  // R-251: turned away for six of ten frames, the probes at the third and the eighth: one hit.
+  const part = (n, from, to) => Array.from({ length: n }, (_, t) => fr(t, 0, t >= from && t < to ? side : grey));
+  const most = part(10, 0, 6), few = part(10, 0, 3), late = part(10, 4, 10);
+  const r1 = profilePass(m, most), r2 = profilePass(m, few), r3 = profilePass(m, late);
+  confirmProfiles(most); confirmProfiles(few); confirmProfiles(late);
+  const n = l => l.filter(f => f.faces.length).length;
+  check('(e) a profile in six of ten frames, first or last, is found in all six, the middle frame deciding', n(most) === 6 && n(late) === 6 && r1 === 10 && r3 === 10, `${n(most)} and ${n(late)} frames, ${r1} and ${r3} detections`);
+  check('(e) one in three of ten costs one probe more and is no person\'s shot', n(few) === 0 && r2 === 3, `${n(few)} frames, ${r2} detections`);
 }
 
 // ─── (f) end to end ─────────────────────────────────────────────────────────
@@ -177,6 +185,17 @@ for (const take of ['good-take', 'turned-take', 'frozen-take']) {
   useWeights({});
   check('(f) with weights.profile.on false, YuNet alone: half the frames', off.faces.framesWithFace <= off.faces.frames / 2 + 1 && off.faces.profileFrames === 0, `${off.faces.framesWithFace} of ${off.faces.frames}`);
   check('(f) and the line says turned-away faces were not looked for', /not looked for, turned off/.test(faceLines(off.faces).join(' ')), faceLines(off.faces).join(' '));
+}
+
+// ─── (f2) turned away for part of a shot (R-251) ────────────────────────────
+{
+  const film = path.join(tmp, 'part.mp4');
+  // One 10 s shot at 180x320: the profile for 6 s, then the empty ground it stood on.
+  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '6', '-i', PROFILE, '-f', 'lavfi', '-t', '4', '-i', 'color=c=0x808080:s=180x320:r=25',
+    '-filter_complex', '[0:v]scale=180:320,setsar=1,fps=25,format=yuv420p[a];[1:v]setsar=1,format=yuv420p[b];[a][b]concat=n=2:v=1,noise=alls=6:allf=t,format=yuv420p', '-c:v', 'libx264', '-crf', '18', film]);
+  if (r.status !== 0) throw new Error(String(r.stderr));
+  const s = await scaleRead({ shots: { shots: [{ n: 1, start: 0, length: 10 }] }, ff, seek: ['-i', film], from: 0, detector: g, profile: m });
+  check('(f2) a face turned away for 6 s of a 10 s shot is on screen about 60% of it, not 0%', near(s.faces.screenTime, 0.6, 0.11) && s.counts.unknown === 0, `${Math.round(s.faces.screenTime * 100)}%, ${s.lines[0]}`);
 }
 
 // ─── (g) the model file ─────────────────────────────────────────────────────

@@ -288,13 +288,19 @@ export function confirmProfiles(frames, { gap = 1.5, share = 0.5 } = {}) {
  * doubled the read on footage with no one in it (watchscaletest (g) timed
  * 0.69 s a frame). confirmProfiles keeps a find only in a shot with a
  * person, so only such shots need it: every faceless frame of a shot where
- * YuNet found a face, and in a shot where it found none, three frames spread
+ * YuNet found a face, and in a shot where it found none, two frames spread
  * through it first, the rest only when both hold a profile (an estimate of
  * "half the shot", the other way a shot shows a person). It was three probes
  * with two to hit; on CI's slower runners the three cost the read up to 3 s
  * on watchscaletest (g)'s film, and two decide the same on every clip here.
- * A liquid show of one long shot costs two detections more, not three
- * hundred. Returns the count of detections run.
+ * That was so of whole-shot profiles only (R-251): someone turned away for 6
+ * of a shot's 10 seconds is under one probe and not the other, and the shot
+ * read as faceless. Over every place an unbroken stretch of a half to three
+ * quarters of a 5 to 30 frame shot can sit, two probes that must both hit went
+ * on for 27%, the old two of three for 84%. So when the two disagree the
+ * middle frame decides: 99%, and a shot with no one in it (both miss) still
+ * costs two. A liquid show of one long shot costs two detections more, not
+ * three hundred. Returns the count of detections run.
  */
 export function profilePass(m, frames, { probes = 2 } = {}) {
   const byShot = new Map();
@@ -306,7 +312,11 @@ export function profilePass(m, frames, { probes = 2 } = {}) {
     if (!empty.length) continue;
     if (list.length > empty.length) { empty.forEach(run); continue; }
     const pick = empty.length <= probes ? empty : Array.from({ length: probes }, (_, i) => empty[Math.floor((i + 0.5) * empty.length / probes)]);
-    const hits = pick.filter(run).length;
+    let hits = pick.filter(run).length;
+    if (empty.length > probes && hits > 0 && hits * 2 === pick.length) {
+      const mid = empty[empty.length >> 1];
+      if (!pick.includes(mid)) { pick.push(mid); if (run(mid)) hits = probes; }
+    }
     if (empty.length > probes && hits === probes) empty.filter(f => !pick.includes(f)).forEach(run);
   }
   return runs;
