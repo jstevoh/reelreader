@@ -762,7 +762,9 @@ async function watch() {
   }
   // A track with nothing on it is no sound: dropped here, once, so no read
   // below can rank, time or compare its hiss (silentTrack(), PLAN R-73).
-  const silent = silentTrack(loud, rate);
+  // The dead stretches alone still get the track: that nothing sounds is what
+  // they look for, and their `hasSound` says whether there was a track to ask.
+  const track = pcm, silent = silentTrack(loud, rate);
   if (silent) loud = pcm = null;
   if (loud) rows.forEach((r, k) => (r.loud = loud[k]));
   // Voice, music and silence from the same samples (watchaudio.mjs): no
@@ -825,7 +827,7 @@ async function watch() {
   const repetition = repetitionRead({ thumbs, rows });
   // Dead stretches (R-151): no new picture and no new sound for two seconds
   // or more, from the same thumbnails and the sound (scripts/watchdead.mjs).
-  const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm, from: opt.from });
+  const deadStretches = deadStretchRead({ thumbs, rows, rate, pcm: track, from: opt.from });
   // Loops and endings (R-156): does the end run back into the start, and how
   // does the clip end (scripts/watchending.mjs). The same thumbnails and sound.
   const ending = endingRead({ thumbs, rows, pcm, span });

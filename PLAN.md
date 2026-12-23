@@ -632,10 +632,12 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
 - ~~**47p-5e**~~ shipped (2026-12-22): false "still overlays" on a slow dark take. They were the dish's own
   rim against the black table (the whole left quarter among them), a sharp still edge. A plain still
   ground reaching all four sides of the frame is now a surround, and an edge between it and the
-  moving picture is the picture's rim (`footage.overlay.surround*`); a held stretch is no evidence
-  either way (`pairMoves`). Good take and frozen take 4 each before, 0 after. Of 55 real clips 52
-  read as before (every HUD, logo and banner among them); one lost five pieces of its letterbox's edge,
-  one two pieces seen only by its black opening being counted, one box moved by a pixel or two.
+  moving picture is the picture's rim (`footage.overlay.surround*`); and a piece that stands still only
+  because the picture was held (`pairMoves`) is dropped. Good take and frozen take 4 each before, 0
+  after. Of 117 real clips none gained a piece and 110 read as before, every HUD, logo and banner
+  among them; 7 lost some: letterbox and drawing edges, a phone app's icons up for half the clip,
+  a sports title's ball seen only because its black opening was counted. Tried and dropped: finding
+  the pieces by the moving samples alone, which gave a drawing that stops growing 49 of them.
 - **47p-3b** an edited film of a liquid show (hard cuts) reads general; a drained or frozen take
   fails the light or motion cue. A sidecar or flag that says "this is liquid footage" for a
   program's own takes; a real show's splices (3 cuts a minute) should not flip it.
