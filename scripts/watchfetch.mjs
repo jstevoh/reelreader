@@ -117,7 +117,9 @@ export function updateCommand(y, how, file) {
   const pip = p => `${p} -m pip install -U "yt-dlp[default]"`;
   if (y.length > 1) return pip(y[0]);
   const f = String(file ?? '').replace(/\\/g, '/');
-  if (/\/(Cellar|homebrew|linuxbrew)\//i.test(f)) return 'brew upgrade yt-dlp';
+  // Every Homebrew, on either kind of Mac or on Linux, keeps what it installs in a Cellar, and
+  // `file` has its links followed, so that one word is enough and no folder of one machine is named.
+  if (/\/Cellar\//i.test(f)) return 'brew upgrade yt-dlp';
   if (/\/WinGet\//i.test(f)) return 'winget upgrade yt-dlp.yt-dlp';
   if (/\/pipx\//i.test(f)) return 'pipx install --force "yt-dlp[default]"';
   if (/exe|zip/.test(how ?? '') && !f.startsWith('/usr/bin/')) return 'yt-dlp -U';

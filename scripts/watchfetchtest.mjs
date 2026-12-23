@@ -73,7 +73,7 @@ check('(b) no solver is a stop', bad({ ejs: '' }).some(p => p.bad && /solver/.te
 check('(b) no runtime, or only one too old to use, is a stop', [bad({ js: 'none' }), bad({ js: 'node-20.1.0 (unsupported)' })].every(p => p.some(x => x.bad && /JavaScript/.test(x.text))));
 check('(b) a yt-dlp from before the solver is told to update, not to install one', (p => p.length === 1 && p[0].fix === 'UPDATE')(bad({ js: null, ejs: '' })));
 check('(b) the update is the one for how it was installed',
-  updateCommand(['yt-dlp'], 'pip', '/opt/homebrew/Cellar/yt-dlp/2026.12.12/bin/yt-dlp') === 'brew upgrade yt-dlp'
+  ['/opt/homebrew', '/usr/local', '/opt/linuxbrew/.linuxbrew'].every(d => updateCommand(['yt-dlp'], 'pip', `${d}/Cellar/yt-dlp/2026.12.12/bin/yt-dlp`) === 'brew upgrade yt-dlp')
   && updateCommand(['yt-dlp'], 'win_exe', 'C:\\Apps\\WinGet\\Links\\yt-dlp.exe') === 'winget upgrade yt-dlp.yt-dlp'
   && updateCommand(['yt-dlp'], 'darwin_exe', '/opt/tools/yt-dlp') === 'yt-dlp -U'
   && updateCommand(['python3', '-m', 'yt_dlp'], 'pip', null) === 'python3 -m pip install -U "yt-dlp[default]"'
