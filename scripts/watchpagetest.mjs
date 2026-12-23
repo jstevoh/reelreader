@@ -124,15 +124,20 @@ async function openPage(b, file, { keyboard = false } = {}) {
     return r.result.value;
   };
   const until = async (expr, ms = 15_000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await wait(50)) if (await evaluate(expr)) return true; return false; };
-  const go = async () => { await s('Page.navigate', { url: pathToFileURL(file).href }); await wait(100); if (!await until(`document.readyState==='complete'`)) throw new Error('the page did not load'); };
-  // A tap with one finger in the middle of the element.
+  const go = async () => { await evaluate('window.__old=true'); await s('Page.navigate', { url: pathToFileURL(file).href }); await wait(100); if (!await until(`!window.__old&&document.readyState==='complete'`)) throw new Error('the page did not load'); };
+  // A tap with one finger in the middle of the element. The browser makes the
+  // click from the touch in its own time: a fixed 120 ms was enough on a quiet
+  // machine and not on one running three test files at once, where the page was
+  // reloaded before the pick had landed and the check blamed the page. So it
+  // waits for the click itself; a locked button never clicks, hence the limit.
   const tap = async sel => {
     const at = await evaluate(`(function(){var e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;e.scrollIntoView({block:'center',behavior:'instant'});var r=e.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]})()`);
     if (!at) throw new Error(`nothing at ${sel}`);
+    await evaluate(`(function(){window.__tapped=false;addEventListener('click',function(){window.__tapped=true},{capture:true,once:true})})()`);
     await wait(60);
     await s('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] });
     await s('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await wait(120);
+    await until('window.__tapped', 2000); await wait(120);
   };
   const type = t => s('Input.insertText', { text: t });
   const heard = () => b.heard.filter(m => m.sessionId === sessionId);

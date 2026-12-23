@@ -112,7 +112,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const key = Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')))[0];
   const own = median([0, 1, 2].map(() => spinOnce().wall));
   fs.writeFileSync(file, JSON.stringify({ [key]: own / 2 }));
-  const c = startClock({ file, useBest: true }).stop();
+  // The claim needs a moment when nothing else wants the core, and three test
+  // files at once do not leave one every time (the wait read 1.55 there), so it
+  // waits for that moment, up to a minute, and then holds the same limits.
+  let c = startClock({ file, useBest: true }).stop();
+  for (const t0 = Date.now(); c.byWait >= 1.3 && Date.now() - t0 < 60_000;) {
+    await new Promise(r => setTimeout(r, 500));
+    fs.writeFileSync(file, JSON.stringify({ [key]: own / 2 }));
+    c = startClock({ file, useBest: true }).stop();
+  }
   check('(d) a best at half this run\'s time reads near 2 though the wait reads near 1', c.factor > 1.6 && c.factor < 2.5 && c.byWait < 1.3, `factor ${f2(c.factor)}, waiting ${f2(c.byWait)}, against best ${f2(c.bySpeed)}`);
   fs.writeFileSync(file, JSON.stringify({ [key]: own * 5 }));
   const c2 = startClock({ file, useBest: true }).stop();
