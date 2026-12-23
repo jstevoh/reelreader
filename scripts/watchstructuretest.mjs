@@ -117,6 +117,15 @@ ok(vor.cells.angleN >= 100 && vor.cells.angleDev > hexF.cells.angleDev + 8, `ran
     'a random tiling of 14 seeds': structureFrame(foam(randSeeds(14, 1))), 'a light random tiling of 25 seeds': structureFrame(foam(randSeeds(25, 1), { dark: false })),
   };
   for (const [name, fr] of Object.entries(foams)) ok(fr.cells.tiling === true && fr.cells.thickOverCell < 0.3, `${name}: a tiling (${fr.cells.whole} whole cells, walls ${f2(fr.cells.thickOverCell)} of a cell, angles ${f2(fr.cells.angleDev)}° off 120°)`);
+  // Neither is a field of separate discs, packed close or thrown at random,
+  // light on dark or dark on light (R-19): the gaps are under half a disc and
+  // the ground's knots near 120°, and all of these read as a foam before.
+  const discs = (list, fg = 235, bg = 8) => structureFrame(img((x, y) => { const e = Math.max(...list.map(([a, b, q]) => q - Math.hypot(a - x, b - y))); return Array(3).fill(bg + (fg - bg) * Math.max(0, Math.min(1, e))); }));
+  const thrown = (() => { const r2 = rng(3), d = []; let t = 0; while (d.length < 120 && t++ < 40000) { const q = [r2() * W, r2() * H, 12 + r2() * 28]; if (d.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) > o[2] + q[2] + 1)) d.push(q); } return d; })();
+  for (const [name, fr] of [['discs packed at 0.9 of touching', discs(hexSeeds(64).map(([x, y]) => [x, y, 28.8]))], ['small discs, packed', discs(hexSeeds(40).map(([x, y]) => [x, y, 17]))], ['discs of many sizes at random', discs(thrown)], ['the same, dark on light', discs(thrown, 20, 235)]])
+    ok(fr.cells.round && !fr.cells.tiling && fr.cells.thickOverCell < 0.5 && /\*\*round forms\*\*: \d+ whole/.test(structureLines(structureSummary([fr])).join('\n')), `${name}: ${fr.cells.whole} round forms, not a tiling (gaps ${f2(fr.cells.thickOverCell)} of one, outlines spread ${fr.cells.roundCv.toFixed(3)})`);
+  const jit = rng(4), loose = structureFrame(foam(hex.map(([x, y]) => [x + (jit() - 0.5) * 16, y + (jit() - 0.5) * 16])));
+  ok(loose.cells.tiling && hexF.cells.roundCv > 0.036, `a honeycomb knocked about is still a tiling (outlines spread ${loose.cells.roundCv.toFixed(3)}; the honeycomb's ${hexF.cells.roundCv.toFixed(3)}, over 0.036)`);
   const r = rng(11), blades = Array.from({ length: 160 }, () => ({ x: r() * W, y: H * 0.45 + r() * H * 0.55, h: 20 + r() * 50, a: (r() - 0.5) * 0.6 }));
   const flowers = Array.from({ length: 14 }, () => [r() * W, H * 0.5 + r() * H * 0.5, 6 + r() * 8]);
   // A white body and head on a green field under sky, bright blades of

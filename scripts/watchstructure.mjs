@@ -84,7 +84,7 @@ export const structureWeights = defineWeights('structure', {
   profile: { minRange: 0.03, prom: 0.25, stepShare: 0.5, haloShare: 0.15 },
   illustrated: { flatFrom: 0.05, flatSpan: 0.5, lineCvFull: 0.5, diamCvFull: 0.5, octaves: 4, specksFull: 200, hueTvFull: 0.4, minParts: 3 },
   fringe: { dark: 0.12, neutral: 0.15, hueDeg: 30, shape: 0.95, maxShift: 1.25, minEdges: 10, lensPx: 0.3, lensAgree: 0.8 },
-  words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, darkField: 0.25, clumped: 0.8, even: 1.25 },
+  words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, roundCv: 0.032, darkField: 0.25, clumped: 0.8, even: 1.25 },
 }, 'structure and light: edge profiles, the illustrated index, the cells\' words (watchstructure.mjs)');
 
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
@@ -414,6 +414,20 @@ function rimRead(L, lab, dIn, cells, step) {
   for (const q of prof.values()) { if (!(q.at >= 0)) continue; q.a = q.b = q.at; const on = k => q.n[k] && (q.s[k] / q.n[k] - q.core) / q.far > 0.5; while (q.a > 0 && on(q.a - 1)) q.a--; while (q.b < q.m - 1 && on(q.b + 1)) q.b++; }
   for (let p = 0; p < L.length; p++) { const q = prof.get(lab[p]); if (!q || !(q.at >= 0)) continue; const k = Math.floor(dIn[p] / step); if (k >= q.a && k <= q.b) mask[p] = 1; }
   return { index, far, agree: got.filter(v => Math.sign(v) === side).length / got.length, n: got.length, mask };
+}
+
+/** Each whole cell's outline: the spread (sd over mean) of its rim pixels' distance from its middle, 0 for a circle. */
+function roundness(lab, cells, w, h) {
+  const s = new Float64Array(cells.length + 1), ss = new Float64Array(cells.length + 1), m = new Float64Array(cells.length + 1);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x, l = lab[p];
+    if (!l || cells[l - 1].edge || (lab[p - 1] === l && lab[p + 1] === l && lab[p - w] === l && lab[p + w] === l)) continue;
+    const d = Math.hypot(x - cells[l - 1].cx, y - cells[l - 1].cy);
+    s[l] += d; ss[l] += d * d; m[l]++;
+  }
+  const out = [];
+  for (let l = 1; l <= cells.length; l++) if (m[l] > 1) out.push(Math.sqrt(Math.max(0, ss[l] / m[l] - (s[l] / m[l]) ** 2)) / (s[l] / m[l]));
+  return out;
 }
 
 /**
@@ -752,10 +766,20 @@ export function structureFrame(img, { keep = false, disc = null } = {}) {
   // round small "cells"); the same line says whether there are cells at all,
   // and few cells with angles more than 25° off 120° are not a foam either.
   const thickOverCell = thickPx != null && cellD ? (thickPx / w) * 100 / cellD : null;
-  const tiling = whole.length >= 3 && thickOverCell != null && thickOverCell < 0.5 && !(whole.length < 8 && degrees.length >= 4 && median(dev) > 25);
+  // Nor is a field of separate discs, however tightly it is packed (R-19).
+  // Their gaps are thin against them (0.12 to 0.49 of a disc on packed and
+  // random fields, all under the line above) and the knots of the ground
+  // between them sit at 120° like a foam's, so neither tells. Their outlines
+  // do: walls that two cells share are flat, and a cell among them has
+  // corners. The spread of the outline's distance from the cell's middle is
+  // 0.009 to 0.025 on made discs 20 to 80 px across, 0.039 and up on
+  // honeycombs (0.045 for the hexagon itself), 0.2 on random tilings.
+  const outline = roundness(lab, cells, w, h), roundCv = median(outline);
+  const round = whole.length >= 3 && roundCv != null && roundCv < structureWeights().words.roundCv;
+  const tiling = !round && whole.length >= 3 && thickOverCell != null && thickOverCell < 0.5 && !(whole.length < 8 && degrees.length >= 4 && median(dev) > 25);
   const out = {
     w, h,
-    cells: { tiling, whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
+    cells: { tiling, round, roundCv, whole: whole.length, partial: cells.length - whole.length, diam: cellD, diamCv: cv(whole.map(c => c.diam)), sides: sMean, mu2, sidesN: sides.length,
       junctions: degrees.length, threeWay: degrees.length ? degrees.filter(d => d === 3).length / degrees.length : null, angleDev: median(dev), angleN: angles.length,
       thick: thickPx != null && cells.length ? (thickPx / w) * 100 : null, thickOverCell, borderShare: borderArea / area, seg: segHow },
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
@@ -941,7 +965,7 @@ export function structureSummary(frames, { layers = null, motion = null, source 
   const s = {
     stills: frames.length, size: `${frames[0].w}x${frames[0].h}`, sourceWidth,
     ...(frames.some(f => f.dish) ? { dish: Object.fromEntries(['x', 'y', 'across', 'share'].map(k => [k, medOf(frames, f => f.dish?.[k])])) } : {}),
-    cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
+    cells: { tiling: mean(frames.map(f => (f.cells.tiling ? 1 : 0))), round: mean(frames.map(f => (f.cells.round ? 1 : 0))), ...Object.fromEntries(['whole', 'partial', 'diam', 'diamCv', 'sides', 'mu2', 'junctions', 'threeWay', 'angleDev', 'thick', 'thickOverCell', 'borderShare'].map(k => [k, medOf(frames, f => f.cells[k])])) },
     edges: { n: medOf(frames, f => f.edges.n), types: Object.fromEntries(['step', 'line', 'double', 'halo'].map(k => [k, mean(frames.map(f => f.edges.types[k]))])),
       width: medOf(frames, f => f.edges.width), widthP10: medOf(frames, f => f.edges.widthP10), widthP90: medOf(frames, f => f.edges.widthP90), lineCv: medOf(frames, f => f.edges.lineCv) },
     light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars), specularsPerMp: medOf(frames, f => f.light.specularsPerMp),
@@ -980,7 +1004,9 @@ export function structureLines(s) {
     `Read on ${s.stills} still${s.stills === 1 ? '' : 's'} at ${s.size}${s.sourceWidth > readWidth(s) ? `, scaled from ${s.sourceWidth} wide (detail finer than a pixel there is lost: --work-width ${Math.min(s.sourceWidth, 1920)} reads it, slower)` : ''} (sizes in % of the frame's width).${s.dish ? ` The picture is a round dish in a black frame, ${pc(s.dish.across)} of the width across: read inside it, the rim and the black left out.` : ''}`,
     cells
       ? `- **cells**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}); ${c.whole >= W.sidesFrom ? `${f(c.sides)} sides each (μ2 ${f(c.mu2, 2)}${order})` : 'too few whole cells for sides'}; ${c.junctions >= W.junctionsFrom ? `${pc(c.threeWay)} of ${f(c.junctions, 0)} junctions three-way, angles ${f(c.angleDev, 0)}° from 120° at the median${c.junctions >= W.plateauFrom ? plateau : ' (too few junctions to call Plateau\'s law)'}` : 'too few junctions to read'}`
-      : c.whole >= W.minWholeCells
+      : c.whole >= W.minWholeCells && c.round > 0.5
+        ? `- **round forms**: ${f(c.whole, 0)} whole a frame (+${f(c.partial, 0)} cut by the edge), ${f(c.diam)}% across (spread ${f(c.diamCv, 2)}), the gaps between them ${f(c.thickOverCell, 2)}× that: round forms side by side, not a tiling of cells with walls in common, so no sides, junctions or Plateau's law`
+        : c.whole >= W.minWholeCells
         ? `- **cells**: no cell structure: ${f(c.whole, 0)} regions a frame, but their "borders" are ${f(c.thickOverCell, 2)}× as thick as the regions they enclose and cover ${pc(c.borderShare)} of the frame${c.junctions >= W.junctionsFrom && c.angleDev != null ? `, junction angles ${f(c.angleDev, 0)}° from 120°` : ''} (a tiling's walls are under half a cell, its junctions near 120°): the edges are the picture's own forms, not walls; ${pc(c.tiling)} of the stills read as a tiling`
         : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
     ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),

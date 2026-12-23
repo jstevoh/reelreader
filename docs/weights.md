@@ -593,6 +593,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `structure.words.plateauDeg`, `structure.words.plateauFrom` | 12, 8 | Plateau's 120° holds within `plateauDeg`, said from `plateauFrom` junctions. |
 | `structure.words.tilingShare`, `structure.words.minWholeCells` | 0.5, 3 | Cells are read when this share of the stills is a tiling with this many whole cells. |
 | `structure.words.sidesFrom`, `structure.words.junctionsFrom` | 8, 4 | Sides are said from this many whole cells, junctions from this many junctions. |
+| `structure.words.roundCv` | 0.032 | Regions whose outlines spread less than this about their middles are separate round forms, not cells (a hexagon spreads 0.045). |
 | `structure.words.darkField` | 0.25 | Dark field past this index, bright field under its negative. |
 | `structure.words.clumped`, `structure.words.even` | 0.8, 1.25 | Specks clumped under this Clark–Evans ratio, even over the second. |
 

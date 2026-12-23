@@ -640,8 +640,12 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
   from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
   still read on the segmentation's border pixels: an edge map of its own would be truer.
-- **R-19** a field of separate discs (dots on a ground) sits at 0.54 of a cell, just over the
-  tiling line (0.5): a tight packing of discs could cross it. No real clip of one yet.
+- ~~**R-19**~~ shipped (2026-12-22): a field of separate discs crossed the tiling line easily once
+  packed: gaps 0.12 to 0.49 of a disc and knots near 120°, a foam by both tests. What tells them is
+  the outline (`roundness`): made discs spread 0.009 to 0.025 about their middles, a honeycomb's
+  cells 0.039 to 0.063, a random tiling's 0.2 and up. Under 0.032 (`structure.words.roundCv`) the
+  section says "round forms side by side" with their size and gaps, and no sides or Plateau's law.
+  All made pictures; a real wet foam whose bubbles are still round will read as round forms too.
 - ~~**47q-2**~~ shipped (2026-12-22): a round dish in a dark frame is found (`findDisc`: dark corners,
   the lit outline on one circle, whole or cut by the frame) and the still read inside it, 3% in
   from its rim. A honeycomb seen through a disc reads its open frame's cells (9.14 and 9.09% across),
