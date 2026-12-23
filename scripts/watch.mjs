@@ -1025,7 +1025,7 @@ async function watch() {
   // freezes(), and with them left out the made test's tripod shot read
   // "not read").
   const camTrack = cameraTrack(phys.frames, { times: rows.map(r => r.t), rate, cut: rows.map(r => !!(r.cut || r.fade)), skip: rows.map((_, k) => !!phys.title[k]), onField: (k, vs, dt) => move.quick.push({ k, dt, vs: vs.map(v => ({ ...v, x: v.x + 50, y: v.y + 50 * h / w })) }) });
-  const { lines: stLines, ...st } = structureRead(nativeFrames, { lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
+  const { lines: stLines, ...st } = structureRead(nativeFrames, { footage, lum: phys.frames, rate, cut: rows.map(r => !!(r.cut || r.fade)), physics: ps, out, skip: opt.structure ? null : 'skipped (--no-structure, or a --general --metrics-only run; --structure reads it)' });
   // The technical-quality read (PLAN R-40): the native stills where there
   // are some, else six of the working frames.
   const qStills = nativeFrames ?? qFallback;

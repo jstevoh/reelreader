@@ -667,19 +667,27 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
 - **47q-6** the structure read in report.html and the report card, and `--vs` against a
   reference's structure in the watch itself (watch.mjs is near 100 KB: a pure split first).
-- **R-50** colour fringe reads colour boundaries as fringe: a ChromaGlass still that draws no
-  chromatic aberration read 9.4 px, because red dye beside blue dye is a red/blue edge offset
-  (found auditing how photographic its looks read, 2026-11-28). Count fringe only on luminance
-  steps whose two sides share a hue or are near neutral, and print how many edges qualified.
+- ~~**R-50**~~ shipped (2026-12-22): colour fringe read dye boundaries as a lens's. The takes in the
+  test set, which have no lens, read 1.4 to 4.1 px apart on 62 to 105 edges. An edge is now read only
+  where its two sides share a hue or are near neutral and red and blue run across it in one shape
+  (`fringeEdge`, `channelShift`), the shift is the one at which the two match, and the line says how
+  many strong edges qualified. Made dye pools: 0 of 85 edges, "not read". The takes: none read on
+  three stills of six, 0.26 to 0.33 px on the rest. A planted 1.5% lens still reads 2.2 px, a 0.6%
+  one 1.0, a clean honeycomb 0.00 on 260 of 264.
 - **R-51** every still is read at 640 px wide, so a 1280 px or 4K still loses the detail that
   tells a photograph from a drawing (grain, thin walls, small speculars). A `--work-width` flag,
   or a second pass at native size for speculars, specks and edge widths.
 - **R-52** speck and specular counts are per frame and grow with pixel area: one image read 72
   specks and 40 speculars from a 520 px tile, 485 and 261 from the original. Print them per
   megapixel (or per cell) beside the raw count.
-- **R-53** on old film and compressed video the fringe read mostly sees chroma bleed and
-  compression, not a lens. A read or flag for "source is compressed or interlaced" (the footage
-  check's blockiness and cutoff already measure part of it) so it is not reported as aberration.
+- ~~**R-53**~~ shipped (2026-12-22): the fringe now says whose it is. All of a still's edges are
+  fitted at once (`fringeFit`) to a shift that grows outward (a lens) and one that is the same all
+  over (tape or broadcast colour bleed, a film's colour records out of register): planes set 3 px
+  apart read 2.84 px across, 0.02 outward, "not a lens". Where the footage check finds the source
+  compressed past trusting its detail, a fringe is printed with that reason and never put down to a
+  lens. After R-50 the YouTube-UGC clips tried (360p to 720p, two of them also re-encoded at crf 47
+  and as MPEG-4) read no fringe, 0.00 to 0.16 px, so most of what this entry saw was colour
+  boundaries. Interlacing is not looked for, and no real old film was at hand.
 - **R-54** a dynamic-range read: share clipped at 0 and 255 per channel, how highlights roll off
   (a hard clip or a film shoulder), the darkest 1%, and the ratio of the 99.9th to the 50th
   percentile of luminance; among the strongest cues of a photograph against a render. R-40's

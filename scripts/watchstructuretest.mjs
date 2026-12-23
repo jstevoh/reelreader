@@ -204,6 +204,30 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
   ok(hexF.light.fringe?.n >= 50 && hexF.light.fringe.radialPx != null && Math.abs(hexF.light.fringe.radialPx) < 0.3, `no fringe planted: ${f2(hexF.light.fringe?.radialPx)} px over ${hexF.light.fringe?.n} edges (under 0.3, 50 edges or more)`);
 }
 
+// The neighbours a lens must not be read into (R-50, R-53): dye beside dye,
+// planes out of register, and a compressed source.
+{
+  const F = fr => structureSummary([fr]).light, line = (fr, source) => structureLines(structureSummary([fr], { source })).find(t => /colour fringe/.test(t));
+  // Pools of red, blue, violet and amber dye with soft borders, blue softer
+  // than red (as a denser dye's edge is), and no lens at all.
+  const seeds = randSeeds(45, 9), dyes = [[0.8, 0.1, 0.1], [0.1, 0.1, 0.7], [0.5, 0.1, 0.6], [0.9, 0.5, 0.1]], which = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let b = 0, d = Infinity; seeds.forEach(([a, c], i) => { const e = (a - x) ** 2 + (c - y) ** 2; if (e < d) { d = e; b = i; } }); which[y * W + x] = b % 4; }
+  const plane = [0, 1, 2].map(j => blur(Float32Array.from(which, k => dyes[k][j]), W, H, j === 2 ? 3.2 : 2));
+  const dye = structureFrame(img((x, y) => plane.map(c => 255 * c[y * W + x])));
+  ok(dye.light.strongEdges >= 50 && dye.light.fringeEdges <= 0.1 * dye.light.strongEdges && dye.light.fringe === null, `dye pools, no lens: ${dye.light.fringeEdges} of ${dye.light.strongEdges} strong edges fit to show a fringe (a tenth at most), so none is read`);
+  ok(/not read: \d+ of \d+ strong edges/.test(line(dye)), 'the dye pools\' line says how many edges qualified');
+  ok(/on 26\d of 26\d strong edges: none to speak of/.test(line(hexF)), `the plain honeycomb: ${line(hexF).slice(20)}`);
+  const lensAt = k => structureFrame(img((x, y) => [k, 1, 2 - k].map(z => (wallDist(hex, W / 2 + (x - W / 2) / z, H / 2 + (y - H / 2) / z) < 4 ? 235 : 12))));
+  const lens = lensAt(1.0075), small = lensAt(1.003);
+  ok(F(lens).fringe.kind === 'lens' && F(small).fringe.kind === 'lens', `a lens's fringe, 1.5% and 0.6% apart: ${f2(F(lens).fringe.radialPx)} and ${f2(F(small).fringe.radialPx)} px outward, ${f2(F(small).fringe.agree)} of the edges agreeing: read as a lens's`);
+  // Red printed 1.5 px right and blue 1.5 px left all over the frame.
+  const off = structureFrame(img((x, y) => [-1.5, 0, 1.5].map(dx => (wallDist(hex, x + dx, y) < 4 ? 235 : 12))));
+  const pl = F(off).fringe.planes;
+  ok(F(off).fringe.kind === 'planes' && Math.abs(pl.x - 3) < 0.6 && Math.abs(pl.y) < 0.3 && /not a lens/.test(line(off)), `planes 3 px out of register: read ${f2(pl.x)} px across, ${f2(pl.y)} down, ${f2(pl.lens)} outward (3, 0, 0), and "not a lens"`);
+  ok(/not read as a lens's: the source is compressed \(blockiness 1\.40/.test(line(lens, { compressed: 'blockiness 1.40 on 8 px grid' })), 'the same fringe on a source the footage check finds compressed is not put down to a lens');
+  ok(/none to speak of/.test(line(hexF, { compressed: 'blockiness 1.40 on 8 px grid' })), 'a compressed source with no fringe still says none');
+}
+
 // ─── edge profiles ───────────────────────────────────────────────────────────
 {
   // The blur's fast paths against the plain sum they replaced, to the bit.

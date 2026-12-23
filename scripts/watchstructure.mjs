@@ -37,7 +37,8 @@
 //              meet; small white highlights (speculars) a frame; and the colour
 //              fringe at edges (red against blue edge position along the
 //              normal, signed outward from the centre, as a lens's lateral
-//              chromatic aberration grows outward).
+//              chromatic aberration grows outward), read only on edges where
+//              the light changes and the colour does not.
 //   specks     a census of small round things by size, across octaves of the
 //              scale-normalised Laplacian (blob detection, Lindeberg 1998),
 //              bright and dark, with the ones much smaller than the cells
@@ -66,6 +67,7 @@ import { fileURLToPath } from 'node:url';
 import { toWork, blur, derivs, eig2, quantile, median, mean, cv, otsu, components, grow, distance, sample, hcv, savePng } from './watchimage.mjs';
 import { sharpnessLayers, motionLayers, depthLines, poolFrame } from './watchdepth.mjs';
 import { colourName } from './watchdesign.mjs';
+import { measureBlockiness } from './watchfootage.mjs';
 import { isMainModule } from './watchtools.mjs';
 import { defineWeights } from './watchweights.mjs';
 
@@ -80,6 +82,7 @@ const clamp01 = x => Math.max(0, Math.min(1, x));
 export const structureWeights = defineWeights('structure', {
   profile: { minRange: 0.03, prom: 0.25, stepShare: 0.5, haloShare: 0.15 },
   illustrated: { flatFrom: 0.05, flatSpan: 0.5, lineCvFull: 0.5, diamCvFull: 0.5, octaves: 4, specksFull: 200, hueTvFull: 0.4, minParts: 3 },
+  fringe: { dark: 0.12, neutral: 0.15, hueDeg: 30, shape: 0.95, maxShift: 1.25, minEdges: 10, lensPx: 0.3, lensAgree: 0.8 },
   words: { honeycombMu2: 0.3, frothMu2: 1.8, plateauDeg: 12, tilingShare: 0.5, minWholeCells: 3, sidesFrom: 8, junctionsFrom: 4, plateauFrom: 8, darkField: 0.25, clumped: 0.8, even: 1.25 },
 }, 'structure and light: edge profiles, the illustrated index, the cells\' words (watchstructure.mjs)');
 
@@ -281,11 +284,82 @@ export function classifyProfile(raw) {
   return { type: halo ? 'halo' : 'line', width: halfWidth(p, main.i, main.sign, baseLevel), polarity: main.sign, range };
 }
 
-/** Centroid along a profile of where a channel changes most (|d/ds|-weighted position). */
-function edgeCentre(q) {
-  let s = 0, sw = 0;
-  for (let i = 1; i < q.length; i++) { const d = Math.abs(q[i] - q[i - 1]); s += d * (i - 0.5); sw += d; }
-  return sw > 1e-4 ? s / sw : null;
+/**
+ * How red and blue run across an edge: the shift (in profile steps, red's
+ * place less blue's) at which the two are most alike, and that likeness (a
+ * correlation, so their brightness and contrast do not matter). The shift
+ * comes from the whole profile matched on itself, to a fraction of a step by
+ * a parabola through the best and its neighbours. Half the profile must
+ * overlap, and a best at the end of the search (`most` steps) is no match:
+ * two forms either side of a wide profile were otherwise matched to each
+ * other, 16 to 43 px apart, in a take with no lens in it.
+ */
+export function channelShift(RP, BP, most = RP.length >> 1) {
+  const n = RP.length; most = Math.max(1, Math.min(n >> 1, Math.floor(most)));
+  const r = new Float64Array(2 * most + 1).fill(-1);
+  let k = -1;
+  for (let s = -most; s <= most; s++) {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, m = 0;
+    for (let i = Math.max(0, -s); i < Math.min(n, n - s); i++) { const u = RP[i + s], v = BP[i]; sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; m++; }
+    const va = (saa - sa * sa / m) / m, vb = (sbb - sb * sb / m) / m;
+    // A stretch that is flat in either says nothing of its shape: the edge
+    // has to be in the overlap.
+    if (va > 4e-4 && vb > 4e-4) r[s + most] = (sab - sa * sb / m) / m / Math.sqrt(va * vb);
+    if (k < 0 || r[s + most] > r[k] + 1e-9 || (Math.abs(r[s + most] - r[k]) <= 1e-9 && Math.abs(s) < Math.abs(k - most))) k = s + most;
+  }
+  const a = r[k - 1], b = r[k], c = r[k + 1], curve = a == null || c == null || a < -0.99 || c < -0.99 ? 0 : a - 2 * b + c;
+  return { shift: k - most + (curve < 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * curve))) : 0), alike: k > 0 && k < 2 * most ? b : -1 };
+}
+
+/**
+ * The colour planes' offset over a frame, fitted to the edges' shifts d (each
+ * along its edge's normal nx, ny, at px, py from the centre in half widths):
+ * `lens`, the outward shift at the frame's side, which is what a lens's
+ * lateral aberration is, and `x`, `y`, one shift the same everywhere, which
+ * is what planes printed or broadcast out of register are (R-53). An edge
+ * only shows the part along its normal, so the two are told apart by all of
+ * them together, not edge by edge. Null where the edges do not settle it.
+ */
+export function fringeFit(edges) {
+  const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+  for (const e of edges) { const v = [e.nx * e.px + e.ny * e.py, e.nx, e.ny]; for (let i = 0; i < 3; i++) { b[i] += v[i] * e.d; for (let j = 0; j < 3; j++) M[i][j] += v[i] * v[j]; } }
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M);
+  // Edges bunched in one place or all facing one way leave the three
+  // tangled (a small determinant against the diagonal's product), and the
+  // fit answers with tens of pixels each way.
+  if (!(D > 0.05 * M[0][0] * M[1][1] * M[2][2])) return null;
+  const [lens, x, y] = [0, 1, 2].map(k => det(M.map((row, i) => row.map((v, j) => (j === k ? b[i] : v)))) / D);
+  return { lens, x, y };
+}
+
+/** One still's fringe from its edges: the median shift, its outward part, how many edges agree on that side, the planes' fit, and the counts. */
+function fringeSummary(edges, strong, w) {
+  const abs = median(edges.map(e => e.abs)), rad = edges.map(e => e.radial).filter(v => v != null), radialPx = median(rad);
+  // An edge agrees when it moves the same way by a third of the median or more.
+  return { abs: (abs / w) * 100, absPx: abs, radialPx, agree: rad.length ? rad.filter(v => v * Math.sign(radialPx) > Math.abs(radialPx) / 3).length / rad.length : null, planes: fringeFit(edges), n: edges.length, strong };
+}
+
+/**
+ * May this edge be read for colour fringe? Only where the light changes and
+ * the colour does not: the two sides share a hue, or both are near neutral
+ * (a side too dark to have a colour goes with any). That red and blue also
+ * run across it in one shape, as one edge a lens has moved apart must, is
+ * asked beside this (`channelShift`).
+ *
+ * Why (PLAN R-50): red dye beside blue dye is an edge in red here and an edge
+ * in blue there, and a drawn plate with no lens in it at all read 9.4 px of
+ * "fringe". `ends` are the two sides' RGB.
+ */
+export function fringeEdge(ends) {
+  const F = structureWeights().fringe, [a, b] = ends.map(c => hcv(...c));
+  const none = ([, c, v]) => v < F.dark || c < F.neutral * v;
+  const dark = ([, , v]) => v < F.dark;
+  if (!dark(a) && !dark(b)) {
+    if (none(a) !== none(b)) return false;
+    if (!none(a)) { const d = Math.abs(a[0] - b[0]) % 360; if (Math.min(d, 360 - d) > F.hueDeg) return false; }
+  }
+  return true;
 }
 
 /**
@@ -436,6 +510,7 @@ export function structureFrame(img, { keep = false } = {}) {
   const t = thickPx ?? 2, Rp = Math.round(Math.max(6 * base, t + 2)), win = Math.round(Math.max(6 * base, t / 2 + 4));
   const stride = Math.max(1, Math.floor(bpts.length / 300));
   const profiles = [], fringes = [];
+  let strong = 0;
   for (let s = 0; s < bpts.length; s += stride) {
     const p = bpts[s], x = p % w, y = (p - x) / w;
     if (x < Rp + win || y < Rp + win || x > w - 1 - Rp - win || y > h - 1 - Rp - win) continue;
@@ -449,8 +524,8 @@ export function structureFrame(img, { keep = false } = {}) {
     let nx = bx / nbb - ax / na, ny = by / nbb - ay / na;
     const nl = Math.hypot(nx, ny); if (!nl) continue;
     nx /= nl; ny /= nl;
-    const cx = x + 0.5, cy = y + 0.5, LP = [], RP = [], BP = [];
-    for (let i = -Rp; i <= Rp; i++) { const sx = cx + nx * i, sy = cy + ny * i; LP.push(sample(L, w, h, sx, sy)); RP.push(sample(R, w, h, sx, sy)); BP.push(sample(B, w, h, sx, sy)); }
+    const cx = x + 0.5, cy = y + 0.5, LP = [], RP = [], BP = [], at = [];
+    for (let i = -Rp; i <= Rp; i++) { const sx = cx + nx * i, sy = cy + ny * i; LP.push(sample(L, w, h, sx, sy)); RP.push(sample(R, w, h, sx, sy)); BP.push(sample(B, w, h, sx, sy)); at.push([sx, sy]); }
     const c = classifyProfile(LP);
     if (!c) continue;
     profiles.push(c);
@@ -460,10 +535,13 @@ export function structureFrame(img, { keep = false } = {}) {
     // the app's takes (no lens at all) read 2.7 px "outward" until this.
     const rr = Math.max(...RP) - Math.min(...RP), br = Math.max(...BP) - Math.min(...BP);
     if (c.range > 0.1 && rr > 0.08 && br > 0.08 && rr / br < 2 && br / rr < 2) {
-      const cr = edgeCentre(RP), cb = edgeCentre(BP);
-      if (cr != null && cb != null) {
+      strong++;
+      const ke = Math.max(2, Math.round(RP.length / 6)), side = i0 => { const c = [0, 0, 0]; for (let i = i0; i < i0 + ke; i++) { c[0] += RP[i] / ke; c[1] += sample(G, w, h, at[i][0], at[i][1]) / ke; c[2] += BP[i] / ke; } return c; };
+      if (!fringeEdge([side(0), side(RP.length - ke)])) continue;
+      const { shift, alike } = channelShift(RP, BP, (structureWeights().fringe.maxShift / 100) * w);
+      if (alike >= structureWeights().fringe.shape) {
         const rx = cx - w / 2, ry = cy - h / 2, rl = Math.hypot(rx, ry) || 1, out = (nx * rx + ny * ry) / rl;
-        fringes.push({ abs: Math.abs(cr - cb), radial: Math.abs(out) > 0.3 ? (cr - cb) * Math.sign(out) : null, r: rl / (w / 2) });
+        fringes.push({ abs: Math.abs(shift), radial: Math.abs(out) > 0.3 ? shift * Math.sign(out) : null, r: rl / (w / 2), alike, d: shift, nx, ny, px: rx / (w / 2), py: ry / (w / 2) });
       }
     }
   }
@@ -661,7 +739,7 @@ export function structureFrame(img, { keep = false } = {}) {
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
       width: median(widths) != null ? (median(widths) / w) * 100 : null, widthP10: widths.length ? (quantile(widths, 0.1) / w) * 100 : null, widthP90: widths.length ? (quantile(widths, 0.9) / w) * 100 : null,
       lineCv: cv(lineWidths), widthCv: cv(widths) },
-    light: { darkField, edgeLight, lightOn, hues, speculars, fringe: fringes.length >= 5 ? { abs: (median(fringes.map(f => f.abs)) / w) * 100, absPx: median(fringes.map(f => f.abs)), radialPx: median(fringes.map(f => f.radial).filter(v => v != null)), n: fringes.length } : null },
+    light: { darkField, edgeLight, lightOn, hues, speculars, fringe: fringes.length >= structureWeights().fringe.minEdges ? fringeSummary(fringes, strong, w) : null, fringeEdges: fringes.length, strongEdges: strong },
     specks: { n: specks.length, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
     flatShare, bandsHeld,
   };
@@ -783,8 +861,50 @@ export function illustrated({ flatShare, lineCv, diamCv, bandsHeld, specks, hueT
 
 const medOf = (frames, f) => median(frames.map(f).filter(v => v != null && Number.isFinite(v)));
 
+/**
+ * The fringe over the stills, and what it is (`kind`), so a number is not
+ * taken for a lens's when it is the source's (PLAN R-53):
+ *
+ *   lens        it grows outward: over `lensPx` at the median, most edges
+ *               (`lensAgree`) moving that way
+ *   planes      one shift, the same all over the frame: colour bleed on tape
+ *               or broadcast, or a film's colour records out of register
+ *   compressed  there is one, but the source is compressed hard enough that
+ *               the footage check will not stand by its detail; colour is kept
+ *               at half size and in blocks there, and it moves edges as far
+ *   mixed       edges apart, but no one way
+ *   none        under `lensPx`
+ *
+ * `source` is { compressed: why, in words } or null.
+ */
+function fringeOver(frames, source) {
+  const fs = frames.map(f => f.light.fringe).filter(Boolean), F = structureWeights().fringe;
+  if (!fs.length) return null;
+  const m = g => median(fs.map(g).filter(v => v != null && Number.isFinite(v)));
+  const o = { abs: m(f => f.abs), absPx: m(f => f.absPx), radialPx: m(f => f.radialPx), agree: m(f => f.agree), n: m(f => f.n), strong: m(f => f.strong), stills: fs.length,
+    planes: fs.some(f => f.planes) ? { lens: m(f => f.planes?.lens), x: m(f => f.planes?.x), y: m(f => f.planes?.y) } : null };
+  const outward = o.radialPx > F.lensPx && o.agree >= F.lensAgree, one = o.planes ? Math.hypot(o.planes.x, o.planes.y) : 0;
+  o.kind = !(o.absPx > F.lensPx) && !outward && !(one > F.lensPx) ? 'none' : source?.compressed ? 'compressed' : outward ? 'lens' : one > F.lensPx && one > Math.abs(o.planes.lens) ? 'planes' : 'mixed';
+  if (o.kind === 'compressed') o.why = source.compressed;
+  return o;
+}
+
+/** The colour fringe's line: how far, on how many edges, and whose it is. */
+function fringeLine(l) {
+  const q = l.fringe, rest = l.strongEdges != null ? `${f(q?.n ?? l.fringeEdges, 0)} of ${f(q?.strong ?? l.strongEdges, 0)} strong edges` : null;
+  if (!q) return `- **colour fringe**: ${l.strongEdges > 0 ? `not read: ${rest} are fit to show one (the others part two colours, or red and blue run differently across them)` : 'no edges strong enough to read'}`;
+  const says = {
+    none: 'none to speak of (a lens\'s lateral aberration reads above about 0.3 outward)',
+    lens: 'it grows outward, as a lens\'s lateral aberration does',
+    planes: `the same way all over the frame (${f(q.planes?.x, 1)} px across, ${f(q.planes?.y, 1)} px down): colour bleed on tape or broadcast, or colour planes out of register, not a lens`,
+    compressed: `not read as a lens's: the source is compressed (${q.why}), and colour kept coarsely moves edges as far`,
+    mixed: 'no one way, so not a lens\'s, whose fringe grows outward',
+  }[q.kind] ?? 'a lens\'s lateral aberration reads above about 0.3';
+  return `- **colour fringe**: red and blue edges ${f(q.absPx, 2)} px apart at the median, ${f(q.radialPx, 2)} px outward${rest ? `, on ${rest}` : ''}: ${says}`;
+}
+
 /** Medians over the stills of every measure, the depth reads, and the illustrated index. */
-export function structureSummary(frames, { layers = null, motion = null } = {}) {
+export function structureSummary(frames, { layers = null, motion = null, source = null } = {}) {
   if (!frames.length) return null;
   const hueMed = key => {
     const hs = frames.map(f => f.light.hues[key]).filter(Boolean);
@@ -803,7 +923,7 @@ export function structureSummary(frames, { layers = null, motion = null } = {}) 
     light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars),
       lightOn: mean(frames.map(f => (f.light.lightOn === 'rims' ? 1 : 0))) > 0.5 ? 'rims' : 'borders',
       hues: { interiors: hueMed('interiors'), flanks: hueMed('flanks'), cores: hueMed('cores'), nodes: hueMed('nodes') },
-      fringe: frames.some(f => f.light.fringe) ? { abs: medOf(frames, f => f.light.fringe?.abs), absPx: medOf(frames, f => f.light.fringe?.absPx), radialPx: medOf(frames, f => f.light.fringe?.radialPx) } : null },
+      fringe: fringeOver(frames, source), fringeEdges: medOf(frames, f => f.light.fringeEdges), strongEdges: medOf(frames, f => f.light.strongEdges) },
     specks: { n: medOf(frames, f => f.specks.n), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
       bands: Object.fromEntries(Object.keys(frames[0].specks.bands).map(b => [b, medOf(frames, f => f.specks.bands[b])])) },
     layers, motion,
@@ -843,7 +963,7 @@ export function structureLines(s) {
     // Interiors, flanks, cores and nodes are a tiling's parts: without one
     // they would name the colours of grass and a body as walls and nodes.
     ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),
-    `- **colour fringe**: ${l.fringe ? `red and blue edges ${f(l.fringe.absPx, 2)} px apart at the median, ${f(l.fringe.radialPx, 2)} px outward (a lens's lateral aberration reads above about 0.3)` : 'no edges strong enough to read'}`,
+    fringeLine(l),
     `- **specks**: ${f(k.n, 0)} a frame (${f(k.bright, 0)} bright), by size ${Object.entries(k.bands).map(([b, v]) => `${b} ${f(v, 0)}`).join(', ')}; ${cells ? `${f(k.satellites, 0)} satellites (under a fifth of a cell); ` : ''}arranged ${k.clarkEvans == null ? '–' : k.clarkEvans < W.clumped ? 'clumped' : k.clarkEvans > W.even ? 'evenly' : 'at random'} (Clark–Evans ${f(k.clarkEvans, 2)}), ${pc(k.chain)} in chains or rings`,
     ...depthLines(s.layers, s.motion),
     `- **illustrated index** ${f(s.illustrated.index, 2)} (0 photographic, 1 drawn): flat fills ${f(s.illustrated.parts.flat, 2)}, one line width ${f(s.illustrated.parts.lineWidth, 2)}, one form size ${f(s.illustrated.parts.formSize, 2)}, few octaves ${f(s.illustrated.parts.octaves, 2)}, few specks ${f(s.illustrated.parts.fewSpecks, 2)}, colour ignores structure ${f(s.illustrated.parts.colourIgnoresStructure, 2)}`,
@@ -893,9 +1013,11 @@ export function overlayPng(file, img, maps) {
  * `cut[k]` true where sample k starts a shot. Writes structure.png (the
  * overlay of the first still) into `out` when given. With `physics` (the
  * physics read's summary) it marks the motion's kind there, so the physics
- * read's rotation line can say a glide is not a turn.
+ * read's rotation line can say a glide is not a turn. `footage` is the
+ * footage check's read: where it finds the source compressed past trusting its
+ * detail, a colour fringe is not put down to a lens.
  */
-export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null } = {}) {
+export function structureRead(stills, { lum = null, rate = 10, cut = null, physics = null, out = null, skip = null, footage = null } = {}) {
   const frames = [], imgs = [];
   // `skip` (why, in words): the stills are not read, and the line says so
   // rather than "no still at a size the read needs". The motion layers still
@@ -904,7 +1026,7 @@ export function structureRead(stills, { lum = null, rate = 10, cut = null, physi
   const layers = imgs.length ? sharpnessLayers(imgs) : null;
   const motion = lum?.length > 2 ? motionLayers(lum, { rate, cut }) : null;
   if (physics && motion) physics.motionKind = motion.kind;
-  const sum = frames.length ? structureSummary(frames, { layers, motion }) : null;
+  const sum = frames.length ? structureSummary(frames, { layers, motion, source: { compressed: footage?.reliable?.detail === false ? footage.reliable.reason : null } }) : null;
   if (out && frames[0]?.maps) { overlayPng(path.join(out, 'structure.png'), imgs[0], frames[0].maps); delete frames[0].maps; }
   if (skip) return { stills: 0, motion, skipped: skip, lines: ['## Structure and light', '', `- not read: ${skip}`] };
   return { ...(sum ?? { stills: 0, motion }), lines: structureLines(sum && { ...sum, motion }) };
@@ -962,7 +1084,11 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
       cut = lum.map(() => false);
     }
   }
-  return structureRead(frames, { lum, rate: 10, cut, out });
+  // The footage check's own blockiness, where the still kept the source's
+  // pixels (scaled down, the 8-pixel grid is gone).
+  const blocks = frames.length && sw === cw ? measureBlockiness(frames, sw, sh) : null;
+  const footage = { reliable: blocks >= 1.3 ? { detail: false, reason: `blockiness ${blocks.toFixed(2)} on 8 px grid` } : { detail: true } };
+  return structureRead(frames, { lum, rate: 10, cut, out, footage });
 }
 
 // The basename test matters: a program that bundles a script importing

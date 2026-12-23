@@ -585,6 +585,10 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `structure.illustrated.lineCvFull`, `structure.illustrated.diamCvFull`, `structure.illustrated.hueTvFull` | 0.5, 0.5, 0.4 | Line width spread, form size spread and the colour split at which those parts score 0. |
 | `structure.illustrated.octaves`, `structure.illustrated.specksFull` | 4, 200 | Octaves of specks past one, and specks a frame, at which those parts score 0. |
 | `structure.illustrated.minParts` | 3 | Parts needed for an index. |
+| `structure.fringe.dark`, `structure.fringe.neutral`, `structure.fringe.hueDeg` | 0.12, 0.15, 30 | An edge is read for colour fringe when its two sides share a hue within `hueDeg` degrees or are both near neutral (chroma under `neutral` of the brightness); a side darker than `dark` goes with any. |
+| `structure.fringe.shape`, `structure.fringe.maxShift` | 0.95, 1.25 | How alike (a correlation) red and blue must run across it, and the farthest shift looked for, % of the width. |
+| `structure.fringe.minEdges` | 10 | Edges a still needs for a fringe. |
+| `structure.fringe.lensPx`, `structure.fringe.lensAgree` | 0.3, 0.8 | A lens's: over this many pixels outward at the median, with this share of the edges moving that way. |
 | `structure.words.honeycombMu2`, `structure.words.frothMu2` | 0.3, 1.8 | Cells ordered like a honeycomb under the first, a froth under the second, else disordered. |
 | `structure.words.plateauDeg`, `structure.words.plateauFrom` | 12, 8 | Plateau's 120° holds within `plateauDeg`, said from `plateauFrom` junctions. |
 | `structure.words.tilingShare`, `structure.words.minWholeCells` | 0.5, 3 | Cells are read when this share of the stills is a tiling with this many whole cells. |
