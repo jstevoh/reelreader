@@ -117,7 +117,7 @@ import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: 'own', weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -589,6 +589,9 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 async function watch() {
   if (opt.metricsOnly) { opt.report = false; opt.frameExact = false; }
+  // TransNet V2 kept on by the config (R-124); --cuts, either way, is over it.
+  opt.cuts ||= loadConfig().cuts;
+  if (loadConfig().cutsSkipped) console.error(`watch config ${loadConfig().file}: its cuts ("${loadConfig().cutsSkipped}") was not used, because the config was found in this folder rather than named. Run with --config ${loadConfig().file} (or set REELREADER_CONFIG) to use it, or with --cuts ${loadConfig().cutsSkipped}.`);
   if (opt.structure == null) opt.structure = !(opt.metricsOnly && opt.liquid === false);
   // Every read's weights (scripts/watchweights.mjs, R-150): checked here, before any work, so a
   // typo in a config fails at once; a run with changed weights says so in design.json and the summary.

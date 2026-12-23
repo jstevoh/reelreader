@@ -91,12 +91,14 @@ misreads on liquid footage. In order within each group, groups in order.
 ### Cuts, freezes and focus: misses with a known answer
 
 - **R-89** ~~shipped~~ (this PR, see the table above). Left from it: R-124, R-125 and R-126 below.
-- **R-124 TransNet V2 on by config, and speed on the Mac.** `--cuts transnet` is a flag only;
-  a `"cuts": "transnet"` line in `reelreader.config.json` (watchconfig.mjs) would let a user or
-  ChromaGlass keep it on. Its speed was measured only on four cloud cores (about 26 frames a
-  second with decoding, a third of the PyTorch port's); time it on the owner's Mac and say so in
-  the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's input in
-  the module's memory, are the next steps if it is too slow.
+- **R-124 TransNet V2 on by config, and speed on the Mac.** The config half shipped (2026-12-23):
+  `"cuts": "transnet"` in a config named with `--config` or `$REELREADER_CONFIG` keeps it on,
+  `--cuts own` is over it, a config only found in the folder is told of and not obeyed (as
+  `weights`), any other word is an error; and a batch, which dropped `--cuts` without a word,
+  passes it on (watchconfigtest (c)). Left: its speed was measured only on four cloud cores (about
+  26 frames a second with decoding, a third of the PyTorch port's); time it on the owner's Mac and
+  say so in the README. A relaxed-SIMD fused multiply-add, or keeping the temporal convolution's
+  input in the module's memory, are the next steps if it is too slow.
 - **R-126 TransNet V2 misses one cut of the known-answer reel's `beat` clip** (8.0 s: the
   one-frame head peaks at 0.49, under the 0.5 threshold, while the every-frame head reads 0.98;
   the PyTorch port reads the same, so it is the model's). `watchtransnettest` holds it as a known

@@ -12,12 +12,15 @@
  *       line bare, so a folder named `$(touch PWNED)` was a command. The line is run here, in
  *       bash, with a stand-in yt-dlp, and must make the folder by its literal name and touch
  *       nothing. (Skipped on Windows, which has no bash to paste it into.)
+ *   (c) `cuts` (R-124): a named config has every run's cuts read by TransNet V2, a flag is
+ *       over it, a found config is not obeyed but told of, a word that is neither an error.
  */
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig, macFetch, settingsMapFor } from './watchconfig.mjs';
 
 let total = 0, failed = 0;
@@ -65,6 +68,29 @@ else {
   const pwned = [home, path.join(home, 'films'), made].some(d => fs.existsSync(path.join(d, 'PWNED')));
   const got = fs.existsSync(made) ? fs.readdirSync(made) : [];
   check('(b) a folder named like a command is made by its name, its file fetched into it, nothing run', r.status === 0 && !pwned && got.length === 1 && fs.existsSync(path.join(made, got[0], 'source.mkv')), `${r.status} ${got.join(',')} ${r.stderr.trim().split('\n')[0] ?? ''}`);
+}
+
+// ─── (c) the cut reader by config (PLAN R-124) ───────────────────────────────
+{
+  const folder = path.join(dir, 'cuts');
+  fs.mkdirSync(folder);
+  const file = path.join(folder, 'reelreader.config.json'), at = o => loadConfig({ cwd: dir, env: {}, here, fresh: true, ...o });
+  fs.writeFileSync(file, JSON.stringify({ cuts: 'transnet' }));
+  const named = at({ file }), found = at({ cwd: folder }), none = loadConfig({ cwd: os.tmpdir(), env: {}, here: folder.replace('cuts', 'none'), fresh: true });
+  check('(c) a named config\'s cuts are read; one found in the folder is not, and is told of; none is own', named.cuts === 'transnet' && found.cuts === 'own' && found.cutsSkipped === 'transnet' && none.cuts === 'own' && !none.cutsSkipped, `${named.cuts}, ${found.cuts} (skipped ${found.cutsSkipped}), ${none.cuts}`);
+  const typo = path.join(folder, 'typo.json');
+  fs.writeFileSync(typo, JSON.stringify({ cuts: 'transnetv2' }));
+  let e = ''; try { at({ file: typo }); } catch (x) { e = x.message; }
+  check('(c) a word that is neither is an error', /cuts is "transnetv2", not own or transnet/.test(e), e);
+  // A whole run: the model kept from it (its file named is not there), so what the summary says is who was asked, with nothing fetched.
+  const scripts = path.dirname(fileURLToPath(import.meta.url)), clip = path.join(scripts, '..', 'skills', 'reelreader', 'testset', 'general-film.mp4');
+  const asked = (args, cwd = dir) => {
+    const out = path.join(dir, 'out');
+    const r = spawnSync(process.execPath, [path.join(scripts, 'watch.mjs'), clip, '--to', '3', '--general', '--metrics-only', '--no-faces', '--no-text', '--no-cadence', '--quiet', '--out', out, ...args], { cwd, encoding: 'utf8', env: { ...process.env, REELREADER_CONFIG: '', REELREADER_TRANSNET_MODEL: path.join(dir, 'no-model') } });
+    return { asked: r.status === 0 ? /TransNet V2 was asked for/.test(fs.readFileSync(path.join(out, 'summary.md'), 'utf8')) : r.stderr, err: r.stderr };
+  };
+  const by = asked(['--config', file]), over = asked(['--config', file, '--cuts', 'own']), loose = asked([], folder);
+  check('(c) a run with the named config asks TransNet V2, --cuts own is over it, a found config only says how', by.asked === true && over.asked === false && loose.asked === false && /its cuts \("transnet"\) was not used.*--config/.test(loose.err), `${by.asked}, ${over.asked}, ${loose.asked}; ${loose.err.trim().split('\n')[0]}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

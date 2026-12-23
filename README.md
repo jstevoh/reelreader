@@ -243,6 +243,7 @@ second on four cores (a third of PyTorch's speed), so it is off unless asked for
 on with the rules' cuts and says so. On old tape, where a switch between feeds leaves a few frames of torn
 picture and the network fires on the tear and again on the settle, the two are folded into one cut,
 and a tear that returns to the same picture is no cut at all (weights `transnet.dropout`).
+To keep it on, put `"cuts": "transnet"` in your config; `--cuts own` turns it off for one run.
 
 **Faces on screen, turned to the camera, and expression.** From the same faces, the summary's
 `faces` line and design.json's `scale.faces` give how much of the running time a face is on
@@ -308,6 +309,7 @@ FILE`, or `$REELREADER_CONFIG`):
 | `settingsMap` | a module turning `--vs` gaps into your app's settings ("Settings to try") | no such section |
 | `scratch` | the temp folder name used when `--out` is not given | `reelreader` |
 | `mode` | `auto` (the footage decides), `liquid` or `general` | `auto` |
+| `cuts` | `own` (reelreader's rules) or `transnet` (TransNet V2, above), used only from a config named with `--config` or `$REELREADER_CONFIG` | `own` |
 | `weights` | your own numbers for any read's weights and thresholds (the card's bands, cut bars, voice gates...), used only from a config named with `--config` or `$REELREADER_CONFIG`; `reelreader weights` prints every default, [docs/weights.md](docs/weights.md) lists them | the defaults in the code |
 
 The details of each field are at the top of [scripts/watchconfig.mjs](scripts/watchconfig.mjs).
