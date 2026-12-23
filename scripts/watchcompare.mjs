@@ -74,7 +74,7 @@ export const MEASURES = [
   { id: 'uniqueShare', label: 'frames not repeated', unit: '%', d: 0, get: r => (r.uniqueShare == null ? null : 100 * r.uniqueShare), lo: 'more repetition', hi: 'less repetition' },
   { id: 'loopScore', label: 'loop score', unit: '', d: 2, get: r => r.loopScore, lo: 'loops less cleanly', hi: 'loops more cleanly' },
   { id: 'score', label: 'report card score', unit: '', d: 1, get: r => r.score, lo: 'lower card', hi: 'higher card' },
-  // How a liquid moves and looks (R-197): the flow read's own numbers (watchphysics.mjs, the
+  // How a liquid moves and looks (R-376): the flow read's own numbers (watchphysics.mjs, the
   // columns of its REAL_SHOWS rows) and the card's design ones. Without them a liquid take
   // compared with real shows was placed on pace, colour and loops alone, the measures of an
   // edit, and two takes that flowed nothing alike read the same. Each is in the units its own

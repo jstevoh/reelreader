@@ -26,7 +26,7 @@
  *       exits 0 and writes compare.md and compare.json; a finished batch
  *       folder as the clip compares every clip of it; no --against exits 2
  *       with the usage line;
- *   (f) how a liquid moves (R-197): a batch row's flow read (own speed,
+ *   (f) how a liquid moves (R-376): a batch row's flow read (own speed,
  *       carried, turnover, whole-picture share) and the card's lifetime and
  *       spectrum reach the benchmark; a row with no flow read is skipped, not
  *       read as zero; end to end, five takes of blobs drifting 0.3 px a frame
@@ -138,7 +138,7 @@ check('(e) a batch folder as the clip compares each clip, each left out of itsel
 const r2 = run(['compare', fast]);
 check('(e) no --against exits 2 with the usage line', r2.status === 2 && /--against/.test(r2.stderr), r2.stderr.trim());
 
-// ─── (f) how a liquid moves (R-197) ──────────────────────────────────────────
+// ─── (f) how a liquid moves (R-376) ──────────────────────────────────────────
 // A row's flow read is carried into the benchmark, and a liquid take is placed among liquid
 // takes on it. Known answer: five takes of drifting blobs at 0.3 px a frame, one shot each,
 // and a take of the same blobs at 3 px a frame, ten times faster: its own flow speed is above

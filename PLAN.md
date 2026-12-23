@@ -704,19 +704,14 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   Needs that film and a person looking at its frames 2.5 to 2.8 s.
   ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
 
-- ~~**R-195** a missed frame on a variable-rate take is counted twice: when a renderer misses a
-  refresh and its clock catches up, the timestamps have a gap and the next frame carries two
-  frames of motion, so `cadenceFromFrames` reports a gap and then a skip on the frame that closes
-  it (the step is judged per frame, not per second of its interval). A made 60 fps travelling
-  wave with one frame left out of the clock and the motion kept to time reads a gap at 3.000 s
-  and a skip at 3.033 s; a Chromium MediaRecorder take with 3 planted undrawn refreshes reads 5
-  gaps and 3 skips. Normalise the step by its interval, or fold a skip that closes a gap into the
-  gap. Found by ChromaGlass adopting 0.3.7 (its jitter run, 2026-12-06), which folds them itself
-  until a release does.
-- **R-196** MediaRecorder's first interval reads as a gap at 0.000 s in every Chromium take tried,
-  clean or not (the encoder starting). Leave out a recording's first interval, or mark it as the
-  recorder's start rather than a gap.
-- **47p-5e**~~ shipped (2026-12-22): false "still overlays" on a slow dark take. They were the dish's own
+- ~~**R-195**~~ shipped (2026-12-22): a missed frame on a variable-rate take was counted twice, as a gap
+  and as a skip on the frame that closes it (found by ChromaGlass adopting 0.3.7). A step is now
+  judged against its own interval: a Chromium MediaRecorder take with 3 planted undrawn refreshes read
+  3 gaps and 3 skips here, 3 gaps after. Content that jumps further than the hole is still a skip.
+- ~~**R-196**~~ shipped (2026-12-22): MediaRecorder's first interval is the encoder starting, not a gap at
+  0.000 s. It is kept as `startGapMs` and said on the line, not counted; in a span that starts part
+  way in it is still a gap.
+- ~~**47p-5e**~~ shipped (2026-12-22): false "still overlays" on a slow dark take. They were the dish's own
   rim against the black table (the whole left quarter among them), a sharp still edge. A plain still
   ground reaching all four sides of the frame is now a surround, and an edge between it and the
   moving picture is the picture's rim (`footage.overlay.surround*`); and a piece that stands still only
@@ -757,7 +752,7 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- ~~**R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
+- **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
   320×180, so a 40 px bubble on a 1080p film is about 7 px and its meniscus is gone: on a
   consumer's before/after films (Metal, 1080p, 2026-12-10) a plain change to the bubbles' rims
   moved no read a step. On hand-cut native crops of one bubble it shows: rim roundness
@@ -768,7 +763,7 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   real bubble footage too. Known answers: the consumer's before (faceted, half see-through rims)
   and after (round rims with a thin lit meniscus) pairs; a made clip of discs drawn as polygons
   against true circles would hold the stair-step read here. Goes with R-51 (work width) and R-75.
-- **R-75**~~ shipped (2026-12-22): a dark-field raft of bubbles with thick bright rims read
+- ~~**R-75**~~ shipped (2026-12-22): a dark-field raft of bubbles with thick bright rims read
   −0.80 to −0.88, "bright field", at every ring width from 4 to 8 px. The borders found there
   are the black gaps between the bubbles, so each region is a whole bubble and its ring was
   averaged into the "middle". Each region's own rim is now found by depth from its border
@@ -1642,7 +1637,7 @@ Space, a liquids benchmark, the directory and community listings, the site's car
   from the owner's Mac). The clip is silent and has no faces or words, so the hook, voice, beat
   and face reads come back empty on it; a NASA clip with mission audio and people would show
   them better. Misses found on the way: R-159, R-160, R-161.
-- ~~**R-197**~~ shipped: `compare` places a liquid take among real shows on how it moves.
+- ~~**R-376**~~ shipped: `compare` places a liquid take among real shows on how it moves.
   Comparing liquid takes with a benchmark of real liquid light shows, `compare` held only an
   edit's measures (pace, shots, beat, motion, colour, loops, the card): two takes that flowed
   nothing alike read the same. The batch row now

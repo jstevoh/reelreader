@@ -153,7 +153,7 @@ export function batchRow(key, item, r) {
     uniqueShare: r.repetition?.uniqueFrameShare ?? null, loopScore: r.repetition?.loopScore ?? null,
     read: clipReads(r),
     // The flow read (watchphysics.mjs), so a benchmark can place a liquid take among real
-    // shows on how it moves and not only on how it is cut (R-197): cardMetrics carries
+    // shows on how it moves and not only on how it is cut (R-376): cardMetrics carries
     // lifetime and the detail spectrum, and these are the rest of what the physics section
     // and the REAL_SHOWS rows hold. A general clip has them too; a clip whose flow could not
     // be read (too short, too thin a crop) has nulls, and compare skips a null.

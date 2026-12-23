@@ -1,5 +1,70 @@
 # Changelog
 
+## Unreleased
+
+About forty known misreads fixed at once, and batches and comparisons that use more than one core.
+No existing argument changed, but some default readings do: each says so below.
+
+**Shot sizes** (PLAN R-46, R-47, R-188, R-251). A shot with no face found is "unknown" and left out of
+the close, medium and wide shares; it used to count as wide. A shot that moves in is shared between
+its sizes by time, and says "goes from full to close-up". A 2.39:1 frame no longer reads a step too
+close. Someone turned away for part of a shot is found again.
+
+**Freezes and overlays** (R-86, R-23, R-176, 47p-5e). A freeze that spans a key frame is found. Raised
+black before a title is not a freeze. A long freeze no longer pulls the palette toward its one frame.
+The rim of a round or inset picture is no longer masked as a still overlay.
+
+**Silent clips** (R-73). A silent or near-silent track reads "no sound" once: `audio` is null, the
+result gains `silentTrack`, and it no longer lowers the hook score or fails a platform's loudness.
+
+**Overall and best moment** (R-49, R-180). They no longer contradict each other, a dip in the light is
+not called a darkening, and the best moment is not taken from a stretch weaker than the clip's average.
+
+**Liquid or general** (47p-3b, R-22, 47q-4, 47x-17). `"mode": "liquid"` or `"general"` in a clip's
+`<clip>.info.json` settles it for that clip. A show's few splices (up to 4 a minute) or a turned dish no
+longer make it read general. A turn that speeds up, slows, stops or reverses is named with its times
+(`physics.turns`; `physics.turn` is then null) and taken out of the flow numbers, and the summary says
+when the dish and not the camera was turned. Two takes that only slide no longer compare as a change
+of flow. A liquid read warns when most of the frame never moves.
+
+**Structure read** (R-75, R-50 to R-54, R-61, R-19, 47q-2, R-18). Thick bright rims on black read as dark
+field. Colour fringe is read only on edges that could show a lens, and says whether it is a lens,
+planes out of register or compression. Specks and highlights are printed per megapixel too, and a
+two-pixel highlight counts once. `--work-width PX` reads a still wider than 640. A round dish in a black
+frame is found and read inside its rim. Packed discs read as round forms. New: a dynamic-range line,
+and a still's file facts (bit depth, profile, HDR), in the new module `scripts/watchcontainer.mjs`.
+
+**Platform fit, frame cadence and comfort on the report** (R-159, R-167, R-212, R-213, R-136, R-189).
+report.html gains both sections. On-screen words and the main face are held against each app's safe
+zones. A film at a cinema shape and full width fits YouTube. Loudness jumps are found wherever they
+land in a second, and loudness and picture comfort have a line each.
+
+**Dropped frames** (R-195, R-196, R-167). A missed refresh in a variable-rate take counts once, not as a
+gap and a skip. The recorder's start is not a gap (`startGapMs`). A stop in slow motion is a `hold`.
+
+**Story, script and arc** (R-187, R-71, R-191, R-192, R-199). Story sheets take their three pictures from
+the film's own frames. The brief marks what to check by eye. A transcript's looped or held line is
+flagged. The arc's late window moves in front of rolling end credits.
+
+**Picture faults** (R-179). Tape lines are named in the Footage section.
+
+**Side by side** (R-116, R-117). `--batch --jobs N` reads clips in parallel: three clips in 30 s for 63 s.
+`--before/--after` reads both clips at once where there are two cores and 6 GB (`--jobs 1` for in turn),
+and the same file given twice is read once.
+
+**Config and data** (R-124, R-81, 47p-5i). `"cuts": "transnet"` in a named config keeps TransNet V2 on, and
+`--batch` now passes `--cuts` on. design.json says how sure each face and shot size is (`faceScore`,
+`scaleMargin`). Repeated words in rating notes are themes in any language, and the config's `faults` adds
+your own words.
+
+**Rating and duel pages** (R-21). A mark tapped while a note is being typed is kept.
+
+- `compare` and `benchmark` read how a liquid moves (PLAN R-376). A batch row carries the flow
+  read (`physics`: own speed, carried, turnover, whole-picture share; new export `physicsRow`
+  in watchbatch.mjs), and the comparison adds ten measures: those four, form lifetime, the
+  detail spectrum, forms a frame, form size, the coloured share and the near-black share.
+  Additive: old benchmarks lack the new measures and simply skip them.
+
 ## 0.8.0 (2026-12-22)
 
 Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and
@@ -234,14 +299,6 @@ Also in this release, merged to main while it waited for CI (PRs #85, #86, #88).
   2.9 s to 0.11 s, the same answer speck for speck. `--no-structure` (and skipped by default
   under `--general --metrics-only`), `--cadence-max-sec S`, `--ffmpeg-threads N`; the batch
   passes them on. New exports `suppressSpecks`, `speckNeighbours`, `threadArgs`.
-
-## Unreleased
-
-- `compare` and `benchmark` read how a liquid moves (PLAN R-197). A batch row carries the flow
-  read (`physics`: own speed, carried, turnover, whole-picture share; new export `physicsRow`
-  in watchbatch.mjs), and the comparison adds ten measures: those four, form lifetime, the
-  detail spectrum, forms a frame, form size, the coloured share and the near-black share.
-  Additive: old benchmarks lack the new measures and simply skip them.
 
 ## 0.3.10 (2026-12-06)
 
