@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-22)
+
+Four reads of what makes moving liquid worth watching or spoils it, duels on five points, and
+fetching that says why it failed. No existing argument changed.
 
 **Fetching that says why** (PLAN R-312, docs/fetching.md). New module `scripts/watchfetch.mjs`, new
 command `reelreader fetch <links, list.txt or playlist> --out DIR`, and `reelreader fetch --check`.
