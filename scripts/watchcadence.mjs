@@ -389,7 +389,7 @@ export function cadenceSection(c, from = 0) {
     svg = `<figure><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="where the hitches fall"><g stroke="currentColor" stroke-width="2">${marks}</g><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="currentColor" opacity="0.4"/></svg><figcaption>Each hitch from ${esc(stamp(from))} to ${esc(stamp(from + c.seconds))}, taller the longer; the tallest is ${esc(most)} ms${c.hitchCount > c.hitches.length ? `. The first ${c.hitches.length} of ${c.hitchCount}` : ''}</figcaption></figure>`;
     list = `<details><summary>${c.hitchCount > c.hitches.length ? `The first ${c.hitches.length} hitches` : c.hitches.length > 1 ? `All ${c.hitches.length} hitches` : 'The hitch'}</summary><div class="scroll"><table><thead><tr><th>At</th><th>What</th><th>ms</th><th>Frames</th></tr></thead><tbody>${c.hitches.map(h => `<tr><td>${esc(stamp(h.t))}</td><td>${esc(KIND[h.kind])}</td><td>${esc(h.ms)}</td><td>${esc(h.frames)}</td></tr>`).join('')}</tbody></table></div></details>`;
   }
-  return { after: 'shots', id: 'cadence', title: 'Frame cadence', html: `<p>${esc(line[0].toUpperCase() + line.slice(1))}.</p>${svg}${list}` };
+  return { after: 'camera', id: 'cadence', title: 'Frame cadence', html: `<p>${esc(line[0].toUpperCase() + line.slice(1))}.</p>${svg}${list}` };
 }
 
 /**
