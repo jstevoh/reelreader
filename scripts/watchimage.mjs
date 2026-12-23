@@ -49,15 +49,27 @@ export function blur(src, w, h, sigma) {
   for (let i = -r; i <= r; i++) sum += k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma));
   for (let i = 0; i < k.length; i++) k[i] /= sum;
   const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += k[i + r] * src[y * w + Math.min(w - 1, Math.max(0, x + i))];
-    tmp[y * w + x] = s;
+  // Only the pixels within a radius of the side need the clamp, and the
+  // second pass runs along the rows it sums rather than down each column. The
+  // sums are taken in the same order as the plain loop's, in doubles, so the
+  // result is the same to the bit (watchstructuretest.mjs holds it to that).
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      if (x >= r && x < w - r) for (let i = 0, q = o + x - r; i <= 2 * r; i++) s += k[i] * src[q + i];
+      else for (let i = -r; i <= r; i++) s += k[i + r] * src[o + Math.min(w - 1, Math.max(0, x + i))];
+      tmp[o + x] = s;
+    }
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let i = -r; i <= r; i++) s += k[i + r] * tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x];
-    out[y * w + x] = s;
+  const row = new Float64Array(w);
+  for (let y = 0; y < h; y++) {
+    row.fill(0);
+    for (let i = -r; i <= r; i++) {
+      const q = Math.min(h - 1, Math.max(0, y + i)) * w, c = k[i + r];
+      for (let x = 0; x < w; x++) row[x] += c * tmp[q + x];
+    }
+    out.set(row, y * w);
   }
   return out;
 }
@@ -84,9 +96,17 @@ export function eig2(a, b, c) {
   return Math.abs(l1) >= Math.abs(l2) ? [l1, l2] : [l2, l1];
 }
 
-/** Quantile of the finite values of an array (copied, sorted). */
+/**
+ * Quantile of the finite values of an array (copied, sorted). The copy is a
+ * typed one: a plain array of a frame's 300,000 values sorted through a
+ * comparison function was the most of a still's read, half of it with the
+ * copying, and a typed array sorts numbers by itself to the same order.
+ */
 export function quantile(a, p) {
-  const s = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y);
+  const c = a instanceof Float32Array ? new Float32Array(a.length) : new Float64Array(a.length);
+  let m = 0;
+  for (let i = 0; i < a.length; i++) if (Number.isFinite(a[i])) c[m++] = a[i];
+  const s = c.subarray(0, m).sort();
   return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))] : null;
 }
 

@@ -289,6 +289,57 @@ function edgeCentre(q) {
 }
 
 /**
+ * Where the light sits inside the regions themselves: the brightness by depth
+ * (distance from the region's own border), for whole regions deep enough to
+ * have a rim and a middle.
+ *
+ * Why (PLAN R-75): a dark-field picture of bubbles, each a bright ring round a
+ * dark core on black, read -0.75, "bright field". The borders the
+ * segmentation finds there are the black gaps between the bubbles, and each
+ * region is a whole bubble, so the ring that carries all the light was
+ * averaged into the "middles". The edge of such a form is its rim, not the
+ * gap outside it. So each region's own rim is found: the band, in steps of 2
+ * working pixels over the outer half of the region's depth, that stands
+ * farthest from the region's core (the inner 40% of the depth), and the
+ * index of that band against the core. A region filled flat has no such band
+ * and reads near 0, so the thin-walled honeycomb keeps the border's answer
+ * both ways.
+ *
+ * Returns { index (the median region's), far (that contrast in brightness), agree (the share of the regions
+ * whose rim is on the same side), n, mask (the rims' pixels) } or null with
+ * fewer than three such regions.
+ */
+function rimRead(L, lab, dIn, cells, step) {
+  const deep = new Float32Array(cells.length + 1);
+  for (let p = 0; p < L.length; p++) { const c = lab[p]; if (c && !cells[c - 1].edge && dIn[p] > deep[c]) deep[c] = dIn[p]; }
+  const prof = new Map();
+  for (let c = 1; c <= cells.length; c++) if (deep[c] >= 4 * step) { const m = Math.max(2, Math.floor((0.5 * deep[c]) / step)); prof.set(c, { m, s: new Float64Array(m), n: new Float64Array(m), cs: 0, cn: 0 }); }
+  if (prof.size < 3) return null;
+  for (let p = 0; p < L.length; p++) {
+    const q = prof.get(lab[p]); if (!q) continue;
+    const k = Math.floor(dIn[p] / step);
+    if (k < q.m) { q.s[k] += L[p]; q.n[k]++; } else if (dIn[p] >= 0.6 * deep[lab[p]]) { q.cs += L[p]; q.cn++; }
+  }
+  const got = [];
+  for (const q of prof.values()) {
+    if (!q.cn) continue;
+    const core = q.cs / q.cn;
+    q.core = core; q.at = -1; let far = 0;
+    for (let k = 0; k < q.m; k++) if (q.n[k] >= 8 && Math.abs(q.s[k] / q.n[k] - core) > Math.abs(far)) { far = q.s[k] / q.n[k] - core; q.at = k; }
+    q.far = far;
+    got.push(q.index = far ? far / (2 * core + far) : 0);
+  }
+  if (got.length < 3) return null;
+  const far = median([...prof.values()].filter(q => q.index != null).map(q => q.far)), index = median(got), side = Math.sign(index);
+  // The rim's pixels: the bands beside the farthest one that still stand
+  // more than halfway from the core to it.
+  const mask = new Uint8Array(L.length);
+  for (const q of prof.values()) { if (!(q.at >= 0)) continue; q.a = q.b = q.at; const on = k => q.n[k] && (q.s[k] / q.n[k] - q.core) / q.far > 0.5; while (q.a > 0 && on(q.a - 1)) q.a--; while (q.b < q.m - 1 && on(q.b + 1)) q.b++; }
+  for (let p = 0; p < L.length; p++) { const q = prof.get(lab[p]); if (!q || !(q.at >= 0)) continue; const k = Math.floor(dIn[p] / step); if (k >= q.a && k <= q.b) mask[p] = 1; }
+  return { index, far, agree: got.filter(v => Math.sign(v) === side).length / got.length, n: got.length, mask };
+}
+
+/**
  * The read of one still (a working frame from `toWork`). Returns the
  * measures, and with `keep` the maps the overlay picture is drawn from.
  */
@@ -431,8 +482,25 @@ export function structureFrame(img, { keep = false } = {}) {
     if (border[p]) { sb += L[p]; nbP++; } else if (lab[p] && dIn[p] > 2 * base) { si += L[p]; ni++; interior[p] = 1; }
   }
   const Lb = nbP ? sb / nbP : null, Li = ni ? si / ni : null;
-  const darkField = Lb != null && Li != null && Lb + Li > 0 ? (Lb - Li) / (Lb + Li) : null;
-  const edgeLight = nbP && sAll > 0 ? (sb / sAll) / (nbP / n) : null;
+  let darkField = Lb != null && Li != null && Lb + Li > 0 ? (Lb - Li) / (Lb + Li) : null;
+  let edgeLight = nbP && sAll > 0 ? (sb / sAll) / (nbP / n) : null, lightOn = 'borders';
+  // The forms' own rims, where they have them (R-75): taken when the rims
+  // stand farther from the cores in brightness than the borders between the
+  // regions do, and three regions in four agree on which side. (In
+  // brightness, not as an index: against a black gap any core at all reads
+  // near -1, and a raft with dim grey cores stayed at -0.83 that way.)
+  const rim = rimRead(L, lab, dIn, cells, 2 * base);
+  if (rim && rim.agree >= 0.75) {
+    let sc = 0, nc = 0;
+    for (let p = 0; p < n; p++) if (interior[p] && !rim.mask[p]) { sc += L[p]; nc++; }
+    const Lc = nc ? sc / nc : null, onBorder = Lb != null && Lc != null ? Lb - Lc : 0;
+    if (Math.abs(rim.far) > Math.abs(onBorder)) {
+      let sr = 0, nr = 0;
+      for (let p = 0; p < n; p++) if (rim.mask[p]) { sr += L[p]; nr++; }
+      darkField = rim.index; lightOn = 'rims';
+      if (nr && sAll > 0) edgeLight = (sr / sAll) / (nr / n);
+    }
+  }
   // Nodes: border pixels near a junction; walls: the rest of the border.
   const node = new Uint8Array(n), rn = Math.max(rj, t);
   for (const j of juncs) for (let y = Math.max(0, Math.floor(j.y - rn)); y <= Math.min(h - 1, j.y + rn); y++) for (let x = Math.max(0, Math.floor(j.x - rn)); x <= Math.min(w - 1, j.x + rn); x++) if (border[y * w + x] && (x - j.x) ** 2 + (y - j.y) ** 2 <= rn * rn) node[y * w + x] = 1;
@@ -593,7 +661,7 @@ export function structureFrame(img, { keep = false } = {}) {
     edges: { n: profiles.length, types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, profiles.length ? v / profiles.length : null])),
       width: median(widths) != null ? (median(widths) / w) * 100 : null, widthP10: widths.length ? (quantile(widths, 0.1) / w) * 100 : null, widthP90: widths.length ? (quantile(widths, 0.9) / w) * 100 : null,
       lineCv: cv(lineWidths), widthCv: cv(widths) },
-    light: { darkField, edgeLight, hues, speculars, fringe: fringes.length >= 5 ? { abs: (median(fringes.map(f => f.abs)) / w) * 100, absPx: median(fringes.map(f => f.abs)), radialPx: median(fringes.map(f => f.radial).filter(v => v != null)), n: fringes.length } : null },
+    light: { darkField, edgeLight, lightOn, hues, speculars, fringe: fringes.length >= 5 ? { abs: (median(fringes.map(f => f.abs)) / w) * 100, absPx: median(fringes.map(f => f.abs)), radialPx: median(fringes.map(f => f.radial).filter(v => v != null)), n: fringes.length } : null },
     specks: { n: specks.length, bright: specks.filter(s => s.bright).length, bands: Object.fromEntries(bandName.map((b, i) => [b, bands[i]])), satellites, clarkEvans: ce, chain },
     flatShare, bandsHeld,
   };
@@ -733,6 +801,7 @@ export function structureSummary(frames, { layers = null, motion = null } = {}) 
     edges: { n: medOf(frames, f => f.edges.n), types: Object.fromEntries(['step', 'line', 'double', 'halo'].map(k => [k, mean(frames.map(f => f.edges.types[k]))])),
       width: medOf(frames, f => f.edges.width), widthP10: medOf(frames, f => f.edges.widthP10), widthP90: medOf(frames, f => f.edges.widthP90), lineCv: medOf(frames, f => f.edges.lineCv) },
     light: { darkField: medOf(frames, f => f.light.darkField), edgeLight: medOf(frames, f => f.light.edgeLight), speculars: medOf(frames, f => f.light.speculars),
+      lightOn: mean(frames.map(f => (f.light.lightOn === 'rims' ? 1 : 0))) > 0.5 ? 'rims' : 'borders',
       hues: { interiors: hueMed('interiors'), flanks: hueMed('flanks'), cores: hueMed('cores'), nodes: hueMed('nodes') },
       fringe: frames.some(f => f.light.fringe) ? { abs: medOf(frames, f => f.light.fringe?.abs), absPx: medOf(frames, f => f.light.fringe?.absPx), radialPx: medOf(frames, f => f.light.fringe?.radialPx) } : null },
     specks: { n: medOf(frames, f => f.specks.n), bright: medOf(frames, f => f.specks.bright), satellites: medOf(frames, f => f.specks.satellites), clarkEvans: medOf(frames, f => f.specks.clarkEvans), chain: medOf(frames, f => f.specks.chain),
@@ -770,7 +839,7 @@ export function structureLines(s) {
         : `- **cells**: ${f(c.whole, 0)} whole a frame: too few to read sizes, sides or junctions (the frame is not a tiling of cells, or its borders do not close)`,
     ...(cells ? [`- **borders**: ${f(c.thick, 2)}% thick, ${f(c.thickOverCell, 2)}× the cell size; they cover ${pc(c.borderShare)} of the frame`] : []),
     `- **edges**: ${f(e.n, 0)} profiles: step ${pc(e.types.step)}, line ${pc(e.types.line)}, double line ${pc(e.types.double)}, halo ${pc(e.types.halo)}; width ${f(e.width, 2)}% (${f(e.widthP10, 2)} to ${f(e.widthP90, 2)}), line widths spread ${f(e.lineCv, 2)}`,
-    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light; ${f(l.speculars, 0)} specular highlights a frame`,
+    `- **light**: dark-field index ${f(l.darkField, 2)}${df ? ` (${df})` : ''}; ${l.lightOn === 'rims' ? 'the rims' : cells ? 'borders' : 'the strong edges'} hold ${f(l.edgeLight, 2)}× their share of the light${l.lightOn === 'rims' ? ' (read on each form\'s own rim, not the gaps between the forms)' : ''}; ${f(l.speculars, 0)} specular highlights a frame`,
     // Interiors, flanks, cores and nodes are a tiling's parts: without one
     // they would name the colours of grass and a body as walls and nodes.
     ...(cells ? [`- **colour by structure** (chroma-weighted): interiors ${hueWords(l.hues.interiors)}; border flanks ${hueWords(l.hues.flanks)}; border cores ${hueWords(l.hues.cores)}; nodes where borders meet ${hueWords(l.hues.nodes)}; interiors and borders differ by ${f(l.hueSplit, 2)} (0 one colour throughout, 1 no hue shared)`] : []),

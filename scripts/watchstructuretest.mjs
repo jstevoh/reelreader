@@ -139,6 +139,32 @@ const bright = structureFrame(foam(hex, { dark: false }));
 ok(hexF.light.darkField > 0.5, `dark field (bright walls, dark cells): index ${f2(hexF.light.darkField)} (over 0.5)`);
 ok(bright.light.darkField < -0.4, `bright field (ink walls, light cells): index ${f2(bright.light.darkField)} (under -0.4)`);
 ok(bright.cells.whole >= 30 && Math.abs(bright.cells.sides - 6) < 0.3, `bright field: the same honeycomb, ${bright.cells.whole} cells, ${f2(bright.cells.sides)} sides`);
+// A raft of separate bubbles, each a bright ring round a dark core on black
+// (R-75): the light is all on the forms' edges, and the read called it -0.80
+// to -0.88, "bright field", at every ring width from 4 to 8 px, because the
+// borders it finds are the black gaps between the bubbles. The same rafts with
+// the light the other way (ink rings on white) read +0.13 to +0.32. Rings of
+// one size packed and of many sizes at random, a dim grey core, and as the
+// neighbour that must not change, filled discs, whose edges carry no light of
+// their own.
+{
+  const pack = (seed, n, r0, r1, gap = 1) => { const r = rng(seed), d = []; let t = 0; while (d.length < n && t++ < 40000) { const q = { x: r() * W, y: r() * H, r: r0 + r() * (r1 - r0) }; if (d.every(o => Math.hypot(o.x - q.x, o.y - q.y) > o.r + q.r + gap)) d.push(q); } return d; };
+  const raft = (discs, wide, { fg = 235, bg = 8, core = bg } = {}) => img((x, y) => {
+    for (const q of discs) { const e = q.r - Math.hypot(q.x - x, q.y - y); if (e <= 0) continue; const on = Math.min(1, e), off = Math.max(0, Math.min(1, e - wide)), v = bg + (fg - bg) * on; return Array(3).fill(v + (core - v) * off); }
+    return [bg, bg, bg];
+  });
+  const many = pack(3, 90, 14, 42), one = hexSeeds(60).map(([x, y]) => ({ x, y, r: 28 }));
+  for (const [name, d, wide, o] of [['4 px rings of many sizes', many, 4], ['6 px rings of one size', one, 6], ['8 px rings of many sizes', many, 8], ['8 px rings round dim grey cores', many, 8, { core: 60 }]]) {
+    const fr = structureFrame(raft(d, wide, o));
+    ok(fr.light.darkField > 0.25 && fr.light.edgeLight > 1.5 && fr.light.lightOn === 'rims', `a raft of ${name} on black: index ${f2(fr.light.darkField)} (over 0.25), the rims hold ${f2(fr.light.edgeLight)}× their share (over 1.5)`);
+    if (wide === 6) ok(/dark field: the light lives on the edges\); the rims hold/.test(structureLines(structureSummary([fr])).join('\n')), 'the raft\'s summary says dark field, and that it was read on the rims');
+  }
+  const ink = structureFrame(raft(many, 6, { fg: 25, bg: 235 }));
+  ok(ink.light.darkField < -0.25, `the same raft in ink on white: index ${f2(ink.light.darkField)} (under -0.25)`);
+  const filled = structureFrame(raft(pack(3, 60, 14, 30, 8), 99));
+  ok(filled.light.darkField < -0.5 && filled.light.lightOn === 'borders', `filled bright discs on black (no rims): index ${f2(filled.light.darkField)}, the borders' answer as before (-0.93)`);
+  ok(hexF.light.lightOn === 'borders' && bright.light.lightOn === 'borders', 'the thin-walled honeycomb is read on its walls, both ways');
+}
 const cored = structureFrame(foam(hex, { core: true, wall: 12 }));
 const ch = cored.light.hues;
 ok(ch.cores?.name === 'rose' || ch.cores?.name === 'magenta', `walls pink at the core: cores read ${ch.cores?.name} (rose or magenta)`);
@@ -179,6 +205,18 @@ ok(hueSplit({ interiors: { bins: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, flanks:
 }
 
 // ─── edge profiles ───────────────────────────────────────────────────────────
+{
+  // The blur's fast paths against the plain sum they replaced, to the bit.
+  const w = 61, h = 47, r = rng(8), I = Float32Array.from({ length: w * h }, () => r());
+  for (const sg of [0.7, 2, 9, 25]) {
+    const R = Math.ceil(3 * sg), k = new Float32Array(2 * R + 1), tmp = new Float32Array(w * h), out = new Float32Array(w * h); let sum = 0;
+    for (let i = -R; i <= R; i++) sum += k[i + R] = Math.exp(-(i * i) / (2 * sg * sg));
+    for (let i = 0; i < k.length; i++) k[i] /= sum;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * I[y * w + Math.min(w - 1, Math.max(0, x + i))]; tmp[y * w + x] = s; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x]; out[y * w + x] = s; }
+    ok(blur(I, w, h, sg).every((v, i) => v === out[i]), `blur σ ${sg}: the same to the bit as the plain sum`);
+  }
+}
 {
   const n = 41, c = 20, g = (x, s) => Math.exp(-(x * x) / (2 * s * s));
   const step = classifyProfile(Array.from({ length: n }, (_, i) => 0.2 + 0.6 / (1 + Math.exp(-(i - c) / 1.5))));

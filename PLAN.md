@@ -629,18 +629,13 @@ at 2:09, for 24 s" across cuts at 1:59.9 and 2:15.0 (R-180), and the black title
   flips sign every few samples), each with a made bad take in the test set.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **R-75** the dark-field index reads a true dark-field picture as bright field when its rims
-  are thick (found by a consumer judging ray-traced bubbles, 2026-11-29). A dark-field render of a
-  bubble raft (black level liquid, each bubble a wide bright ring round a dark core) reads
-  **−0.75**, firmly "bright field: the edges are darker than the middles". The read takes the
-  structure's border as the thin line between regions and the interior as what lies more than
-  `2 × base` inside them (`watchstructure.mjs`, `darkField`); when a rim is a wide bright band,
-  the segmentation makes the band itself a region, so its bright middle is counted as interior
-  and its thin dark edges as border, and the sign flips. Fix the read, not the bar: measure
-  where the light sits against the dark phase (the background the regions sit in) as well as
-  against the borders, or take the bright phase as the structure when it is the minority by
-  area. Known answer to add to `watchstructuretest.mjs`: a made raft of rings 4 to 8 px wide on
-  black reads above +0.25, beside the thin-walled honeycomb it already reads both ways.
+- ~~**R-75**~~ shipped (2026-12-22): a dark-field raft of bubbles with thick bright rims read
+  −0.80 to −0.88, "bright field", at every ring width from 4 to 8 px. The borders found there
+  are the black gaps between the bubbles, so each region is a whole bubble and its ring was
+  averaged into the "middle". Each region's own rim is now found by depth from its border
+  (`rimRead`) and taken where it stands farther from the core in brightness than the gap does:
+  the same rafts read +0.93, with dim grey cores +0.59 (was −0.83), in ink on white −0.81 (was
+  +0.25). The thin-walled honeycomb (+0.89, −0.66) and filled discs (−0.93) are unchanged.
 - **R-18** the "illustrated" index reads 0.26 to 0.33 (photographic side) on the CG cartoon
   `general-film.mp4`, which may be fair for a rendered film; a CG test clip would tell (split
   from R-16). And the light line's "the strong edges hold N× their share" on a non-tiling is
