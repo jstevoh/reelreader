@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0 (2026-12-24)
+
+**Whether the picture answers the sound's hits** (PLAN R-394). New module `scripts/watchhits.mjs`,
+weights section `hits`, `--no-hits` (library option `hits: false`). A person judging light-show
+films made to songs kept giving one reason for a loss, "not reactive to the music", and no read
+could say it: the sync line compares whole sections four times a second, and the beat sync asks
+whether cuts and jumps sit on a steady beat's grid. This one takes each sharp rise in the sound
+(no beat needed), reads every frame of the picture small and grey, and sets its biggest step in
+the 0.12 s after the hit against its biggest in the 0.12 s before. The summary gains a line,
+`design.json` gains `hits` (`answered` of `of` with `p`, `lift`, `size` in % of the picture's
+light, `lagMs`, a `verdict` of none, faint, clear, strong, light or late, and the same count for
+the whole picture's `light` and for `bass` and `bright` hits alone), the report gains a section
+when there are hits to count, and a duel's reads gain `hitLift` and `hitSize`. It costs one more
+decode of every frame of the first minute, about five seconds for a 40 s film at 1080p60, and
+nothing when the sound has fewer than eight hits. Checked on films with a known answer and on a
+person's own judgements: [docs/hits.md](docs/hits.md).
+
 ## 0.9.0 (2026-12-23)
 
 About forty known misreads fixed at once, and batches and comparisons that use more than one core.

@@ -257,6 +257,17 @@ says whether rims, thin lines or small spots go light and dark in step at an eve
 picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,
 and people find it distracting; in a film it can be meant. Spots that each blink in their own
 time are not seen, so look for those yourself.
+The line on the sound's hits (summary, design.json `hits`; a report section when the sound has
+hits to count) says whether the picture does something in the tenth of a second after a drum, a
+clap or any sharp rise in the sound that it was not doing in the tenth before: how many hits it
+answered against the half that chance gives, how many times as much it changed (`lift`), and
+how much of its light that was (`size`). Quote the count with its chance, as with cuts on a
+beat. It answers "does it react to the music" for music with hits, and only that: a small
+thing twitching on every beat reads strongly with a tiny size, so say both; a lamp flashing
+in time is named as the light's answer, not movement; a swell that builds over half a second
+after a note is not seen, and a song without drums has too few hits to say, which is not a
+verdict on whether calm pictures fit it. Where the line splits bass hits from bright ones
+(claps, snares), a look can answer one and not the other.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a
