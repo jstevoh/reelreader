@@ -165,6 +165,7 @@ reelreader benchmark <folder | batch.json> [--name NAME]   # a reference set of 
 reelreader compare <file | batch folder> --against <benchmark.json | folder>   # percentiles among them
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
 reelreader duel --score picks.json [more.json]   # who wins, the bar win rate, and why
+reelreader beside <clip> <show> [<show> …] [--json]   # the clip's colour and detail set beside a show's
 reelreader duel <folder | round folder> --judge claude|ollama:MODEL|"COMMAND" [--taste FOLDER] [--reads]   # the autorater
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
@@ -218,6 +219,14 @@ says how often the two agree. How to run a round and climb with it: [docs/duels.
 `reelreader taste` learns from your picks, to
 guess the next round before you see it and to choose which pairs to ask; it says each time how
 well it guesses, which so far is not well: [docs/taste.md](docs/taste.md).
+
+**Beside a real show.** `reelreader beside mine.mp4 show.mp4` sets one clip's colour and detail
+beside another's and says where it falls short, in plain measures: tonal range ("washed out beside
+it: tones from 0.44 to 0.73 of full against 0.15 to 0.89"), strength of colour, how many hues, contrast
+between neighbouring areas, how much of the frame is coloured; fine detail, how much of the frame has
+it, and how wide the edges are. It is not a judge and is fitted to no one's picks. On six pairs two
+people judged, it falls short on colour in the three pairs both gave to the real show, and on detail
+in the two of those where detail was a reason, with one miss the other way: [docs/beside.md](docs/beside.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face
