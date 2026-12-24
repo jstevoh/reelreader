@@ -57,6 +57,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | ~~shipped~~ 2026-12-22 |
 | 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | ~~shipped~~ 2026-12-22 |
 | 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | ~~shipped~~ 2026-12-22 |
+| 0.10.0 | whether the picture answers the sound's hits (R-400) | releasing 2026-12-24 |
 | 0.8.0 | four reads asked for by round two's notes: blinking detail, kinds of movement at once, texture, waves (R-314 to R-318); duels on five points and views (R-308, R-309); the taste model, tested and stopped (R-301, R-305); fetching that says why it failed (R-312) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
@@ -261,6 +262,37 @@ misreads on liquid footage. In order within each group, groups in order.
   scan for baked-in machine paths refused (ChromaGlass, on 0.8.0). A Cellar says the same on all three Homebrews.
 - **R-313** open, from R-312: how much the 20 s pause buys is not measured. The bot check came after
   about ten downloads with no pause; note where it comes with one, from ordinary use, not by probing.
+- ~~**R-400**~~ shipped (0.10.0): the sound's hits and whether the picture answers them
+  (`scripts/watchhits.mjs`, `docs/hits.md`). "Not reactive to the music" was the commonest reason
+  a look lost to another of ours in rounds four and five, and no read could say it. Each sharp rise
+  in the sound, and the picture's biggest step in the 0.12 s after it against the 0.12 s before, on
+  every frame. Before: nothing told a build with a press on the clap from the same build without.
+  After: 21x (26 of 26 claps) against 4.3x (25 of 26), size 13% against 1.9% of the light. On the
+  seven pairs where the owner named the music the look called more reactive has the larger lift in
+  six. Luck: 9 of 585 reads of a picture against another song's hits said it answers (1.5%).
+  Tried and dropped: the mean change in 0.2 s after against 0.1 s before (the answer is one or two
+  frames long and the mean drowned it), a null made by sliding the sound round the film (a song with
+  a steady beat lines up again every beat, so the spread it gave meant nothing; the count against a
+  coin replaced it), one low-pass for the bass band (a clap is only 22 dB down in it, and 36 of 40 hits
+  of a song with claps read as bass), and the form as the whole summed difference (all of the light
+  moved read 200%).
+- **R-401** open, from R-400: fit on a song without drums. The one pair of the seven it had the
+  wrong way round is to a quiet song with 20 to 29 soft hits, where the owner picked a look as
+  fitting the music and it answers none of them. What fits there is not an answer to a hit: pace
+  against the song's, or change with its phrases. Needs judged pairs to quiet songs first.
+- **R-402** open, from R-400: a slow answer. A swell that builds for half a second after a bass
+  note falls in neither window. Time the picture's rise to the note (cross-correlate the two
+  envelopes over 0 to 1 s, per hit) and say how long it takes.
+- **R-403** open, from R-400: a clap laid on a kick counts as bass. The sound is read at 8 kHz,
+  where a snare's noise is mostly gone. A second decode at 22 kHz for the hits' kinds alone would
+  split them; a made song with a snare on every second kick has no bright hit among its 94.
+- **R-404** open, from R-400: how much is enough. `size` is not comparable across looks: fine
+  moving lines change a third of their light on any frame (one moire look read 29%), and the two
+  looks the owner asked to move more on the beat answered nearly every hit with 0.3% and 1.2%.
+  Wants a size in what the eye sees (how much of the frame moved, and how far), and a bar from
+  judged takes of one look at several strengths.
+- **R-405** open, from R-400: the hits read and the cadence read each decode every frame; one
+  decode at the larger of the two sizes could feed both.
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
