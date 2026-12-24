@@ -305,6 +305,15 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
+- **R-392** a pair's two clips are not matched. `duel` cuts each clip at its own size and frame
+  rate (up to 1280 wide and 60 a second), so a 1080p take of ours at 60 a second meets a 640x480
+  show at 25, and the sharper, smoother file has a head start that is not the look's. Found
+  2026-12-24, building the owner's fifth round and a second judge's page: twelve of our clips
+  were cut by hand to the real clip's own size, frame rate and about its bitrate (within 10% on
+  the six read back), silent, and cropped inside the dish where its rim showed. Wanted:
+  `duel --match`, which cuts the larger of a pair down to the smaller's size, rate and bitrate
+  and says in duels.json what it did, and a line in the score for rounds made without it (the
+  first three rounds met shows unmatched). The frame rate is the hard part: R-393.
 - **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
   real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
   faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
@@ -734,6 +743,22 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   Needs that film and a person looking at its frames 2.5 to 2.8 s.
   ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
+- **R-393** an uneven conversion is not named. A 60 fps film cut to 24 or 25 a second by
+  dropping frames keeps two source frames, then three, the whole way, so every other step is
+  half as long again. Seven of our takes were cut that way for pairs against real shows
+  (2026-12-24). On the four read back, the median ratio of a step to the step beside it is 1.41
+  to 1.46 from the first frame to the last (the same takes halved to 30: 1.05; the six real
+  shows in those pairs, filmed at 24 to 30: 1.02 to 1.28). The cadence read, run on two of
+  them, said "8 hitches (8 skipped; 24/min)" at 24 a second and "4 hitches (4 skipped; 12/min)"
+  at 25, on the halved take 1, and on a real show at 24 "no hitch": it counts the few steps
+  that pass its 1.6 and does not see that the steps alternate. Wanted: the pattern's period
+  and ratio (2 at 1.5 for 60 to 24; the five steps 2 2 3 2 3 for 60 to 25), named as a
+  conversion and kept apart from a renderer's hitches (R-167 (a) is the other half, a
+  conversion's own repeats). Known-answer clips are cheap: one moving pattern made at 60 and cut
+  with `fps=24`, against the same made at 24. Until then a pair against a 24 or 25 fps show is
+  cut with frames blended over the output frame, or its unevenness measured: at the size a
+  rating page shows a clip (about 400 px wide) it came to under a pixel here, so those went out
+  as cut.
 
 - ~~**R-195**~~ shipped (2026-12-22): a missed frame on a variable-rate take was counted twice, as a gap
   and as a skip on the frame that closes it (found by ChromaGlass adopting 0.3.7). A step is now
