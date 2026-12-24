@@ -61,7 +61,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads', 'cuts'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'hits', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads', 'cuts'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -134,6 +134,7 @@ export const clipReads = r => ({
   swell: r.waves?.swell ?? null, turnback: r.waves?.turnback ?? null,
   textured: r.texture?.cover ?? null, grain: r.texture?.grain ?? null, fineness: r.texture?.fine ?? null,
   blinking: r.blink?.found == null ? null : r.blink.found ? r.blink.depth : 0,
+  hitLift: r.hits && !r.hits.error && !r.hits.few ? r.hits.lift : null, hitSize: r.hits && !r.hits.error && !r.hits.few ? r.hits.size : null,
 });
 
 /** One clip's row of the table, from its watchVideo result. */

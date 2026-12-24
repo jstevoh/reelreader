@@ -762,6 +762,21 @@ means and stay in the code.
 | `blink.where` | 2 | A tile blinks when the rate holds this many times its even share of the tile's wobble. |
 | `blink.floor` | 0.3 | Detail under this many grey levels on average is none. |
 
+### `hits`: the sound's hits and whether the picture answers them (`watchhits.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `hits.hitDb` | 10 | A hit is a peak of the sound's onset envelope at least this high (dB of rise over the three hundredths of a second before, whole band plus low band). |
+| `hits.bassDb`, `hits.brightDb` | 8, 12 | A hit is bright when the band over 1 kHz rises by `brightDb` and by more than the band under 150 Hz; else bass when that band rises by `bassDb`. |
+| `hits.guardSec`, `hits.winSec` | 0.02, 0.12 | The picture's biggest step in the `winSec` after a hit is set against its biggest in the `winSec` before; both windows start `guardSec` early, so a step on the hit's own frame is the hit's. |
+| `hits.gapSec`, `hits.cutSec` | 0.2, 0.15 | A hit closer than `gapSec` behind another, or within `cutSec` of a cut, is not counted. |
+| `hits.least`, `hits.kindLeast` | 8, 6 | Fewer counted hits than `least` is too few to say; a kind (bass, bright) is counted alone from `kindLeast`. |
+| `hits.luckP`, `hits.secondP` | 0.05, 0.01 | The picture answers when chance would do as well less often than `luckP`; a second look (one kind of hit alone, the light alone, or late) must pass `secondP`. |
+| `hits.lampShare` | 0.1 | When the whole light steps on the hits and the form changes by less than this share of it, the answer is called the light's: a lamp or a flash. |
+| `hits.formFloor`, `hits.lightFloor` | 0.025, 0.01 | Added to both sides of the lift for each hit (% of the picture's light), so a picture dead still before a hit reads many times and not a division by nothing. |
+| `hits.words.lift` | 1.25, 2 | faintly, clearly, strongly: the steps after the hits over the steps before them. |
+| `hits.maxSec` | 60 | Only this many seconds of the span are read (every frame is decoded once more). |
+
 ### `taste`: the model of one person's picks (`watchtaste.mjs`)
 
 | Key | Default | What it does |
