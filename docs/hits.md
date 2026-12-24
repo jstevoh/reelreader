@@ -1,7 +1,7 @@
 # The sound's hits, and whether the picture answers them
 
 What the line "picture on the sound's hits" in `summary.md` measures (`design.json` `hits`,
-`scripts/watchhits.mjs`, PLAN R-394), what it was checked against, and what it cannot tell you.
+`scripts/watchhits.mjs`, PLAN R-400), what it was checked against, and what it cannot tell you.
 Written 2026-12-24.
 
 ## Why
@@ -75,7 +75,7 @@ ticked or written about. 20 s films at 60 frames a second:
 | Round four, a band (fits the music ticked) | 1.24×, 33 of 41 (faint) | 1.11×, 25 of 41 (none) | yes |
 | Old television looks, a quiet song (fits the music ticked) | 1.03×, 15 of 29 (none) | 1.13×, 22 of 29 (faint) | no |
 
-Six of seven. The miss is to a song without drums (PLAN R-395).
+Six of seven. The miss is to a song without drums (PLAN R-401).
 
 **A second judge** ticked "fits the music" on five of twenty films. Four of the five answer
 their hits; of the fifteen not ticked, seven do. Too few to say more than that an answer is
@@ -93,7 +93,7 @@ every beat.
   their light. The looks called reactive on those songs moved 1.4 to 2.2%. In time, and still
   not much.
 - **Size compares takes of one look**, not one look with another: a look of fine moving lines
-  changes a third of its light on any frame (PLAN R-398).
+  changes a third of its light on any frame (PLAN R-404).
 - **No answer is the safer reading.** Every look said not to react reads none or faint. A look
   that answers is not thereby liked.
 - **A quiet song has little to count.** Twenty soft hits in 20 s, mostly not answered by
@@ -101,11 +101,11 @@ every beat.
 
 ## What it cannot see
 
-- A slow answer: a swell that builds over half a second after a note (PLAN R-396).
+- A slow answer: a swell that builds over half a second after a note (PLAN R-402).
 - Whether the change is movement. A patch that brightens under a press and liquid pushed aside
   by it both change where the light is. ChromaGlass's own check (`npm run beatlock` there) fits
   a slide to each part of the picture and tells those apart on its own plates.
-- A clap laid on a kick: at the 8 kHz the sound is read at, it counts as bass (PLAN R-397).
+- A clap laid on a kick: at the 8 kHz the sound is read at, it counts as bass (PLAN R-403).
 - Fit. Calm pictures for calm music is a judgement, not a count.
 - More than the first minute of the span.
 

@@ -1,5 +1,5 @@
 /**
- * The sound's hits, and whether the picture answers them (PLAN R-394).
+ * The sound's hits, and whether the picture answers them (PLAN R-400).
  *
  * What was asked. A person judging blind pairs of liquid light films made to
  * songs (2026-12-23 and 12-24) kept writing one reason for a loss: "A isn't
@@ -75,7 +75,7 @@
  *     one with fifty times the size (1.39x and 1.6% against 1.11x and 0.03%),
  *     and in one neither count is past luck (1.13x against 0.97x). The
  *     seventh is on a song with no drums, where what "fits" is not an answer
- *     to a hit, and the read has it the other way round (PLAN R-395).
+ *     to a hit, and the read has it the other way round (PLAN R-401).
  *   - A second person ticked "fits the music" on five of twenty films: four
  *     of the five answer their hits. Of the fifteen not ticked, seven answer
  *     too. So an answer is not a promise of a tick; too few to say more.
@@ -93,7 +93,7 @@
  *
  *   - A slow answer: a swell that takes half a second to build after a bass
  *     note is inside neither window. The sync line and the sections line are
- *     for that; nothing yet times a swell to a note (PLAN R-396).
+ *     for that; nothing yet times a swell to a note (PLAN R-402).
  *   - Whether the change is movement. A patch that brightens under a press
  *     and liquid pushed aside by it both change where the light is, and both
  *     read as `form`; only the whole picture's light is told apart. ChromaGlass's
@@ -104,10 +104,10 @@
  *     no answer, or as fewer hits answered than a coin, which the line names.
  *   - A clap laid on a kick. The sound is read at 8 kHz, where a snare's
  *     noise is mostly gone and the kick under it is the larger rise, so the
- *     hit counts as bass (PLAN R-397).
+ *     hit counts as bass (PLAN R-403).
  *   - How much is enough. A look of fine moving lines changes half its light
  *     on any frame (one read 29%), so `size` compares takes of one look, not
- *     one look with another (PLAN R-398).
+ *     one look with another (PLAN R-404).
  *   - Fit. Calm pictures for calm music is a judgement, not a measure; this
  *     counts answers to hits, and a song without hits has none to count.
  *   - Only the first `maxSec` of the span are read: it is one more decode of

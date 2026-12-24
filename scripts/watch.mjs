@@ -1254,7 +1254,7 @@ async function watch() {
     try { blink = await blinkRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, cuts: cuts.map(k => rows[k].t), aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
     catch (e) { blink = { error: String(e.message ?? e).split('\n')[0] }; }
   }
-  // The sound's hits, and whether the picture answers them (R-394,
+  // The sound's hits, and whether the picture answers them (R-400,
   // scripts/watchhits.mjs): one more decode of every frame of the span's first
   // minute, small and grey, and only when the sound has hits to count. The
   // sound a silent track gave up is not read. A failure costs its line.

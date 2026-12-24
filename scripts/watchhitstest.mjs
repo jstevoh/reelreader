@@ -1,6 +1,6 @@
 /**
  * Known answers for the sound's hits and whether the picture answers them
- * (scripts/watchhits.mjs, PLAN R-394).
+ * (scripts/watchhits.mjs, PLAN R-400).
  *
  *   (a) on sounds made here: thumps and clicks are heard where they were put
  *       and told apart as bass and bright; a steady tone, steady noise and a

@@ -2,7 +2,7 @@
 
 ## 0.10.0 (2026-12-24)
 
-**Whether the picture answers the sound's hits** (PLAN R-394). New module `scripts/watchhits.mjs`,
+**Whether the picture answers the sound's hits** (PLAN R-400). New module `scripts/watchhits.mjs`,
 weights section `hits`, `--no-hits` (library option `hits: false`). A person judging light-show
 films made to songs kept giving one reason for a loss, "not reactive to the music", and no read
 could say it: the sync line compares whole sections four times a second, and the beat sync asks
