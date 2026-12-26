@@ -796,11 +796,22 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 - ~~**R-192**~~ shipped (2026-12-22): the camera line says when it could not read every shot: "68 of 124
   shots it could read (of the run's 133) move". The TransNet line's 434 s was its reading time and says
   so since R-183 ("14113 frames (588.0 s of video, read in 434 s)").
-- **R-366** TransNet's cut times drift on film rates. `decodeSmall` (watchtransnet.mjs) reads the frame
-  rate from ffmpeg's printed line, which rounds 24000/1001 to "23.98", and a cut's time is its frame over
-  that: frame 14,000 is put at 583.82 s and is at 583.92, 0.1 s or two frames early at ten minutes, 0.6 s at
-  an hour. Worked out from the arithmetic, not seen on a film. Take the times from the frames
-  (showinfo) or the rate as a fraction from ffprobe. The story sheets' 0.1 s inset covers ten minutes of it.
+- ~~**R-366**~~ shipped (this PR): `decodeSmall` (watchtransnet.mjs) now reads `r_frame_rate` as a
+  fraction from `ffprobe` beside `ff` (falling back to `avg_frame_rate` if `r_frame_rate` is missing or
+  `0/0`, and to ffmpeg's printed line when `ffprobe` is absent). `r_frame_rate` matches the constant-rate
+  frames `-f rawvideo` emits (`-fps_mode cfr`). On made clips: `24000/1001` went from `23.980000` fps
+  (frame 14,000 at `583.820 s`) to `23.976024` (`583.917 s`); `30000/1001` from `29.970000` (`467.134 s`)
+  to `29.970030` (`467.133 s`); `24`, `25` and `30` stay exact (`583.333333`, `560.000000` and
+  `466.666667 s`); a mixed `24000/1001` + `30000/1001` concat went from `21.580000` fps (120 frames over
+  `5.005 s` read as `5.561 s`) to `23.976024` (`5.005 s`). Checked without the model installed in
+  `scripts/watchtransnettest.mjs` `(i)`, including fallback to `23.98` without `ffprobe`.
+- **R-416** open, from R-366: `probeBitrate` (watchfootage.mjs) derives `ffprobe` with
+  `ff.replace(/ffmpeg$/, 'ffprobe')`, which does not match `ffmpeg.exe` on Windows (unlike
+  `watchtransnet.mjs`, `watchbatchtest.mjs` and `watchreporttest.mjs`, which use `/ffmpeg(\.exe)?$/i`).
+  Switch it to the same pattern (or a shared helper in `watchffmpeg.mjs`).
+- **R-417** open, from R-366: `probe()` (watch.mjs) still reads `fps` from ffmpeg's printed line
+  (`23.98` on `24000/1001`, `29.97` on `30000/1001`). Reading the fraction from `ffprobe` would keep
+  summary headers, sample caps and bitrate math exact too.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 

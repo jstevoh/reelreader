@@ -119,6 +119,75 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     check('(g) the made frames\' own cuts are untouched', clean.map(v => v.at).join(',') === '40,80', clean.map(v => v.at).join(', '));
   }
 
+  // (i) film-rate times (R-366), before anything needs the weights:
+  // decodeSmall reads the rate as a fraction from ffprobe (r_frame_rate,
+  // matching the constant-rate frames ffmpeg's rawvideo muxer emits) so
+  // 24000/1001 and 30000/1001 do not drift from ffmpeg's rounded 23.98 /
+  // 29.97 probe line, 24, 25 and 30 stay exact, a clip whose r_frame_rate
+  // and avg_frame_rate differ reports r_frame_rate, and without ffprobe
+  // beside ffmpeg it falls back to that printed line.
+  {
+    const { spawnSync } = await import('node:child_process');
+    const { decodeSmall } = await import('./watchtransnet.mjs');
+    const { findFfmpeg } = await import('./watch.mjs');
+    const { whichBin } = await import('./watchtools.mjs');
+    const ffFound = findFfmpeg();
+    const ffPath = whichBin(ffFound) ?? ffFound;
+    const rateTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'transnet-rate-'));
+    try {
+      const makeRate = (name, rate, secs = 2) => {
+        const f = path.join(rateTmp, `${name}.mp4`);
+        const r = spawnSync(ffPath, ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=64x36:r=${rate}:d=${secs}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', f], { encoding: 'utf8' });
+        if (r.status !== 0) throw new Error(`ffmpeg failed making ${name}: ${r.stderr}`);
+        return f;
+      };
+      const f24k = makeRate('ntsc24', '24000/1001');
+      const d24k = await decodeSmall({ ff: ffPath, file: f24k });
+      const t24k = 14000 / d24k.fps;
+      check('(i) 24000/1001 clip: rate within 1e-5 of 23.976024 and frame 14,000 at 583.917 s within 0.005',
+        Math.abs(d24k.fps - 23.976024) < 1e-5 && Math.abs(t24k - 583.917) < 0.005,
+        `fps ${d24k.fps.toFixed(6)}, frame 14000 at ${t24k.toFixed(3)} s`);
+
+      const f30k = makeRate('ntsc30', '30000/1001');
+      const d30k = await decodeSmall({ ff: ffPath, file: f30k });
+      const t30k = 14000 / d30k.fps;
+      check('(i) 30000/1001 clip: rate within 1e-5 of 29.970030 and frame 14,000 at 467.133 s within 0.005',
+        Math.abs(d30k.fps - 29.970030) < 1e-5 && Math.abs(t30k - 467.133) < 0.005,
+        `fps ${d30k.fps.toFixed(6)}, frame 14000 at ${t30k.toFixed(3)} s`);
+
+      for (const r of [24, 25, 30]) {
+        const f = makeRate(`r${r}`, String(r));
+        const d = await decodeSmall({ ff: ffPath, file: f });
+        check(`(i) ${r} fps clip: exact rate and frame 14,000 time`, d.fps === r && 14000 / d.fps === 14000 / r,
+          `fps ${d.fps}, frame 14000 at ${(14000 / d.fps).toFixed(6)} s`);
+      }
+
+      const list = path.join(rateTmp, 'concat.txt');
+      fs.writeFileSync(list, 'file ntsc24.mp4\nfile ntsc30.mp4\n');
+      const fMixed = path.join(rateTmp, 'mixed.mp4');
+      const cm = spawnSync(ffPath, ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', fMixed], { encoding: 'utf8' });
+      if (cm.status !== 0) throw new Error(`ffmpeg concat failed: ${cm.stderr}`);
+      const dMixed = await decodeSmall({ ff: ffPath, file: fMixed });
+      const ffprobeBin = ffPath.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
+      const dur = Number(spawnSync(ffprobeBin, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'default=nw=1:nk=1', fMixed], { encoding: 'utf8' }).stdout.trim());
+      check('(i) mixed 24000/1001 + 30000/1001 clip: follows r_frame_rate, matching the decoded frame count',
+        Math.abs(dMixed.fps - 24000 / 1001) < 1e-5 && Math.abs(dMixed.n / dMixed.fps - dur) < 0.05,
+        `fps ${dMixed.fps.toFixed(6)}, ${dMixed.n} frames over ${dur.toFixed(3)} s (${(dMixed.n / dMixed.fps).toFixed(3)} s)`);
+
+      const solo = path.join(rateTmp, 'no-probe');
+      fs.mkdirSync(solo);
+      const ffOnly = path.join(solo, path.basename(ffPath));
+      for (const link of [() => fs.symlinkSync(ffPath, ffOnly), () => fs.linkSync(ffPath, ffOnly), () => fs.copyFileSync(ffPath, ffOnly)]) {
+        try { link(); break; } catch { /* try next */ }
+      }
+      const fb = await decodeSmall({ ff: ffOnly, file: f24k });
+      check("(i) without ffprobe beside ffmpeg, decodeSmall falls back to ffmpeg's printed rate",
+        fb.fps === 23.98, `fps ${fb.fps}`);
+    } finally {
+      fs.rmSync(rateTmp, { recursive: true, force: true });
+    }
+  }
+
   const t0 = Date.now();
   const pth = await modelBytes();
   console.log(`weights: ${(pth.length / 1e6).toFixed(1)} MB in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
