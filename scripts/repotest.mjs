@@ -46,7 +46,7 @@
  *       first red job, and does not wait for a run that never started (R-250);
  *   (h) CI runs all of `npm test`: the parts scripts/testparts.mjs deals out
  *       hold each command of `npm test` exactly once, for any count of parts,
- *       and test.yml runs every part of its count on Linux and Windows (a
+ *       and test.yml runs every part of its count on Linux, Windows and macOS (a
  *       test.yml that drops a part, and a dealer that drops a command, fail).
  */
 
@@ -237,11 +237,12 @@ if (isMain) {
         const n = Number(/testparts\.mjs \$\{\{ matrix\.part \}\}\/(\d+)/.exec(j)[1]);
         const m = /\n\s+part: \[([\d, ]+)\]/.exec(j);
         return m && m[1].split(',').map(Number).join() === Array.from({ length: n }, (_, k) => k + 1).join();
-      }) && /\n  test:\n[\s\S]*testparts/.test(y) && /\n  test-windows:\n[\s\S]*testparts/.test(y) && !/npm test\n/.test(y.replace(/^#.*$/gm, ''));
+      }) && /\n  test:\n[\s\S]*testparts/.test(y) && /\n  test-windows:\n[\s\S]*testparts/.test(y) && jobs.some(j => j.startsWith('test-macos:') && /\n    runs-on: macos-/.test(j)) && !/npm test\n/.test(y.replace(/^#.*$/gm, ''));
     };
     const testYml = fs.readFileSync(path.join(out, '.github', 'workflows', 'test.yml'), 'utf8');
-    check('(h) test.yml runs every part of its count on Linux and Windows', partsRun(testYml));
+    check('(h) test.yml runs every part of its count on Linux, Windows and macOS', partsRun(testYml));
     check('(h) a test.yml that drops a part is caught', !partsRun(testYml.replace('part: [1, 2, 3, 4]', 'part: [1, 2, 3]')));
+    check('(h) …and so is one that drops a macOS part, or macOS', !partsRun(testYml.replace('part: [1, 2, 3]\n', 'part: [1, 2]\n')) && !partsRun(testYml.replace('runs-on: macos-latest', 'runs-on: ubuntu-latest')));
 
     // (c) the scan, over every text file in the repository.
     const hits = scan(out);

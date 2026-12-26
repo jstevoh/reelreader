@@ -1070,6 +1070,16 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part
   wait and tell the rest of the Mac it runs; `docs/mac-runner.md`, "Sharing the Mac".
   Self-test 22 → 26 lines.
+  **R-7e** (2026-12-26, the owner): macOS moved to GitHub's own Macs (`test-macos`, three parts,
+  Node 22, every run, a fork's pull request too), and the owner's Mac is set aside unless
+  `MAC_RUNNER_ON` is 1 (`docs/mac-runner.md`). Before: 9 of the last 19 green runs tested no
+  macOS, because that Mac was asleep or full; where it ran, its parts ended 75 minutes after the
+  push, GitHub's at 36. After: see the PR.
+  Linux's Node 20 no longer waits for the probe (6 minutes queued on main's run that day).
+  R-7a and R-7b wait for the day that Mac is switched on again.
+  Found on the way, open: repotest (d) reads `npm pack`'s output with its warnings mixed in, so
+  npm's once-a-day "new version" notice makes it say "0 files" by hand (never in CI, where npm
+  prints no such notice); a second run passes. It should read stdout alone.
   **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
   default). The release ran the whole suite again, in a row, on a commit main's CI had just
   passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
