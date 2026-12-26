@@ -113,6 +113,9 @@ export const textWeights = defineWeights('text', {
   shortRowPairs: 4, // floor for short words of three or four letters when both polarities balance (shortPairBal)
   shortMaxW: 24,    // widest box (cells, 144 px at 360 lines) eligible for the short-word pair floor (drops wide bubble clusters)
   shortPairBal: 0.5, // weaker-to-stronger polarity pair count ratio a short-word box (under minRowPairs) needs; hollow bubble rings stay under 0.45
+  uprunRows: 3,     // rows an upright edge has to run on down to count as part of a letter's stem...
+  minUprun: 0.52,   // ...the share of a box's upright edge pixels in such runs a line needs...
+  minGround: 0.4,   // ...unless this share of the box is one even ground, as behind words too small to have stems (drops strips of pixel noise along a fractal's edge)
   minStrokeInlier: 0.65, // share of opposite-edge stroke widths of the stronger polarity falling near the median width
   maxH: 0.2,        // a line's box is under this share of the frame's height...
   minH: 2,          // ...and at least this many cells tall...
@@ -325,16 +328,30 @@ const pixAt = (ch, i) => (ch.rgb ? ch.rgb[i * 3 + ch.c] : ch[i]);
  * width along a row of several vertical strokes; hollow bubble rings and
  * fractal wisps produce few pairs per row and/or chaotic widths.
  */
-export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, reach = 1, rgb = null } = {}) {
+export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, reach = 1, rgb = null, uprunRows = TEXT.uprunRows } = {}) {
   const x0 = Math.max(0, box.x * cell), y0 = Math.max(0, box.y * cell);
   const x1 = Math.min(W, (box.x + box.w) * cell), y1 = Math.min(H, (box.y + box.h) * cell);
   const bh = y1 - y0, maxSW = Math.min(28, Math.max(10, Math.round(bh * 0.45)));
   const ch = bestChannel(g, rgb, W, H, x0, y0, x1, y1, reach);
   const sx0 = Math.max(reach, x0), sx1 = Math.min(W - reach, x1);
   const pos = [], neg = [], rowPairs = [];
+  // Every upright edge followed down the rows: `above` holds, per pixel
+  // column of the row before, how many rows its edge has run (signed by the
+  // step's direction), and an edge within one pixel of it, the same way
+  // round, carries it on. `uprun` is the share of edge pixels in runs of at
+  // least uprunRows rows (strokeOk says why).
+  const span = Math.max(0, sx1 - sx0) + 2;
+  let above = new Int16Array(span), here = new Int16Array(span), edges = 0, held = 0;
+  const endRuns = () => {
+    for (let i = 1; i < span - 1; i++) {
+      const v = above[i];
+      if (v && !(v * here[i] > 0 || v * here[i - 1] > 0 || v * here[i + 1] > 0) && Math.abs(v) >= uprunRows) held += Math.abs(v);
+    }
+  };
   for (let y = y0; y < y1; y++) {
     const row = y * W;
     let lp = -1, ls = 0, cnt = 0;
+    here.fill(0);
     for (let x = sx0; x < sx1; x++) {
       const d = pixAt(ch, row + x + reach) - pixAt(ch, row + x - reach);
       if (Math.abs(d) < edge) continue;
@@ -342,7 +359,9 @@ export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, 
       const dL = pixAt(ch, row + Math.min(W - 1, x - 1 + reach)) - pixAt(ch, row + xl);
       const dR = pixAt(ch, row + xr) - pixAt(ch, row + Math.max(0, x + 1 - reach));
       if (Math.abs(d) < Math.abs(dL) || Math.abs(d) < Math.abs(dR)) continue;
-      const s = d > 0 ? 1 : -1;
+      const s = d > 0 ? 1 : -1, i = x - sx0 + 1;
+      here[i] = s * (1 + Math.max(0, s * above[i], s * above[i - 1], s * above[i + 1]));
+      edges++;
       if (lp >= 0 && s === -ls) {
         const w = x - lp;
         if (w >= 1 && w <= maxSW) { (ls > 0 ? pos : neg).push(w); cnt++; }
@@ -350,7 +369,11 @@ export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, 
       } else { lp = x; ls = s; }
     }
     rowPairs.push(cnt);
+    endRuns();
+    [above, here] = [here, above];
   }
+  here.fill(0);
+  endRuns();
   const summ = arr => {
     if (!arr.length) return { n: 0, median: 0, inlier: 0 };
     const s = arr.slice().sort((a, b) => a - b), med = s[s.length >> 1];
@@ -362,7 +385,23 @@ export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, 
   const p75RowPairs = rs.length ? rs[Math.floor(rs.length * 0.75)] : 0;
   const medRowPairs = rs.length ? rs[rs.length >> 1] : 0;
   const bestInlier = Math.max(ps.n >= 4 ? ps.inlier : 0, ns.n >= 4 ? ns.inlier : 0);
-  return { p75RowPairs, medRowPairs, bestInlier, pos: ps, neg: ns, total: pos.length + neg.length };
+  return { p75RowPairs, medRowPairs, bestInlier, pos: ps, neg: ns, total: pos.length + neg.length, uprun: edges ? Math.min(1, held / edges) : 0 };
+}
+
+/**
+ * The largest share of a box (cells) lying within eight levels of one grey:
+ * the ground words are set on, when there is one.
+ */
+export function evenGround(g, W, box, cell = TEXT.cell) {
+  const hist = new Uint32Array(256), x1 = (box.x + box.w) * cell, y1 = (box.y + box.h) * cell;
+  for (let y = box.y * cell; y < y1; y++) for (let x = box.x * cell; x < x1; x++) hist[g[y * W + x]]++;
+  let sum = 0, most = 0;
+  for (let v = 0; v < 256 + 8; v++) {
+    if (v < 256) sum += hist[v];
+    if (v > 16) sum -= hist[v - 17];
+    if (sum > most) most = sum;
+  }
+  return most / (box.w * box.h * cell * cell);
 }
 
 /**
@@ -375,10 +414,29 @@ export function strokeStats(g, W, H, box, { cell = TEXT.cell, edge = TEXT.edge, 
  * (measured: 0 of 302 bubble boxes across 10 random seeds reach 0.5, against
  * 0.61 to 0.99 for plain "YES"/"CAT" at 28 to 56 px tall and 0.66 to 0.93 for
  * outlined ones), and fractal cusps fail the height and contrast bar.
+ *
+ * And its upright edges have to run on down, or the box has to be mostly one
+ * even ground (PLAN R-418). Pixel noise strung along a curve, the edge of a
+ * zooming fractal, makes as many pairs a row as a short caption does, nearly
+ * all one or two pixels wide, and held its place for two samples in 18 of 46
+ * made fractals that differ from watchtexttest (e)'s only in the last figures
+ * of where they zoom or in how they were encoded. That test's own clip was
+ * clean by luck, and on a Mac with a newer ffmpeg it read "text" at 3.25 s.
+ * What noise has not got is a stem: each row's edges have nothing to do with
+ * the row's above. The share of upright edge pixels in runs of three rows or
+ * more is 0.16 to 0.54 (median 0.34) in 735 such specks, and 0.58 or more in
+ * every made line of words, at 45% of their size and compressed hard too.
+ * Stems alone lost real words: a phone's screen filmed upright
+ * (VerticalVideo_720P-0f61, YouTube-UGC) has letters about five pixels tall at
+ * 360 lines, half of its lines score 0.3 to 0.53, and ten of its pieces went. But small print is
+ * set on a plain ground, 0.37 to 0.81 of the box within a few levels of one
+ * grey, and the specks have none (median 0.21, nine in ten under 0.35). So a
+ * line is dropped only when it has neither.
  */
 function strokeOk(g, W, H, box, o, edge, reach, rgb) {
-  const st = strokeStats(g, W, H, box, { cell: o.cell, edge, reach, rgb });
+  const st = strokeStats(g, W, H, box, { cell: o.cell, edge, reach, rgb, uprunRows: o.uprunRows });
   if (st.bestInlier < o.minStrokeInlier) return false;
+  if (st.uprun < o.minUprun && evenGround(g, W, box, o.cell) < o.minGround) return false;
   if (st.p75RowPairs >= o.minRowPairs) return true;
   if (reach !== 1 || edge < o.edge || box.h < 4 || box.w > o.shortMaxW || st.p75RowPairs < o.shortRowPairs) return false;
   const bal = Math.min(st.pos.n, st.neg.n) / Math.max(1, st.pos.n, st.neg.n);

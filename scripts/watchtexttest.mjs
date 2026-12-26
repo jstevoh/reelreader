@@ -16,7 +16,8 @@
  *   (b) a still ground: a title, then three captions one after another
  *   (c) moving noise: one caption, at its times
  *   (d) a zooming fractal: a title, at its times
- *   (e) no text on noise, a fractal, a moving gradient: none found, with and without a reader
+ *   (e) no text on noise, a fractal, a moving gradient: none found, with and without a reader;
+ *       eight more fractals, zoomed elsewhere, and small print on a plain ground (R-418)
  *   (f) a corner mark up throughout is a mark, and not counted as text up
  *   (g) a lower third is one
  *   (h) the words, exactly, when a reader is on this machine (Tesseract or
@@ -146,6 +147,36 @@ check('(d) a zooming fractal: the title, 1 to 4 s (the end within two samples)',
 for (const [name, f] of [['noise', noise0], ['a fractal', fractal0], ['a moving gradient', grad0]]) {
   const r = await read(f, 6, off);
   check(`(e) no text on ${name}: none found`, r.pieces.length === 0 && /none found/.test(r.lines[0]), show(r));
+}
+// One clean fractal can be luck (R-418): (e)'s own was, on every machine but
+// the first Mac with a newer ffmpeg, while eighteen of forty-six near copies of
+// it read "text". So eight more, each zoomed at its own place, are read here,
+// and one of the eight may still fool it (two of the ninety it was measured on
+// do). The controls turn each half of the rule off: without the stems most of
+// the eight are misread, and with the stems alone small print, whose letters
+// are too short to have any, is lost.
+{
+  const at = [[-0.7436449440405697, 2.4112, 250], [-0.7436463222569071, 3.0159, 300], [-0.7436442851630567, 2.2978, 250], [-0.7436419259244106, 2.3733, 300],
+    [-0.7436417362264044, 2.6055, 300], [-0.7436465294301389, 2.4883, 400], [-0.743643887037158704, 2.9, 400], [-0.743643887037158704, 3.2, 400]];
+  const readAt = (file, span, w) => textRead({ ff, seek: ['-i', file], span, env: { ...process.env, ...off }, o: textOptions(w) });
+  const fooled = [], before = [];
+  for (const [i, [x, scale, end]] of at.entries()) {
+    const f = clip(`zoom${i}`, `mandelbrot=${S}:start_x=${x}:start_scale=${scale}:end_pts=${end}`, [], 6);
+    const r = await readAt(f, 6), b = await readAt(f, 6, { minUprun: 0 });
+    if (r.pieces.length) fooled.push(`${i}: ${show(r)}`);
+    if (b.pieces.length) before.push(i);
+  }
+  check('(e) no text on eight more fractals, one allowed', fooled.length <= 1, `${fooled.length} misread${fooled.length ? ` (${fooled.join('; ')})` : ''}`);
+  check('(e) control: without the stems most of the eight are misread', before.length >= 4, `${before.length} misread`);
+  // A lower third laid at 240 pixels wide on a frame 202 wide: letters about
+  // five pixels tall, as on a phone's screen filmed upright.
+  const small = path.join(dir, 'small.mp4');
+  const m = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x203040:s=202x360:r=25', '-i', path.join(TD, 'lower.png'),
+    '-filter_complex', '[1:v]scale=240:-1:flags=area[a];[0:v][a]overlay=(W-w)/2:160', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', small], { encoding: 'utf8' });
+  if (m.status !== 0) throw new Error(`small: ${m.stderr}`);
+  const rp = await readAt(small, 3), stems = await readAt(small, 3, { minGround: 2 });
+  check('(e) small print on a plain ground: one piece, up throughout', rp.pieces.length === 1 && near(rp.pieces[0].from, 0) && near(rp.pieces[0].to, 3), show(rp));
+  check('(e) control: with the stems alone the small print is lost', stems.pieces.length === 0, show(stems));
 }
 
 // ─── (f, g) a corner mark and a lower third ────────────────────────────────
