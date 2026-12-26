@@ -324,8 +324,18 @@ misreads on liquid footage. In order within each group, groups in order.
   of 3 counted pops is one (haze at the dish's edge, bits of a swirl). The ones missed were not
   counted by anyone. Needs a minute of real footage with its pops marked by hand; the seven clips
   are 1 to 10 s.
-- **R-415** open, from R-410: bodies cut by the frame are left out, so a crowded dish that fills the
-  frame reads a little less covered than it is, and its largest a little smaller.
+- ~~**R-415**~~ shipped (this PR): bodies cut by the frame are detected separately by sub-pixel
+  circle fit to the convex outer boundary chain (60°+, radial RMS <= 2.5% of radius or 0.5 px,
+  outside-circle pixels < 5%, edge >= `o.edge`), counted in `cut` and `cover` (with hollow cut rings
+  filled inside the fitted circle), and kept out of `bodies`, roundness, rim, white discs, width
+  percentiles, `pull`, `blownIn` and tracking. `largest` uses the fitted circle diameter only when at
+  least 120° of the arc (20+ points, RMS <= 1.5% of radius) shows, calibrated across synthetic jitter,
+  wobble and blurred H.264 discs. On a made dish of 18 discs (6 cut, largest showing a third of its
+  width): cover went from 10.43% (-8.40 pts off 18.83%) to 18.96% (+0.13 pts), largest from 10.56%
+  to 25.01% (true 25.00%); with a third cut off: cover 22.23% (true 22.10%), largest 25.00%. A dish
+  with no cut body reads identically on every existing measure (`cut: 0` added).
+- **R-415a** open, from R-415: strongly oval cut bodies (`long >= 1.5`, circle RMS >= 5.9% vs 3.3%
+  on wavy swirl lobes) are still skipped, and `blownIn` / `pull` still read whole bodies only.
 - **R-401** open, from R-400: fit on a song without drums. The one pair of the seven it had the
   wrong way round is to a quiet song with 20 to 29 soft hits, where the owner picked a look as
   fitting the music and it answers none of them. What fits there is not an answer to a hit: pace
