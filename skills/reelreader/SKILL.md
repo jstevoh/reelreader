@@ -268,6 +268,15 @@ in time is named as the light's answer, not movement; a swell that builds over h
 after a note is not seen, and a song without drums has too few hits to say, which is not a
 verdict on whether calm pictures fit it. Where the line splits bass hits from bright ones
 (claps, snares), a look can answer one and not the other.
+The bubbles and drops of a liquid clip have a read of their own, run by itself:
+`reelreader bubbles <clip> [<real show> …] --out <folder>`. It measures each body with a closed
+round outline (width, rim, middle, speed), how much of the dish they cover, how many appear, join
+and pop, and how much of the picture's contrast they hold for their size (`pull`: 1 is no more
+than their size, and seven real dishes read 1.0 to 1.5). Open the picture it writes before quoting
+it, since it shows what was counted: it does not know air from oil, and torn or speckled texture
+can hold round bits. A counted join or pop is a time and a place to look at, not a
+finding (on real dishes most joins between clear drops held and no pop did): look before quoting
+one, say how many it could not tell, and give no rate from under twenty seconds.
 The camera lines (summary, report's Camera moves) say what the camera does in each shot:
 static, pan, tilt, push in or pull out, roll, handheld, and when a move starts and stops
 ("still, then pan left, then still"), with how fast. From one viewpoint a pan looks like a

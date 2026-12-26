@@ -57,6 +57,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.6.0 | slow changes and chapters: speeds of change, drifts, slow cycles, chapters of the look (R-275) | ~~shipped~~ 2026-12-22 |
 | 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | ~~shipped~~ 2026-12-22 |
 | 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | ~~shipped~~ 2026-12-22 |
+| 0.11.0 | bubbles and drops, one by one, beside a real show's (R-410) | releasing 2026-12-26 |
 | 0.10.0 | whether the picture answers the sound's hits (R-400); a clip's colour and detail set beside a real show's, `reelreader beside` (R-394) | releasing 2026-12-24 |
 | 0.8.0 | four reads asked for by round two's notes: blinking detail, kinds of movement at once, texture, waves (R-314 to R-318); duels on five points and views (R-308, R-309); the taste model, tested and stopped (R-301, R-305); fetching that says why it failed (R-312) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
@@ -305,6 +306,26 @@ misreads on liquid footage. In order within each group, groups in order.
   coin replaced it), one low-pass for the bass band (a clap is only 22 dB down in it, and 36 of 40 hits
   of a song with claps read as bass), and the form as the whole summed difference (all of the light
   moved read 200%).
+- ~~**R-410**~~ shipped (0.11.0): bubbles and drops one by one (`scripts/watchbubbles.mjs`,
+  `reelreader bubbles`, docs/bubbles.md). The owner found the bubbles of the drawn show too
+  distracting. Beside seven clips of real dishes its bubbles hold 4.9 times their size of the
+  picture's contrast (real: 1.0 to 1.5), all of those big enough to read have a dark rim (real: 0
+  to 21%) at 11% of the light round it (21 to 64%), and they are thrown at 41% of the width a second
+  1.8 times a second (real: 0 to 0.3 times). Closes R-255 but for its stair-step read, and most of
+  what R-319 needs (a bubble followed). Tried and dropped: levels from the middle 98% of the range,
+  a lost body's place judged a second late, the nearest body as the same body (264 false pops in 6 s).
+- **R-411** open, from R-410: cells packed until they share walls (a foam, a raft) are missed or
+  found in part: the outline is a wall between two and not closed round one. Needs the walls traced.
+- **R-412** open, from R-410: air or oil. Both are bodies. Air bends light out at its edge (a dark
+  rim, a small glint off centre), but seven real clips hold two sure air domes: needs named footage.
+- **R-413** open, from R-410: what moves inside a still outline (swirls turning in a dome). Not read.
+- **R-414** open, from R-410: pops and joins that can be quoted. Looked at one by one on three real
+  clips: 4 of 5 joins between clear drops are real, 0 of 2 where drops touch and stay two, and none
+  of 3 counted pops is one (haze at the dish's edge, bits of a swirl). The ones missed were not
+  counted by anyone. Needs a minute of real footage with its pops marked by hand; the seven clips
+  are 1 to 10 s.
+- **R-415** open, from R-410: bodies cut by the frame are left out, so a crowded dish that fills the
+  frame reads a little less covered than it is, and its largest a little smaller.
 - **R-401** open, from R-400: fit on a song without drums. The one pair of the seven it had the
   wrong way round is to a quiet song with 20 to 29 soft hits, where the owner picked a look as
   fitting the music and it answers none of them. What fits there is not an answer to a hit: pace
@@ -883,7 +904,7 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   - **R-324** no real render with one of these faults has been read yet, only made ones.
 - **47p-4b** the best moment judged on real footage (a real show, an edited film, an app take):
   is `best.mp4` the moment a person would pick? A liquid take may want the swell's peak.
-- **R-255** a bubble (or any small disc) read at native pixels. A full frame is decoded at
+- **R-255** (all but the stair-step read shipped as R-410, 0.11.0) a bubble (or any small disc) read at native pixels. A full frame is decoded at
   320×180, so a 40 px bubble on a 1080p film is about 7 px and its meniscus is gone: on a
   consumer's before/after films (Metal, 1080p, 2026-12-10) a plain change to the bubbles' rims
   moved no read a step. On hand-cut native crops of one bubble it shows: rim roundness

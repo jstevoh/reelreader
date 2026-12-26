@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0 (2026-12-26)
+
+**Bubbles and drops, one by one** (PLAN R-410). `reelreader bubbles <clip> [<show> …] [--no-track]
+[--from S] [--to S] [--json] [--out DIR]`, new module `scripts/watchbubbles.mjs`, weights section
+`bubbles`. The bubbles of a drawn light show read as distracting, and nothing here could say how a
+real dish's differ. It finds every body with a closed round outline at the file's own pixels, in
+light and in colour, and gives each one's width, rim (width, and light against what is round it),
+middle, white disc and glint; how much of the dish they cover and the spread of sizes; how each
+moves, and the kicks that throw them all at once; how many appear, join and pop, with those it
+could not tell counted apart; and `pull`, how much of the picture's contrast they hold over their
+size. With shows after the clip it says where the clip's are far from theirs. `--out` writes every
+body and event as `bubbles.json` and a picture of each file with what was found drawn on it. On
+seven clips of real dishes and seven of a drawn one: [docs/bubbles.md](docs/bubbles.md).
+
 ## 0.10.0 (2026-12-24)
 
 **Whether the picture answers the sound's hits** (PLAN R-400). New module `scripts/watchhits.mjs`,

@@ -9,6 +9,7 @@
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
+ *   reelreader bubbles CLIP [SHOW ...] [--no-track] [--json] [--out DIR]
  *   reelreader beside CLIP SHOW [SHOW …] [--json] [--out FILE.json]
  *   reelreader taste --evidence evidence.json picks.json [--guess duels.json] [--next 16]
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip] [--jobs N]  |  --refit [ratings.json]  |  --notes [ratings.json]
@@ -2252,6 +2253,8 @@ if (main) {
       // Blind side-by-side duels against a bar, and their standing (scripts/watchduel.mjs, R-270).
       // One person's taste learned from those picks (scripts/watchtaste.mjs, R-301).
       if (verb === 'taste' && !fs.existsSync(verb)) process.exit(await (await import('./watchtaste.mjs')).command(process.argv.slice(3)));
+      // Every bubble and drop measured and followed, beside a real show's if one is given (scripts/watchbubbles.mjs, R-410).
+      if (verb === 'bubbles' && !fs.existsSync(verb)) process.exit(await (await import('./watchbubbles.mjs')).command(process.argv.slice(3)));
       if (verb === 'duel' && !fs.existsSync(verb)) process.exit(await (await import('./watchduel.mjs')).command(process.argv.slice(3)));
       // A clip's colour and detail set beside another's, such as a real show of its kind (scripts/watchbeside.mjs, R-394).
       if (verb === 'beside' && !fs.existsSync(verb)) process.exit(await (await import('./watchbeside.mjs')).command(process.argv.slice(3)));
