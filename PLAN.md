@@ -351,16 +351,19 @@ misreads on liquid footage. In order within each group, groups in order.
   keeps the peak at the swell's top (the absolute step size vanishes there). A delay is reported
   beside the existing counts (without changing how hits are counted as answered) only when the mean
   curve clears `0.85` of each hit's own 1 s brightness spread and per-hit peak lags agree within
-  100 ms past chance (`p < 0.001`), taking the earliest local peak within 90% of the global peak so
-  hits closer than 1 s do not pick the next hit's echo (a 120 bpm flash read 540 ms on the first
-  draft, 40 ms after). When `all` hits disagree (below 70% within 100 ms), a single hit kind
-  (`bright` or `bass`) with at least 80% agreement and tighter `p` is reported instead. On made
-  16 s clips with bass notes every 1 s and Gaussian brightness swells peaking at 0.1, 0.3, 0.5 and
-  0.8 s: before, no swell delay on any of the four (`0.1s` `light`, `0.3s` `none`, `0.5s` `none`, `0.8s` `late`);
-  after, `100`, `300`, `500` and `800 ms` with the same verdicts (`light`, `none`, `none`, `late`).
-  A clip swelling every 1.37 s reads `null`, as do flat-brightness clips, a 5 s wave, a linear
-  drift and random noise. `node scripts/watchhitstest.mjs`: `all 35 ok` baseline, `8 of 43 FAILED`
-  on unmodified `watchhits.mjs` with the new checks, `all 44 ok` after.
+  100 ms past chance (`p < 0.001`), taking the earliest local peak within 90% of the maximum both
+  per hit and on the mean curve so hits closer than 1 s do not split votes onto the next hit's echo
+  (a 120 bpm flash read 540 ms on the first draft, `none` on Linux/Windows CI when rounding flipped
+  the raw `argmax` per hit to the echo, and 40 ms across all hits after). When `all` hits disagree
+  (below 70% within 100 ms), a single hit kind (`bright` or `bass`) with at least 80% agreement and
+  tighter `p` is reported instead. On made 16 s clips with bass notes every 1 s and Gaussian
+  brightness swells peaking at 0.1, 0.3, 0.5 and 0.8 s: before, no swell delay on any of the four
+  (`0.1s` `light`, `0.3s` `none`, `0.5s` `none`, `0.8s` `late`); after, `100`, `300`, `500` and
+  `800 ms` with the same verdicts (`0.5s` was `11 of 16`, `lift 1.054`, `none` locally and `faint`
+  on Linux/Windows CI from drifting-shape rounding, unchanged from `origin/main`). A clip swelling
+  every 1.37 s reads `null`, as do flat-brightness clips, a 5 s wave, a linear drift and random
+  noise. `node scripts/watchhitstest.mjs`: `all 35 ok` baseline, `8 of 43 FAILED` on unmodified
+  `watchhits.mjs` with the new checks, `all 44 ok` after.
   - **R-402a** open, from R-402: `swell` tracks the whole picture's mean brightness (`lum`), not
     slow `form` motion swells with flat brightness; `docs/hits.md` still lists slow answers as
     unmeasured, and the swell thresholds are module constants rather than `hitsWeights` keys (to

@@ -363,19 +363,34 @@ function pulseEnv(hits, g0, gN) {
   return env;
 }
 
+function firstPeak(curve, frac = 0.9) {
+  let maxV = -Infinity;
+  for (let d = 0; d < curve.length; d++) if (curve[d] > maxV) maxV = curve[d];
+  for (let d = 0; d < curve.length; d++) {
+    const m = curve[d];
+    const isLocal = (d === 0 || m >= curve[d - 1]) && (d === curve.length - 1 || m >= curve[d + 1]);
+    if (isLocal && m >= frac * maxV) return d;
+  }
+  return 0;
+}
+
 /*
   Cross-correlate the local sound onset envelope (±SWELL_HALF_HOPS around each
   hit) against the detrended brightness envelope over 0 to SWELL_MAX_SEC after
   each hit. Each hit's curve is centered and scaled by that hit's own 1 s
   brightness spread (not the tiny slice's spread, which vanishes at the peak
   of a swell and blows up on its slopes), averaged across hits, and checked
-  both for peak strength and for per-hit lag agreement against chance.
+  both for peak strength and for per-hit lag agreement against chance. When
+  hits sit closer than SWELL_MAX_SEC apart (e.g. a 120 bpm flash), the next
+  hit's answer repeats inside the 1 s window; taking the earliest local peak
+  within 90% of the curve's maximum both per hit and on the mean curve keeps
+  rounding noise from splitting votes onto the echo.
 */
 function swellCount(grid, env, envFrom, envHop, hits, all, cuts, on, minOf, maxP, o) {
   const { g0, gN, p, meanLum } = grid;
   const maxLag = Math.round(SWELL_MAX_SEC / HOP), pad = SWELL_HALF_HOPS * HOP;
   const prior = new Map(); for (let i = 0; i < all.length; i++) prior.set(all[i], i ? all[i - 1].t : -Infinity);
-  const sum = new Float64Array(maxLag + 1), lags = [], weights = new Float64Array(2 * SWELL_HALF_HOPS + 1);
+  const sum = new Float64Array(maxLag + 1), curve = new Float64Array(maxLag + 1), lags = [], weights = new Float64Array(2 * SWELL_HALF_HOPS + 1);
   let of = 0;
   for (const h of hits) {
     if (h.t - (prior.get(h) ?? -Infinity) < o.gapSec) continue;
@@ -397,30 +412,19 @@ function swellCount(grid, env, envFrom, envHop, hits, all, cuts, on, minOf, maxP
       sw += w;
     }
     if (sw <= 0) continue;
-    let bestD = 0, bestR = -Infinity;
     for (let d = 0; d <= maxLag; d++) {
       let num = 0;
       for (let m = -SWELL_HALF_HOPS; m <= SWELL_HALF_HOPS; m++) num += weights[m + SWELL_HALF_HOPS] * (p[ih + m + d] - mu);
       const r = num / (sw * sd);
+      curve[d] = r;
       sum[d] += r;
-      if (r > bestR) { bestR = r; bestD = d; }
     }
-    lags.push(bestD * HOP);
+    lags.push(firstPeak(curve) * HOP);
     of++;
   }
   if (of < minOf) return null;
-  let peakR = -Infinity;
-  for (let d = 0; d <= maxLag; d++) { const m = sum[d] / of; if (m > peakR) peakR = m; }
-  // When hits sit closer than SWELL_MAX_SEC apart (e.g. a 120 bpm flash), the
-  // next hit's answer repeats inside the 1 s window; take the earliest local
-  // peak matching the global peak instead of letting rounding pick the echo.
-  let peakD = 0;
-  for (let d = 0; d <= maxLag; d++) {
-    const m = sum[d] / of;
-    const isLocal = (d === 0 || m >= sum[d - 1] / of) && (d === maxLag || m >= sum[d + 1] / of);
-    if (isLocal && m >= 0.9 * peakR) { peakD = d; break; }
-  }
-  peakR = sum[peakD] / of;
+  const mean = Float64Array.from(sum, v => v / of);
+  const peakD = firstPeak(mean), peakR = mean[peakD];
   const delay = peakD * HOP;
   const near = lags.filter(x => Math.abs(x - delay) <= SWELL_TOL_SEC).length;
   const pVal = binomTail(near, of, Math.min(1, (2 * SWELL_TOL_SEC) / SWELL_MAX_SEC));

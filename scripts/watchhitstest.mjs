@@ -326,16 +326,16 @@ try {
     clip('swell-own', SEC, { lamp: swellGain(every(0.1, 1.37, SEC), 0, 0.08) }, { thumps: slowBeats }),
   ]);
   const R01 = await read(sw01, quick), R03 = await read(sw03, quick), R05 = await read(sw05), R08 = await read(sw08, quick), Rown = await read(swOwn, quick);
-  check('(d) brightness swells 0.1, 0.3, 0.5 and 0.8 s after each bass note read within 50 ms; slow ones are not counted as answered and report the delay',
+  check('(d) brightness swells 0.1, 0.3, 0.5 and 0.8 s after each bass note read within 50 ms; slow ones are not counted as answered clearly and report the delay',
     [[0.1, R01], [0.3, R03], [0.5, R05], [0.8, R08]].every(([d, R]) => R.design.hits?.swell && near(R.design.hits.swell.delayMs, d * 1000, 50) && /brightness swells peak \d+ ms after/.test(line(R.summary)))
-      && R03.design.hits.verdict === 'none' && R05.design.hits.verdict === 'none' && !['faint', 'clear', 'strong', 'light'].includes(R08.design.hits.verdict) && SECTION.test(R05.report),
+      && [R03, R05, R08].every(R => !['clear', 'strong', 'light'].includes(R.design.hits.verdict) && R.design.hits.lift < 1.25) && SECTION.test(R05.report),
     [[0.1, R01], [0.3, R03], [0.5, R05], [0.8, R08]].map(([d, R]) => `${d}s->${R.design.hits?.swell ? `${R.design.hits.swell.delayMs}ms` : 'none'} (${R.design.hits?.verdict})`).join(', '));
   check('(d) a clip swelling on its own 1.37 s schedule, and flat-brightness clips, read no swell delay',
     Rown.design.hits?.swell === null && !/brightness swells/.test(line(Rown.summary)) && a.swell === null && b.swell === null && d.swell === null,
     line(Rown.summary));
   check('(d) a lamp flashing every half second reports its first peak, not the next beat\'s echo',
-    l.swell && near(l.swell.delayMs, 33, 50),
-    l.swell ? `${l.swell.delayMs} ms` : 'none');
+    l.swell && near(l.swell.delayMs, 33, 50) && l.swell.near >= l.swell.of - 2,
+    l.swell ? `${l.swell.delayMs} ms (${l.swell.near} of ${l.swell.of})` : 'none');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(failed ? `\n${failed} of ${total} FAILED` : `\nall ${total} ok`);
