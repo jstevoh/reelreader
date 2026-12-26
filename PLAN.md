@@ -179,10 +179,24 @@ misreads on liquid footage. In order within each group, groups in order.
   Tried first and dropped: edge width from the steepest 2% of slopes (a step blurred by 0.5 px read
   9 px, since the flanks of an edge were counted with its peak), and a hue count for every clip (a
   black and white film with 1% of its frame tinted counted four hues).
-- **R-395** open, from R-394: heavy speckle that is new in every frame (a made picture with noise of
-  a third of full scale) reads as edges of 0 px and hides the detail under it (amount 0.008 against
-  the clean picture's 0.026). Film grain in the six real shows did not. Weigh an edge by how much of
-  its tile's detail is still there in the next frame, as `amount` already does.
+- ~~**R-395**~~ shipped (this PR), from R-394: heavy speckle that is new in every frame (a made picture
+  with noise of a third of full scale) no longer hides the detail under it or reads as 0 px edges.
+  `amount` correlates across all three Oklab axes and subtracts the tile's frame-to-frame noise
+  variance from the aligned frame average once the tile clears `chance` (`0.008` to `0.022` against
+  the clean picture's `0.026`, persistent speckle unchanged at `0.075`); `edge` weights each peak
+  by how well its tile's wider-blur slopes persist and, when fine detail is not nearly unchanged
+  between frames (`held < 0.9`), uses the aligned cross-gradient dot product so zero-mean noise
+  cancels (`0.000` to `0.415 px` against `0.409 px`; blurred with heavy speckle `0.643` to
+  `2.520 px` against `2.851 px`; flat with heavy speckle `0` to `null`). Clean persistent texture
+  keeps its reading (`base`: `0.0264`, `0.409 px`; `show.mp4`: `0.513 px`, `soft.mp4`: `2.909 px`
+  from `2.908 px`). Known answers added to `watchbesidetest.mjs` (34 to 36). Tried and dropped:
+  weighting single-frame peak slopes by fine-detail `held` alone (still read `0.000 px` on noisy
+  tiles, since the noise lives on the edge tiles too) and `sqrt(best)` scaling of `amount` (biased
+  high on sparse edges under dense noise, `0.0332` against `0.0264` at amplitude 40).
+- **R-395a** open, from R-395: on a blurred picture under heavy new speckle (`blur 3` with noise of
+  a third of full scale), `edge` now stays soft (`2.520 px` against `2.851 px`), but `amount` still
+  falls to `0.000` (clean `0.006`) because the blurred fine residual is too faint to clear `chance`;
+  `docs/beside.md` still names the old R-395 limit and should be updated once R-395 ships.
 - **R-396** open, from R-394: a chemical clock won on detail with both judges and measures less of it
   than the 1969 film of fine bubbles it beat (amount 0.009 against 0.018, edges 1.6 px against 0.9).
   What the judges called detail there is not fine contrast or edge width; look at what it was
@@ -333,9 +347,23 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-402** open, from R-400: a slow answer. A swell that builds for half a second after a bass
   note falls in neither window. Time the picture's rise to the note (cross-correlate the two
   envelopes over 0 to 1 s, per hit) and say how long it takes.
-- **R-403** open, from R-400: a clap laid on a kick counts as bass. The sound is read at 8 kHz,
-  where a snare's noise is mostly gone. A second decode at 22 kHz for the hits' kinds alone would
-  split them; a made song with a snare on every second kick has no bright hit among its 94.
+- ~~**R-403**~~ shipped (this PR): `hitsFile` decodes a second mono copy of the sound at 22.05 kHz
+  (in parallel with the frame decode, aligned to the same first frame) for hit kinds alone, keeping
+  hit timing and strength from the 8 kHz onset envelope. When a hit has a low rise, its kind comes
+  from the sustained band above 3 kHz (two cascaded one-pole high-pass filters) two hops (20 ms)
+  after the peak: past a kick's beater click while a snare or clap still rings, requiring a
+  `brightDb` rise over the hops before and a level within 30 dB of the low peak. On a made 48 s
+  song at 124 bpm (98 hits, snare on every second kick): 8 kHz alone called 8 of 49 snared kicks
+  and 4 of 49 bare kicks bright; with 22.05 kHz, 49 of 49 snared and 0 of 49 bare. With a beater
+  click on every kick and a clap on every second kick: 14 of 49 clapped and 7 of 49 bare before,
+  49 of 49 clapped and 0 of 49 bare after. End to end on a 16 s clip (31 hits, jolts on snared
+  kicks): 0 bright hits before (bass 24×, 23 of 31), 15 of 15 bright answered (48×, 11%) and 8 of
+  16 bare kicks (0.98×) after. Existing test clips keep the same hit kinds.
+  - **R-403a** open, from R-403: `hitsLines` still reads "bright hits (claps, snares, hats clear
+    of the bass)" because existing checks in `scripts/watchhitstest.mjs` match that phrase; update
+    both together, and note that very quiet snares, snares ending inside 20 ms, or snares whose
+    energy stays under 3 kHz still count as bass. Also note `docs/hits.md` still describes the
+    8 kHz-only limitation.
 - **R-404** open, from R-400: how much is enough. `size` is not comparable across looks: fine
   moving lines change a third of their light on any frame (one moire look read 29%), and the two
   looks the owner asked to move more on the beat answered nearly every hit with 0.3% and 1.2%.
@@ -387,15 +415,18 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
-- **R-392** a pair's two clips are not matched. `duel` cuts each clip at its own size and frame
-  rate (up to 1280 wide and 60 a second), so a 1080p take of ours at 60 a second meets a 640x480
-  show at 25, and the sharper, smoother file has a head start that is not the look's. Found
-  2026-12-24, building the owner's fifth round and a second judge's page: twelve of our clips
-  were cut by hand to the real clip's own size, frame rate and about its bitrate (within 10% on
-  the six read back), silent, and cropped inside the dish where its rim showed. Wanted:
-  `duel --match`, which cuts the larger of a pair down to the smaller's size, rate and bitrate
-  and says in duels.json what it did, and a line in the score for rounds made without it (the
-  first three rounds met shows unmatched). The frame rate is the hard part: R-393.
+- ~~**R-392**~~ shipped (this PR): `duel --match` fits each pair inside the smaller clip's box
+  without scaling up, divides a faster clip's frame rate by a whole number where that lands
+  within 20% of the other clip's (leaving it alone and noting why otherwise, R-393), matches
+  video bitrate in two passes, cuts a clip separately per target when it meets different sizes
+  (mirrored on repeats, still numbered blind), and records what it did in `duels.json` under
+  `match` and `pairs[].match` (without `--match` the output is unchanged). On a made
+  1920x1080@60 clip against a 640x480@25 one (`watchdueltest.mjs` (h)): before,
+  1280x720@60 at 1955 kb/s against 640x480@25 at 1009 kb/s (93.8% gap); after `--match`,
+  640x360@30 (60 halved) at 1047 kb/s against 640x480@25 at 1009 kb/s (3.8% gap).
+- **R-392a** a line in `duel --score` for rounds made without `--match` (the first three rounds
+  met shows unmatched), left out of R-392's PR; `duels.json` now carries `match: true` when
+  matched so the score can read it.
 - **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
   real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
   faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.
@@ -1021,6 +1052,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 
 ### Our own tooling
 
+- ~~**R-420**~~ shipped (this PR): Antigravity takes work here as it does in ChromaGlass (the owner,
+  2026-12-26). `AGENTS.md` and `docs/handoff.md` say who takes what; a queue on the owner's Mac hands
+  it briefs, watches CI, sends a red back and merges a green, and holds one that changes a line
+  already in a test for a Claude session. Its first job, R-385, took six minutes from brief to pull
+  request. The same day the owner asked for as much of it as possible, so: up to three jobs at once
+  (one while ChromaGlass has two going), six open pull requests, never two on one source file;
+  nineteen open items briefed with a number to hit; and scouts, jobs that write no code but look for
+  the next work (open items, misreads on made clips, rules no test holds) when fewer than four briefs wait.
+- **R-421** open, from R-420: nobody reads a scout's brief before it is built. After a week, count
+  what the scouts' briefs came to (merged, sent back, reverted, a gain a user would notice) beside
+  the ones a Claude session wrote, and tighten or loosen them by that.
 - ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
@@ -1321,8 +1363,18 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   - **R-384b** footage whose real own flow is short-range across 16-pixel blocks (such as
     `good-take.mp4`, neighbor correlation ~0.5 on raw 1.0%/s) under heavy grain (`alls=12`, raw
     1.44%/s) can fall under the 3.5-SE spatial coherence bar and read `0.00`.
-- **R-385** a clip's info.json `settings` never reach "Settings to try": `watch.mjs` looks for
-  `info.settings`, but `readInfo` does not copy that field, so only `--settings` works.
+- ~~**R-385**~~ shipped (this PR): `readInfo` in `scripts/watch.mjs` carries a sidecar
+  `.info.json`'s `settings` only when it is a plain object (not an array, string or null), so
+  `watch.mjs` passes it to "Settings to try" when `--settings` is not given while keeping a
+  downloaded video's info keys unchanged. Before: `watchconfigtest.mjs` `1 of 11 FAIL`
+  (`flag=settings: {"viscosity":0.4,"mix":2} sidecar=settings: none both=settings: {"mix":9}`);
+  after: `all 11 ok` (`sidecar=settings: {"viscosity":0.4,"mix":2}`, array and string ignored
+  with `settings: none`).
+- **R-416** open, from R-385: `--settings <file>` and programmatic `opt.settings` (and the
+  `else if (info?.settings && typeof info.settings === 'object')` check in `scripts/watch.mjs`)
+  do not check `!Array.isArray(...)` or guard non-object JSON from `--settings`, so an array or
+  string passed via `--settings` (or an array on a caller-supplied `info.settings`) still reaches
+  `gapSettings`.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

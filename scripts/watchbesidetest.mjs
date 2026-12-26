@@ -94,6 +94,16 @@ const base = pic(show()), B = read(base);
   const r = read(noise(21), noise(22)), same = read(noise(21), noise(21)), c = besideCompare(r, B);
   check('(a) speckle new in every frame is not held, the same speckle twice is', r.held < 0.3 && same.held > 0.9, `held ${n3(r.held)} and ${n3(same.held)}`);
   check('(a) and it is not more detail than the clean picture', of(c, 'detail', 'amount').clear !== 'ahead' && of(c, 'detail', 'cover').clear !== 'ahead' && c.detail.verdict !== 'ahead' && same.amount > 2 * r.amount, `amount ${n3(r.amount)} (kept: ${n3(same.amount)}) against ${n3(B.amount)}`);
+  // R-395: heavy speckle new in every frame must neither hide the picture's fine detail nor read as 0 px edges.
+  check('(a) heavy new speckle keeps edges and amount within 30% of the clean picture',
+    r.edge != null && Math.abs(r.edge - B.edge) <= 0.3 * B.edge && Math.abs(r.amount - B.amount) <= 0.3 * B.amount,
+    `edge ${n3(r.edge)} against ${n3(B.edge)}, amount ${n3(r.amount)} against ${n3(B.amount)}`);
+  const speckleOn = (img, s) => map(img, (c, x, y) => c.map(v => v + 80 * (hash(x, y, s) - 0.5)));
+  const soft = blurPic(base, 3), softC = read(soft), softN = read(speckleOn(soft, 21), speckleOn(soft, 22));
+  const flatN = read(speckleOn(pic(() => [120, 120, 120]), 21), speckleOn(pic(() => [120, 120, 120]), 22));
+  check('(a) heavy new speckle leaves a blurred picture soft and a flat picture with no edge',
+    softN.edge != null && Math.abs(softN.edge - softC.edge) <= 0.3 * softC.edge && flatN.edge === null && flatN.amount === 0,
+    `blurred ${n3(softN.edge)} against ${n3(softC.edge)}, flat edge ${flatN.edge} amount ${n3(flatN.amount)}`);
 }
 
 // ─── (b) the measures ───

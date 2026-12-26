@@ -55,6 +55,47 @@ fs.mkdirSync(here);
   check('(a) the config beside the scripts is the install\'s own and keeps its map', beside.settingsMap === path.join(here, 'beside.mjs') && !beside.settingsMapSkipped, beside.settingsMap);
 }
 
+// ─── (a2) a clip's sidecar info.json settings reach "Settings to try" (R-385) ─
+{
+  const { findFfmpeg } = await import('./watch.mjs');
+  const scripts = path.dirname(fileURLToPath(import.meta.url));
+  const box = path.join(dir, 'info-settings');
+  fs.mkdirSync(box);
+  const clip = path.join(box, 'clip.mp4');
+  const sidecarFile = path.join(box, 'clip.info.json');
+  const mapFile = path.join(box, 'map.mjs');
+  const cfgFile = path.join(box, 'reelreader.config.json');
+  const refOut = path.join(box, 'ref');
+  const settingsFile = path.join(box, 'settings.json');
+  const wanted = { viscosity: 0.4, mix: 2 };
+  fs.writeFileSync(mapFile, "export const gapSettings = (_gaps, s) => ['## Settings to try', s ? `settings: ${JSON.stringify(s)}` : 'settings: none'];\n");
+  fs.writeFileSync(cfgFile, JSON.stringify({ settingsMap: 'map.mjs' }));
+  fs.writeFileSync(settingsFile, JSON.stringify(wanted));
+  const made = spawnSync(findFfmpeg(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=12:duration=3', clip], { encoding: 'utf8' });
+  const env = { ...process.env, REELREADER_CONFIG: '' };
+  const base = ['--liquid', '--metrics-only', '--no-faces', '--no-text', '--no-cadence', '--quiet'];
+  spawnSync(process.execPath, [path.join(scripts, 'watch.mjs'), clip, ...base, '--out', refOut], { cwd: box, encoding: 'utf8', env });
+  const tryRun = (name, extra = []) => {
+    const out = path.join(box, name);
+    const r = spawnSync(process.execPath, [path.join(scripts, 'watch.mjs'), clip, ...base, '--vs', path.join(refOut, 'design.json'), '--config', cfgFile, '--out', out, ...extra], { cwd: box, encoding: 'utf8', env });
+    const summary = r.status === 0 ? fs.readFileSync(path.join(out, 'summary.md'), 'utf8') : '';
+    const line = /^settings: .*$/m.exec(summary)?.[0] ?? '';
+    return { status: r.status, line, err: r.stderr.trim().split('\n')[0] ?? '' };
+  };
+  const viaFlag = tryRun('via-flag', ['--settings', settingsFile]);
+  fs.writeFileSync(sidecarFile, JSON.stringify({ settings: wanted }));
+  const viaSidecar = tryRun('via-sidecar');
+  const overrideFile = path.join(box, 'override.json');
+  fs.writeFileSync(overrideFile, JSON.stringify({ mix: 9 }));
+  const viaBoth = tryRun('via-both', ['--settings', overrideFile]);
+  check('(a) sidecar info.json settings reach "Settings to try" like --settings, and --settings still wins', made.status === 0 && viaFlag.status === 0 && viaSidecar.status === 0 && viaBoth.status === 0 && viaFlag.line === `settings: ${JSON.stringify(wanted)}` && viaSidecar.line === viaFlag.line && viaBoth.line === 'settings: {"mix":9}', `flag=${viaFlag.line || viaFlag.err} sidecar=${viaSidecar.line || viaSidecar.err} both=${viaBoth.line || viaBoth.err}`);
+  fs.writeFileSync(sidecarFile, JSON.stringify({ settings: ['not', 'an', 'object'] }));
+  const viaArray = tryRun('via-array');
+  fs.writeFileSync(sidecarFile, JSON.stringify({ settings: 'high' }));
+  const viaString = tryRun('via-string');
+  check('(a) sidecar info.json settings that are an array or a string are ignored, not an error', viaArray.status === 0 && viaArray.line === 'settings: none' && viaString.status === 0 && viaString.line === 'settings: none', `array=${viaArray.status}:${viaArray.line || viaArray.err} string=${viaString.status}:${viaString.line || viaString.err}`);
+}
+
 {
   const file = path.join(dir, 'faults.json'), load = faults => { fs.writeFileSync(file, JSON.stringify({ faults })); try { return loadConfig({ file, fresh: true, env: {}, cwd: dir, here: dir }).faults; } catch (e) { return e.message; } };
   check('(a) the notes\' fault words come from the config, and a list that is not one is an error', load({ freezes: ['hängt'] }).freezes?.[0] === 'hängt' && /faults should be/.test(load({ freezes: 'hängt' })) && /faults should be/.test(load(['hängt'])), String(load({ freezes: 'hängt' })).slice(-60));
