@@ -1024,6 +1024,12 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-406** shipped (0.10.0): a Mac part that waited for a film spent its own 30-minute limit
+  waiting. #122's eight Mac parts were all cancelled with no test failed (one had waited 19
+  minutes; another had passed all 15 of its test files and was cut off as it ended), and the
+  re-run lost its first two parts the same way. A cancelled run wakes nobody, so the pull request
+  sat a day and a half. Now the tests have the 30 minutes on their own step and the job has 155;
+  `macrunnertest.mjs` holds the two apart.
   **R-7d** shipped (2026-12-07): the job-started hook runs the host's own hold
   (`~/.reelreader-runner/hold.sh`, when there and executable) after it takes a job, so work
   that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part

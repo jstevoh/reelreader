@@ -11,7 +11,12 @@
  * runner busy, is "no"; this run's own jobs, and jobs on GitHub's machines,
  * do not count. The command's own answers (no heartbeat, a stale one, set
  * aside) are run as CI runs it, with no network and no token.
+ *
+ * And the workflow's two clocks (R-406): a part that waits for a film on the
+ * Mac must not spend the tests' time doing it. #122's eight parts were
+ * cancelled at 30 minutes with no test failed, some before a test began.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +46,11 @@ check('a heartbeat 15 minutes old: mac=false', /mac=false[\s\S]*$/.test(run({ MA
 check('set aside by MAC_RUNNER_OFF=1: mac=false', /MAC_RUNNER_OFF[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: String(now), MAC_RUNNER_OFF: '1' })));
 check('awake but no token to count the queue: mac=false, never a guess', /no token[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: String(now - 30) })));
 check('not a time: mac=false', /not a time[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: 'soon' })));
+
+// The Mac job in test.yml: the job's limit holds the longest wait (two hours) and the tests' own limit, which stays 30.
+const yml = fs.readFileSync(path.join(HERE, '..', '.github', 'workflows', 'test.yml'), 'utf8').replace(/\r/g, ''), macJob = /\n  test-mac:\n([\s\S]*?)(?=\n  [\w-]+:\n|$)/.exec(yml)?.[1] ?? '';
+const job = +(/^    timeout-minutes: (\d+)/m.exec(macJob)?.[1] ?? NaN), tests = +(/testparts\.mjs[^\n]*\n        timeout-minutes: (\d+)/.exec(macJob)?.[1] ?? NaN);
+check('a wait for a film does not spend the tests\' time: the job holds two hours more than the tests', tests === 30 && job >= 120 + tests, `job ${job} min, tests ${tests} min`);
 
 console.log(`\n${total - failed}/${total} probe checks passed`);
 process.exit(failed ? 1 : 0);
