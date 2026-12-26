@@ -179,10 +179,24 @@ misreads on liquid footage. In order within each group, groups in order.
   Tried first and dropped: edge width from the steepest 2% of slopes (a step blurred by 0.5 px read
   9 px, since the flanks of an edge were counted with its peak), and a hue count for every clip (a
   black and white film with 1% of its frame tinted counted four hues).
-- **R-395** open, from R-394: heavy speckle that is new in every frame (a made picture with noise of
-  a third of full scale) reads as edges of 0 px and hides the detail under it (amount 0.008 against
-  the clean picture's 0.026). Film grain in the six real shows did not. Weigh an edge by how much of
-  its tile's detail is still there in the next frame, as `amount` already does.
+- ~~**R-395**~~ shipped (this PR), from R-394: heavy speckle that is new in every frame (a made picture
+  with noise of a third of full scale) no longer hides the detail under it or reads as 0 px edges.
+  `amount` correlates across all three Oklab axes and subtracts the tile's frame-to-frame noise
+  variance from the aligned frame average once the tile clears `chance` (`0.008` to `0.022` against
+  the clean picture's `0.026`, persistent speckle unchanged at `0.075`); `edge` weights each peak
+  by how well its tile's wider-blur slopes persist and, when fine detail is not nearly unchanged
+  between frames (`held < 0.9`), uses the aligned cross-gradient dot product so zero-mean noise
+  cancels (`0.000` to `0.415 px` against `0.409 px`; blurred with heavy speckle `0.643` to
+  `2.520 px` against `2.851 px`; flat with heavy speckle `0` to `null`). Clean persistent texture
+  keeps its reading (`base`: `0.0264`, `0.409 px`; `show.mp4`: `0.513 px`, `soft.mp4`: `2.909 px`
+  from `2.908 px`). Known answers added to `watchbesidetest.mjs` (34 to 36). Tried and dropped:
+  weighting single-frame peak slopes by fine-detail `held` alone (still read `0.000 px` on noisy
+  tiles, since the noise lives on the edge tiles too) and `sqrt(best)` scaling of `amount` (biased
+  high on sparse edges under dense noise, `0.0332` against `0.0264` at amplitude 40).
+- **R-395a** open, from R-395: on a blurred picture under heavy new speckle (`blur 3` with noise of
+  a third of full scale), `edge` now stays soft (`2.520 px` against `2.851 px`), but `amount` still
+  falls to `0.000` (clean `0.006`) because the blurred fine residual is too faint to clear `chance`;
+  `docs/beside.md` still names the old R-395 limit and should be updated once R-395 ships.
 - **R-396** open, from R-394: a chemical clock won on detail with both judges and measures less of it
   than the 1969 film of fine bubbles it beat (amount 0.009 against 0.018, edges 1.6 px against 0.9).
   What the judges called detail there is not fine contrast or edge width; look at what it was

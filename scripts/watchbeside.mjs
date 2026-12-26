@@ -68,9 +68,11 @@
  * of file differ in detail for that reason alone, so it says when the two
  * files are not the same size. Hues are counted over the whole clip, so a show
  * edited from several takes can count more than any one of its takes has.
- * Heavy grain that is new in every frame hides the detail under it and reads
- * as sharp edges (R-395). Movement, shapes and whether a look answers the
- * music are other reads'.
+ * Heavy speckle that is new in every frame is separated using the next frame
+ * (both for fine detail and for edges, R-395), though speckle that stays the
+ * same or moves further than `shift` pixels between frames still counts as the
+ * picture. Movement, shapes and whether a look answers the music are other
+ * reads'.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -142,59 +144,154 @@ export function besideFrame(px, next, W, H, o = besideWeights()) {
     contrast += Math.hypot(L[i] - wide[0][i], A[i] - wide[1][i], B[i] - wide[2][i]);
     fine[i] = Math.hypot(L[i] - b2[0][i], A[i] - b2[1][i], B[i] - b2[2][i]);
   }
-  // How much of the fine detail the next frame has too, tile by tile, by the lightness detail at the best small shift.
-  let res2 = null;
-  if (next) { const L2 = oklab(next, n)[0], s = blur(L2, W, H, 2); res2 = L2.map((v, i) => v - s[i]); }
-  const T = W / COLS, rows = Math.max(1, Math.round(H / T));
+  // How much of the fine detail the next frame has too, tile by tile, across all three Oklab axes at the best small shift.
+  // Multiplying an amplitude by a variance correlation (which drops as signal^2 / (signal^2 + noise^2)) hides real detail
+  // under heavy new speckle, so once a tile clears `chance` we subtract the tile's frame-to-frame noise variance from
+  // the aligned frame average instead: exact when there is no noise, and unbiased for the signal under heavy speckle.
+  const lab2 = next ? oklab(next, n) : null;
+  const nb1 = lab2 ? lab2.map(c => blur(c, W, H, 1)) : null, nb2 = lab2 ? lab2.map(c => blur(c, W, H, 2)) : null;
+  const r1 = lab2 ? lab.map((ch, c) => { const d = new Float32Array(n), s = b2[c]; for (let i = 0; i < n; i++) d[i] = ch[i] - s[i]; return d; }) : null;
+  const r2 = lab2 ? lab2.map((ch, c) => { const d = new Float32Array(n), s = nb2[c]; for (let i = 0; i < n; i++) d[i] = ch[i] - s[i]; return d; }) : null;
+  const T = W / COLS, rows = Math.max(1, Math.round(H / T)), tileCount = rows * COLS;
+  const tileDx = lab2 ? new Int8Array(tileCount) : null, tileDy = lab2 ? new Int8Array(tileCount) : null, tileEdgeR = lab2 ? new Float32Array(tileCount) : null;
   let amount = 0, holds = 0, tiles = 0, heldSum = 0, heldW = 0;
   for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) {
-    const x0 = Math.floor(c * T), x1 = Math.floor((c + 1) * T), y0 = Math.floor((r * H) / rows), y1 = Math.floor(((r + 1) * H) / rows);
+    const x0 = Math.floor(c * T), x1 = Math.floor((c + 1) * T), y0 = Math.floor((r * H) / rows), y1 = Math.floor(((r + 1) * H) / rows), ti = r * COLS + c;
     let f = 0, m = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { f += fine[y * W + x]; m++; }
     f /= m;
-    let held = 1;
-    if (res2 && f > 1e-4) {
+    let held = 1, detail = f, fdx = 0, fdy = 0, matched = false;
+    if (lab2 && f > 1e-4) {
       let best = 0;
       for (let dy = -o.shift; dy <= o.shift; dy++) for (let dx = -o.shift; dx <= o.shift; dx++) {
         let ab = 0, aa = 0, bb = 0;
         for (let y = Math.max(y0, -dy); y < Math.min(y1, H - dy); y++) for (let x = Math.max(x0, -dx); x < Math.min(x1, W - dx); x++) {
-          const i = y * W + x, u = L[i] - b2[0][i], v = res2[i + dy * W + dx];
-          ab += u * v; aa += u * u; bb += v * v;
+          const i = y * W + x, j = i + dy * W + dx;
+          for (let ch = 0; ch < 3; ch++) { const u = r1[ch][i], v = r2[ch][j]; ab += u * v; aa += u * u; bb += v * v; }
         }
-        const k = ab / Math.sqrt(aa * bb + 1e-12); if (k > best) best = k;
+        const k = ab / Math.sqrt(aa * bb + 1e-12); if (k > best) { best = k; fdx = dx; fdy = dy; }
       }
       held = Math.max(0, (best - o.chance) / (1 - o.chance));
       heldSum += held * f; heldW += f;
+      if (held > 0) {
+        matched = true;
+        // Half the frame difference carries the same noise variance as the frame average, without the persistent detail.
+        let nf = 0, fc = 0, wS = 0;
+        for (let y = Math.max(y0, -fdy); y < Math.min(y1, H - fdy); y++) for (let x = Math.max(x0, -fdx); x < Math.min(x1, W - fdx); x++) {
+          const i = y * W + x, j = i + fdy * W + fdx;
+          nf += 0.25 * ((r1[0][i] - r2[0][j]) ** 2 + (r1[1][i] - r2[1][j]) ** 2 + (r1[2][i] - r2[2][j]) ** 2); fc++;
+        }
+        nf /= fc;
+        for (let y = Math.max(y0, -fdy); y < Math.min(y1, H - fdy); y++) for (let x = Math.max(x0, -fdx); x < Math.min(x1, W - fdx); x++) {
+          const i = y * W + x, j = i + fdy * W + fdx;
+          wS += Math.sqrt(Math.max(0, 0.25 * ((r1[0][i] + r2[0][j]) ** 2 + (r1[1][i] + r2[1][j]) ** 2 + (r1[2][i] + r2[2][j]) ** 2) - nf));
+        }
+        detail = wS / fc;
+      } else detail = 0;
     }
-    tiles++; amount += f * held; if (f * held > o.detail) holds++;
+    if (lab2) {
+      // Edge persistence is measured on the wider blur's slopes, so blurred pictures with little fine residual still keep
+      // their real edges while flat noisy tiles (whose smoothed slopes correlate by chance less than a sharp residual) drop out.
+      const step = x1 - x0 >= 6 && y1 - y0 >= 6 ? 2 : 1;
+      const edgeCorr = (dx, dy) => {
+        let ab = 0, aa = 0, bb = 0;
+        for (let y = Math.max(y0, 1, 1 - dy); y < Math.min(y1, H - 1, H - 1 - dy); y += step) {
+          for (let x = Math.max(x0, 1, 1 - dx); x < Math.min(x1, W - 1, W - 1 - dx); x += step) {
+            const i = y * W + x, j = i + dy * W + dx;
+            for (let ch = 0; ch < 3; ch++) {
+              const gx1 = b2[ch][i + 1] - b2[ch][i - 1], gy1 = b2[ch][i + W] - b2[ch][i - W];
+              const gx2 = nb2[ch][j + 1] - nb2[ch][j - 1], gy2 = nb2[ch][j + W] - nb2[ch][j - W];
+              ab += gx1 * gx2 + gy1 * gy2; aa += gx1 * gx1 + gy1 * gy1; bb += gx2 * gx2 + gy2 * gy2;
+            }
+          }
+        }
+        return ab / Math.sqrt(aa * bb + 1e-12);
+      };
+      let eBest = 0, eDx = fdx, eDy = fdy;
+      if (matched) eBest = edgeCorr(fdx, fdy);
+      else for (let dy = -o.shift; dy <= o.shift; dy++) for (let dx = -o.shift; dx <= o.shift; dx++) {
+        const k = edgeCorr(dx, dy); if (k > eBest) { eBest = k; eDx = dx; eDy = dy; }
+      }
+      tileEdgeR[ti] = eBest; tileDx[ti] = eDx; tileDy[ti] = eDy;
+    }
+    tiles++; amount += detail; if (detail > o.detail) holds++;
   }
+  const heldMean = heldW ? heldSum / heldW : null;
   // The picture's edges, at two sizes of blur. An edge is where the slope is at its peak across itself (no steeper
   // to either side along the way it climbs): measured on its flanks, a hard edge reads soft, since the wider blur
   // spreads the slope there. Peaks are found in the wider blur, where grain and codec noise have mostly gone and
   // would otherwise be the sharpest thing in the picture; of them the steeper half are its edges, the rest ripples.
+  // With a next frame, each peak is weighted by how well its tile's wider-blur slopes persist (above the midpoint
+  // between `chance` and 1, since smoothing leaves fewer independent pixels in a tile than the fine residual has).
+  // When fine detail is nearly unchanged between frames, the linear slope sum is kept so persistent texture keeps
+  // its reading; when new speckle is present, even light noise inflates the sharper blur's linear sum and pushes
+  // hard edges to 0 px, so the aligned cross-gradient dot product is used to cancel zero-mean noise instead.
   const g1 = new Float32Array(n), g2 = new Float32Array(n), across = new Uint8Array(n);
+  const d1 = lab2 ? new Float32Array(n) : null, d2 = lab2 ? new Float32Array(n) : null, wArr = lab2 ? new Float32Array(n) : null;
+  const barR = (1 + o.chance) / 2;
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const i = y * W + x; let s1 = 0, sx = 0, sy = 0;
-    for (let c = 0; c < 3; c++) {
-      const dx = b2[c][i + 1] - b2[c][i - 1], dy = b2[c][i + W] - b2[c][i - W];
-      sx += dx * dx; sy += dy * dy; s1 += (b1[c][i + 1] - b1[c][i - 1]) ** 2 + (b1[c][i + W] - b1[c][i - W]) ** 2;
+    const i = y * W + x;
+    if (!lab2) {
+      let s1 = 0, sx = 0, sy = 0;
+      for (let c = 0; c < 3; c++) {
+        const dx = b2[c][i + 1] - b2[c][i - 1], dy = b2[c][i + W] - b2[c][i - W];
+        sx += dx * dx; sy += dy * dy; s1 += (b1[c][i + 1] - b1[c][i - 1]) ** 2 + (b1[c][i + W] - b1[c][i - W]) ** 2;
+      }
+      g1[i] = Math.sqrt(s1); g2[i] = Math.sqrt(sx + sy); across[i] = sx >= sy ? 1 : 0;
+    } else {
+      const ti = Math.min(rows - 1, Math.floor((y * rows) / H)) * COLS + Math.min(COLS - 1, Math.floor((x * COLS) / W));
+      if (tileEdgeR[ti] <= barR) continue;
+      const x2 = x + tileDx[ti], y2 = y + tileDy[ti];
+      if (x2 < 1 || x2 >= W - 1 || y2 < 1 || y2 >= H - 1) continue;
+      const j = y2 * W + x2;
+      let s1 = 0, s2 = 0, q1 = 0, ax = 0, ay = 0;
+      for (let c = 0; c < 3; c++) {
+        const gx1 = b1[c][i + 1] - b1[c][i - 1], gy1 = b1[c][i + W] - b1[c][i - W];
+        const gx2 = nb1[c][j + 1] - nb1[c][j - 1], gy2 = nb1[c][j + W] - nb1[c][j - W];
+        s1 += gx1 * gx2 + gy1 * gy2; q1 += gx1 * gx1 + gy1 * gy1;
+        const hx1 = b2[c][i + 1] - b2[c][i - 1], hy1 = b2[c][i + W] - b2[c][i - W];
+        const hx2 = nb2[c][j + 1] - nb2[c][j - 1], hy2 = nb2[c][j + W] - nb2[c][j - W];
+        s2 += hx1 * hx2 + hy1 * hy2;
+        const mx = (hx1 + hx2) * 0.5, my = (hy1 + hy2) * 0.5;
+        ax += mx * mx; ay += my * my;
+      }
+      d1[i] = s1; d2[i] = s2; g1[i] = Math.sqrt(q1); g2[i] = Math.sqrt(ax + ay); across[i] = ax >= ay ? 1 : 0;
+      wArr[i] = (tileEdgeR[ti] - barR) / (1 - barR);
     }
-    g1[i] = Math.sqrt(s1); g2[i] = Math.sqrt(sx + sy); across[i] = sx >= sy ? 1 : 0;
   }
   const peaks = [];
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
     const i = y * W + x, d = across[i] ? 1 : W;
     if (g2[i] > 1e-3 && g2[i] >= g2[i - d] && g2[i] > g2[i + d]) peaks.push(i);
   }
-  let t1 = 0, t2 = 0;
-  if (peaks.length) { const bar = pct(peaks.map(i => g2[i]), 0.5); for (const i of peaks) if (g2[i] >= bar) { t1 += g1[i]; t2 += g2[i]; } }
+  let ratio2 = null;
+  if (peaks.length) {
+    const bar = pct(peaks.map(i => g2[i]), 0.5);
+    if (!lab2) {
+      let t1 = 0, t2 = 0; for (const i of peaks) if (g2[i] >= bar) { t1 += g1[i]; t2 += g2[i]; }
+      ratio2 = t2 > 0 ? (t1 / t2) ** 2 : null;
+    } else if (heldMean == null || heldMean >= 0.9) {
+      let t1 = 0, t2 = 0;
+      for (const i of peaks) if (g2[i] >= bar) {
+        const w = wArr[i];
+        let q2 = 0;
+        for (let c = 0; c < 3; c++) q2 += (b2[c][i + 1] - b2[c][i - 1]) ** 2 + (b2[c][i + W] - b2[c][i - W]) ** 2;
+        t1 += g1[i] * w; t2 += Math.sqrt(q2) * w;
+      }
+      ratio2 = t2 > 0 ? (t1 / t2) ** 2 : null;
+    } else {
+      let c1 = 0, c2 = 0;
+      for (const i of peaks) if (g2[i] >= bar) { const w = wArr[i]; c1 += d1[i] * w; c2 += d2[i] * w; }
+      ratio2 = c2 > 0 && c1 > 0 ? c1 / c2 : null;
+    }
+  }
   // A step blurred by s keeps a slope of 1 / sqrt(s^2 + b^2) under a blur of b, so the ratio of the two slopes gives
   // s. Taking the slope across two pixels blurs a little more (a third of a pixel, squared), which is added to both.
-  const B1 = 1 + 1 / 3, B2 = 4 + 1 / 3, r2 = t2 > 0 ? (t1 / t2) ** 2 : null;
-  const edge = r2 == null ? null : r2 >= B2 / B1 ? 0 : r2 <= 1 ? W / 50 : Math.min(W / 50, Math.sqrt((B2 - r2 * B1) / (r2 - 1)));
+  const B1 = 1 + 1 / 3, B2 = 4 + 1 / 3;
+  const edge = ratio2 == null ? null : ratio2 >= B2 / B1 ? 0 : ratio2 <= 1 ? W / 50 : Math.min(W / 50, Math.sqrt((B2 - ratio2 * B1) / (ratio2 - 1)));
   return {
     range: p98 - p2, dark: p2, light: p98, chroma: lit ? csum / lit : 0, coloured: strong / n, grey: lit ? grey / lit : 0, lit: lit / n,
-    contrast: contrast / n, amount: amount / tiles, cover: holds / tiles, held: heldW ? heldSum / heldW : null, edge, hue,
+    contrast: contrast / n, amount: amount / tiles, cover: holds / tiles, held: heldMean, edge, hue,
   };
 }
 
