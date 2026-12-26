@@ -3,7 +3,7 @@
  * and answered with numbers (PLAN R-270).
  *
  *   reelreader duel <contenders> [--bar <reference clips>] [--champion ENTRY]
- *                   [--pairs 16] [--seconds 20] [--mute] [--picks picks.json] [--out DIR]
+ *                   [--pairs 16] [--seconds 20] [--mute] [--match] [--picks picks.json] [--out DIR]
  *                   [--judge claude | ollama:MODEL | "COMMAND"] [--taste FOLDER] [--reads]
  *   reelreader duel --score picks.json [more-picks.json ...] [--champion ENTRY] [--out DIR]
  *
@@ -336,12 +336,77 @@ export function duelClips(source, group) {
   });
 }
 
-/** A file's length in seconds, by decoding it: a recorder's WebM carries no length. */
-function lengthOf(ff, file) {
+/** A file's length, frame size, frame rate, video bitrate (kb/s) and sound, without ffprobe. */
+function probeClip(ff, file) {
   const r = spawnSync(ff, ['-hide_banner', '-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const m = [...(r.stderr ?? '').matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
+  const s = r.stderr ?? '';
+  const m = [...s.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
   if (r.status !== 0 || !m) throw new Error(`duel: ${path.basename(file)} could not be read as a video`);
-  return { seconds: +m[1] * 3600 + +m[2] * 60 + +m[3], audio: /Stream #.*Audio:/.test(r.stderr) };
+  const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(s);
+  const seconds = +m[1] * 3600 + +m[2] * 60 + +m[3];
+  const dur = d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : seconds;
+  const sz = /Video:.*?, (\d{2,5})x(\d{2,5})/.exec(s);
+  const fps = /Video:.*?(\d+(?:\.\d+)?)\s*fps/.exec(s) ?? /Video:.*?(\d+(?:\.\d+)?)\s*tbr/.exec(s);
+  // Prefer the video stream's own rate; containers like WebM omit it, so fall back to copied video bytes over length.
+  const br = /Video:.*?(\d+)\s*kb\/s/.exec(s);
+  const kib = /video:(\d+)KiB/.exec(s);
+  const bitrate = br ? +br[1] : kib && dur > 0 ? Math.round(+kib[1] * 1024 * 8 / dur / 1000) : null;
+  return { seconds, audio: /Stream #.*Audio:/.test(s), width: sz ? +sz[1] : null, height: sz ? +sz[2] : null, fps: fps ? +fps[1] : null, bitrate };
+}
+
+/** A file's length in seconds, by decoding it: a recorder's WebM carries no length. */
+const lengthOf = (ff, file) => probeClip(ff, file);
+
+const fmtFps = x => (Number.isInteger(x) ? String(x) : String(+x.toFixed(2)));
+const divFor = (from, to) => (from > to * 1.01 && Math.abs(from / Math.round(from / to) - to) < 0.1 ? Math.round(from / to) : 1);
+
+/**
+ * Divide the faster clip's rate by a whole number where that lands within 20%
+ * of the slower clip's, because dropping frames unevenly (like 60 to 25) leaves
+ * a regular jerk of its own (R-393). Otherwise leave it alone and say why.
+ */
+function matchFps(srcFps, otherFps) {
+  if (!(srcFps > 0 && otherFps > 0)) return { fps: null, divisor: 1, matched: false, note: 'frame rate unknown' };
+  let best = null;
+  for (let k = 2; srcFps / k >= otherFps * 0.8 - 1e-9; k++) {
+    const cand = srcFps / k;
+    if (cand > 60 + 1e-9) continue;
+    const err = Math.abs(cand - otherFps) / otherFps;
+    // Prefer the closest match; on a tie (60 against 25: 30 and 20 are both 20% off), keep the higher rate.
+    if (err <= 0.2 + 1e-9 && (!best || err < best.err - 1e-9)) best = { fps: +cand.toFixed(3), divisor: k, err };
+  }
+  if (best) return { fps: best.fps, divisor: best.divisor, matched: true };
+  return { fps: Math.min(60, srcFps), divisor: 1, matched: false, note: `left alone: no whole divisor of ${fmtFps(srcFps)} lands within 20% of ${fmtFps(otherFps)}` };
+}
+
+/** The box, frame-rate divisor and starting bitrate ceiling for one matched pair. */
+function pairMatchSpec(pA, pB) {
+  if (!(pA.width > 0 && pA.height > 0 && pB.width > 0 && pB.height > 0)) throw new Error('duel: --match could not read a clip\'s frame size');
+  const maxW = Math.max(2, Math.floor(Math.min(1280, pA.width, pB.width) / 2) * 2);
+  const maxH = Math.max(2, Math.floor(Math.min(pA.height, pB.height) / 2) * 2);
+  let fa, fb, fpsMatched = true, fpsNote = '';
+  if (!(pA.fps > 0 && pB.fps > 0)) {
+    fa = { fps: null, divisor: 1 }; fb = { fps: null, divisor: 1 };
+    fpsMatched = false; fpsNote = 'frame rate unknown';
+  } else {
+    const capA = Math.min(60, pA.fps), capB = Math.min(60, pB.fps);
+    if (capA > capB * 1.01) {
+      const m = matchFps(pA.fps, capB);
+      fa = { fps: m.fps, divisor: m.divisor }; fb = { fps: capB, divisor: divFor(pB.fps, capB) };
+      fpsMatched = m.matched; fpsNote = m.note ?? '';
+    } else if (capB > capA * 1.01) {
+      const m = matchFps(pB.fps, capA);
+      fa = { fps: capA, divisor: divFor(pA.fps, capA) }; fb = { fps: m.fps, divisor: m.divisor };
+      fpsMatched = m.matched; fpsNote = m.note ?? '';
+    } else {
+      fa = { fps: capA, divisor: divFor(pA.fps, capA) }; fb = { fps: capB, divisor: divFor(pB.fps, capB) };
+    }
+  }
+  const knownBr = [pA.bitrate, pB.bitrate].filter(x => x > 0);
+  const capBitrate = knownBr.length ? Math.min(6000, ...knownBr) : 6000;
+  const load = p => p.width * p.height * (p.fps || 30);
+  const floorSide = load(pA) < load(pB) || (load(pA) === load(pB) && (pA.bitrate ?? Infinity) <= (pB.bitrate ?? Infinity)) ? 'a' : 'b';
+  return { maxW, maxH, a: fa, b: fb, fpsMatched, fpsNote, capBitrate, floorSide };
 }
 
 /**
@@ -349,20 +414,118 @@ function lengthOf(ff, file) {
  * middle, not the best moment: a clip chosen by our own idea of best would
  * put that idea into the answer), at most 1280 wide, loudness set to -16 LUFS.
  * Liquid loses its fine detail first when squeezed, so it gets 6 Mbit/s,
- * not the rating page's.
+ * not the rating page's. With `match`, fit inside the pair's smaller box
+ * without scaling up, use its chosen frame rate, and either cap at the
+ * starting bitrate (floor clip) or hit the floor clip's cut bitrate in two passes.
  */
-function cutClip(ff, c, seconds, out, mute = false) {
-  const len = lengthOf(ff, c.file);
-  if (mute) len.audio = false;
+function cutClip(ff, c, seconds, out, mute = false, match = null) {
+  const len = c._probe ?? lengthOf(ff, c.file);
+  const audio = mute ? false : len.audio;
   const from0 = c.from ?? 0, span = Math.min(c.span ?? len.seconds, len.seconds - from0);
   const take = Math.min(seconds, span), from = from0 + (span - take) / 2;
   const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
-  const video = /^\s*V\S*\s+libx264\s/m.test(enc) ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '6M', '-bufsize', '12M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '4', '-pix_fmt', 'yuv420p'];
-  // -ss after -i: a recorder's WebM has no cues, so a seek before it lands anywhere.
-  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', c.file, '-ss', from.toFixed(3), '-t', take.toFixed(3), '-map', '0:v:0', ...(len.audio ? ['-map', '0:a:0'] : []),
-    '-vf', "fps='min(60,source_fps)',scale='trunc(min(1280,iw)/2)*2':-2,setsar=1", ...video, ...(len.audio ? ['-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k'] : []), '-map_metadata', '-1', '-movflags', '+faststart', out], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`duel: ${path.basename(c.file)} could not be cut: ${(r.stderr || '').trim().split('\n').pop()}`);
-  return { from: +from.toFixed(2), seconds: +take.toFixed(2), audio: len.audio };
+  const hasX264 = /^\s*V\S*\s+libx264\s/m.test(enc);
+  const vf = match
+    ? `${match.fps ? `fps=${match.fps}` : "fps='min(60,source_fps)'"},scale='min(${match.maxW},iw)':'min(${match.maxH},ih)':force_original_aspect_ratio=decrease,scale='trunc(iw/2)*2':'trunc(ih/2)*2',setsar=1`
+    : "fps='min(60,source_fps)',scale='trunc(min(1280,iw)/2)*2':-2,setsar=1";
+  const base = ['-hide_banner', '-loglevel', 'error', '-y', '-i', c.file, '-ss', from.toFixed(3), '-t', take.toFixed(3), '-map', '0:v:0'];
+  const sound = audio ? ['-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k'] : [];
+  const runCut = (args, label) => {
+    const r = spawnSync(ff, args, { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`duel: ${path.basename(c.file)} could not be ${label}: ${(r.stderr || '').trim().split('\n').pop()}`);
+  };
+  // Two-pass holds a target bitrate closely for both libx264 and mpeg4; mpeg4 -q:v ignores -maxrate.
+  const target = match?.targetBitrate > 0 ? Math.max(1, Math.round(match.targetBitrate))
+    : match && !hasX264 && match.capBitrate < 6000 ? Math.max(1, Math.round(match.capBitrate)) : 0;
+  if (target) {
+    const passDir = fs.mkdtempSync(path.join(os.tmpdir(), 'duel-pass-')), passLog = path.join(passDir, 'p');
+    const codec = hasX264 ? ['-c:v', 'libx264', '-preset', 'veryfast'] : ['-c:v', 'mpeg4'];
+    const nullOut = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    try {
+      runCut([...base, '-an', '-vf', vf, ...codec, '-b:v', `${target}k`, '-pass', '1', '-passlogfile', passLog, '-pix_fmt', 'yuv420p', '-f', 'null', nullOut], 'cut');
+      runCut([...base, ...(audio ? ['-map', '0:a:0'] : []), '-vf', vf, ...codec, '-b:v', `${target}k`, '-pass', '2', '-passlogfile', passLog, '-pix_fmt', 'yuv420p', ...sound, '-map_metadata', '-1', '-movflags', '+faststart', out], 'cut');
+    } finally { fs.rmSync(passDir, { recursive: true, force: true }); }
+  } else {
+    const cap = match ? Math.max(1, Math.round(match.capBitrate)) : 6000;
+    const maxArg = match ? `${cap}k` : '6M', bufArg = match ? `${cap * 2}k` : '12M';
+    const video = hasX264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', maxArg, '-bufsize', bufArg, '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '4', '-pix_fmt', 'yuv420p'];
+    // -ss after -i: a recorder's WebM has no cues, so a seek before it lands anywhere.
+    runCut([...base, ...(audio ? ['-map', '0:a:0'] : []), '-vf', vf, ...video, ...sound, '-map_metadata', '-1', '-movflags', '+faststart', out], 'cut');
+  }
+  return { from: +from.toFixed(2), seconds: +take.toFixed(2), audio };
+}
+
+/** Cut every pair matched to its own smaller side, reusing cuts with the same target and renaming them blind. */
+function cutMatchedPairs(ff, shown, plan, seconds, out, mute, seed) {
+  const byKey = new Map(shown.map(c => [c.key, c])), vdir = path.join(out, 'v');
+  for (const c of shown) c._probe = probeClip(ff, c.file);
+  const cache = new Map(), cuts = [], pairMeta = new Map();
+  const makeCut = (c, spec) => {
+    const id = `${c.key}|${spec.maxW}x${spec.maxH}|${spec.fps ?? 'cap'}|${spec.targetBitrate ? `br=${spec.targetBitrate}` : `cap=${spec.capBitrate}`}`;
+    if (cache.has(id)) return cache.get(id);
+    const temp = path.join(vdir, `.tmp-${cuts.length}.mp4`);
+    const cut = cutClip(ff, c, seconds, temp, mute, spec);
+    const entry = { clip: c, temp, cut, probe: probeClip(ff, temp) };
+    cuts.push(entry); cache.set(id, entry);
+    return entry;
+  };
+  const swapMatch = m => ({
+    size: { max: m.size.max, a: m.size.b, b: m.size.a, matched: m.size.matched },
+    fps: { a: m.fps.b, b: m.fps.a, matched: m.fps.matched, ...(m.fps.note ? { note: m.fps.note } : {}) },
+    bitrate: { unit: m.bitrate.unit, target: m.bitrate.target, a: m.bitrate.b, b: m.bitrate.a, matched: m.bitrate.matched, ...(m.bitrate.note ? { note: m.bitrate.note } : {}) },
+  });
+  try {
+    for (const p of plan) {
+      if (p.repeat) continue;
+      const cA = byKey.get(p.a), cB = byKey.get(p.b), pA = cA._probe, pB = cB._probe;
+      const spec = pairMatchSpec(pA, pB), fSide = spec.floorSide, oSide = fSide === 'a' ? 'b' : 'a';
+      const cF = fSide === 'a' ? cA : cB, cO = oSide === 'a' ? cA : cB;
+      const cutF = makeCut(cF, { maxW: spec.maxW, maxH: spec.maxH, fps: spec[fSide].fps, capBitrate: spec.capBitrate });
+      const targetBr = cutF.probe.bitrate > 0 ? Math.round(cutF.probe.bitrate) : Math.round(spec.capBitrate);
+      const cutO = makeCut(cO, { maxW: spec.maxW, maxH: spec.maxH, fps: spec[oSide].fps, targetBitrate: targetBr });
+      const cutA = fSide === 'a' ? cutF : cutO, cutB = fSide === 'b' ? cutF : cutO;
+      const brA = cutA.probe.bitrate, brB = cutB.probe.bitrate;
+      const brMatched = brA > 0 && brB > 0 && Math.abs(brA - brB) / Math.min(brA, brB) <= 0.15;
+      const brNote = brMatched ? '' : brA > 0 && brB > 0 ? `left ${brA} kb/s against ${brB} kb/s (more than 15% apart)` : 'bitrate could not be read';
+      const sizeMatched = cutA.probe.width <= pB.width && cutA.probe.height <= pB.height && cutB.probe.width <= pA.width && cutB.probe.height <= pA.height;
+      const match = {
+        size: { max: [spec.maxW, spec.maxH], a: { from: `${pA.width}x${pA.height}`, to: `${cutA.probe.width}x${cutA.probe.height}` }, b: { from: `${pB.width}x${pB.height}`, to: `${cutB.probe.width}x${cutB.probe.height}` }, matched: sizeMatched },
+        fps: { a: { from: pA.fps, to: cutA.probe.fps, divisor: spec.a.divisor }, b: { from: pB.fps, to: cutB.probe.fps, divisor: spec.b.divisor }, matched: spec.fpsMatched, ...(spec.fpsNote ? { note: spec.fpsNote } : {}) },
+        bitrate: { unit: 'kb/s', target: targetBr, a: { from: pA.bitrate, to: brA }, b: { from: pB.bitrate, to: brB }, matched: brMatched, ...(brNote ? { note: brNote } : {}) },
+      };
+      pairMeta.set(p.pair, { cutA, cutB, match });
+    }
+    for (const p of plan) {
+      if (!p.repeat) continue;
+      const orig = plan.find(q => !q.repeat && q.a === p.b && q.b === p.a);
+      if (orig && pairMeta.has(orig.pair)) {
+        const m = pairMeta.get(orig.pair);
+        pairMeta.set(p.pair, { cutA: m.cutB, cutB: m.cutA, match: swapMatch(m.match) });
+      }
+    }
+    // Shuffle before numbering so neither clip names nor cut order show in v/.
+    const r = rng(seed + 7), order = [...cuts];
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    order.forEach((e, i) => {
+      e.video = `v/${String(i + 1).padStart(2, '0')}.mp4`;
+      fs.renameSync(e.temp, path.join(out, e.video));
+    });
+  } finally {
+    for (const e of cuts) if (!e.video && fs.existsSync(e.temp)) fs.rmSync(e.temp, { force: true });
+    for (const c of shown) delete c._probe;
+  }
+  const perClip = new Map(shown.map(c => [c.key, new Set()]));
+  for (const e of cuts) perClip.get(e.clip.key).add(e.video);
+  for (const c of shown) {
+    const first = cuts.find(e => e.clip.key === c.key);
+    c.video = first.video; c.cut = first.cut;
+  }
+  return plan.map(p => {
+    const m = pairMeta.get(p.pair);
+    if (!m) return p;
+    const split = perClip.get(p.a).size > 1 || perClip.get(p.b).size > 1;
+    return { ...p, ...(split ? { videos: { a: m.cutA.video, b: m.cutB.video } } : {}), match: m.match };
+  });
 }
 
 /** What a model judge sees of a clip: twelve frames across it, and eight an eighth of a second apart from its middle, for how it moves. */
@@ -395,7 +558,7 @@ picked what they did. Your picks never enter the standing.
 `;
 
 /** Make the round: clips cut and renamed blind, duels.html, duels.json and the model judge's sheets. */
-export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false, plan: given = null, views = null }) {
+export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20, picks = [], champion = '', seed = 1, title = '', sheets = true, mute = false, match = false, plan: given = null, views = null }) {
   const clips = [...duelClips(source, 'contender'), ...(bar ? duelClips(bar, BAR) : [])];
   const twice = clips.map(c => c.key).filter((k, i, all) => all.indexOf(k) !== i);
   if (twice.length) throw new Error(`duel: two clips are called ${[...new Set(twice)].join(', ')}; rename one`);
@@ -405,18 +568,23 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
   const plan = given ? givenPairs(clips, given, seed) : planPairs(clips, { pairs, picks, champion, seed });
   const shown = clips.filter(c => plan.some(p => p.a === c.key || p.b === c.key));
   fs.mkdirSync(path.join(out, 'v'), { recursive: true });
-  // Numbers in a shuffled order: a file name is the first thing a browser shows.
-  const r = rng(seed + 7), order = [...shown];
-  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  order.forEach((c, i) => {
-    c.video = `v/${String(i + 1).padStart(2, '0')}.mp4`;
-    c.cut = cutClip(ff, c, seconds, path.join(out, c.video), mute);
-  });
-  const uneven = order.filter(c => Math.abs(c.cut.seconds - seconds) > 0.5);
+  let outPairs = plan;
+  if (match) {
+    outPairs = cutMatchedPairs(ff, shown, plan, seconds, out, mute, seed);
+  } else {
+    // Numbers in a shuffled order: a file name is the first thing a browser shows.
+    const r = rng(seed + 7), order = [...shown];
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    order.forEach((c, i) => {
+      c.video = `v/${String(i + 1).padStart(2, '0')}.mp4`;
+      c.cut = cutClip(ff, c, seconds, path.join(out, c.video), mute);
+    });
+  }
+  const uneven = shown.filter(c => Math.abs(c.cut.seconds - seconds) > 0.5);
   const round = {
-    reelreader: 'duels', title: title || path.basename(path.resolve(source)), seconds, seed, ...(mute ? { mute } : {}), ...(champion ? { champion } : {}),
+    reelreader: 'duels', title: title || path.basename(path.resolve(source)), seconds, seed, ...(mute ? { mute } : {}), ...(match ? { match: true } : {}), ...(champion ? { champion } : {}),
     clips: Object.fromEntries(shown.map(c => [c.key, { entry: c.entry, group: c.group, ...(c.view ? { view: c.view } : {}), title: c.title, video: c.video, from: c.cut.from, seconds: c.cut.seconds, ...(c.read ? { read: c.read } : {}) }])),
-    pairs: plan,
+    pairs: outPairs,
   };
   fs.writeFileSync(path.join(out, 'duels.json'), JSON.stringify(round, null, 1) + '\n');
   fs.writeFileSync(path.join(out, 'duels.html'), duelPage(round));
@@ -424,9 +592,9 @@ export function makeDuels({ source, bar = '', out, ff, pairs = 16, seconds = 20,
     const dir = path.join(out, 'judge');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'JUDGE.md'), JUDGE_MD);
-    for (const p of plan.filter(x => !x.repeat)) for (const side of ['a', 'b']) {
+    for (const p of outPairs.filter(x => !x.repeat)) for (const side of ['a', 'b']) {
       const c = round.clips[p[side]], name = `${p.pair}-${side.toUpperCase()}`;
-      judgeSheets(ff, path.join(out, c.video), c.seconds, path.join(dir, `${name}.png`), path.join(dir, `${name}-motion.png`));
+      judgeSheets(ff, path.join(out, p.videos?.[side] ?? c.video), c.seconds, path.join(dir, `${name}.png`), path.join(dir, `${name}-motion.png`));
     }
   }
   return { round, out, uneven: uneven.map(c => c.key), views: seenViews };
@@ -831,7 +999,7 @@ function paint(){var n=list().filter(done).length;$('count').textContent=n+' of 
   document.querySelectorAll('[data-why]').forEach(function(b){b.setAttribute('aria-pressed',String((d.why||[]).indexOf(b.dataset.why)>=0))});
   var own=(d.why||[])[0]==='other';$('note').hidden=!own;if(document.activeElement!==$('note'))$('note').value=own&&d.note||''}
 function show(i){at=i;played={a:0,b:0};$('duel').hidden=i>=P.length;$('end').hidden=i<P.length;
-  ['a','b'].forEach(function(s){var v=sides[s].v;v.pause();if(i<P.length){v.src=DATA.clips[P[i][s]].video;v.load()}else v.removeAttribute('src')});
+  ['a','b'].forEach(function(s){var v=sides[s].v;v.pause();if(i<P.length){v.src=(P[i].videos&&P[i].videos[s])||DATA.clips[P[i][s]].video;v.load()}else v.removeAttribute('src')});
   if(i>=P.length){var n=list().filter(done).length;$('said').textContent=n+' of '+P.length+' pairs picked.';$('dump').value=JSON.stringify(file(),null,1)}
   else scrollTo(0,0);
   paint()}
@@ -859,7 +1027,7 @@ Promise.resolve(store.load()).catch(function(){return[]}).then(function(l){(l||[
 // ─── The command ─────────────────────────────────────────────────────────────
 
 const USAGE = `reelreader duel <folder | list.txt | batch folder> [--bar <folder | batch folder>] [--champion ENTRY]
-                [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--seed N] [--title TEXT] [--no-sheets]
+                [--pairs 16] [--seconds 20] [--picks picks.json] [--mute] [--match] [--seed N] [--title TEXT] [--no-sheets]
                 [--plan pairs.json] [--views views.json] [--out DIR]
                 [--judge claude | ollama:MODEL | "COMMAND"] [--taste FOLDER ...] [--jobs 4] [--reads]
 reelreader duel <a round's folder> --judge ...
@@ -867,7 +1035,7 @@ reelreader duel --score picks.json [more.json ...] [--champion ENTRY] [--out DIR
 
 /** `reelreader duel …`: returns the exit code. */
 export async function command(argv, { ff } = {}) {
-  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', plan: '', views: '', score: [], sheets: true, mute: false, judge: '', jobs: 4, reads: false, taste: [] };
+  const o = { source: '', bar: '', champion: '', pairs: 16, seconds: 20, picks: [], seed: 1, title: '', out: '', plan: '', views: '', score: [], sheets: true, mute: false, match: false, judge: '', jobs: 4, reads: false, taste: [] };
   const text = { '--bar': 'bar', '--champion': 'champion', '--title': 'title', '--out': 'out', '--judge': 'judge', '--plan': 'plan', '--views': 'views' }, number = { '--pairs': 'pairs', '--seconds': 'seconds', '--seed': 'seed', '--jobs': 'jobs' };
   try {
     for (let i = 0; i < argv.length; i++) {
@@ -879,6 +1047,7 @@ export async function command(argv, { ff } = {}) {
       else if (a === '--taste') o.taste.push(value());
       else if (a === '--no-sheets') o.sheets = false;
       else if (a === '--mute') o.mute = true;
+      else if (a === '--match') o.match = true;
       else if (a === '--reads') o.reads = true;
       else if (a === '--score') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.score.push(argv[++i]); if (!o.score.length) throw new Error('duel: --score needs a picks.json'); }
       else if (a.startsWith('--')) throw new Error(`duel: unknown option ${a}\n${USAGE}`);
@@ -927,8 +1096,13 @@ export async function command(argv, { ff } = {}) {
     const picks = o.picks.length ? gatherPicks(o.picks.map(read)).picks.filter(p => p.kind !== 'model' && !p.repeat) : [];
     const res = makeDuels({ ...o, out, ff, picks, plan: o.plan ? read(o.plan).pairs ?? [] : null, views: o.views ? read(o.views) : null });
     const n = new Set(Object.values(res.round.clips).map(c => c.entry)).size;
+    const matchNotes = o.match ? res.round.pairs.filter(p => !p.repeat).flatMap(p => [
+      ...(p.match?.fps?.matched === false ? [`duel: ${p.pair} frame rate ${p.match.fps.note}`] : []),
+      ...(p.match?.bitrate?.matched === false ? [`duel: ${p.pair} bitrate ${p.match.bitrate.note}`] : []),
+    ]) : [];
     console.log([`duel: ${res.round.pairs.length} pairs over ${n} entries, about ${Math.ceil(res.round.pairs.length * (2 * o.seconds + 8) / 60)} minutes to judge in full`,
       ...(res.uneven.length ? [`duel: shorter than ${o.seconds} s, so easier to tell apart: ${res.uneven.join(', ')}`] : []),
+      ...matchNotes,
       ...(res.views?.unlabelled.length ? [`duel: no view given, so paired with anything: ${res.views.unlabelled.join(', ')}`] : []),
       ...(res.views?.unused.length ? [`duel: views for clips that are not here: ${res.views.unused.join(', ')}`] : []),
       `page: ${path.join(out, 'duels.html')}`, ...(o.sheets ? [`for a model judge: ${path.join(out, 'judge', 'JUDGE.md')}`] : []),
