@@ -7,9 +7,11 @@ what is not in a branch, a pull request or `PLAN.md` never happened.
 
 ## Who takes what
 
-**Antigravity builds what has a number to hit**: a read that is wrong on a made clip, a
-time that drifts, a measure to add beside others with a known answer, a slow read to make
-quicker with the same output.
+**Antigravity builds everything that has a number to hit**, and finds more of it: a read that is
+wrong on a made clip, a time that drifts, a new measure with a known answer, a slow read to make
+quicker with the same output, a crash on an odd file, check lines for a rule no test holds, and
+the docs that go with any of these. New gaps take their item's id and a letter (`R-385a`), and
+a scout's own finds `AG-<month, day and run><letter>`, so jobs side by side never take one number.
 
 **Claude Code keeps** the briefs; anything open-ended (what to measure when a person says one
 clip is better); fits, ratings and bars set from real footage; a line already in a test; the
@@ -17,10 +19,15 @@ skill, the agent and the commands people install; CI, versions and releases; and
 
 ## How a job runs
 
-1. A Claude session writes a brief from an open `PLAN.md` item: the item, the branch, the files
-   it may touch, the fault, and the number to hit. It goes in the queue on the owner's Mac.
-2. The queue gives Antigravity a fresh clone on its branch, one job at a time, and holds while
-   two of its pull requests are open: each marks `PLAN.md`, so more at once only collide.
+1. A brief names the item, the branch, the files it may touch, the fault, and the number to hit.
+   A Claude session writes it from an open `PLAN.md` item, or a **scout** does: an Antigravity job
+   that writes no code and looks, in turn, at the open plan items, at what the tool misreads on
+   made clips, and at rules no test holds. Scouts run when fewer than four briefs wait, so the
+   queue fills itself. A scout's brief may name only the reads (`scripts/watch*.mjs`), their
+   tests, `docs/*.md` and the lists in `package.json`.
+2. The queue, on the owner's Mac, gives Antigravity a fresh clone on its branch: up to three jobs
+   at once, fewer while ChromaGlass is using the machine. It holds while six of its pull requests
+   are open, and never has two jobs in one source file.
 3. Antigravity opens a draft pull request and stops. A script on the Mac, with no model in it,
    watches CI. A red goes back to Antigravity twice, then once to a second model; if it is
    still red the pull request is labelled `owed-claude`.
