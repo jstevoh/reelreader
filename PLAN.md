@@ -1040,8 +1040,20 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   rim (edges brighter at grazing angles).
 - **R-58** specular consistency: whether the highlights point back to one light, and whether each
   is the right size for its surface's curvature.
-- **R-59** thin-film order: whether hue follows Newton's sequence along a thickness gradient,
-  against hue that changes in any order.
+- ~~**R-59**~~ shipped (this PR): `scripts/watchfilm.mjs` (`newtonColor`, `newtonSeries`, `filmOrder`,
+  `filmFrame`) checks whether a colour gradient follows Newton's interference sequence worked out
+  from physics (two-beam interference with a half-wave loss at index 1.33, Planck 6504 K daylight,
+  Wyman–Sloan–Shirley analytic CIE 1931 2° fit, diagonal D65 balance), fitting one positive gain
+  and thickness endpoints `(d0, d1)` in linear RGB along the Di Zenzo colour-gradient axis. Before
+  this PR `scripts/watchfilm.mjs` did not exist (`ERR_MODULE_NOT_FOUND`). After: a made 0..1000 nm
+  wedge scores 0.993 to 0.997 turned 0°–270°, 0.997 with 30% dimmer light (linear or sRGB), and
+  0.998 in 1D (fwd, rev, linear/sRGB 30% dimmer); shuffled colours score 0.000–0.004 in 1D (0.175
+  for shuffled 2D stripes, 0.000 pixel-shuffled), a plain rainbow scores 0.329–0.351 (max 0.356
+  over 24 shifts; two-cycle max 0.750), and two-colour gradients score 0.000–0.041 (max 0.117 over
+  100 random pairs). Module and test only; `package.json` packs and runs them.
+- **R-59a** open, from R-59: wire `watchfilm.mjs` into `watchstructure.mjs` and the report (plus
+  `watchweights.mjs` and `docs/weights.md`), and extend beyond one straight affine thickness profile
+  so strongly curved gradients (e.g. `d ∝ u^1.3`) or local patches on bubbles can be scored.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
 - ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
