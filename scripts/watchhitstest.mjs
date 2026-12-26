@@ -60,6 +60,64 @@ const every = (from, step, sec) => { const a = []; for (let t = from; t < sec - 
   const faint = soundHits(int16(sound(12, { pad: 0 }).map((_, i) => (i > 40000 ? 0.0002 * Math.sin(TAU * 220 * i / 8000) : 0))));
   check('(a) a tone that starts 74 dB under full scale is not a hit', faint.length === 0, `${faint.length}`);
   check('(a) the clock: t0 is added to every hit', near(soundHits(int16(sound(3, { clicks: [1] })), { t0: 30 })[0]?.t, 31.01, 0.021));
+  // R-403: a made song with a kick on every beat at 124 bpm (48 s, ~98 hits,
+  // off the 10 ms hop grid so every phase is tested) and a snare laid on every
+  // second kick. Without the 22 kHz read the snare sits under the kick's low
+  // rise; with it, at least 95% of the snared kicks are bright and no bare
+  // kick is, while the hit times and strengths stay unchanged.
+  const snaredSong = (sec, sr, { beater = false, clap = false } = {}) => {
+    const x = new Float64Array(Math.round(sec * sr)), beat = 60 / 124, beats = [];
+    for (let i = 0; i < x.length; i++) x[i] = 0.01 * Math.sin(TAU * 220 * i / sr);
+    const bp = (buf, fLo, fHi) => {
+      const aL = 1 - Math.exp(-2 * Math.PI * fLo / sr), aH = 1 - Math.exp(-2 * Math.PI * fHi / sr);
+      let l1 = 0, l2 = 0, h1 = 0, h2 = 0;
+      for (let i = 0; i < buf.length; i++) {
+        h1 += aL * (buf[i] - h1); const p1 = buf[i] - h1; h2 += aL * (p1 - h2); const p2 = p1 - h2;
+        l1 += aH * (p2 - l1); l2 += aH * (l1 - l2); buf[i] = l2;
+      }
+      return buf;
+    };
+    let s = 20261226; const u = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let b = 0; 0.25 + b * beat < sec - 0.5; b++) {
+      const t = 0.25 + b * beat, i0 = Math.round(t * sr), snared = b % 2 === 1;
+      let ph = 0;
+      for (let k = 0; k < sr * 0.25 && i0 + k < x.length; k++) {
+        const dt = k / sr; ph += TAU * (55 + 110 * Math.exp(-35 * dt)) / sr;
+        x[i0 + k] += 0.65 * Math.sin(ph) * Math.exp(-14 * dt) + (beater ? 0.35 * u() * Math.exp(-200 * dt) : 0);
+      }
+      if (snared) {
+        const len = Math.round(0.2 * sr), raw = new Float64Array(len);
+        if (clap) {
+          for (const d of [0, 0.011, 0.022, 0.032]) {
+            const d0 = Math.round(d * sr);
+            for (let k = d0; k < len; k++) raw[k] += u() * Math.exp(-(d === 0.032 ? 25 : 150) * (k - d0) / sr);
+          }
+          bp(raw, 1000, 5000);
+          let pk = 0; for (let k = 0; k < len; k++) if (Math.abs(raw[k]) > pk) pk = Math.abs(raw[k]);
+          for (let k = 0; k < len && i0 + k < x.length; k++) x[i0 + k] += (pk ? 0.45 / pk : 0) * raw[k];
+        } else {
+          for (let k = 0; k < len && i0 + k < x.length; k++) x[i0 + k] += 0.25 * u() * Math.exp(-28 * k / sr);
+        }
+      }
+      beats.push({ t, snared });
+    }
+    return { x, beats };
+  };
+  const s8 = snaredSong(48, 8000), s22 = snaredSong(48, 22050);
+  const h8 = soundHits(int16(s8.x)), h22 = soundHits(int16(s8.x), { kindPcm: int16(s22.x), kindSr: 22050 });
+  const ofBeat = h => { let best = null, bd = Infinity; for (const b of s8.beats) { const d = Math.abs(h.t - b.t); if (d < bd) { bd = d; best = b; } } return bd < 0.05 ? best : null; };
+  const snared22 = h22.filter(h => ofBeat(h)?.snared), bare22 = h22.filter(h => ofBeat(h) && !ofBeat(h).snared);
+  const snBright = snared22.filter(h => h.kind === 'bright').length, bareBright = bare22.filter(h => h.kind === 'bright').length;
+  check('(a) a snare laid on every second kick: at least 95% of snared kicks are bright and no bare kick is bright (22 kHz)', snared22.length >= 45 && bare22.length >= 45 && snBright >= 0.95 * snared22.length && bareBright === 0, `${h22.length} hits; 8 kHz bright ${h8.filter(h => h.kind === 'bright').length}; 22 kHz snared bright ${snBright} of ${snared22.length}, bare bright ${bareBright} of ${bare22.length}`);
+  check('(a) the 22 kHz read keeps hit timing and strength unchanged', h22.length === h8.length && h22.every((h, i) => h.t === h8[i].t && h.strength === h8[i].strength), `${h22.length} of ${h8.length}`);
+  const c8 = snaredSong(48, 8000, { beater: true, clap: true }), c22 = snaredSong(48, 22050, { beater: true, clap: true });
+  const ch22 = soundHits(int16(c8.x), { kindPcm: int16(c22.x), kindSr: 22050 });
+  const cSn = ch22.filter(h => ofBeat(h)?.snared), cBare = ch22.filter(h => ofBeat(h) && !ofBeat(h).snared);
+  const cSnBr = cSn.filter(h => h.kind === 'bright').length, cBareBr = cBare.filter(h => h.kind === 'bright').length;
+  check('(a) a kick with a beater click and a clap on every second kick: at least 95% of clapped kicks are bright and no bare kick is bright (22 kHz)', cSn.length >= 45 && cBare.length >= 45 && cSnBr >= 0.95 * cSn.length && cBareBr === 0, `${cSnBr} of ${cSn.length} clapped bright, ${cBareBr} of ${cBare.length} bare bright`);
+  const th8 = int16(sound(12, { thumps, clicks })), th22 = int16(sound(12, { thumps, clicks, sr: 22050 }));
+  const tk8 = soundHits(th8), tk22 = soundHits(th8, { kindPcm: th22, kindSr: 22050 });
+  check('(a) existing thumps and clicks keep the same kinds with the 22 kHz read', tk22.length === tk8.length && tk22.every((h, i) => h.kind === tk8[i].kind && h.t === tk8[i].t), `${tk22.filter(h => h.kind === 'bass').length} bass, ${tk22.filter(h => h.kind === 'bright').length} bright`);
 }
 
 // ─── (b) frames ───
@@ -194,6 +252,30 @@ try {
   const T = await read(tone), M = await read(mute, quick), X = await read(on, { ...quick, hits: false });
   check('(d) a steady tone: too few hits to say, and no section', T.design.hits?.few === true && /too few clear hits/.test(line(T.summary)) && !SECTION.test(T.report) && SECTION.test(K.report), line(T.summary));
   check('(d) no sound, and hits turned off: no line, null in design.json', line(M.summary) === 'no line' && M.design.hits === null && line(X.summary) === 'no line' && X.design.hits === null);
+  const snFile = path.join(dir, 'snared.mkv'), snWav = path.join(dir, 'snared.wav');
+  const snAudio = new Float64Array(SEC * 44100), snBeat = 0.5, snTimes = [];
+  for (let i = 0; i < snAudio.length; i++) snAudio[i] = 0.01 * Math.sin(TAU * 220 * i / 44100);
+  for (let b = 0; 0.2 + b * snBeat < SEC - 0.3; b++) {
+    const t = +(0.2 + b * snBeat).toFixed(3), i0 = Math.round(t * 44100);
+    let ph = 0;
+    for (let k = 0; k < 44100 * 0.25 && i0 + k < snAudio.length; k++) {
+      const dt = k / 44100; ph += TAU * (55 + 110 * Math.exp(-35 * dt)) / 44100;
+      snAudio[i0 + k] += 0.65 * Math.sin(ph) * Math.exp(-14 * dt);
+    }
+    if (b % 2 === 1) {
+      snTimes.push(t);
+      for (let k = 0; k < 44100 * 0.2 && i0 + k < snAudio.length; k++) snAudio[i0 + k] += 0.25 * (rnd() * 2 - 1) * Math.exp(-28 * k / 44100);
+    }
+  }
+  wav(snWav, snAudio, 44100);
+  await new Promise((ok, no) => {
+    const p = spawn(ff, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0', '-i', snWav,
+      '-c:v', 'libx264', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', snFile]);
+    p.on('error', no); p.on('close', c => (c ? no(new Error(`ffmpeg ${c}`)) : ok()));
+    (async () => { const state = { off: 0 }, j = frames(snTimes, 1); for (let f = 0; f < SEC * FPS; f++) if (!p.stdin.write(draw(f, { jolts: j }, state))) await new Promise(r => p.stdin.once('drain', r)); p.stdin.end(); })();
+  });
+  const Sn = await read(snFile, quick), sn = Sn.design.hits;
+  check('(d) kick on every beat with a snare on every second kick, jolts on the snared kicks: bright hits answered, bare kicks not (22 kHz)', sn?.bright?.of >= 14 && sn.bass?.of >= 14 && sn.bright.answered >= sn.bright.of - 1 && sn.bright.lift > 3 && sn.bass.lift < 1.25 && sn.bass.p > 0.01 && /bright hits \(claps, snares, hats clear of the bass\)/.test(line(Sn.summary)), line(Sn.summary));
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(failed ? `\n${failed} of ${total} FAILED` : `\nall ${total} ok`);
