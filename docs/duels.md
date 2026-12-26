@@ -27,6 +27,12 @@ reelreader duel looks/ --bar bar/ --champion glow --picks picks.json --out round
   kind. Change at most two between rounds, or the figure moves because the bar did.
 - **Fair clips.** The page cuts the same length from the middle of each and sets the same
   loudness. Give versions of one thing the same music and start.
+- **Matched size, rate and bitrate.** `--match` cuts the larger side of each pair down to the
+  smaller's box (never scaling up) and matches video bitrate in two passes. For frame rate it
+  halves or divides by a whole number where that lands within 20% of the other clip's (60 to 30
+  against 25); otherwise it leaves the rate alone so it does not add uneven frame drops, and
+  records what it did and why in `duels.json`. When one clip meets opponents of different sizes,
+  it gets a separate cut per target and each pair records its own files under `videos`.
 - **Like with like.** A close-up through a macro lens and a whole projected plate are not two
   answers to one question. `--views views.json`, `{ "glow": "wide", "ember--1": "macro" }`, names
   each entry's or clip's view with any word; two views never meet, and `unsure` meets nothing.

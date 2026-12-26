@@ -415,15 +415,18 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
   nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
   ever turns on it.
-- **R-392** a pair's two clips are not matched. `duel` cuts each clip at its own size and frame
-  rate (up to 1280 wide and 60 a second), so a 1080p take of ours at 60 a second meets a 640x480
-  show at 25, and the sharper, smoother file has a head start that is not the look's. Found
-  2026-12-24, building the owner's fifth round and a second judge's page: twelve of our clips
-  were cut by hand to the real clip's own size, frame rate and about its bitrate (within 10% on
-  the six read back), silent, and cropped inside the dish where its rim showed. Wanted:
-  `duel --match`, which cuts the larger of a pair down to the smaller's size, rate and bitrate
-  and says in duels.json what it did, and a line in the score for rounds made without it (the
-  first three rounds met shows unmatched). The frame rate is the hard part: R-393.
+- ~~**R-392**~~ shipped (this PR): `duel --match` fits each pair inside the smaller clip's box
+  without scaling up, divides a faster clip's frame rate by a whole number where that lands
+  within 20% of the other clip's (leaving it alone and noting why otherwise, R-393), matches
+  video bitrate in two passes, cuts a clip separately per target when it meets different sizes
+  (mirrored on repeats, still numbered blind), and records what it did in `duels.json` under
+  `match` and `pairs[].match` (without `--match` the output is unchanged). On a made
+  1920x1080@60 clip against a 640x480@25 one (`watchdueltest.mjs` (h)): before,
+  1280x720@60 at 1955 kb/s against 640x480@25 at 1009 kb/s (93.8% gap); after `--match`,
+  640x360@30 (60 halved) at 1047 kb/s against 640x480@25 at 1009 kb/s (3.8% gap).
+- **R-392a** a line in `duel --score` for rounds made without `--match` (the first three rounds
+  met shows unmatched), left out of R-392's PR; `duels.json` now carries `match: true` when
+  matched so the score can read it.
 - **47p-5f** refit from real ratings: done once in ChromaGlass (2026-11-28, 19 clips: the
   real-show card 0.59 over all, -0.05 among the 12 takes; the fit 0.17, not used). Its two
   faults are 47p-5j (shipped) and 47x-18. Next round: rate with groups.

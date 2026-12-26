@@ -210,5 +210,85 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+// ─── (h) --match (R-392) ─────────────────────────────────────────────────────
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'duel-match-')), ff = findFfmpeg();
+  const makeDir = name => { const d = path.join(tmp, name); fs.mkdirSync(d); return d; };
+  const probe = file => {
+    const s = spawnSync(ff, ['-hide_banner', '-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], { encoding: 'utf8' }).stderr ?? '';
+    const sz = /Video:.*?, (\d{2,5})x(\d{2,5})/.exec(s);
+    const fps = /Video:.*?(\d+(?:\.\d+)?)\s*fps/.exec(s) ?? /Video:.*?(\d+(?:\.\d+)?)\s*tbr/.exec(s);
+    const br = /Video:.*?(\d+)\s*kb\/s/.exec(s);
+    const tot = /bitrate:\s*(\d+)\s*kb\/s/.exec(s);
+    return { w: sz ? +sz[1] : 0, h: sz ? +sz[2] : 0, fps: fps ? +fps[1] : 0, br: br ? +br[1] : 0, tot: tot ? +tot[1] : 0 };
+  };
+  const mkClip = (file, s, r, secs = 4) => {
+    const res = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=s=${s}:r=${r}:d=${secs}`, '-f', 'lavfi', '-i', `sine=f=440:d=${secs}`, '-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'aac', '-shortest', file], { encoding: 'utf8' });
+    if (res.status) throw new Error(res.stderr);
+  };
+  const ours = makeDir('ours'), bar = makeDir('bar');
+  mkClip(path.join(ours, 'wide.mp4'), '1920x1080', 60);
+  mkClip(path.join(bar, 'small.mp4'), '640x480', 25);
+
+  const plainOut = path.join(tmp, 'plain'), { round: plain } = makeDuels({ source: ours, bar, out: plainOut, ff, pairs: 2, seconds: 4, seed: 1, sheets: false });
+  const pw = probe(path.join(plainOut, plain.clips.wide.video)), ps = probe(path.join(plainOut, plain.clips.small.video));
+  check('(h) without --match, output stays as it is today (1280x720 at 60 fps, no match field)',
+    pw.w === 1280 && pw.h === 720 && near(pw.fps, 60, 0.1) && ps.w === 640 && ps.h === 480 && near(ps.fps, 25, 0.1) && !('match' in plain) && !('match' in plain.pairs[0]),
+    `wide ${pw.w}x${pw.h}@${pw.fps} ${pw.br}kb/s, small ${ps.w}x${ps.h}@${ps.fps} ${ps.br}kb/s`);
+
+  const matchOut = path.join(tmp, 'matched'), { round: matched } = makeDuels({ source: ours, bar, out: matchOut, ff, pairs: 2, seconds: 4, seed: 1, sheets: false, match: true });
+  const mw = probe(path.join(matchOut, matched.clips.wide.video)), ms = probe(path.join(matchOut, matched.clips.small.video));
+  const brGap = ms.br > 0 ? Math.abs(mw.br - ms.br) / ms.br : Infinity;
+  const pm = matched.pairs[0].match;
+  check('(h) --match cuts 1920x1080@60 down to <=640x480, 30 fps (60 halved) and bitrate within 15% of 640x480@25',
+    mw.w <= ms.w && mw.h <= ms.h && ms.w === 640 && ms.h === 480 && near(mw.fps, 30, 0.1) && near(ms.fps, 25, 0.1) && brGap <= 0.15 && matched.match === true && pm?.fps?.matched === true && pm?.bitrate?.matched === true,
+    `wide ${mw.w}x${mw.h}@${mw.fps} ${mw.br}kb/s, small ${ms.w}x${ms.h}@${ms.fps} ${ms.br}kb/s (${Number.isFinite(brGap) ? (brGap * 100).toFixed(1) : '?'}% gap)`);
+
+  // Frame rate with no whole divisor within 20%: 30 against 25 is left alone and noted.
+  const o30 = makeDir('o30'), b25 = makeDir('b25');
+  mkClip(path.join(o30, 'thirty.mp4'), '640x480', 30);
+  mkClip(path.join(b25, 'twentyfive.mp4'), '640x480', 25);
+  const oddOut = path.join(tmp, 'odd'), { round: odd } = makeDuels({ source: o30, bar: b25, out: oddOut, ff, pairs: 2, seconds: 4, seed: 2, sheets: false, match: true });
+  const o30p = probe(path.join(oddOut, odd.clips.thirty.video)), om = odd.pairs[0].match;
+  check('(h) --match leaves 30 fps alone against 25 fps and records why in duels.json',
+    near(o30p.fps, 30, 0.1) && om?.fps?.matched === false && /whole divisor/.test(om?.fps?.note ?? ''),
+    `fps ${o30p.fps}, match.fps ${JSON.stringify(om?.fps)}`);
+
+  // Never scale up: 320x240@24 against 640x480@48 shrinks the larger and leaves the smaller alone.
+  const tiny = makeDir('tiny'), big = makeDir('big');
+  mkClip(path.join(tiny, 'tiny.mp4'), '320x240', 24);
+  mkClip(path.join(big, 'big.mp4'), '640x480', 48);
+  const upOut = path.join(tmp, 'noscaleup'), { round: up } = makeDuels({ source: tiny, bar: big, out: upOut, ff, pairs: 2, seconds: 4, seed: 3, sheets: false, match: true });
+  const tp = probe(path.join(upOut, up.clips.tiny.video)), bp = probe(path.join(upOut, up.clips.big.video));
+  check('(h) --match never scales up: 640x480@48 shrinks to 320x240@24 and 320x240@24 stays as it is',
+    tp.w === 320 && tp.h === 240 && near(tp.fps, 24, 0.1) && bp.w === 320 && bp.h === 240 && near(bp.fps, 24, 0.1),
+    `tiny ${tp.w}x${tp.h}@${tp.fps}, big ${bp.w}x${bp.h}@${bp.fps}`);
+
+  // Multi-pair round: one 1920x1080@60 clip against a 640x480@25 and a 1280x720@30 gets per-pair cuts, sheets and mirrored repeat.
+  const multiBar = makeDir('multibar');
+  fs.copyFileSync(path.join(bar, 'small.mp4'), path.join(multiBar, 'small.mp4'));
+  mkClip(path.join(multiBar, 'hd.mp4'), '1280x720', 30);
+  const multiOut = path.join(tmp, 'multi'), { round: multi } = makeDuels({ source: ours, bar: multiBar, out: multiOut, ff, pairs: 8, seconds: 4, seed: 1, sheets: true, match: true });
+  const pSmall = multi.pairs.find(p => !p.repeat && [p.a, p.b].includes('small'));
+  const pHd = multi.pairs.find(p => !p.repeat && [p.a, p.b].includes('hd'));
+  const rep = multi.pairs.find(p => p.repeat), orig = rep && multi.pairs.find(p => !p.repeat && p.a === rep.b && p.b === rep.a);
+  const vidFor = (p, k) => p.videos?.[p.a === k ? 'a' : 'b'] ?? multi.clips[k].video;
+  const ws = pSmall && probe(path.join(multiOut, vidFor(pSmall, 'wide')));
+  const wh = pHd && probe(path.join(multiOut, vidFor(pHd, 'wide')));
+  check('(h) --match matches each pair to its own floor and mirrors repeats',
+    !!(ws && wh && ws.w === 640 && ws.h === 360 && near(ws.fps, 30, 0.1) && wh.w === 1280 && wh.h === 720 && near(wh.fps, 30, 0.1) && rep && orig && rep.match?.size?.a?.to === orig.match?.size?.b?.to && fs.existsSync(path.join(multiOut, 'judge', `${pSmall.pair}-A.png`))),
+    `vs small ${ws?.w}x${ws?.h}@${ws?.fps}, vs hd ${wh?.w}x${wh?.h}@${wh?.fps}`);
+
+  // CLI flag --match end to end.
+  const cliOut = path.join(tmp, 'cli');
+  const cliRes = spawnSync(process.execPath, [path.join(HERE, 'watch.mjs'), 'duel', ours, '--bar', bar, '--match', '--pairs', '2', '--seconds', '4', '--no-sheets', '--out', cliOut], { encoding: 'utf8' });
+  const cliJson = cliRes.status === 0 ? JSON.parse(fs.readFileSync(path.join(cliOut, 'duels.json'), 'utf8')) : null;
+  check('(h) duel --match writes match info to duels.json from the command line',
+    cliRes.status === 0 && cliJson?.match === true && cliJson?.pairs?.[0]?.match?.fps?.matched === true,
+    (cliRes.stdout + cliRes.stderr).split('\n')[0]);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 console.log(`\n${total - failed} of ${total} passed`);
 process.exit(failed ? 1 : 0);
