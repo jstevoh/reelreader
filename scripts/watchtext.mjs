@@ -1592,18 +1592,18 @@ export function readWords(pieces, opts = {}) {
 
 // ---------------------------------------------------------------- the whole read
 
-/** Decode RGB24 frames at `rate` a second and call onFrame(g, rgb, i, W, H) for each. */
-function decodeFrames({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame) {
+/**
+ * Read raw RGB24 frames from an ffmpeg child process, holding stdout until
+ * stderr reports the output width ("Output #0 … rawvideo … WxH") and draining
+ * buffered frames as soon as the header arrives and again on close. Without
+ * that drain (like watch.mjs's decode() does for pending chunks), stdout
+ * finishing before stderr's header on Windows left `buf` unread and resolved
+ * 0 frames (textRead returning share=0, firstAt=null, pieces=[]).
+ */
+export function readFrames(p, height, onFrame) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-      `${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
     let err = '', W = 0, buf = Buffer.alloc(0), i = 0;
-    p.stderr.on('data', d => {
-      err += d;
-      if (!W) { const m = /Output #0[\s\S]*?Video: rawvideo[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err); if (m) W = +m[1]; }
-    });
-    p.stdout.on('data', d => {
-      buf = buf.length ? Buffer.concat([buf, d]) : d;
+    const drain = () => {
       if (!W) return;
       const size = W * height * 3;
       while (buf.length >= size) {
@@ -1613,9 +1613,28 @@ function decodeFrames({ ff, seek, pre = '', rate, height = TEXT.height }, onFram
         onFrame(g, rgb, i++, W, height);
         buf = buf.subarray(size);
       }
+    };
+    p.stderr.on('data', d => {
+      err += d;
+      if (!W) { const m = /Output #0[\s\S]*?Video: rawvideo[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err); if (m) { W = +m[1]; drain(); } }
     });
-    p.on('close', code => (code === 0 ? resolve(i) : reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`))));
+    p.stdout.on('data', d => {
+      buf = buf.length ? Buffer.concat([buf, d]) : d;
+      drain();
+    });
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-400)}`));
+      drain();
+      resolve(i);
+    });
   });
+}
+
+/** Decode RGB24 frames at `rate` a second and call onFrame(g, rgb, i, W, H) for each. */
+function decodeFrames({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame) {
+  const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
+    `${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+  return readFrames(p, height, onFrame);
 }
 
 /**

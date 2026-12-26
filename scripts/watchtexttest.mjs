@@ -87,6 +87,23 @@ const show = r => JSON.stringify(r.pieces.map(p => [p.from, p.to, p.kind, p.word
   const o2 = textOptions({ edge: 70, minW: 6 });
   check('(a) textOptions: values over the defaults, the rest kept; none is the defaults', o2.edge === 70 && o2.minW === 6 && o2.cell === TEXT.cell && textOptions() === TEXT && textOptions(null) === TEXT);
   check('(a) textOptions: an unknown key or a non-number is an error that names it', /"edg"/.test(thr(() => textOptions({ edg: 70 }))) && /minW is "6"/.test(thr(() => textOptions({ minW: '6' }))));
+  // Regression check for the Windows pipe race seen on short clips: all rawvideo
+  // stdout arrives before stderr reports Output #0's dimensions.
+  {
+    const { EventEmitter } = await import('node:events');
+    const { readFrames } = await import('./watchtext.mjs');
+    const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const got = [];
+    const done = readFrames(proc, 16, (g, _rgb, i, W, H) => got.push({ i, W, H, g0: g[0] }));
+    proc.stdout.emit('data', Buffer.alloc(16 * 16 * 3, 200));
+    proc.stdout.emit('data', Buffer.alloc(16 * 16 * 3, 100));
+    proc.stderr.emit('data', "Output #0, rawvideo, to 'pipe:':\n  Stream #0:0: Video: rawvideo, rgb24, 16x16\n");
+    proc.emit('close', 0);
+    const nFrames = await done;
+    check('(a) readFrames drains stdout buffered before stderr reports Output #0 width',
+      nFrames === 2 && got.length === 2 && got[0].W === 16 && got[0].H === 16 && got[0].g0 === 200 && got[1].g0 === 100,
+      `n=${nFrames} got=${got.map(f => `${f.W}x${f.H}:${f.g0}`).join(',')}`);
+  }
 }
 
 // ─── the clips ──────────────────────────────────────────────────────────────
