@@ -58,7 +58,7 @@ licence is for eval only (as Maxwell, DIVIDE-3k and VADB are).
 | 0.6.1 | the slow-change read after real shows: a reel that plays twice, stricter letters, fades (R-281) | ~~shipped~~ 2026-12-22 |
 | 0.7.0 | the autorater: a model rates the duels, taught by a person's own ratings, and why each clip lost (R-290); how the liquid moves (R-300) | ~~shipped~~ 2026-12-22 |
 | 0.11.0 | bubbles and drops, one by one, beside a real show's (R-410) | releasing 2026-12-26 |
-| 0.10.0 | whether the picture answers the sound's hits (R-400) | releasing 2026-12-24 |
+| 0.10.0 | whether the picture answers the sound's hits (R-400); a clip's colour and detail set beside a real show's, `reelreader beside` (R-394) | releasing 2026-12-24 |
 | 0.8.0 | four reads asked for by round two's notes: blinking detail, kinds of movement at once, texture, waves (R-314 to R-318); duels on five points and views (R-308, R-309); the taste model, tested and stopped (R-301, R-305); fetching that says why it failed (R-312) | releasing 2026-12-22 |
 | R-1 | this repository becomes the source of truth (CLAUDE.md, this plan, repotest, skillzip) | ~~shipped~~ #1 |
 | R-2 | structure and light read: cells and borders, edge profiles, light vs structure, focus and motion layers, specks, an "illustrated" index, with a known-answer set; built in ChromaGlass 2026-11-28 (its 47q-1), carried here | ~~shipped~~ #2 |
@@ -165,6 +165,35 @@ misreads on liquid footage. In order within each group, groups in order.
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
 ### Ratings, refit and calibration
+
+- ~~**R-394**~~ shipped (0.10.0): `reelreader beside <clip> <show>` (`scripts/watchbeside.mjs`,
+  `docs/beside.md`). Asked by the owner (2026-12-24) after a round of six silent pairs against real
+  shows, where colour and detail were the reasons in four of five losses ("washed out and muddy",
+  "it's blurry") and no read said so: the design read called the washed-out look colourful (86 against
+  the show's 84). A plain measured read, fitted to nothing: tonal range, strength of colour, hues,
+  contrast between neighbouring areas, share of the frame coloured; fine detail held from frame to
+  frame, the share of the frame with it, edge width. A measure is called at a quarter's difference.
+  On the six pairs: colour falls short in the three that both judges gave to the show (colour was a
+  reason in each), detail in the two of those where detail was a reason; never short on colour where
+  the look won or drew; one miss on detail (R-396). Known answers on made pictures and clips (`watchbesidetest.mjs`, 34).
+  Tried first and dropped: edge width from the steepest 2% of slopes (a step blurred by 0.5 px read
+  9 px, since the flanks of an edge were counted with its peak), and a hue count for every clip (a
+  black and white film with 1% of its frame tinted counted four hues).
+- **R-395** open, from R-394: heavy speckle that is new in every frame (a made picture with noise of
+  a third of full scale) reads as edges of 0 px and hides the detail under it (amount 0.008 against
+  the clean picture's 0.026). Film grain in the six real shows did not. Weigh an edge by how much of
+  its tile's detail is still there in the next frame, as `amount` already does.
+- **R-396** open, from R-394: a chemical clock won on detail with both judges and measures less of it
+  than the 1969 film of fine bubbles it beat (amount 0.009 against 0.018, edges 1.6 px against 0.9).
+  What the judges called detail there is not fine contrast or edge width; look at what it was
+  (structure at several sizes at once, fronts that carry detail as they move) before adding a measure.
+- **R-397** open, from R-394: the read is checked on six pairs. Run it on the pairs of rounds one to
+  three and on the second judge's first six, which have reasons too, and say where it disagrees.
+- **R-398** open, from R-394: the eight measures are only in `beside`. Put them in design.json and in
+  `benchmark` / `compare --against`, so a look can be set beside a whole folder of shows of its kind
+  as percentiles, not one show at a time; and in `duel --reads`, so a loss lists them.
+- **R-399** open, from R-394: hues are pooled over the clip, so an edited show counts more than a
+  single take. Give the count per moment beside the pooled one, and compare like with like.
 
 - ~~**R-270**~~ shipped (this PR): blind side-by-side duels, `reelreader duel` (`scripts/watchduel.mjs`,
   `docs/duels.md`). Asked by the owner (2026-12-22): ChromaGlass's checks say a look is not broken;
@@ -1016,6 +1045,12 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   The probe sends parts to the Mac only when it has room (no other run's Mac job waiting, a
   runner free; `scripts/macrunnertest.mjs`): without that, one run's Mac parts finished two
   hours after its start while its GitHub parts were green at one.
+  **R-406** shipped (0.10.0): a Mac part that waited for a film spent its own 30-minute limit
+  waiting. #122's eight Mac parts were all cancelled with no test failed (one had waited 19
+  minutes; another had passed all 15 of its test files and was cut off as it ended), and the
+  re-run lost its first two parts the same way. A cancelled run wakes nobody, so the pull request
+  sat a day and a half. Now the tests have the 30 minutes on their own step and the job has 155;
+  `macrunnertest.mjs` holds the two apart.
   **R-7d** shipped (2026-12-07): the job-started hook runs the host's own hold
   (`~/.reelreader-runner/hold.sh`, when there and executable) after it takes a job, so work
   that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part

@@ -701,6 +701,20 @@ means and stay in the code.
 | `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
 | `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
 
+### `beside`: a clip's colour and detail beside a show's (`watchbeside.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `beside.moments` | 10 | Moments looked at, two frames each (at most two a second). |
+| `beside.step` | 1.25 | A measure is clearly behind or ahead when it differs by this many times. |
+| `beside.lit`, `beside.tinted`, `beside.coloured` | 0.2, 0.04, 0.12 | Lightness (0 to 1) over which a place is lit; chroma over which it has a hue at all, and over which it is strongly coloured. |
+| `beside.grey`, `beside.bright`, `beside.greyMore` | 0.05, 0.85, 0.08 | Greyed is lit, under this lightness and under this chroma; said when the clip has this much more of it than the show. |
+| `beside.detail` | 0.008 | A tile holds fine detail from this contrast. |
+| `beside.shift`, `beside.chance` | 3, 0.3 | How far detail may travel to the next frame (pixels at 480 wide), and how alike noise is at the best of those tries. |
+| `beside.raised` | 0.25 | Blacks are raised when the darkest tone is over this: a short range is then "washed out". |
+| `beside.palette` | 0.05 | Hues are counted only in a clip with this share of its frame strongly coloured. |
+| `beside.floors.range`, `beside.floors.chroma`, `beside.floors.hues`, `beside.floors.contrast`, `beside.floors.coloured`, `beside.floors.amount`, `beside.floors.cover`, `beside.floors.edge` | 0.05, 0.01, 1, 0.005, 0.02, 0.001, 0.03, 0.5 | The least each measure is compared at, so nothing is ten times more than almost nothing; no edge counts as sharper than half a pixel. |
+
 ### `kinds`: how many kinds of movement run at once (`watchkinds.mjs`)
 
 | Key | Default | What it does |

@@ -31,6 +31,16 @@ decode of every frame of the first minute, about five seconds for a 40 s film at
 nothing when the sound has fewer than eight hits. Checked on films with a known answer and on a
 person's own judgements: [docs/hits.md](docs/hits.md).
 
+**Beside a real show** (PLAN R-394). New command `reelreader beside <clip> <show> [<show> …] [--json]
+[--out <file.json>]` and module `scripts/watchbeside.mjs` (`besideRead`, `besideFrame`, `besideOf`,
+`besideCompare`, weights section `beside`). It sets one clip's colour and detail beside another's
+and says where it falls short, with both numbers: tonal range ("washed out beside it"), strength of
+colour, how many hues, contrast between neighbouring areas, how much of the frame is coloured; fine
+detail that holds from frame to frame, how much of the frame has it, and edge width. A plain
+measured read, fitted to no one's picks. On six pairs that two people judged it falls short on
+colour in the three both gave to the real show and on detail in the two of those where detail was
+a reason, with one miss: `docs/beside.md`. Nothing existing changes.
+
 ## 0.9.0 (2026-12-23)
 
 About forty known misreads fixed at once, and batches and comparisons that use more than one core.

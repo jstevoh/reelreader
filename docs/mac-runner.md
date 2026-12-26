@@ -68,6 +68,9 @@ then runs `~/.reelreader-runner/hold.sh`, when the host has put one there and ma
 executable: the host decides in it what a job waits for and what it tells the rest of the Mac
 while it runs. Nothing in this repository writes it or knows what it does; with none, nothing
 waits. It is read at every job, so putting one there or changing it needs no runner restart.
+The wait is inside the job's own clock, so the Mac job's limit is 155 minutes (a hold of up to two
+hours, setup, and the tests) and the tests have 30 of their own on their step: with 30 for the whole
+job, a film cancelled parts that had not begun a test (PLAN R-406).
 A hold that fails is a warning and the job goes on. The self-test covers it: run after a
 take, never after a refusal, a failing hold still a take.
 

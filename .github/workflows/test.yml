@@ -119,7 +119,9 @@ jobs:
     needs: mac
     if: needs.mac.outputs.mac == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, reelreader-mac]
-    timeout-minutes: 30
+    # The job's clock starts before the host's own hold (docs/mac-runner.md, "Sharing the Mac"), which
+    # may wait up to two hours for a film. The tests keep their 30 minutes on their own step (R-406).
+    timeout-minutes: 155
     strategy:
       fail-fast: false
       matrix:
@@ -132,3 +134,4 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: ffmpeg -hide_banner -version | head -1
       - run: node scripts/testparts.mjs ${{ matrix.part }}/4
+        timeout-minutes: 30
