@@ -1114,12 +1114,22 @@ from, narrative reads, advanced mode on the user's own models, other languages a
 
 ### Where each claim comes from
 
-- **R-80** the source labels are per section, not per line (R-79): the read section's overall
-  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
-  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
-  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
-  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
-  (story.md first), from the same table.
+- ~~**R-80**~~ shipped (this PR): `story.md` now carries a short source label on every finding
+  line from `watchsource.mjs`'s `KINDS` table (`storyLineSources`, `STORY_LINE_IDS`, `sourceTag`,
+  `storySourceKey`), plus a `source` column on the shots table (`shot: measured; scale: model;
+  camera: measured, rule of thumb`) and a `## Sources` key listing the kinds used; lines that mix
+  a count with our name for it carry both (`[measured, rule of thumb]`), none of the existing
+  line text is reworded, and a finding with no entry in the table gets no label and fails
+  `watchstorytest.mjs` (k) and `watchreporttest.mjs` (i). On `skills/reelreader/testset/general-film.mp4`:
+  0 of 16 finding lines labelled before, 16 of 16 after; synthetic full brief: 0 of 21 before,
+  21 of 21 after.
+- **R-80a** `story.md` cannot tell when TransNet V2 (`--cuts transnet`) found the cuts, because
+  `storyEvidence` does not carry `cutModel` from `watch.mjs`; those lines read `measured` until
+  it does (`storyLineSources` already accepts `ctx.cutModel`).
+- **R-80b** `summary.md` and `design.json` still carry no per-line source labels (this PR did
+  `story.md` only), and `report.html`'s overall read still mixes counts ("about three times the
+  usual motion") with our names for them ("builds, in surges") under one section-level `rule of
+  thumb` label.
 - **R-81** confidence where the reads have one but do not report it. Faces and shot scale shipped
   (2026-12-22), in design.json only: each shot's `faceScore` (YuNet's score for the largest face,
   the median over its frames; profile finds, another model's, left out) and `scaleMargin` (how far

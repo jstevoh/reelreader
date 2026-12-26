@@ -68,6 +68,7 @@ import { watchVideo, findFfmpeg } from './watch.mjs';
 import { bestMoment, mdToHtml, renderPage, reportSections, writeReport, BEST_MIN, BEST_MAX, BEST_EMBED_BYTES } from './watchreport.mjs';
 import { blobTake } from './watchreadtest.mjs';
 import { KINDS, sectionSources } from './watchsource.mjs';
+import * as source from './watchsource.mjs';
 import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
 import { hookSection, HOOK } from './watchhook.mjs';
 
@@ -303,6 +304,15 @@ check('(f) Markdown is escaped before it is marked up', mdToHtml(['# a <b>', '- 
     sectionSources('read', { card: ['x'] }, { fit: 'Bands fitted to your ratings' }).map(x => x.kind).join(' ') === 'rule fitted'
       && sectionSources('shots', {}, { scaled: true }).some(x => x.kind === 'model') && !sectionSources('shots', {}, {}).some(x => x.kind === 'model'));
   check('(i) an id the table does not know is unlabelled, so the first check catches a new read', sectionSources('a-new-read') === null);
+  check('(i) story.md line table: every entry uses KINDS, mixed findings carry both, an unknown id is null (R-80)',
+    Array.isArray(source.STORY_LINE_IDS) && source.STORY_LINE_IDS.length > 0
+      && source.STORY_LINE_IDS.every(id => { const ks = source.storyLineSources?.(id); return Array.isArray(ks) && ks.length > 0 && ks.every(k => KINDS[k]); })
+      && source.storyLineSources?.('peak')?.join(' ') === 'measured rule'
+      && source.storyLineSources?.('scale')?.join(' ') === 'model'
+      && source.storyLineSources?.('watched')?.join(' ') === 'measured'
+      && source.storyLineSources?.('watched', { cutModel: 'TransNet V2' })?.join(' ') === 'model measured'
+      && source.storyLineSources?.('a-new-finding') === null,
+    `ids ${source.STORY_LINE_IDS?.length ?? 'missing'}`);
 }
 
 // ─── (e2) a crop and a start ─────────────────────────────────────────────────
