@@ -13,6 +13,8 @@ pull request, and ChromaGlass consumes the published package like anyone else.
 
 - Read `PLAN.md`: what is open, in what order, and what was tried and failed.
 - Look at open pull requests so two sessions do not build the same thing.
+- Antigravity builds here too, on `antigravity/…` branches (`docs/handoff.md`: who takes what,
+  what merges by itself). Take any open pull request labelled `review-owed` or `owed-claude`.
 
 ## Where things live
 

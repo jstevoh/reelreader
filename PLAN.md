@@ -1021,6 +1021,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 
 ### Our own tooling
 
+- ~~**R-420**~~ shipped (this PR): Antigravity takes work here as it does in ChromaGlass (the owner,
+  2026-12-26). `AGENTS.md` and `docs/handoff.md` say who takes what; a queue on the owner's Mac hands
+  it briefs, watches CI, sends a red back and merges a green, and holds one that changes a line
+  already in a test for a Claude session. Its first job, R-385, took six minutes from brief to pull
+  request. The same day the owner asked for as much of it as possible, so: up to three jobs at once
+  (one while ChromaGlass has two going), six open pull requests, never two on one source file;
+  nineteen open items briefed with a number to hit; and scouts, jobs that write no code but look for
+  the next work (open items, misreads on made clips, rules no test holds) when fewer than four briefs wait.
+- **R-421** open, from R-420: nobody reads a scout's brief before it is built. After a week, count
+  what the scouts' briefs came to (merged, sent back, reverted, a gain a user would notice) beside
+  the ones a Claude session wrote, and tighten or loosen them by that.
 - ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
