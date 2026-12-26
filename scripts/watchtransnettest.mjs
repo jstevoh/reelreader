@@ -124,8 +124,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   // matching the constant-rate frames ffmpeg's rawvideo muxer emits) so
   // 24000/1001 and 30000/1001 do not drift from ffmpeg's rounded 23.98 /
   // 29.97 probe line, 24, 25 and 30 stay exact, a clip whose r_frame_rate
-  // and avg_frame_rate differ reports r_frame_rate, and without ffprobe
-  // beside ffmpeg it falls back to that printed line.
+  // and avg_frame_rate differ reports r_frame_rate, and without ffprobe it
+  // falls back to that printed line (passing a missing ffprobe path instead of
+  // relocating ffmpeg, which breaks Chocolatey shims and DLL builds on Windows).
   {
     const { spawnSync } = await import('node:child_process');
     const { decodeSmall } = await import('./watchtransnet.mjs');
@@ -174,14 +175,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         Math.abs(dMixed.fps - 24000 / 1001) < 1e-5 && Math.abs(dMixed.n / dMixed.fps - dur) < 0.05,
         `fps ${dMixed.fps.toFixed(6)}, ${dMixed.n} frames over ${dur.toFixed(3)} s (${(dMixed.n / dMixed.fps).toFixed(3)} s)`);
 
-      const solo = path.join(rateTmp, 'no-probe');
-      fs.mkdirSync(solo);
-      const ffOnly = path.join(solo, path.basename(ffPath));
-      for (const link of [() => fs.symlinkSync(ffPath, ffOnly), () => fs.linkSync(ffPath, ffOnly), () => fs.copyFileSync(ffPath, ffOnly)]) {
-        try { link(); break; } catch { /* try next */ }
-      }
-      const fb = await decodeSmall({ ff: ffOnly, file: f24k });
-      check("(i) without ffprobe beside ffmpeg, decodeSmall falls back to ffmpeg's printed rate",
+      const fb = await decodeSmall({ ff: ffPath, ffprobe: path.join(rateTmp, 'missing-ffprobe'), file: f24k });
+      check("(i) without ffprobe, decodeSmall falls back to ffmpeg's printed rate",
         fb.fps === 23.98, `fps ${fb.fps}`);
     } finally {
       fs.rmSync(rateTmp, { recursive: true, force: true });

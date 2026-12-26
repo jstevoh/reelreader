@@ -554,11 +554,11 @@ function parseRate(s) {
  * spawn when `ff` does not end in `ffmpeg` (such as imageio-ffmpeg's named
  * binary) so it never calls ffmpeg with ffprobe flags.
  */
-function probeRate(ff, file) {
-  const ffprobe = ff.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
-  if (ffprobe === ff) return null;
+function probeRate(ff, file, ffprobe) {
+  const bin = ffprobe ?? ff.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
+  if (bin === ff) return null;
   try {
-    const r = spawnSync(ffprobe, [
+    const r = spawnSync(bin, [
       '-v', 'error', '-select_streams', 'v:0',
       '-show_entries', 'stream=r_frame_rate,avg_frame_rate',
       '-of', 'default=nw=1', file,
@@ -574,7 +574,7 @@ function probeRate(ff, file) {
 }
 
 /** The window's frames at 48x27 RGB, as the port decodes them (ffmpeg's default scaler), and the frame rate. */
-export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads = 0 }) {
+export function decodeSmall({ ff = 'ffmpeg', ffprobe, file, from = 0, to = 0, ffThreads = 0 }) {
   return new Promise((resolve, reject) => {
     const args = ['-hide_banner', '-nostdin', ...threadArgs(ffThreads), ...(from ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-'];
     const p = spawn(ff, args), chunks = []; let err = '';
@@ -584,7 +584,7 @@ export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads =
       if (code !== 0) return reject(new Error(`ffmpeg: ${err.trim().split('\n').at(-1)}`));
       const b = Buffer.concat(chunks), n = Math.floor(b.length / (W * H * 3));
       const m = err.match(/Stream #0:\d+[^\n]*Video:[^\n]*?([\d.]+) fps/) ?? err.match(/([\d.]+) tbr/);
-      resolve({ frames: new Uint8Array(b.buffer, b.byteOffset, n * W * H * 3), n, fps: probeRate(ff, file) ?? (m ? Number(m[1]) : 25) });
+      resolve({ frames: new Uint8Array(b.buffer, b.byteOffset, n * W * H * 3), n, fps: probeRate(ff, file, ffprobe) ?? (m ? Number(m[1]) : 25) });
     });
   });
 }
