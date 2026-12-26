@@ -175,6 +175,45 @@ const every = (from, step, sec) => { const a = []; for (let t = from; t < sec - 
   check('(c) seven hits are too few to say, and there is no section', few.few === true && /too few clear hits/.test(hitsLines(few)[0]) && hitsSection(few) === null && hitsOut(few).few === true, hitsLines(few)[0]);
   const sec = hitsSection(A);
   check('(c) the section and design.json\'s copy', sec.id === 'hits' && sec.after === 'shots' && /answered/.test(sec.html) && hitsOut(A).verdict === 'strong' && hitsOut(A).light.of === A.of && hitsLines(null).length === 0 && /not read, boom/.test(hitsLines({ error: 'boom' })[0]));
+  // R-402: slow brightness swells over 0 to 1 s, cross-correlated per hit.
+  const slowHits = every(0.2, 1, 16).map(t => ({ t, strength: 20, kind: 'bass' }));
+  const lumSeries = (fn, formFn = () => 0.5 + 0.01 * (rnd() - 0.5)) => {
+    const acc = hitsAcc(), px = new Float64Array(16);
+    for (let i = 0; i < 16 * FPS; i++) {
+      const t = i / FPS, v = fn(t);
+      px.fill(v);
+      hitsFrame(acc, px, t);
+      acc.form[i] = formFn(i);
+    }
+    return acc;
+  };
+  const gaussLum = (ts, d, sig = 0.08) => t => { let g = 40; for (const b of ts) { const u = t - (b + d); g += 15 * Math.exp(-0.5 * (u / sig) ** 2); } return g; };
+  const swDelays = [0.1, 0.3, 0.5, 0.8].map(d => ({ d, r: hitsRead(lumSeries(gaussLum(slowHits.map(h => h.t), d, 0.06)), slowHits) }));
+  check('(c) brightness swells peaking 0.1, 0.3, 0.5 and 0.8 s after each bass hit read within 50 ms, while slow ones keep verdict none',
+    swDelays.every(({ d, r }) => r.swell && near(r.swell.delayMs, d * 1000, 50) && (d < 0.5 || r.verdict === 'none')),
+    swDelays.map(({ d, r }) => `${d}s->${r.swell ? `${r.swell.delayMs}ms` : 'none'} (${r.verdict})`).join(', '));
+  const rcos5 = hitsRead(lumSeries(t => { let g = 40; for (const h of slowHits) { const u = t - h.t; if (u >= 0 && u <= 1) g += 15 * 0.5 * (1 - Math.cos(Math.PI * u / 0.5)); } return g; }), slowHits);
+  check('(c) a raised-cosine swell peaking 0.5 s after each hit reads 500 ms within 50 ms (brightness level, not step size)',
+    rcos5.swell && near(rcos5.swell.delayMs, 500, 50) && rcos5.verdict === 'none',
+    rcos5.swell ? `${rcos5.swell.delayMs} ms, r ${rcos5.swell.r.toFixed(2)}` : 'none');
+  const swUnrel = hitsRead(lumSeries(gaussLum(every(0.1, 1.37, 16), 0, 0.08)), slowHits);
+  const swSlow = hitsRead(lumSeries(t => 40 + 15 * Math.sin(TAU * t / 5)), slowHits);
+  const swDrift = hitsRead(lumSeries(t => 40 + 1.5 * t), slowHits);
+  const swNoise = hitsRead(lumSeries(() => 40 + 8 * (rnd() - 0.5)), slowHits);
+  check('(c) unrelated periodic swells, a 5 s wave, a linear drift and random noise read no swell delay',
+    swUnrel.swell === null && swSlow.swell === null && swDrift.swell === null && swNoise.swell === null,
+    [swUnrel, swSlow, swDrift, swNoise].map(x => x.swell ? `${x.swell.delayMs}ms` : 'none').join(', '));
+  const swCuts = hitsRead(lumSeries(gaussLum(slowHits.map(h => h.t), 0.5, 0.06)), slowHits, { cuts: slowHits.map(h => h.t + 0.5) });
+  check('(c) cuts inside every swell window skip those hits so no swell is reported', swCuts.swell === null);
+  const mixHits = [...slowHits, ...[0.57, 1.63, 2.71, 3.49, 4.82, 5.55, 6.68, 7.45, 8.77, 9.61, 10.53, 11.79, 12.62, 13.48].map(t => ({ t, strength: 20, kind: 'bright' }))].sort((a, b) => a.t - b.t);
+  const swBass = hitsRead(lumSeries(gaussLum(slowHits.map(h => h.t), 0.5, 0.06)), mixHits);
+  check('(c) swells tied to bass hits with irregular bright hits between them read on bass within 50 ms',
+    swBass.swell && swBass.swell.on === 'bass' && near(swBass.swell.delayMs, 500, 50),
+    swBass.swell ? `${swBass.swell.on} ${swBass.swell.delayMs} ms` : 'none');
+  const sw5 = swDelays[2].r;
+  check('(c) summary line, report section and design.json carry the swell delay when found and null when absent',
+    /brightness swells peak \d+ ms after the hit/.test(hitsLines(sw5)[0]) && /Brightness swell delay/.test(hitsSection(sw5)?.html ?? '') && near(hitsOut(sw5).swell?.delayMs, 500, 50) && hitsOut(swUnrel).swell === null && !/brightness swells/.test(hitsLines(swUnrel)[0]),
+    hitsLines(sw5)[0].slice(-100));
 }
 
 // ─── (d) end to end ───
@@ -276,6 +315,27 @@ try {
   });
   const Sn = await read(snFile, quick), sn = Sn.design.hits;
   check('(d) kick on every beat with a snare on every second kick, jolts on the snared kicks: bright hits answered, bare kicks not (22 kHz)', sn?.bright?.of >= 14 && sn.bass?.of >= 14 && sn.bright.answered >= sn.bright.of - 1 && sn.bright.lift > 3 && sn.bass.lift < 1.25 && sn.bass.p > 0.01 && /bright hits \(claps, snares, hats clear of the bass\)/.test(line(Sn.summary)), line(Sn.summary));
+  // R-402: end-to-end slow brightness swells on made clips.
+  const slowBeats = every(0.2, 1, SEC);
+  const swellGain = (ts, d, sig = 0.06) => f => { const t = f / FPS; let g = 1; for (const b of ts) { const u = t - (b + d); g += 0.35 * Math.exp(-0.5 * (u / sig) ** 2); } return g; };
+  const [sw01, sw03, sw05, sw08, swOwn] = await Promise.all([
+    clip('swell-01', SEC, { lamp: swellGain(slowBeats, 0.1) }, { thumps: slowBeats }),
+    clip('swell-03', SEC, { lamp: swellGain(slowBeats, 0.3) }, { thumps: slowBeats }),
+    clip('swell-05', SEC, { lamp: swellGain(slowBeats, 0.5) }, { thumps: slowBeats }),
+    clip('swell-08', SEC, { lamp: swellGain(slowBeats, 0.8) }, { thumps: slowBeats }),
+    clip('swell-own', SEC, { lamp: swellGain(every(0.1, 1.37, SEC), 0, 0.08) }, { thumps: slowBeats }),
+  ]);
+  const R01 = await read(sw01, quick), R03 = await read(sw03, quick), R05 = await read(sw05), R08 = await read(sw08, quick), Rown = await read(swOwn, quick);
+  check('(d) brightness swells 0.1, 0.3, 0.5 and 0.8 s after each bass note read within 50 ms; slow ones are not counted as answered and report the delay',
+    [[0.1, R01], [0.3, R03], [0.5, R05], [0.8, R08]].every(([d, R]) => R.design.hits?.swell && near(R.design.hits.swell.delayMs, d * 1000, 50) && /brightness swells peak \d+ ms after/.test(line(R.summary)))
+      && R03.design.hits.verdict === 'none' && R05.design.hits.verdict === 'none' && !['faint', 'clear', 'strong', 'light'].includes(R08.design.hits.verdict) && SECTION.test(R05.report),
+    [[0.1, R01], [0.3, R03], [0.5, R05], [0.8, R08]].map(([d, R]) => `${d}s->${R.design.hits?.swell ? `${R.design.hits.swell.delayMs}ms` : 'none'} (${R.design.hits?.verdict})`).join(', '));
+  check('(d) a clip swelling on its own 1.37 s schedule, and flat-brightness clips, read no swell delay',
+    Rown.design.hits?.swell === null && !/brightness swells/.test(line(Rown.summary)) && a.swell === null && b.swell === null && d.swell === null,
+    line(Rown.summary));
+  check('(d) a lamp flashing every half second reports its first peak, not the next beat\'s echo',
+    l.swell && near(l.swell.delayMs, 33, 50),
+    l.swell ? `${l.swell.delayMs} ms` : 'none');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(failed ? `\n${failed} of ${total} FAILED` : `\nall ${total} ok`);

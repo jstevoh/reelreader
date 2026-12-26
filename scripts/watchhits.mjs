@@ -135,6 +135,22 @@ const SR = 8000;
 const KIND_SR = 22050;
 const LAYER_HZ = 3000;
 const LAYER_DB = -30;
+// Slow brightness swells (PLAN R-402): cross-correlate the sound's onset
+// envelope with the picture's mean brightness over 0 to SWELL_MAX_SEC after
+// each hit, on the same 10 ms hop grid. Mean brightness keeps the peak at the
+// swell's top, whereas the absolute step size vanishes there and peaks halfway
+// up and down. Subtracting the clip's linear trend clears slow fades without
+// bending wide swells; dividing each hit's curve by its own window's spread
+// skips flat clips only below SWELL_MIN_REL of the mean brightness (above
+// compression ripple). A delay is reported only when the mean curve clears
+// SWELL_MIN_R and the per-hit peak lags cluster within SWELL_TOL_SEC far past
+// chance (SWELL_MAX_P), so a clip swelling on its own schedule reads no delay.
+const SWELL_MAX_SEC = 1;
+const SWELL_HALF_HOPS = 3;
+const SWELL_MIN_REL = 0.003;
+const SWELL_TOL_SEC = 0.1;
+const SWELL_MIN_R = 0.85;
+const SWELL_MAX_P = 0.001;
 
 export const hitsWeights = defineWeights('hits', {
   hitDb: 10, bassDb: 8, brightDb: 12,
@@ -237,8 +253,8 @@ export function soundHits(pcm, { t0 = 0, kindPcm = null, kindSr = KIND_SR } = {}
   return hits;
 }
 
-/** A running read of the picture: each frame's time, and how far its form and its light changed from the frame before. */
-export function hitsAcc() { return { t: [], form: [], light: [], prev: null, mean: 0 }; }
+/** A running read of the picture: each frame's time, form and light changes, and mean brightness. */
+export function hitsAcc() { return { t: [], form: [], light: [], lum: [], prev: null, mean: 0 }; }
 
 /**
  * Take one frame: `px` its grey values (any numeric array, one a pixel), `t`
@@ -263,6 +279,7 @@ export function hitsFrame(acc, px, t) {
   if (!acc.prev || acc.prev.length !== n) acc.prev = new Float64Array(n);
   acc.prev.set(px); acc.mean = mean;
   acc.t.push(t); acc.form.push(form); acc.light.push(light);
+  if (acc.lum) acc.lum.push(mean);
   return acc;
 }
 
@@ -298,6 +315,135 @@ function count(x, t, hits, all, cuts, floor, o) {
     lagMs: lags.length ? Math.round(1000 * lags[lags.length >> 1]) : null };
 }
 
+function linearDetrend(x) {
+  const n = x.length;
+  if (n < 2) return Float64Array.from(x);
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { sx += i; sy += x[i]; sxx += i * i; sxy += i * x[i]; }
+  const d = n * sxx - sx * sx;
+  const slope = d ? (n * sxy - sx * sy) / d : 0;
+  const inter = (sy - slope * sx) / n;
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) out[i] = x[i] - (inter + slope * i);
+  return out;
+}
+
+/*
+  Resample the picture's mean brightness onto the 10 ms hop grid and clear any
+  steady linear fade across the clip, so slow fades do not pin every hit's
+  cross-correlation peak to 0 or 1 s.
+*/
+function swellGrid(acc) {
+  const t = acc.t, lum = acc.lum;
+  if (!lum || lum.length !== t.length || t.length < 2) return null;
+  const g0 = t[0], gN = Math.floor((t[t.length - 1] - g0) / HOP) + 1;
+  const maxLag = Math.round(SWELL_MAX_SEC / HOP);
+  if (gN <= maxLag + 2 * SWELL_HALF_HOPS + 1) return null;
+  const raw = new Float64Array(gN);
+  let k = 0, meanLum = 0;
+  for (let i = 0; i < gN; i++) {
+    const u = g0 + i * HOP;
+    while (k + 1 < t.length && t[k + 1] < u) k++;
+    const k2 = Math.min(k + 1, t.length - 1);
+    const frac = t[k2] > t[k] ? (u - t[k]) / (t[k2] - t[k]) : 0;
+    raw[i] = lum[k] + frac * (lum[k2] - lum[k]);
+    meanLum += raw[i];
+  }
+  meanLum /= gN;
+  if (meanLum <= 0) return null;
+  return { g0, gN, p: linearDetrend(raw), meanLum };
+}
+
+function pulseEnv(hits, g0, gN) {
+  const env = new Float64Array(gN);
+  for (const h of hits) {
+    const ih = Math.round((h.t - g0) / HOP);
+    if (ih >= 0 && ih < gN) env[ih] += Math.max(0, h.strength || 1);
+  }
+  return env;
+}
+
+/*
+  Cross-correlate the local sound onset envelope (±SWELL_HALF_HOPS around each
+  hit) against the detrended brightness envelope over 0 to SWELL_MAX_SEC after
+  each hit. Each hit's curve is centered and scaled by that hit's own 1 s
+  brightness spread (not the tiny slice's spread, which vanishes at the peak
+  of a swell and blows up on its slopes), averaged across hits, and checked
+  both for peak strength and for per-hit lag agreement against chance.
+*/
+function swellCount(grid, env, envFrom, envHop, hits, all, cuts, on, minOf, maxP, o) {
+  const { g0, gN, p, meanLum } = grid;
+  const maxLag = Math.round(SWELL_MAX_SEC / HOP), pad = SWELL_HALF_HOPS * HOP;
+  const prior = new Map(); for (let i = 0; i < all.length; i++) prior.set(all[i], i ? all[i - 1].t : -Infinity);
+  const sum = new Float64Array(maxLag + 1), lags = [], weights = new Float64Array(2 * SWELL_HALF_HOPS + 1);
+  let of = 0;
+  for (const h of hits) {
+    if (h.t - (prior.get(h) ?? -Infinity) < o.gapSec) continue;
+    if (cuts.some(c => c > h.t - pad - o.cutSec && c <= h.t + SWELL_MAX_SEC + pad + o.cutSec)) continue;
+    const ih = Math.round((h.t - g0) / HOP);
+    if (ih - SWELL_HALF_HOPS < 0 || ih + SWELL_HALF_HOPS + maxLag >= gN) continue;
+    let mu = 0, cnt = 0;
+    for (let j = ih - SWELL_HALF_HOPS; j <= ih + SWELL_HALF_HOPS + maxLag; j++) { mu += p[j]; cnt++; }
+    mu /= cnt;
+    let vr = 0;
+    for (let j = ih - SWELL_HALF_HOPS; j <= ih + SWELL_HALF_HOPS + maxLag; j++) vr += (p[j] - mu) ** 2;
+    const sd = Math.sqrt(vr / cnt);
+    if (sd < SWELL_MIN_REL * meanLum) continue;
+    let sw = 0;
+    for (let m = -SWELL_HALF_HOPS; m <= SWELL_HALF_HOPS; m++) {
+      const ei = Math.round((h.t + m * HOP - envFrom) / envHop);
+      const w = ei >= 0 && ei < env.length && env[ei] > 0 ? env[ei] : 0;
+      weights[m + SWELL_HALF_HOPS] = w;
+      sw += w;
+    }
+    if (sw <= 0) continue;
+    let bestD = 0, bestR = -Infinity;
+    for (let d = 0; d <= maxLag; d++) {
+      let num = 0;
+      for (let m = -SWELL_HALF_HOPS; m <= SWELL_HALF_HOPS; m++) num += weights[m + SWELL_HALF_HOPS] * (p[ih + m + d] - mu);
+      const r = num / (sw * sd);
+      sum[d] += r;
+      if (r > bestR) { bestR = r; bestD = d; }
+    }
+    lags.push(bestD * HOP);
+    of++;
+  }
+  if (of < minOf) return null;
+  let peakR = -Infinity;
+  for (let d = 0; d <= maxLag; d++) { const m = sum[d] / of; if (m > peakR) peakR = m; }
+  // When hits sit closer than SWELL_MAX_SEC apart (e.g. a 120 bpm flash), the
+  // next hit's answer repeats inside the 1 s window; take the earliest local
+  // peak matching the global peak instead of letting rounding pick the echo.
+  let peakD = 0;
+  for (let d = 0; d <= maxLag; d++) {
+    const m = sum[d] / of;
+    const isLocal = (d === 0 || m >= sum[d - 1] / of) && (d === maxLag || m >= sum[d + 1] / of);
+    if (isLocal && m >= 0.9 * peakR) { peakD = d; break; }
+  }
+  peakR = sum[peakD] / of;
+  const delay = peakD * HOP;
+  const near = lags.filter(x => Math.abs(x - delay) <= SWELL_TOL_SEC).length;
+  const pVal = binomTail(near, of, Math.min(1, (2 * SWELL_TOL_SEC) / SWELL_MAX_SEC));
+  if (!(peakR >= SWELL_MIN_R && pVal < maxP)) return null;
+  const absDev = lags.map(x => Math.abs(x - delay)).sort((a, b) => a - b);
+  return { of, near, delayMs: Math.round(delay * 1000), spreadMs: Math.round(absDev[absDev.length >> 1] * 1000), r: peakR, p: pVal, on };
+}
+
+function swellRead(acc, all, cuts, { soundEnv, soundHop, soundFrom }, o) {
+  const grid = swellGrid(acc);
+  if (!grid) return null;
+  const env = soundEnv && soundEnv.length ? soundEnv : pulseEnv(all, grid.g0, grid.gN);
+  const envFrom = soundEnv && soundEnv.length ? (soundFrom ?? grid.g0) : grid.g0;
+  const envHop = soundEnv && soundEnv.length ? soundHop : HOP;
+  const whole = swellCount(grid, env, envFrom, envHop, all, all, cuts, 'all', o.least, SWELL_MAX_P, o);
+  if (whole && whole.near / whole.of >= 0.7) return whole;
+  const maxKindP = Math.min(SWELL_MAX_P, o.secondP);
+  const kinds = ['bright', 'bass'].map(k => swellCount(grid, env, envFrom, envHop, all.filter(h => h.kind === k), all, cuts, k, o.kindLeast, maxKindP, o))
+    .filter(k => k && (!whole || (k.near / k.of >= 0.8 && k.p < whole.p)))
+    .sort((a, b) => a.p - b.p || b.r - a.r);
+  return kinds[0] ?? whole ?? null;
+}
+
 /**
  * The read, from the picture's changes (`hitsAcc`'s, filled) and the sound's
  * hits (`soundHits`', on the same clock). `cuts` are the times of the cuts.
@@ -306,7 +452,8 @@ function count(x, t, hits, all, cuts, floor, o) {
  * and when at least `least` of them could be counted: `of`, `answered`, `p`,
  * `lift`, `size`, `lagMs` for the picture's form, the same count for its
  * `light`, and for the `bass` and `bright` hits alone where there are
- * `kindLeast` of them, and a `verdict`:
+ * `kindLeast` of them, `swell` (the cross-correlated brightness-swell delay
+ * over 0 to 1 s per hit, or null), and a `verdict`:
  *
  *   'faint', 'clear', 'strong'  the form answers, by the lift's words. `on`
  *            says which hits: 'all', or 'bright' or 'bass' when the count
@@ -327,7 +474,7 @@ function count(x, t, hits, all, cuts, floor, o) {
  *
  * Otherwise `few: true`.
  */
-export function hitsRead(acc, hits, { cuts = [] } = {}, o = hitsWeights()) {
+export function hitsRead(acc, hits, { cuts = [], soundEnv = null, soundHop = HOP, soundFrom = null } = {}, o = hitsWeights()) {
   const t = acc.t, last = t.length ? t[t.length - 1] : -Infinity;
   const all = hits.filter(h => h.t >= (t[0] ?? Infinity) && h.t <= last).sort((a, b) => a.t - b.t);
   const sec = t.length > 1 ? last - t[0] : 0, fps = sec > 0 ? (t.length - 1) / sec : null;
@@ -346,12 +493,14 @@ export function hitsRead(acc, hits, { cuts = [] } = {}, o = hitsWeights()) {
   }
   const answers = verdict !== 'none' && verdict !== 'late';
   if (answers ? light.p < o.luckP && lead.size < o.lampShare * light.size : light.p < o.secondP) { verdict = 'light'; on = 'all'; }
-  return { ...base, ...form, verdict, on, light, bass, bright };
+  const swell = swellRead(acc, all, cuts, { soundEnv, soundHop, soundFrom }, o);
+  return { ...base, ...form, verdict, on, light, bass, bright, swell };
 }
 
 const pWords = p => (p < 0.001 ? 'p under 0.001' : `p ${p.toFixed(p < 0.01 ? 3 : 2)}`);
 const times = x => `${x >= 10 ? x.toFixed(0) : x >= 3 ? x.toFixed(1) : x.toFixed(2)}×`;
 const pct = x => `${Math.abs(x) >= 10 ? x.toFixed(0) : x.toFixed(1)}%`;
+const swellWords = s => (s ? `brightness swells peak ${s.delayMs} ms after ${s.on === 'all' ? 'the hit' : s.on === 'bass' ? 'bass hits' : 'bright hits'} (${s.near} of ${s.of} within ${Math.round(SWELL_TOL_SEC * 1000)} ms, r ${s.r.toFixed(2)})` : null);
 
 /** The summary's line. */
 export function hitsLines(r, o = hitsWeights()) {
@@ -360,9 +509,10 @@ export function hitsLines(r, o = hitsWeights()) {
   if (r.few) return [`- picture on the sound's hits: too few clear hits in the sound to say (${r.of} that could be counted${r.atCuts ? `, ${r.atCuts} more on a cut` : ''}${r.heard > r.of + (r.atCuts ?? 0) ? `, of ${r.heard} heard` : ''})`];
   const tenth = `${Math.round(o.winSec * 100) / 100} s`, chance = `${(r.of / 2).toFixed(r.of % 2 ? 1 : 0)} by chance`;
   const counted = `after ${r.answered} of ${r.of} hits it changed more in the next ${tenth} than in the ${tenth} before (${chance}, ${pWords(r.p)})`;
-  if (r.verdict === 'none') return [`- picture on the sound's hits: it does not answer them: ${counted}`];
-  if (r.verdict === 'light') return [`- picture on the sound's hits: its whole light steps on them and little else changes, a lamp or a flash in time and not movement: after ${r.light.answered} of ${r.light.of} hits its light stepped further in the next ${tenth} than in the ${tenth} before (${chance}, ${pWords(r.light.p)}), ${times(r.light.lift)} as far, by ${pct(r.light.size)} of itself more; where the light is changed by ${pct(r.size)} with them`];
-  if (r.verdict === 'late') return [`- picture on the sound's hits: it changes less after a hit than before it: ${counted}; a picture in time with the sound but ahead of it, or half a beat behind, reads like this`];
+  const sw = swellWords(r.swell), tail = sw ? `; ${sw}` : '';
+  if (r.verdict === 'none') return [`- picture on the sound's hits: it does not answer them: ${counted}${tail}`];
+  if (r.verdict === 'light') return [`- picture on the sound's hits: its whole light steps on them and little else changes, a lamp or a flash in time and not movement: after ${r.light.answered} of ${r.light.of} hits its light stepped further in the next ${tenth} than in the ${tenth} before (${chance}, ${pWords(r.light.p)}), ${times(r.light.lift)} as far, by ${pct(r.light.size)} of itself more; where the light is changed by ${pct(r.size)} with them${tail}`];
+  if (r.verdict === 'late') return [`- picture on the sound's hits: it changes less after a hit than before it: ${counted}; a picture in time with the sound but ahead of it, or half a beat behind, reads like this${tail}`];
   const how = { faint: 'faintly', clear: 'clearly', strong: 'strongly' }[r.verdict];
   const kindWords = (k, name) => (k ? `${name} ${times(k.lift)} (${k.answered} of ${k.of}${k.p < o.luckP ? '' : ', could be luck'}), ${pct(k.size)} of its light` : null);
   const BRIGHT = 'bright hits (claps, snares, hats clear of the bass)', k = r.on === 'bright' ? r.bright : r.on === 'bass' ? r.bass : null;
@@ -373,6 +523,7 @@ export function hitsLines(r, o = hitsWeights()) {
     k ? kindWords(r.on === 'bright' ? r.bass : r.bright, r.on === 'bright' ? 'bass hits' : BRIGHT)
       : [kindWords(r.bass, 'bass hits'), kindWords(r.bright, BRIGHT)].filter(Boolean).join('; ') || null,
     r.atCuts ? `${r.atCuts} hit${r.atCuts > 1 ? 's' : ''} on a cut left to the shot list` : null,
+    sw,
   ].filter(Boolean);
   return [`- picture on the sound's hits: ${parts.join('; ')}`];
 }
@@ -381,10 +532,13 @@ export function hitsLines(r, o = hitsWeights()) {
 export function hitsSection(r, o = hitsWeights()) {
   if (!r || r.error || r.few) return null;
   const row = (name, c) => (c ? `<tr><td>${esc(name)}</td><td>${c.answered} of ${c.of}</td><td>${esc(pWords(c.p))}</td><td>${esc(times(c.lift))}</td><td>${esc(pct(c.size))}</td><td>${c.lagMs == null ? '' : `${Math.max(0, c.lagMs)} ms`}</td></tr>` : '');
+  const s = r.swell;
+  const swellHtml = s ? `<p>Brightness swell delay (cross-correlated over 0 to ${SWELL_MAX_SEC} s per hit): ${s.delayMs} ms after ${s.on === 'all' ? 'the hit' : `${s.on} hits`} (${s.near} of ${s.of} within ${Math.round(SWELL_TOL_SEC * 1000)} ms, typical spread ${s.spreadMs} ms, r ${s.r.toFixed(2)}, ${esc(pWords(s.p))}).</p>` : '';
   return { after: 'shots', id: 'hits', title: 'The sound\'s hits',
     html: `<p>${esc(hitsLines(r, o)[0].replace(/^- picture on the sound's hits: /, 'The picture on the sound\'s hits: '))}.</p>`
       + `<div class="scroll"><table><thead><tr><th>hits</th><th title="hits after which the picture's biggest step was larger than its biggest step before">answered</th><th title="how likely a picture that knows nothing of the sound is to do as well">luck</th><th title="the steps after the hits over the steps before them">lift</th><th title="how much more of the picture's light changed after than before">size</th><th title="when the biggest step came">after the hit</th></tr></thead><tbody>`
       + `${row('all, the picture\'s form', r)}${row('bass', r.bass)}${row('bright', r.bright)}${row('all, its whole light', r.light)}</tbody></table></div>`
+      + swellHtml
       + `<p>${r.heard} hits heard in ${r.sec.toFixed(0)} s${r.capped ? `, the first ${r.sec.toFixed(0)} s of the span` : ''}; a hit close behind another, or on a cut, is not counted.</p>` };
 }
 
@@ -393,8 +547,9 @@ export function hitsOut(r) {
   if (!r || r.error) return r ?? null;
   const n = (x, d = 3) => (x == null || !Number.isFinite(x) ? null : +x.toFixed(d));
   const c = k => (k ? { of: k.of, answered: k.answered, p: n(k.p, 4), lift: n(k.lift), size: n(k.size), lagMs: k.lagMs } : null);
+  const sw = s => (s ? { of: s.of, near: s.near, delayMs: s.delayMs, spreadMs: s.spreadMs, r: n(s.r), p: n(s.p, 4), on: s.on } : null);
   const base = { heard: r.heard, sec: n(r.sec, 2), fps: n(r.fps, 2), ...(r.capped ? { capped: true } : {}) };
-  return r.few ? { ...base, of: r.of, atCuts: r.atCuts, few: true } : { ...base, ...c(r), atCuts: r.atCuts, verdict: r.verdict, on: r.on, light: c(r.light), bass: c(r.bass), bright: c(r.bright) };
+  return r.few ? { ...base, of: r.of, atCuts: r.atCuts, few: true } : { ...base, ...c(r), atCuts: r.atCuts, verdict: r.verdict, on: r.on, light: c(r.light), bass: c(r.bass), bright: c(r.bright), swell: sw(r.swell) };
 }
 
 /**
@@ -493,6 +648,6 @@ export async function hitsFile({ ff, seek, pre = '', aspect, from = 0, pcm = nul
     hitsDecodeAudio({ ff, seek, maxSec: o.maxSec }),
   ]);
   const hits = soundHits(pcm, { t0: from, kindPcm }, o).filter(h => h.t <= from + o.maxSec);
-  const r = hitsRead(acc, hits, { cuts }, o);
+  const r = hitsRead(acc, hits, { cuts, soundEnv: onsetEnvelope(pcm), soundHop: HOP, soundFrom: from }, o);
   return span != null && span > o.maxSec + 0.5 ? { ...r, capped: true } : r;
 }

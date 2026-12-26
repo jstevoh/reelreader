@@ -344,9 +344,27 @@ misreads on liquid footage. In order within each group, groups in order.
   wrong way round is to a quiet song with 20 to 29 soft hits, where the owner picked a look as
   fitting the music and it answers none of them. What fits there is not an answer to a hit: pace
   against the song's, or change with its phrases. Needs judged pairs to quiet songs first.
-- **R-402** open, from R-400: a slow answer. A swell that builds for half a second after a bass
-  note falls in neither window. Time the picture's rise to the note (cross-correlate the two
-  envelopes over 0 to 1 s, per hit) and say how long it takes.
+- ~~**R-402**~~ shipped (this PR): `hitsAcc` / `hitsFrame` now record each frame's mean brightness
+  (`lum`), and `hitsRead` cross-correlates the sound's onset envelope (`onsetEnvelope(pcm)`, passed
+  from `hitsFile`, or a pulse envelope built from `hits` when called directly) with the linearly
+  detrended brightness envelope over 0 to 1 s per hit, on the 10 ms hop grid. Using mean brightness
+  keeps the peak at the swell's top (the absolute step size vanishes there). A delay is reported
+  beside the existing counts (without changing how hits are counted as answered) only when the mean
+  curve clears `0.85` of each hit's own 1 s brightness spread and per-hit peak lags agree within
+  100 ms past chance (`p < 0.001`), taking the earliest local peak within 90% of the global peak so
+  hits closer than 1 s do not pick the next hit's echo (a 120 bpm flash read 540 ms on the first
+  draft, 40 ms after). When `all` hits disagree (below 70% within 100 ms), a single hit kind
+  (`bright` or `bass`) with at least 80% agreement and tighter `p` is reported instead. On made
+  16 s clips with bass notes every 1 s and Gaussian brightness swells peaking at 0.1, 0.3, 0.5 and
+  0.8 s: before, no swell delay on any of the four (`0.1s` `light`, `0.3s` `none`, `0.5s` `none`, `0.8s` `late`);
+  after, `100`, `300`, `500` and `800 ms` with the same verdicts (`light`, `none`, `none`, `late`).
+  A clip swelling every 1.37 s reads `null`, as do flat-brightness clips, a 5 s wave, a linear
+  drift and random noise. `node scripts/watchhitstest.mjs`: `all 35 ok` baseline, `8 of 43 FAILED`
+  on unmodified `watchhits.mjs` with the new checks, `all 44 ok` after.
+  - **R-402a** open, from R-402: `swell` tracks the whole picture's mean brightness (`lum`), not
+    slow `form` motion swells with flat brightness; `docs/hits.md` still lists slow answers as
+    unmeasured, and the swell thresholds are module constants rather than `hitsWeights` keys (to
+    keep `docs/weights.md` untouched).
 - ~~**R-403**~~ shipped (this PR): `hitsFile` decodes a second mono copy of the sound at 22.05 kHz
   (in parallel with the frame decode, aligned to the same first frame) for hit kinds alone, keeping
   hit timing and strength from the 8 kHz onset envelope. When a hit has a low rise, its kind comes
