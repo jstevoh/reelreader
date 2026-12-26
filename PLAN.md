@@ -1304,9 +1304,23 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   words to a fault, or names a new one. Endings and stop words are still English only.
 - ~~**47p-6e**~~ done before (found 2026-12-22): `scripts/watchmodetest.mjs` has been here, with no
   settings map, since 47x-16e, and holds the general films, the thirteen real shows and the bars.
-- **R-384** the own-flow read's floor rises with grain on smooth dark footage: the good take's still
-  slid at 2.5% a second with noise of 12 levels reads own flow 0.80% (clean 0.07), so two grainy
-  slides can still compare as a change. The carried read takes the grain out (47v-5); this does not.
+- ~~**R-384**~~ shipped (this PR): `watchphysics.mjs` estimates clip grain (`clipGrain`, median
+  47v-5 floor across up to 16 pairs); above `1.2` grey levels at half size, `coherentOwn` takes
+  uncorrelated block-matching noise out of the post-affine residual using neighbor dot products
+  across the four unit grid directions (requiring n >= 8 and mean > 3.5 standard errors, capped at
+  the raw RMS; 0 otherwise), and above `3.5` matching runs on 3×3-blurred copies while `carried`
+  and `noiseFloor` stay on the raw frames. `physicsGaps` now gates ratio comparisons on the held
+  values so an own flow of `0.00` still compares against real flow. Dim slid blobs: clean `0.05`,
+  Gaussian sd 12 `0.71` -> `0.00` (slide gap `2.57` -> `0`, gap vs 2%/s flow `2.87` -> `5.16`);
+  dim bands at 2%/s: clean `2.15`, sd 12 `2.27` -> `2.02` (within 10% of 2%/s and clean). Good
+  take still slid at 2.5%/s through H.264: `alls=12` `1.66` -> `0.00`, `alls=12u` `0.42` -> `0.00`
+  (clean `0.12`). Real testset clips stay under `1.2` and read identically.
+  - **R-384a** `scripts/watchwords.mjs` still skips `ownSpeed` ratio comparisons when either side
+    is `<= 0` instead of checking `ownHeld`, so comparing a grainy slide reading `0.00` against
+    real flow in words drops that row (not touched in this PR).
+  - **R-384b** footage whose real own flow is short-range across 16-pixel blocks (such as
+    `good-take.mp4`, neighbor correlation ~0.5 on raw 1.0%/s) under heavy grain (`alls=12`, raw
+    1.44%/s) can fall under the 3.5-SE spatial coherence bar and read `0.00`.
 - **R-385** a clip's info.json `settings` never reach "Settings to try": `watch.mjs` looks for
   `info.settings`, but `readInfo` does not copy that field, so only `--settings` works.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
