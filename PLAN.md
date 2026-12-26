@@ -1307,8 +1307,18 @@ describer optional, nothing leaves the machine unless asked for by name and capp
 - **R-384** the own-flow read's floor rises with grain on smooth dark footage: the good take's still
   slid at 2.5% a second with noise of 12 levels reads own flow 0.80% (clean 0.07), so two grainy
   slides can still compare as a change. The carried read takes the grain out (47v-5); this does not.
-- **R-385** a clip's info.json `settings` never reach "Settings to try": `watch.mjs` looks for
-  `info.settings`, but `readInfo` does not copy that field, so only `--settings` works.
+- ~~**R-385**~~ shipped (this PR): `readInfo` in `scripts/watch.mjs` carries a sidecar
+  `.info.json`'s `settings` only when it is a plain object (not an array, string or null), so
+  `watch.mjs` passes it to "Settings to try" when `--settings` is not given while keeping a
+  downloaded video's info keys unchanged. Before: `watchconfigtest.mjs` `1 of 11 FAIL`
+  (`flag=settings: {"viscosity":0.4,"mix":2} sidecar=settings: none both=settings: {"mix":9}`);
+  after: `all 11 ok` (`sidecar=settings: {"viscosity":0.4,"mix":2}`, array and string ignored
+  with `settings: none`).
+- **R-416** open, from R-385: `--settings <file>` and programmatic `opt.settings` (and the
+  `else if (info?.settings && typeof info.settings === 'object')` check in `scripts/watch.mjs`)
+  do not check `!Array.isArray(...)` or guard non-object JSON from `--settings`, so an array or
+  string passed via `--settings` (or an array on a caller-supplied `info.settings`) still reaches
+  `gapSettings`.
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

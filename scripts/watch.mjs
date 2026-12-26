@@ -422,7 +422,11 @@ function readInfo(file) {
       chapters: (j.chapters ?? []).map(c => ({ start: c.start_time, title: c.title })),
       links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])],
       // What the file's own maker says it is (47p-3b): readMode takes it over the footage.
-      mode: j.mode };
+      mode: j.mode,
+      // The clip's own settings (R-385), for "Settings to try" when --settings is not
+      // given. Only a plain object is carried: an array, string or null is ignored, and
+      // a downloaded video's info.json, which has no such field, keeps the same keys.
+      ...(j.settings && typeof j.settings === 'object' && !Array.isArray(j.settings) ? { settings: j.settings } : {}) };
   } catch { return null; }
 }
 
