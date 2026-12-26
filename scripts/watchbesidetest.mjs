@@ -129,6 +129,30 @@ const base = pic(show()), B = read(base);
   check('(b) changing places turns the verdict round', x.detail.verdict === 'short' && y.detail.verdict === 'ahead' && y.detail.ahead === x.detail.behind && x.detail.measures.every((m, i) => Math.abs(m.steps + y.detail.measures[i].steps) < 1e-9) && /Ahead: /.test(y.lines[1]), y.lines[1].slice(0, 120));
   const mixed = besideCompare({ ...B, hues: 2, contrast: B.contrast * 2 }, B);
   check('(b) behind on one and ahead on another is mixed', mixed.colour.verdict === 'mixed' && /colour is mixed \(behind on 1 of 5, ahead on 1\)/.test(mixed.lines[0]), mixed.lines[0].slice(0, 110));
+  // R-399: hues per moment beside pooled hues, comparing like with like.
+  const fourRgb = [[216, 109, 56], [101, 163, 60], [73, 144, 232], [205, 101, 164]];
+  const shotFrames = fourRgb.map(c => { const p = pic(() => c); return besideFrame(p, p, W, H); });
+  const allFourPic = pic(x => fourRgb[Math.floor((x * 4) / W)]);
+  const allFourFrame = besideFrame(allFourPic, allFourPic, W, H);
+  const shots4 = besideOf(shotFrames), take4 = besideOf([allFourFrame, allFourFrame, allFourFrame, allFourFrame]), take1 = besideOf([shotFrames[0], shotFrames[0], shotFrames[0], shotFrames[0]]);
+  check('(b) four single-hue shots read 4 pooled and 1 a moment; a four-hue take reads 4 and 4',
+    Math.abs(shots4.hues - 4) < 0.1 && Math.abs(shots4.huesMoment - 1) < 0.1 && Math.abs(take4.hues - 4) < 0.1 && Math.abs(take4.huesMoment - 4) < 0.1,
+    `shots ${n3(shots4.hues)} pooled / ${n3(shots4.huesMoment)} a moment; take ${n3(take4.hues)} pooled / ${n3(take4.huesMoment)} a moment`);
+  const sVsT = besideCompare(shots4, take4), tVsS = besideCompare(take1, shots4);
+  check('(b) comparing multi-moment reads uses hues per moment, says why, and keeps pooled beside it',
+    sVsT.colour.verdict === 'short' && of(sVsT, 'colour', 'hues')?.clear === 'behind' && sVsT.colour.hues?.used === 'huesMoment'
+    && /per moment/.test(sVsT.lines[0]) && /pooled 4\.00 against 4\.00/.test(sVsT.lines[0]) && /cuts/.test(sVsT.lines[0])
+    && tVsS.colour.verdict === 'holds' && of(tVsS, 'colour', 'hues')?.clear === null && /pooled 1\.00 against 4\.00/.test(tVsS.lines[0]),
+    `${say(sVsT)} | ${sVsT.lines[0].slice(0, 180)} | ${tVsS.lines[0].slice(0, 180)}`);
+  const legacyC = besideCompare({ ...shots4, hues: 2, huesMoment: undefined }, { ...take4, hues: 4, huesMoment: undefined });
+  check('(b) without per-moment counts, comparison falls back to pooled hues and says why',
+    legacyC.colour.hues?.used === 'hues' && of(legacyC, 'colour', 'hues')?.ours === 2 && /pooled/.test(legacyC.lines[0]) && /not given/.test(legacyC.lines[0]),
+    legacyC.lines[0].slice(0, 160));
+  const darkFrame = besideFrame(pic(() => [0, 0, 0]), pic(() => [0, 0, 0]), W, H);
+  const withDark = besideOf([...shotFrames, darkFrame]), allDark = besideOf([darkFrame, darkFrame]);
+  check('(b) colourless moments do not skew huesMoment, and a colourless clip leaves both null',
+    Math.abs(withDark.hues - 4) < 0.1 && Math.abs(withDark.huesMoment - 1) < 0.1 && allDark.hues === null && allDark.huesMoment === null,
+    `withDark ${n3(withDark.hues)} / ${n3(withDark.huesMoment)}, allDark ${allDark.hues} / ${allDark.huesMoment}`);
 }
 
 // ─── (c) end to end ───
@@ -161,6 +185,30 @@ try {
   const txt = path.join(dir, 'not-a-clip.mp4'); fs.writeFileSync(txt, 'not a film');
   const e = [run(S), run(S, path.join(dir, 'nowhere.mp4')), run(S, S, '--nope'), run(S, S, '--out'), run(S, txt)];
   check('(c) a bad call exits 2 and says why', e.every(r => r.code === 2 && r.out === '') && /usage: reelreader beside/.test(e[0].err) && /no such file/.test(e[1].err) && /unknown option --nope/.test(e[2].err) && /--out needs a file/.test(e[3].err) && /^beside: /.test(e[4].err), e.map(r => r.code).join(' '));
+  // R-399 end to end: 4 one-second single-hue shots vs a 4-second single take showing all 4 hues throughout.
+  const clipSecs = (name, frame, secs) => new Promise((ok, no) => {
+    const file = path.join(dir, name), p = spawn(ff, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0', '-c:v', 'libx264', '-crf', '14', '-pix_fmt', 'yuv420p', file]);
+    p.on('error', no); p.on('close', c => (c ? no(new Error(`ffmpeg ${c}`)) : ok(file)));
+    (async () => { for (let i = 0; i < secs * FPS; i++) if (!p.stdin.write(frame(i))) await new Promise(r => p.stdin.once('drain', r)); p.stdin.end(); })();
+  });
+  const fourRgb = [[216, 109, 56], [101, 163, 60], [73, 144, 232], [205, 101, 164]];
+  const shotPics = fourRgb.map(c => pic(() => c)), allFour = pic(x => fourRgb[Math.floor((x * 4) / W)]);
+  const [FourShots, FourHues, OneHue] = await Promise.all([
+    clipSecs('fourshots.mp4', i => shotPics[Math.min(3, Math.floor(i / FPS))], 4),
+    clipSecs('fourhues.mp4', () => allFour, 4),
+    clipSecs('onehue.mp4', () => shotPics[0], 4),
+  ]);
+  const fsr = await besideRead({ ff, input: FourShots }), fhr = await besideRead({ ff, input: FourHues });
+  check('(c) made clip of four single-hue shots reads 4 pooled and 1 a moment; four-hue take reads 4 and 4',
+    Math.abs(fsr.hues - 4) < 0.1 && Math.abs(fsr.huesMoment - 1) < 0.1 && Math.abs(fhr.hues - 4) < 0.1 && Math.abs(fhr.huesMoment - 4) < 0.1,
+    `fourshots ${n3(fsr.hues)} / ${n3(fsr.huesMoment)}, fourhues ${n3(fhr.hues)} / ${n3(fhr.huesMoment)}`);
+  const hDiff = run(FourShots, FourHues, '--json'), jh = hDiff.code === 0 ? JSON.parse(hDiff.out) : null;
+  const hText = run(FourShots, FourHues), hLike = run(OneHue, FourShots);
+  check('(c) beside tells the four-shot clip apart from the four-hue take, and holds a one-hue take beside the four-shot clip',
+    jh?.pairs?.[0]?.colour.verdict === 'short' && jh.pairs[0].colour.hues?.used === 'huesMoment'
+    && hText.code === 0 && /Fewer hues per moment: 1\.00 against 4\.00/.test(hText.out) && /pooled 4\.00 against 4\.00/.test(hText.out)
+    && hLike.code === 0 && /- colour holds/.test(hLike.out) && /per moment \(1\.00 against 1\.00; pooled 1\.00 against 4\.00\)/.test(hLike.out),
+    `${hText.out.split('\n')[1] ?? hText.err} | ${hLike.out.split('\n')[1] ?? hLike.err}`);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(`\n${total - failed} of ${total} passed`);
