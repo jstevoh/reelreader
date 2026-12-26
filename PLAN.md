@@ -347,9 +347,23 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-402** open, from R-400: a slow answer. A swell that builds for half a second after a bass
   note falls in neither window. Time the picture's rise to the note (cross-correlate the two
   envelopes over 0 to 1 s, per hit) and say how long it takes.
-- **R-403** open, from R-400: a clap laid on a kick counts as bass. The sound is read at 8 kHz,
-  where a snare's noise is mostly gone. A second decode at 22 kHz for the hits' kinds alone would
-  split them; a made song with a snare on every second kick has no bright hit among its 94.
+- ~~**R-403**~~ shipped (this PR): `hitsFile` decodes a second mono copy of the sound at 22.05 kHz
+  (in parallel with the frame decode, aligned to the same first frame) for hit kinds alone, keeping
+  hit timing and strength from the 8 kHz onset envelope. When a hit has a low rise, its kind comes
+  from the sustained band above 3 kHz (two cascaded one-pole high-pass filters) two hops (20 ms)
+  after the peak: past a kick's beater click while a snare or clap still rings, requiring a
+  `brightDb` rise over the hops before and a level within 30 dB of the low peak. On a made 48 s
+  song at 124 bpm (98 hits, snare on every second kick): 8 kHz alone called 8 of 49 snared kicks
+  and 4 of 49 bare kicks bright; with 22.05 kHz, 49 of 49 snared and 0 of 49 bare. With a beater
+  click on every kick and a clap on every second kick: 14 of 49 clapped and 7 of 49 bare before,
+  49 of 49 clapped and 0 of 49 bare after. End to end on a 16 s clip (31 hits, jolts on snared
+  kicks): 0 bright hits before (bass 24×, 23 of 31), 15 of 15 bright answered (48×, 11%) and 8 of
+  16 bare kicks (0.98×) after. Existing test clips keep the same hit kinds.
+  - **R-403a** open, from R-403: `hitsLines` still reads "bright hits (claps, snares, hats clear
+    of the bass)" because existing checks in `scripts/watchhitstest.mjs` match that phrase; update
+    both together, and note that very quiet snares, snares ending inside 20 ms, or snares whose
+    energy stays under 3 kHz still count as bass. Also note `docs/hits.md` still describes the
+    8 kHz-only limitation.
 - **R-404** open, from R-400: how much is enough. `size` is not comparable across looks: fine
   moving lines change a third of their light on any frame (one moire look read 29%), and the two
   looks the owner asked to move more on the beat answered nearly every hit with 0.3% and 1.2%.

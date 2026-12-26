@@ -56,8 +56,13 @@
  * each hit is sorted by where its rise is: `bright` when the band over 1 kHz
  * rises by `brightDb` and by more than the band under 150 Hz does (a clap, a
  * snare or a hat standing clear of the bass), `bass` when the low band rises
- * by `bassDb` (a kick, a bass note; a clap layered on a kick is here too,
- * since its low rise is the larger), and the same count is made for each.
+ * by `bassDb` (a kick or a bass note). At 8 kHz a snare or clap laid on a kick
+ * loses everything above 4 kHz and reads as bass, and a kick that starts near
+ * the end of a hop can split its slow low rise across two hops while its
+ * attack spikes the high band in one. When `hitsFile` decodes a second mono
+ * copy at 22 kHz (PLAN R-403), any hit with a low rise is judged by its
+ * sustained energy above 3 kHz instead: two hops (20 ms) after the onset
+ * peak, a kick's beater click has faded while a snare or clap is still loud.
  *
  * Calibrated on real films (2026-12-24, 65 films of one fluid light show made
  * to five songs, 20 to 42 s each at 60 frames a second), where a look that
@@ -102,9 +107,9 @@
  *     plates and stops at two pixels a frame.
  *   - A picture that pulses in time but a steady half beat late: it reads as
  *     no answer, or as fewer hits answered than a coin, which the line names.
- *   - A clap laid on a kick. The sound is read at 8 kHz, where a snare's
- *     noise is mostly gone and the kick under it is the larger rise, so the
- *     hit counts as bass (PLAN R-403).
+ *   - A clap laid on a kick that is very quiet, ends inside 20 ms, or keeps
+ *     all its energy under 3 kHz still counts as bass. Stronger snares and
+ *     claps on a kick are split by the second 22 kHz decode (PLAN R-403).
  *   - How much is enough. A look of fine moving lines changes half its light
  *     on any frame (one read 29%), so `size` compares takes of one look, not
  *     one look with another (PLAN R-404).
@@ -121,6 +126,15 @@ import { defineWeights } from './watchweights.mjs';
 /** The grey copy's width, and the sound's sample rate as watch.mjs decodes it: how it is read, not judgements. */
 export const HITS_W = 160;
 const SR = 8000;
+// A second decode at 22.05 kHz keeps the band above 4 kHz that 8 kHz drops,
+// for classifying hits alone; hit times still come from the 8 kHz envelope.
+// Two hops (20 ms) past the onset peak skips a kick's brief beater click while
+// a snare or clap is still ringing; needing both a `brightDb` rise over the
+// hops before and a level within LAYER_DB of the low peak rejects steady
+// washes and quiet hats buried under a kick.
+const KIND_SR = 22050;
+const LAYER_HZ = 3000;
+const LAYER_DB = -30;
 
 export const hitsWeights = defineWeights('hits', {
   hitDb: 10, bassDb: 8, brightDb: 12,
@@ -164,19 +178,61 @@ function bandRises(pcm, sr = SR) {
   return { lo: rise(lo), hi: rise(hi), n };
 }
 
+/*
+  Per-hop dBFS levels under 150 Hz and over `hiHz` from a higher-rate decode,
+  using two cascaded one-pole filters each way (12 dB an octave). Fractional
+  hop bounds keep the 22.05 kHz read locked to the 8 kHz hops over a full
+  minute without drifting.
+*/
+function bandLevels(pcm, sr, hiHz) {
+  const n = Math.floor(pcm.length / (sr * HOP));
+  const lo = new Float64Array(n), hi = new Float64Array(n);
+  const aL = 1 - Math.exp(-2 * Math.PI * 150 / sr), aH = 1 - Math.exp(-2 * Math.PI * hiHz / sr);
+  let l1 = 0, l2 = 0, h1 = 0, h2 = 0;
+  for (let i = 0; i < n; i++) {
+    const j0 = Math.round(i * sr * HOP), j1 = Math.round((i + 1) * sr * HOP), len = j1 - j0;
+    let el = 0, eh = 0;
+    for (let j = j0; j < j1; j++) {
+      const x = pcm[j] / 32768;
+      l1 += aL * (x - l1); l2 += aL * (l1 - l2);
+      h1 += aH * (x - h1); const p1 = x - h1; h2 += aH * (p1 - h2); const p2 = p1 - h2;
+      el += l2 * l2; eh += p2 * p2;
+    }
+    lo[i] = 10 * Math.log10(el / len + 1e-10); hi[i] = 10 * Math.log10(eh / len + 1e-10);
+  }
+  return { lo, hi, n };
+}
+
 /**
  * The sound's hits: [{ t, strength, kind }], `t` in seconds from the first
  * sample plus `t0`, `strength` the onset envelope's peak in dB, `kind`
  * 'bass', 'bright' or 'other'. `pcm` is mono Int16 at 8 kHz, as watch.mjs
- * decodes it.
+ * decodes it. When `kindPcm` (mono Int16 at `kindSr`, default 22050 Hz, on
+ * the same clock) is given, the hit kinds separate snares and claps laid on
+ * a kick using the sustained band above 3 kHz while keeping hit timing and
+ * strength from `pcm`.
  */
-export function soundHits(pcm, { t0 = 0 } = {}, o = hitsWeights()) {
+export function soundHits(pcm, { t0 = 0, kindPcm = null, kindSr = KIND_SR } = {}, o = hitsWeights()) {
   const env = onsetEnvelope(pcm), B = bandRises(pcm), n = Math.min(env.length, B.n), hits = [];
+  const L = kindPcm && kindPcm.length ? bandLevels(kindPcm, kindSr, LAYER_HZ) : null;
   const near = (r, i) => Math.max(r[i - 1], r[i], r[i + 1], r[Math.min(n - 1, i + 2)]);
+  const layered = i => {
+    if (!L || i + 2 >= L.n) return false;
+    const base = Math.max(L.hi[Math.max(0, i - 2)], L.hi[Math.max(0, i - 3)], L.hi[Math.max(0, i - 4)], -70);
+    const hi = L.hi[i + 2];
+    const lo = Math.max(L.lo[Math.max(0, i - 1)], L.lo[i], L.lo[i + 1], L.lo[i + 2]);
+    return hi - base >= o.brightDb && hi - lo >= LAYER_DB;
+  };
   for (let i = 2; i + 1 < n; i++) {
     if (!(env[i] >= o.hitDb && env[i] >= env[i - 1] && env[i] > env[i + 1])) continue;
     const lo = near(B.lo, i), hi = near(B.hi, i);
-    hits.push({ t: t0 + i * HOP, strength: env[i], kind: hi >= o.brightDb && hi >= lo ? 'bright' : lo >= o.bassDb ? 'bass' : 'other' });
+    // With 22 kHz audio, any hit with a low rise is judged by sustained energy
+    // above 3 kHz: that catches snares laid on kicks and stops a bare kick
+    // whose 150 Hz rise split across two hops from reading as bright.
+    const kind = L
+      ? (lo >= o.bassDb ? (layered(i) ? 'bright' : 'bass') : (hi >= o.brightDb && hi >= lo) || layered(i) ? 'bright' : 'other')
+      : hi >= o.brightDb && hi >= lo ? 'bright' : lo >= o.bassDb ? 'bass' : 'other';
+    hits.push({ t: t0 + i * HOP, strength: env[i], kind });
   }
   return hits;
 }
@@ -384,6 +440,44 @@ export function hitsDecode({ ff, seek, pre = '', aspect = 9 / 16, from = 0, maxS
   });
 }
 
+/*
+  The first frame's presentation time after `seek`, matching watch.mjs
+  decodeAudio so the 22 kHz read lines up sample for sample with the 8 kHz one.
+*/
+function pictureStart(ff, seek) {
+  return new Promise(resolve => {
+    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf', 'showinfo', '-frames:v', '1', '-f', 'null', '-']);
+    let err = '';
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', () => resolve(0));
+    p.on('close', () => {
+      const m = /pts_time:\s*(-?[\d.]+)/.exec(err);
+      resolve(m ? +m[1] : 0);
+    });
+  });
+}
+
+async function hitsDecodeAudio({ ff, seek, maxSec = hitsWeights().maxSec, sr = KIND_SR }) {
+  const start = await pictureStart(ff, seek);
+  return new Promise((resolve, reject) => {
+    const p = spawn(ff, ['-hide_banner', '-nostats', '-loglevel', 'error', ...seek, '-vn', '-ac', '1',
+      '-af', `aresample=${sr}:first_pts=0`, '-ar', String(sr), '-t', String(maxSec + Math.max(0, start) + 0.5),
+      '-f', 's16le', 'pipe:1']);
+    const chunks = []; let err = '';
+    p.stdout.on('data', d => chunks.push(d));
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', reject);
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${err.slice(-800)}`));
+      const raw = Buffer.concat(chunks), b = raw.byteOffset % 2 ? Buffer.from(raw) : raw;
+      const all = new Int16Array(b.buffer, b.byteOffset, b.length >> 1);
+      const at = Math.round(start * sr);
+      if (at >= 0) return resolve(all.subarray(Math.min(all.length, at)));
+      const padded = new Int16Array(all.length - at); padded.set(all, -at); resolve(padded);
+    });
+  });
+}
+
 /**
  * A file's read: null without sound; without a decode when the sound has too
  * few hits for one to be worth it. `pcm` is the span's sound (mono 8 kHz, its
@@ -392,9 +486,13 @@ export function hitsDecode({ ff, seek, pre = '', aspect = 9 / 16, from = 0, maxS
  */
 export async function hitsFile({ ff, seek, pre = '', aspect, from = 0, pcm = null, cuts = [], span = null }, o = hitsWeights()) {
   if (!pcm || pcm.length < SR) return null;
-  const hits = soundHits(pcm, { t0: from }, o).filter(h => h.t <= from + o.maxSec);
-  if (hits.length < o.least) return { heard: hits.length, sec: Math.min(pcm.length / SR, o.maxSec), fps: null, of: 0, atCuts: 0, few: true };
-  const acc = await hitsDecode({ ff, seek, pre, aspect, from, maxSec: o.maxSec });
+  const hits8 = soundHits(pcm, { t0: from }, o).filter(h => h.t <= from + o.maxSec);
+  if (hits8.length < o.least) return { heard: hits8.length, sec: Math.min(pcm.length / SR, o.maxSec), fps: null, of: 0, atCuts: 0, few: true };
+  const [acc, kindPcm] = await Promise.all([
+    hitsDecode({ ff, seek, pre, aspect, from, maxSec: o.maxSec }),
+    hitsDecodeAudio({ ff, seek, maxSec: o.maxSec }),
+  ]);
+  const hits = soundHits(pcm, { t0: from, kindPcm }, o).filter(h => h.t <= from + o.maxSec);
   const r = hitsRead(acc, hits, { cuts }, o);
   return span != null && span > o.maxSec + 0.5 ? { ...r, capped: true } : r;
 }
