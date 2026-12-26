@@ -166,6 +166,7 @@ reelreader compare <file | batch folder> --against <benchmark.json | folder>   #
 reelreader duel <folder> [--bar <folder>] [--champion ENTRY] [--pairs 16] [--mute] [--picks picks.json]   # a blind side-by-side page
 reelreader duel --score picks.json [more.json]   # who wins, the bar win rate, and why
 reelreader duel <folder | round folder> --judge claude|ollama:MODEL|"COMMAND" [--taste FOLDER] [--reads]   # the autorater
+reelreader bubbles <clip> [<show> …] [--out DIR] [--json]   # every bubble and drop measured and followed, beside a real show's
 reelreader --refit [ratings.json]           # fit the report card to your own ratings
 reelreader --notes [ratings.json]           # what your rating notes keep saying
 reelreader --refs | --selftest
@@ -218,6 +219,13 @@ says how often the two agree. How to run a round and climb with it: [docs/duels.
 `reelreader taste` learns from your picks, to
 guess the next round before you see it and to choose which pairs to ask; it says each time how
 well it guesses, which so far is not well: [docs/taste.md](docs/taste.md).
+
+**Bubbles and drops.** `reelreader bubbles mine.mp4 show.mp4` finds every bubble and drop with a
+closed round outline and measures it: width, the width and darkness of its rim, how bright its middle
+is, how it moves; how much of the dish they cover, how many appear, join and pop, and how much of the
+picture's contrast they hold for their size. With one or more shows after the clip it says where the
+clip's bubbles are far from theirs, furthest first. What it reads on seven clips of real dishes, and
+what it cannot see: [docs/bubbles.md](docs/bubbles.md).
 
 **Shot scale and the face model.** Each shot is graded extreme close-up, close-up, medium
 close-up, medium, full or long from the height of the largest face in it, by a small face

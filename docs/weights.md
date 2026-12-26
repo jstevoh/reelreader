@@ -763,6 +763,31 @@ means and stay in the code.
 | `hits.words.lift` | 1.25, 2 | faintly, clearly, strongly: the steps after the hits over the steps before them. |
 | `hits.maxSec` | 60 | Only this many seconds of the span are read (every frame is decoded once more). |
 
+### `bubbles`: bubbles and drops, one by one (`watchbubbles.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `bubbles.moments` | 8 | Stills measured, spread over the clip (three a second at most). |
+| `bubbles.levels`, `bubbles.levelMost` | 14, 0.05 | How many cuts are made through the picture's range of lightness and of each colour axis, and the furthest apart they may be (Oklab). |
+| `bubbles.minPx`, `bubbles.minShare`, `bubbles.maxShare` | 5, 0.006, 0.45 | The smallest body, in pixels and as a share of the width (the larger holds), and the largest. |
+| `bubbles.round`, `bubbles.long` | 0.9, 2.2 | How near an ellipse a body's outline must be (1 is one), and how many times as long as wide it may be. |
+| `bubbles.edge` | 0.05 | How far the colour outside an outline must stand off the colour inside for three quarters of the way round (Oklab). |
+| `bubbles.same` | 0.55 | Two outlines sharing more than this of both their areas are one body. |
+| `bubbles.centred`, `bubbles.echo` | 0.25, 0.7 | A smaller outline within this share of the bigger one's radius of its centre is part of it when the bigger has a rim or the smaller is over `echo` of its size. |
+| `bubbles.rimPx` | 8 | Rims and middles are read on bodies of at least this radius in pixels. |
+| `bubbles.rimDeep` | 0.8 | A dark rim is at most this share of the light on both sides of it (a bright one the other way up). |
+| `bubbles.disc` | 0.05 | A body holds a flat white disc when blown white covers this share of it, near its centre. |
+| `bubbles.windows`, `bubbles.windowSec`, `bubbles.followShare` | 2, 5, 0.012 | How many stretches are followed, how long, and the smallest body followed as a share of the width. |
+| `bubbles.minSec`, `bubbles.clear` | 0.4, 0.06 | A body counts as followed when it was seen this long, with an outline this strong. |
+| `bubbles.eventLong` | 1.5 | Pops, arrivals and joins are counted only for bodies under this many times as long as wide (a bit of a streak is longer). |
+| `bubbles.hold`, `bubbles.gone` | 0.45, 0.3 | A body not found is held while its outline keeps this share of its strength; its place is empty when less than `gone` of it is left. |
+| `bubbles.reach` | 0.02 | How far off a body is looked for from one frame to the next, as a share of the width (further for big ones and for what is left over). |
+| `bubbles.joinSec`, `bubbles.grew` | 1, 0.4 | How long a lost body waits to be found in another, and how much of its area that one must have grown by. |
+| `bubbles.cut` | 0.12 | A change of the whole picture over this (Oklab) is a cut: everything is let go and nothing counted. |
+| `bubbles.kick` | 0.006 | While the middle body goes further than this share of the width in a thirtieth of a second, nothing is counted as coming, going or joining. |
+| `bubbles.kickTimes`, `bubbles.kickLeast` | 3, 0.2 | The bodies are kicked when the middle one goes this many times its calm speed, and over this many widths a second. |
+| `bubbles.step` | 1.5 | Beside shows, a measure is called when it is this many times theirs or more, and outside all of theirs. |
+
 ### `taste`: the model of one person's picks (`watchtaste.mjs`)
 
 | Key | Default | What it does |
