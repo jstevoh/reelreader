@@ -1074,7 +1074,8 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   Node 22, every run, a fork's pull request too), and the owner's Mac is set aside unless
   `MAC_RUNNER_ON` is 1 (`docs/mac-runner.md`). Before: 9 of the last 19 green runs tested no
   macOS, because that Mac was asleep or full; where it ran, its parts ended 75 minutes after the
-  push, GitHub's at 36. After: see the PR.
+  push, GitHub's at 36. After: three parts side by side, the
+  two that ended on the first run at 31 and 33 minutes; the third stopped on what is now R-418.
   Linux's Node 20 no longer waits for the probe (6 minutes queued on main's run that day).
   R-7a and R-7b wait for the day that Mac is switched on again.
   Found on the way, open: repotest (d) reads `npm pack`'s output with its warnings mixed in, so
@@ -1343,6 +1344,19 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   do not check `!Array.isArray(...)` or guard non-object JSON from `--settings`, so an array or
   string passed via `--settings` (or an array on a caller-supplied `info.settings`) still reaches
   `gapSettings`.
+- **R-418** shipped, part of it (2026-12-26, found by R-7e's first run on GitHub's Macs): the
+  on-screen text reader called a zooming fractal's edge "text". `watchtexttest.mjs` (e) had one
+  fractal and it read clean on every machine until a Mac with ffmpeg 9.1 made that clip very
+  slightly differently. It was luck: of 90 fractals zoomed elsewhere, 52 were misread on Linux
+  too, each as a strip of pixel noise along the edge. A line now also needs stems (upright edges
+  that run on down three rows, 52% of its upright edge pixels) or an even ground behind it (40%
+  of its box within 8 levels of one grey): 2 of the 90 are misread. Kept: all 36 small and
+  squeezed text clips, all of the 60 small-print clips that were read before, and on 17 real
+  clips every piece but one, which was pencil hatching.
+  Tried and failed: stems of five rows, which lost the smallest letters, and stems alone, which
+  lost ten pieces of real words in one upright phone clip (its letters are too short to have any).
+  Open: the two still misread; and which part of the Mac's build draws the clip differently (not
+  its ffmpeg version nor its processor alone: both give Linux's very frames).
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.
