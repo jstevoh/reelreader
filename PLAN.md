@@ -206,8 +206,20 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-398** open, from R-394: the eight measures are only in `beside`. Put them in design.json and in
   `benchmark` / `compare --against`, so a look can be set beside a whole folder of shows of its kind
   as percentiles, not one show at a time; and in `duel --reads`, so a loss lists them.
-- **R-399** open, from R-394: hues are pooled over the clip, so an edited show counts more than a
-  single take. Give the count per moment beside the pooled one, and compare like with like.
+- ~~**R-399**~~ shipped (this PR), from R-394: `besideOf` now reports the median hue count per
+  moment (`huesMoment`, over moments with at least `palette` strongly coloured) beside the pooled
+  count (`hues`, kept under its name). `besideCompare` compares `huesMoment` whenever more than one
+  moment was read and both sides supply it, falling back to `hues` when each clip has only one
+  moment or per-moment counts were omitted; the `- colour` line and `colour.hues` say which count
+  was used and why, keeping the pooled counts beside it. On made 4 s clips (`watchbesidetest.mjs`,
+  36 of 42 to 42 of 42): four single-hue shots read `4.000` pooled / `1.000` a moment (was `none`),
+  a four-hue single take reads `4.000` / `4.000` (was `none`), the four-shot clip now reads
+  `Fewer hues per moment: 1.00 against 4.00` (was not called), and a one-hue take beside the
+  four-shot clip now holds on colour (`1.00 against 1.00; pooled 1.00 against 4.00`, was
+  `Fewer hues: 1.00 against 4.00`).
+- **R-399a** open, from R-399: the six real judged pairs in `docs/beside.md` still show the pooled
+  hue counts from R-394 (the real clips are not in this repository); re-run `reelreader beside` on
+  them to record their per-moment hue counts and note whether any verdict changes.
 
 - ~~**R-270**~~ shipped (this PR): blind side-by-side duels, `reelreader duel` (`scripts/watchduel.mjs`,
   `docs/duels.md`). Asked by the owner (2026-12-22): ChromaGlass's checks say a look is not broken;

@@ -42,7 +42,7 @@ two colour axes in which equal steps look about equal). Each figure is the media
 |---|---|---|
 | `range` | From the darkest tone to the lightest (2nd to 98th percentile of lightness, 0 to 1). | "washed out beside it" when the blacks are raised too, else "a shorter tonal range", with where the tones run |
 | `chroma` | How strong the colour is where the picture is lit. | weaker colour |
-| `hues` | How many hues the clip has, as an effective number over twelve bands: twelve equal hues count 12, one hue with a trace of another barely over 1. Not counted for a clip with under 5% of its frame strongly coloured. | fewer hues |
+| `hues` | How many hues the clip has, as an effective number over twelve bands: twelve equal hues count 12, one hue with a trace of another barely over 1. Not counted for a clip with under 5% of its frame strongly coloured. Reported both pooled over the whole clip (`hues`) and as the median per moment (`huesMoment`); comparisons use `huesMoment` whenever more than one moment was read (and fall back to `hues` when each clip has one moment or per-moment counts were not given), saying which one was used and why. | fewer hues (or fewer hues per moment) |
 | `contrast` | How far each place differs from its surroundings, a fiftieth of the width around, in colour and light together: areas that stand apart against areas that melt into each other. | less contrast between neighbouring areas |
 | `coloured` | The share of the whole frame that is strongly coloured. A mostly black picture has little, however strong its colours. | less of the frame strongly coloured |
 | `amount` | Fine detail, about a hundredth of the width across and less, in colour as well as light, counted only as far as the next frame has it too: grain and codec noise are new in every frame. | less fine detail |
@@ -96,9 +96,12 @@ pairs where they said it; it is not a rate of agreement, and the read is not a j
   sharper; the read notes when the two files differ in width by more than a tenth.
 - **Detail is contrast.** `amount` and `cover` fall when a picture is washed out or drained of
   colour, since fine detail is measured as contrast; `edge` does not move with colour.
-- **Hues are counted over the whole clip.** A show edited from several takes can count more hues
-  than any one of its takes has; a single take is at a disadvantage there, and that is also true to
-  how the two look side by side.
+- **Hues pooled against per moment.** The pooled count (`hues`) sums hues over the whole clip, so a
+  show edited from four single-hue shots reads 4 pooled beside a four-hue single take's 4. The
+  per-moment count (`huesMoment`, median over moments with enough strong colour) reads 1 against 4,
+  and comparisons use `huesMoment` whenever more than one moment was read, saying so and keeping
+  the pooled count beside it. The six judged pairs above still show the pooled hue counts from
+  R-394 (PLAN R-399a).
 - **Heavy grain.** Speckle that is new in every frame hides the detail under it and reads as sharp
   edges (PLAN R-395). Film grain and codec noise at the level of the six shows above did not.
 - **A close-up beside a wide view** is not a pair: the sizes of things differ by the lens, not the look.
