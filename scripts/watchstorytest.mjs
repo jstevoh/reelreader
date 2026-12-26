@@ -61,6 +61,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CRITIQUE_SECTIONS, STORY_ROWS, storyPicks, storyTileSize, writeStorySheets, lookCloser, parseStamp, citesIn, checkCritique, parseSubtitles, findSidecarSubs, storySection, storyBrief, storyEvidence, shotAt, untrusted } from './watchstory.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
+import * as source from './watchsource.mjs';
 
 let total = 0, failed = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -331,6 +332,96 @@ broken('a judging word in the Synopsis', t => t.replace('a large, round white ra
     check('(f) --critique in the run itself puts it in the first report', r2.critique?.ok && /every check passed/.test(fs.readFileSync(path.join(out2, 'report.html'), 'utf8')), r2.critique?.problems.join(' | '));
   }
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ─── (k) source label on every finding line in story.md (R-80) ──────────────
+{
+  const knownLabels = new Set(Object.values(source.KINDS).map(k => k.label));
+  const okList = s => {
+    const items = s.split(',').map(x => x.trim()).filter(Boolean);
+    return items.length > 0 && items.every(x => knownLabels.has(x)) ? items : null;
+  };
+  const auditStory = md => {
+    let sec = '', inTable = false, header = null, sep = false, srcCol = -1;
+    let total = 0, labelled = 0;
+    const unlabelled = [], entries = [];
+    for (const line of md.split(/\r?\n/)) {
+      if (line === '## Evidence') { sec = 'evidence'; inTable = false; continue; }
+      if (line === '## Look closer') { sec = 'closer'; inTable = false; continue; }
+      if (line.startsWith('## Transcript ')) { sec = 'transcript'; inTable = false; continue; }
+      if (line === '## Sources') { sec = 'sources'; inTable = false; continue; }
+      if (line.startsWith('## ')) { sec = ''; inTable = false; continue; }
+      if (sec === 'evidence' && line.startsWith('Check on the sheet before you say ')) { sec = 'checks'; continue; }
+      if (sec === 'transcript' && line.startsWith('The transcript may be wrong here')) { sec = 'doubts'; continue; }
+      if ((sec === 'evidence' || sec === 'checks') && line.startsWith('|')) {
+        const cols = line.trim().slice(1, -1).split('|').map(c => c.trim());
+        if (!inTable) { inTable = true; header = cols; sep = false; srcCol = header.indexOf('source'); continue; }
+        if (!sep && cols.every(c => /^-+$/.test(c))) { sep = true; continue; }
+        total++;
+        const raw = srcCol >= 0 ? cols[srcCol] ?? '' : '';
+        const parts = raw ? raw.split(';').map(p => p.trim()) : [];
+        const parsed = parts.length ? parts.map(p => okList(p.replace(/^(?:shot|scale|camera):\s+/, ''))) : null;
+        if (parsed && parsed.every(Boolean)) { labelled++; entries.push({ line, kind: 'shot', raw, parts }); }
+        else unlabelled.push(line);
+        continue;
+      }
+      if (inTable) inTable = false;
+      if ((sec === 'evidence' || sec === 'closer' || sec === 'doubts') && /^\s*- /.test(line)) {
+        total++;
+        const m = / \[([^\]]+)\]$/.exec(line);
+        const got = m ? okList(m[1]) : null;
+        if (got) { labelled++; entries.push({ line, kind: sec, labels: got }); }
+        else unlabelled.push(line);
+      }
+    }
+    return { total, labelled, unlabelled, entries };
+  };
+  const gfDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-story-src-'));
+  const gfOut = path.join(gfDir, 'out');
+  await watchVideo(path.join(root, 'skills', 'reelreader', 'testset', 'general-film.mp4'), { out: gfOut, quiet: true, faces: false, cadence: false, text: false, liquid: false });
+  const gfMd = fs.readFileSync(path.join(gfOut, 'story.md'), 'utf8');
+  const gfAudit = auditStory(gfMd);
+  check('(k) every finding line of general-film.mp4 carries a label from KINDS',
+    gfAudit.total > 0 && gfAudit.labelled === gfAudit.total,
+    `${gfAudit.labelled} of ${gfAudit.total} finding lines labelled${gfAudit.unlabelled.length ? `; first missing: ${gfAudit.unlabelled[0]}` : ''}`);
+  fs.rmSync(gfDir, { recursive: true, force: true });
+
+  const fullMd = storyBrief({
+    from: 0, end: 60, hasSound: true,
+    opening: { firstCut: 1.5, seconds: 3 },
+    sections: [{ from: 0, to: 30, pace: 'quick', shots: 10 }, { from: 30, to: 60, pace: 'slow', shots: 4 }],
+    chapters: [{ letter: 'A', from: 0, to: 30 }, { letter: 'B', from: 30, to: 60, change: { seconds: 0, cut: true, what: ['brighter (0.20 to 0.50)'] } }],
+    slowLines: ['- slow cycles (an LFO\'s kind of swing, 2 s or longer, at least 3 times round): light every 6.0 s (0:00.0–1:00.0, 10 times, 90% regular)', '- drifts: light 0.20 to 0.50, 0:00.0–1:00.0', '- plays again: 0:00.0–0:20.0 comes back at 0:40.0 (light and motion match 92%, so the same footage, though it may be flipped or recoloured)'],
+    peak: 42, calm: 10, best: { from: 35, to: 47, at: 45 },
+    shots: [
+      { n: 1, start: 0, end: 10, length: 10, after: 'start', scale: 'medium, from a body, no face showing', move: 'static', lurchAt: null },
+      { n: 2, start: 10, end: 20, length: 10, after: 'cut', scale: 'no face', move: 'still 0:12.0–0:13.0, then a sudden jump at 0:13.1 (motion 0.0 to 8.1)', lurchAt: 13.1 },
+      { n: 3, start: 20, end: 60, length: 40, after: 'cut', scale: null, move: null, lurchAt: null },
+    ],
+    speech: { source: 'x.srt', cues: [{ from: 0, to: 4, text: 'hello' }], doubts: [{ from: 0, to: 16, kind: 'loop', times: 4, text: 'hello' }] },
+  });
+  const fa = auditStory(fullMd);
+  const labelsOf = pre => fa.entries.find(e => e.line.includes(pre))?.labels?.join(', ');
+  const shotRaw = n => fa.entries.find(e => e.kind === 'shot' && e.line.startsWith(`| ${n} |`))?.raw ?? '';
+  const oneMd = storyBrief({ from: 0, end: 30, hasSound: false, sections: [{ from: 0, to: 30, pace: 'even', shots: 2 }], chapters: [{ letter: 'A', from: 0, to: 30 }], peak: null, calm: null, opening: null, best: null, speech: null, shots: [{ n: 1, start: 0, end: 30, length: 30, after: 'start', scale: null, move: null }] });
+  const oneAudit = auditStory(oneMd);
+  const oneLabels = pre => oneAudit.entries.find(e => e.line.includes(pre))?.labels?.join(', ');
+  const hasBoth = ['sections by pace:', '  - B ', 'slow cycles', 'drifts:', 'plays again:', 'intensity peak', 'best moment', 'the jump after a still stretch', 'the middle of shot', 'the intensity peak', 'the best frame', 'the same line 4 times']
+    .every(p => labelsOf(p) === 'measured, rule of thumb');
+  check('(k) mixed lines carry both measured and rule of thumb; pure counts, model and rule stay distinct',
+    fa.total > 0 && fa.labelled === fa.total && hasBoth
+      && labelsOf('- watched ') === 'measured' && labelsOf('- opening:') === 'measured'
+      && oneLabels('sections by pace:') === 'rule of thumb' && oneLabels('chapters by look and sound:') === 'rule of thumb'
+      && shotRaw(1) === 'shot: measured; scale: model; camera: measured, rule of thumb'
+      && shotRaw(2) === 'shot: measured; scale: model; camera: measured, rule of thumb'
+      && shotRaw(3) === 'measured'
+      && /## Sources\n\n- measured: .*\n- model: .*\n- rule of thumb: /.test(fullMd),
+    `full ${fa.labelled}/${fa.total}; shot1 "${shotRaw(1)}"; shot3 "${shotRaw(3)}"`);
+  const badMd = storyBrief({ from: 0, end: 6, hasSound: false, sections: [], slowLines: ['- unmapped finding: 42'], peak: null, calm: null, opening: null, best: null, speech: null, shots: [{ n: 1, start: 0, end: 6, length: 6, after: 'start', scale: null, move: null }] });
+  const badAudit = auditStory(badMd);
+  check('(k) a finding with no entry in the table fails the check rather than being let through',
+    source.storyLineSources?.('a-new-finding') === null && badAudit.labelled < badAudit.total && badAudit.unlabelled.some(l => l.includes('unmapped finding')),
+    `table lookup ${source.storyLineSources?.('a-new-finding')}; ${badAudit.labelled} of ${badAudit.total} labelled`);
 }
 
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);

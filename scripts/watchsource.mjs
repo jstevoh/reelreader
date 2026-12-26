@@ -106,5 +106,73 @@ export function sourceKey(kindsUsed) {
     html: `<p>Every section opens with the kinds of claim in it. Firmest first:</p><ul>${used.map(k => `<li><span class="tag tag-${k}">${esc(KINDS[k].label)}</span> ${esc(KINDS[k].means)}</li>`).join('')}</ul>` };
 }
 
+/**
+ * Where each finding line in story.md comes from (PLAN R-80), using the same
+ * six kinds in KINDS as report.html. A section-level label is too coarse for
+ * the brief the critique agent reads: one line quotes a count ("watched 0:00.0
+ * to 0:22.0; 8 shots"), the next quotes a detector's guess (shot scale), and
+ * the next mixes a count with our name for it ("intensity peak", "best moment",
+ * camera moves). Keyed by finding id; null for an id this table does not know,
+ * so a new finding added without an entry shows unlabelled and fails the test
+ * rather than being let through.
+ *
+ * `ctx.cutModel` mirrors sectionSources('shots'): when a cut model such as
+ * TransNet V2 found the cuts, shot boundaries carry both model and measured.
+ */
+export const STORY_LINE_IDS = Object.freeze([
+  'watched', 'opening', 'sections', 'sections-one',
+  'chapters', 'chapters-one', 'chapter',
+  'slow-speeds', 'slow-cycles', 'slow-drifts', 'slow-replays',
+  'peak', 'best',
+  'shot', 'scale', 'camera', 'lurch',
+  'closer-lurch', 'closer-long', 'closer-peak', 'closer-best',
+  'transcript-doubt',
+]);
+
+export function storyLineSources(id, ctx = {}) {
+  switch (id) {
+    case 'watched':
+    case 'opening':
+    case 'shot': return ctx.cutModel ? ['model', 'measured'] : ['measured'];
+    case 'sections': return ['measured', 'rule'];
+    case 'sections-one':
+    case 'chapters':
+    case 'chapters-one': return ['rule'];
+    case 'chapter':
+    case 'slow-speeds':
+    case 'slow-cycles':
+    case 'slow-drifts':
+    case 'slow-replays':
+    case 'peak':
+    case 'best':
+    case 'camera':
+    case 'lurch':
+    case 'closer-lurch':
+    case 'closer-long':
+    case 'closer-peak':
+    case 'closer-best':
+    case 'transcript-doubt': return ['measured', 'rule'];
+    case 'scale': return ['model'];
+    default: return null;
+  }
+}
+
+/**
+ * Inline source tag for one line of story.md (PLAN R-80), using KINDS's exact
+ * labels so the brief and report.html speak the same words. Empty when no kinds
+ * are given or any kind is unknown, so a typo or missing entry fails loudly.
+ */
+export function sourceTag(kinds) {
+  if (!kinds?.length || kinds.some(k => !KINDS[k])) return '';
+  return `[${kinds.map(k => KINDS[k].label).join(', ')}]`;
+}
+
+/** Markdown key for the kinds used in story.md (PLAN R-80), firmest first. */
+export function storySourceKey(kindsUsed) {
+  const used = Object.keys(KINDS).filter(k => kindsUsed.has(k));
+  if (!used.length) return [];
+  return ['## Sources', '', ...used.map(k => `- ${KINDS[k].label}: ${KINDS[k].means}`)];
+}
+
 export const SOURCE_CSS = `.src{font-size:.85rem;color:var(--dim);margin:-4px 0 10px}.tag{display:inline-block;font:600 .75rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;border-radius:4px;padding:0 5px;border:1px solid currentColor;white-space:nowrap}
 .tag-measured{color:#7fd18b}.tag-published{color:#7fb8f0}.tag-fitted{color:#c9a7f5}.tag-model{color:#f0b35a}.tag-rule{color:#e8907a}.tag-agent{color:#e7d36b}`;
