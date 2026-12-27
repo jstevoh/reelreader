@@ -1187,7 +1187,24 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   On a 10-core Mac a made 4K60 10-bit HEVC (what a phone films) decoded in 2.3 s against 4.4, and
   whole runs took 112 and 99 s against 128 and 169, readings the same. But a real 4K AV1 changed 86
   of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 changed 122 of
-  1116 with no clear gain. Left: HEVC only, opt in, on a real phone film and a quiet Mac.
+  1116 with no clear gain. A later round on that made HEVC, the 10-core Mac under heavy load: 94 s
+  with the chip against 234 to 262 without, ffmpeg's processor time 76 s against 773 to 821, and
+  `design.json` (its timers aside), `best.mp4` and `best.png` the same. R-422's fix alone made no
+  difference to whole runs there (235 and 262 s against 234 and 242). Left: HEVC only, on a real
+  4K phone film. A film sent through a phone app can arrive as a 720p H.264 copy: check its codec first.
+- **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
+  tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
+  with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
+  about half. The people read missed the same frames, and the first clip's hook lost its face part.
+  To try: the detector on turned copies of a frame (90 degrees each way) when it finds nobody upright,
+  with a check that this adds no faces to clips without people.
+- **R-429** open, from the same clips: music is claimed where none is shown. On sound measured 85%
+  and 58% silent, with no voice, the summary still gave "a beat at about 146 bpm" and 85 bpm and "the
+  motion goes with the music" (r 0.81 and 0.52; the second only after moving the sound 0.8 s, -0.08
+  without). Wants a floor under both lines: enough sound, and enough clear hits, before a beat or a
+  link is named; and "the sound" where nothing says it is music.
+- **R-430** open, from the second clip: words on a television inside the room (a score bar, a
+  banner), readable in our own contact sheets, were not found by the on-screen text read.
 - **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
   49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
   the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
