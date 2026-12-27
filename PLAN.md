@@ -445,9 +445,31 @@ misreads on liquid footage. In order within each group, groups in order.
 - ~~**R-273**~~ shipped (2026-12-22) with R-25: watchpagetest.mjs drives duels.html in Chrome at
   phone width by touch (a pick locked until both clips played, a dragged bar not counted, kept over
   a reload, the saved file's shape). Landscape is still by hand only.
-- **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
-  nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
-  ever turns on it.
+- ~~**R-274**~~ shipped (this PR): `fitStrengths`'s `draws` now runs seeded preconditioned
+  Hamiltonian Monte Carlo in whitened coordinates `u = L' (x - s)` from the mode's Cholesky factor
+  instead of Laplace's symmetric Gaussian draws, leaving the MAP `strength`, `priorSd` and
+  `LEVEL_SD` untouched (`scripts/watchduel.mjs`, +7 ms per round: 71.99 ms to 79.05 ms). On 600
+  rounds drawn from the model's exact prior (`N(l_g, 1.5^2)`, `l_g ~ N(0, 2^2)`), 90% coverage
+  rises from 515 of 600 (85.8%) to 544 of 600 (90.7%); on 60 extreme one-sided rounds
+  (`ours = -2.5`, `bars = 1.5`, `watchdueltest.mjs` (i)), from 39 of 60 (all misses low) to 56
+  of 60 (max `|mid - MAP|` 0.0377 to 0.0057); on one-group 9-0, from 0.691/0.933/0.990 to
+  0.783/0.946/0.994 against exact 1D quadrature 0.777/0.948/0.995; on `(e)`'s all-bar-wins round,
+  from 3% (to 23%) to 2% (to 10%); on 0 of 5, from 7% (0% to 46%) to 4% (0% to 29%). On
+  `watchdueltest.mjs` (b)'s 60 rounds, coverage went from 51 of 60 (9 low, 0 high) to 48 of 60
+  (6 low, 6 high; over 600 rounds of the same generator, 494/600 = 82.3% with 106 low and 0 high
+  and bias +0.0427, to 510/600 = 85.0% with 50 low and 40 high and bias +0.0116).
+- **R-274a** the remaining 5% gap on `watchdueltest.mjs` (b)'s generator (`510/600 = 85.0%`,
+  `48/60` on its seeds, against the R-274 brief's target of `52 to 57 of 60`) is not Laplace:
+  three independent exact samplers (HMC, RWMH, Student-t importance sampling) agree on `48–50/60`
+  because `(b)` draws `ours ~ U(-2.5, 0.5)` (`sd = 0.87`) and `bars ~ U(0.3, 1.3)` (`sd = 0.29`),
+  narrower than the model's fixed `priorSd = 1.5`, so posterior draws of `o_i - b_j` spread wider
+  and compress `mean(sigmoid(o_i - b_j))` at 40 pairs (reaching 88.3% at 400 pairs). Lowering
+  `priorSd` to 0.5 raises (b) to 52/60 but drops per-entry coverage from 91.0% to 79.3%; a
+  hierarchical shared `sigma` stays at 84.5% (169/200). Also note: `bar.rate.mid` stays within
+  0.0019 mean / 0.0049 max of the MAP, but shifts 0.030–0.031 mean / 0.043–0.044 max below
+  Laplace's upward-biased median (because symmetric Gaussian logit draws inflate
+  `mean(sigmoid(o_i - b_j))` through Jensen's inequality). Decide whether real rounds need a
+  tighter entry prior or a MAP-centered bar rate.
 - ~~**R-392**~~ shipped (this PR): `duel --match` fits each pair inside the smaller clip's box
   without scaling up, divides a faster clip's frame rate by a whole number where that lands
   within 20% of the other clip's (leaving it alone and noting why otherwise, R-393), matches
