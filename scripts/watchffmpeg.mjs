@@ -123,3 +123,28 @@ export function exprDepth(expr) {
 export function threadArgs(n) {
   return Number.isInteger(n) && n > 0 ? ['-threads', String(n), '-filter_threads', String(n)] : [];
 }
+
+/**
+ * `-hwaccel videotoolbox`, for before the `-i` of a full decode, when this is
+ * a Mac and the film is one its video chip is worth using on; otherwise [].
+ * `said` is what ffmpeg printed for the file (watch.mjs probe).
+ *
+ * Only 4K 10-bit HEVC, which is what a phone films in HDR (PLAN R-423). The
+ * chip was slower than the processor at 1080p H.264, at VP9 3024 wide and at
+ * a small HEVC, so the size matters; and on a 4K AV1 and a 4K H.264 it handed
+ * back different pictures or times and moved a tenth of design.json, so the
+ * codec does. On a 14 s phone film at 4K60 a whole run on a loaded 10-core
+ * Mac went from 266 s to 178 and 152, every reading the same.
+ *
+ * An ffmpeg without the chip built in refuses the option and stops, so it is
+ * asked first. One that has it and cannot use it goes back to the processor
+ * by itself.
+ */
+export function chipArgs(ffPath, said, platform = process.platform, lists = null) {
+  const v = /Video: hevc[^\n]*?, yuv420p10[^\n]*?, (\d{3,5})x(\d{3,5})/.exec(said ?? '');
+  if (platform !== 'darwin' || !v || v[1] * v[2] < CHIP_PIXELS) return [];
+  const has = lists ?? spawnSync(ffPath, ['-hide_banner', '-hwaccels'], { encoding: 'utf8' }).stdout ?? '';
+  return /^videotoolbox\s*$/m.test(has) ? ['-hwaccel', 'videotoolbox'] : [];
+}
+/** 4K UHD. Nothing between it and 1080p was timed. */
+const CHIP_PIXELS = 3840 * 2160;

@@ -1180,18 +1180,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   98 s to 90 s; `design.json` (its timers aside), `best.mp4` and `best.png` the same to the byte. No
   measurable change on a 12 s 640 by 360 clip (39 s both). Tried and dropped: seeking to the still before
   `-i`, which gave another frame in 28 of 42 tries over seven made files.
-- **R-423** open, from the owner's ask to try it (2026-12-27): decoding on a Mac's video chip
-  (`-hwaccel videotoolbox`). **Not as a default.** On an 18-core Mac, busy with other work, it was
-  slower at decoding all three clips: 1080p60 H.264 2.2 s against 0.5, 3024 wide VP9 4.6 against
-  1.4, a small 10-bit HEVC 0.28 against 0.17; whole runs 77 and 84 s against 49 and 54 on the first.
-  On a 10-core Mac a made 4K60 10-bit HEVC (what a phone films) decoded in 2.3 s against 4.4, and
-  whole runs took 112 and 99 s against 128 and 169, readings the same. But a real 4K AV1 changed 86
-  of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 changed 122 of
-  1116 with no clear gain. A later round on that made HEVC, the 10-core Mac under heavy load: 94 s
-  with the chip against 234 to 262 without, ffmpeg's processor time 76 s against 773 to 821, and
-  `design.json` (its timers aside), `best.mp4` and `best.png` the same. R-422's fix alone made no
-  difference to whole runs there (235 and 262 s against 234 and 242). Left: HEVC only, on a real
-  4K phone film. A film sent through a phone app can arrive as a 720p H.264 copy: check its codec first.
+- ~~**R-423**~~ shipped (this PR), for a phone's 4K 10-bit HEVC only: full decodes on a Mac's video
+  chip (`-hwaccel videotoolbox`; `chipArgs` in `watchffmpeg.mjs`; `--no-hwaccel` turns it off). On a
+  real 14 s phone film (4K60, HLG) a loaded 10-core Mac took 266 s without it and 178 and 152 s
+  with it, every value of `design.json` and `best.png` the same. On a made 10 s one, 94 s against
+  234 to 262, ffmpeg's processor time 76 s against 773 to 821. **Nothing else, on purpose:** on an
+  18-core Mac, busy with other work, it was slower at decoding 1080p60 H.264 (2.2 s against 0.5),
+  3024 wide VP9 (4.6 against 1.4) and a small 10-bit HEVC (0.28 against 0.17); a real 4K AV1 changed
+  86 of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 122 of 1116,
+  with no clear gain. R-422's fix alone made no difference to whole runs on the 10-core Mac (235 and
+  262 s against 234 and 242). A film sent through a phone app can arrive as a 720p H.264 copy:
+  check its codec before timing it.
 - **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
   tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
   with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
@@ -1205,6 +1204,12 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   link is named; and "the sound" where nothing says it is music.
 - **R-430** open, from the second clip: words on a television inside the room (a score bar, a
   banner), readable in our own contact sheets, were not found by the on-screen text read.
+- **R-431** open, from a phone's original 4K film: HDR video (HLG or PQ) is read as if it were
+  standard. Nothing in the decode converts it, so it comes out pale: saturation 0.20 against 0.30
+  on standard copies of the same take, and a face found in 14% of it against 21% and 29%. Every
+  colour, light and contrast number on such a film is suspect. Wants a tone map to BT.709 before
+  the reads (`zscale` with `tonemap` where the ffmpeg has them, and a line that says so where it
+  does not), held against a made HLG clip with known colours. Phones film HDR by default.
 - **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
   49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
   the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
