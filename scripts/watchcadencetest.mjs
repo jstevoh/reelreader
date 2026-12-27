@@ -47,6 +47,9 @@
  *       ffmpegThreads 2 still find the dup clip's stutter at 2.00 s, and
  *       structure: false (and a --general --metrics-only run, unless
  *       structure: true) leaves the structure read out, saying why.
+ *   (g) the frame times are asked for without showinfo's sums (R-422): the
+ *       same times, key frames and pictures, and no read has them worked out
+ *       on full-size frames.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

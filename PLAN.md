@@ -403,7 +403,11 @@ misreads on liquid footage. In order within each group, groups in order.
   Wants a size in what the eye sees (how much of the frame moved, and how far), and a bar from
   judged takes of one look at several strengths.
 - **R-405** open, from R-400: the hits read and the cadence read each decode every frame; one
-  decode at the larger of the two sizes could feed both.
+  decode at the larger of the two sizes could feed both. Measured 2026-12-27 on two Macs, first
+  20 s (HD) or 10 s (4K): two decodes against one, 3.6 s and 3.0 s at 1080p60 in a run of about
+  50 s, 8.3 and 7.6 at 3024 wide VP9 in a run of about 100. At 4K60 it read 21.4 and 9.0 (HEVC)
+  and 15.7 and 6.9 (H.264) in runs of 100 to 170 s, but part of that was the sums R-422 has since
+  taken out. Worth it for 4K at most; measure again first.
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
@@ -1153,6 +1157,26 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 - **R-421** open, from R-420: nobody reads a scout's brief before it is built. After a week, count
   what the scouts' briefs came to (merged, sent back, reverted, a gain a user would notice) beside
   the ones a Claude session wrote, and tighten or loosen them by that.
+- ~~**R-422**~~ shipped (this PR): three decodes did full-size work and threw it away. The cadence
+  and blink reads asked `showinfo` for frame times before the scale, and it sums every pixel of
+  every plane by default (now `TIMES` in `watchffmpeg.mjs`, sums off); the best clip and still
+  scaled, or turned to RGB, every frame before the moment (now a `trim` first). On a 4 s 4K 10-bit
+  HEVC clip on four cloud cores: cadence decode 5.2 s to 3.2 s, still 11.6 s to 5.8 s, whole run
+  98 s to 90 s; `design.json` (its timers aside), `best.mp4` and `best.png` the same to the byte. No
+  measurable change on a 12 s 640 by 360 clip (39 s both). Tried and dropped: seeking to the still before
+  `-i`, which gave another frame in 28 of 42 tries over seven made files.
+- **R-423** open, from the owner's ask to try it (2026-12-27): decoding on a Mac's video chip
+  (`-hwaccel videotoolbox`). **Not as a default.** On an 18-core Mac, busy with other work, it was
+  slower at decoding all three clips: 1080p60 H.264 2.2 s against 0.5, 3024 wide VP9 4.6 against
+  1.4, a small 10-bit HEVC 0.28 against 0.17; whole runs 77 and 84 s against 49 and 54 on the first.
+  On a 10-core Mac a made 4K60 10-bit HEVC (what a phone films) decoded in 2.3 s against 4.4, and
+  whole runs took 112 and 99 s against 128 and 169, readings the same. But a real 4K AV1 changed 86
+  of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 changed 122 of
+  1116 with no clear gain. Left: HEVC only, opt in, on a real phone film and a quiet Mac.
+- **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
+  49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
+  the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
+  stop once a block is already worse than the best, with the same answer.
 - ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
