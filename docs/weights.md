@@ -701,6 +701,17 @@ means and stay in the code.
 | `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
 | `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
 
+### `range`: the range label against the picture (`watchrange.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `range.stills` | 12 | Moments looked at (at most two a second). |
+| `range.below` | 0.006 | Over this share of the picture at levels 4 to 12, a clip labelled limited (or not labelled) has picture under its black level. |
+| `range.floor` | 10 | When levels 16 to 19 hold this many times what 9 to 12 do, black is at 16 after all and the label is probably right. |
+| `range.above` | 0.02 | Over this share past level 239, the cut highlights are named. |
+| `range.tail` | 0.001 | How far in from each end the darkest and brightest levels are taken. |
+| `range.black`, `range.white` | 14 to 18, 232 to 238 | A clip labelled full whose darkest and brightest both fall here is limited. |
+
 ### `beside`: a clip's colour and detail beside a show's (`watchbeside.mjs`)
 
 | Key | Default | What it does |
