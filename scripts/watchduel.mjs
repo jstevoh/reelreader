@@ -50,9 +50,10 @@
  * The sum. A Bradley-Terry model: each entry has a strength s and is picked
  * over another with chance 1/(1+exp(sB-sA)); a "can't choose" is half a win
  * each. A Gaussian prior (`priorSd`) around its own set's level keeps an entry
- * that has only won from running off to infinity, and Laplace's approximation around the fit gives
- * draws of every strength, so each figure comes with the range the picks
- * leave open. A strength printed bare after nine picks would be believed.
+ * that has only won from running off to infinity, and preconditioned
+ * Hamiltonian Monte Carlo around the fit gives draws of every strength, so each
+ * figure comes with the range the picks leave open. A strength printed bare
+ * after nine picks would be believed.
  *
  * Who counts. Only people's picks make the standing. A model can judge the
  * same pairs from the sheets in `judge/` (its file says `"kind": "model"`),
@@ -114,6 +115,7 @@ export function rng(seed = 1) {
 }
 
 const sigmoid = x => 1 / (1 + Math.exp(-x));
+const log1pexp = x => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x)));
 const pairId = (x, y) => (x < y ? `${x}\n${y}` : `${y}\n${x}`);
 
 /** `glow--2` is a clip of the entry `glow`; a name with no `--<n>` is its own entry. */
@@ -163,20 +165,29 @@ function backward(L, y) {
  * to them: over 60 made rounds the true bar win rate (about 15%) sat inside
  * the 90% range in 32, always read too kindly; with a level a set, in 51. The figure this whole file is
  * for was the one it flattered.
+ *
+ * `draws` samples the exact log-concave posterior by seeded preconditioned
+ * Hamiltonian Monte Carlo in whitened coordinates `u = L' (x - s)` from the
+ * mode's Cholesky factor (PLAN R-274), where the Hessian at the mode is the
+ * identity regardless of `priorSd` or game count. Laplace's symmetric Gaussian
+ * draws pulled the median high through Jensen's inequality on `sigmoid` and
+ * missed the skew when picks went one way; HMC follows the true skew while
+ * leaving the MAP `strength` untouched.
  */
 const LEVEL_SD = 2;
 export function fitStrengths(entries, games, { priorSd = duelWeights().priorSd, groupOf = () => '' } = {}) {
   const at = new Map(entries.map((e, i) => [e, i])), n = entries.length;
-  const groups = [...new Set(entries.map(groupOf))], level = entries.map(e => n + groups.indexOf(groupOf(e)));
+  const groups = [...new Set(entries.map(groupOf))], level = Int32Array.from(entries, e => n + groups.indexOf(groupOf(e)));
   const N = n + groups.length, s = new Float64Array(N);
   const tau = Float64Array.from({ length: N }, (_, i) => 1 / (i < n ? priorSd * priorSd : LEVEL_SD * LEVEL_SD));
+  const gi = Int32Array.from(games, g => at.get(g.a)), gj = Int32Array.from(games, g => at.get(g.b)), gy = Float64Array.from(games, g => g.y);
   const full = x => Float64Array.from({ length: n }, (_, i) => x[i] + x[level[i]]);
   let L = null;
   for (let it = 0; it < 200; it++) {
     const g = Float64Array.from(s, (x, i) => -tau[i] * x);
     const H = Array.from({ length: N }, (_, i) => { const r = new Float64Array(N); r[i] = tau[i]; return r; });
-    for (const { a, b, y } of games) {
-      const i = at.get(a), j = at.get(b), p = sigmoid(s[i] + s[level[i]] - s[j] - s[level[j]]), w = p * (1 - p);
+    for (let m = 0; m < gi.length; m++) {
+      const i = gi[m], j = gj[m], y = gy[m], p = sigmoid(s[i] + s[level[i]] - s[j] - s[level[j]]), w = p * (1 - p);
       const plus = [i, level[i]], minus = [j, level[j]];
       for (const u of plus) g[u] += y - p;
       for (const v of minus) g[v] -= y - p;
@@ -189,11 +200,69 @@ export function fitStrengths(entries, games, { priorSd = duelWeights().priorSd, 
     for (let i = 0; i < N; i++) s[i] += k * d[i];
     if (big < 1e-9) break;
   }
+  const logPostGrad = (x, grad) => {
+    let lp = 0;
+    for (let i = 0; i < N; i++) { lp -= 0.5 * tau[i] * x[i] * x[i]; grad[i] = -tau[i] * x[i]; }
+    for (let m = 0; m < gi.length; m++) {
+      const i = gi[m], j = gj[m], li = level[i], lj = level[j], y = gy[m];
+      const d = x[i] + x[li] - x[j] - x[lj], r = y - sigmoid(d);
+      lp += y * d - log1pexp(d);
+      grad[i] += r; grad[li] += r; grad[j] -= r; grad[lj] -= r;
+    }
+    return lp;
+  };
   const draws = (count = DRAWS, seed = 1) => {
+    if (count <= 0) return [];
     const r = rng(seed), out = [];
     const normal = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-    // H = L L', so x = L'^-1 z has covariance H^-1.
-    for (let c = 0; c < count; c++) out.push(full(backward(L, Float64Array.from({ length: N }, normal)).map((x, i) => x + s[i])));
+    const u = new Float64Array(N), uNext = new Float64Array(N);
+    const p = new Float64Array(N), pNext = new Float64Array(N);
+    const x = new Float64Array(N), grad = new Float64Array(N);
+    const gu = new Float64Array(N), guNext = new Float64Array(N);
+    // H = L L', so x = s + L'^-1 u and grad_u = L^-1 grad_x.
+    const toX = z => {
+      for (let i = N - 1; i >= 0; i--) {
+        let sum = z[i];
+        for (let k = i + 1; k < N; k++) sum -= L[k][i] * x[k];
+        x[i] = sum / L[i][i];
+      }
+      for (let i = 0; i < N; i++) x[i] += s[i];
+    };
+    const toGU = dst => {
+      for (let i = 0; i < N; i++) {
+        let sum = grad[i];
+        for (let k = 0; k < i; k++) sum -= L[i][k] * dst[k];
+        dst[i] = sum / L[i][i];
+      }
+    };
+    toX(u);
+    let lp = logPostGrad(x, grad);
+    toGU(gu);
+    // Six leapfrog steps at ~0.26 integrate roughly pi/2 radians in the Gaussian
+    // core, giving near-independent draws; jittering the step size independently
+    // of the state preserves detailed balance while breaking harmonic periodicity.
+    let baseEps = 0.26;
+    const burn = 100, steps = 6;
+    for (let it = -burn; it < count; it++) {
+      const eps = it < 0 ? baseEps : baseEps * (0.8 + 0.4 * r());
+      let k0 = 0, k1 = 0;
+      for (let i = 0; i < N; i++) { p[i] = normal(); pNext[i] = p[i]; uNext[i] = u[i]; k0 += 0.5 * p[i] * p[i]; }
+      guNext.set(gu);
+      let lpNext = lp;
+      for (let st = 0; st < steps; st++) {
+        const h = st === 0 ? 0.5 * eps : eps;
+        for (let i = 0; i < N; i++) { pNext[i] += h * guNext[i]; uNext[i] += eps * pNext[i]; }
+        toX(uNext);
+        lpNext = logPostGrad(x, grad);
+        toGU(guNext);
+      }
+      for (let i = 0; i < N; i++) { pNext[i] += 0.5 * eps * guNext[i]; k1 += 0.5 * pNext[i] * pNext[i]; }
+      const dh = lpNext - k1 - (lp - k0);
+      const a = Number.isNaN(dh) ? 0 : dh >= 0 ? 1 : Math.exp(dh);
+      if (it < 0) baseEps = Math.min(0.3, Math.max(0.03, baseEps * Math.exp(0.08 * (a - 0.85))));
+      if (r() < a) { u.set(uNext); gu.set(guNext); lp = lpNext; }
+      if (it >= 0) { toX(u); out.push(full(x)); }
+    }
     return out;
   };
   const f = full(s);

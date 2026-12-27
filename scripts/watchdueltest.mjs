@@ -290,5 +290,60 @@ const setE = clipSet(['o1', 'o2'], ['b1', 'b2']), clipsE = asClips(setE);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+// ─── (i) MCMC posterior draws (R-274) ────────────────────────────────────────
+{
+  // Exact 1D numerical quadrature for one-group 9-0 (d = s_x - s_y ~ N(0, 2 * 1.5^2)).
+  const log1pexp = x => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x)));
+  const priorVar = 2 * 1.5 * 1.5, xs = [], ws = [];
+  let Z = 0;
+  for (let d = -12; d <= 12; d += 0.005) {
+    const w = Math.exp(-0.5 * d * d / priorVar + 9 * d - 9 * log1pexp(d));
+    xs.push(d); ws.push(w); Z += w;
+  }
+  const exact = {};
+  let cdf = 0;
+  for (let i = 0; i < xs.length; i++) {
+    cdf += ws[i] / Z;
+    if (exact.low == null && cdf >= 0.05) exact.low = sig(xs[i]);
+    if (exact.mid == null && cdf >= 0.5) exact.mid = sig(xs[i]);
+    if (exact.high == null && cdf >= 0.95) exact.high = sig(xs[i]);
+  }
+  const qOf = (arr, p) => arr[Math.round(p * (arr.length - 1))];
+  const p9 = f9.draws(4000, 1).map(d => sig(d[0] - d[1])).sort((a, b) => a - b);
+  const got = { low: qOf(p9, 0.05), mid: qOf(p9, 0.5), high: qOf(p9, 0.95) };
+  check('(i) 9-0 one-group draws match exact posterior quadrature',
+    near(got.low, exact.low, 0.025) && near(got.mid, exact.mid, 0.025) && near(got.high, exact.high, 0.025),
+    `${got.low.toFixed(3)}/${got.mid.toFixed(3)}/${got.high.toFixed(3)} against ${exact.low.toFixed(3)}/${exact.mid.toFixed(3)}/${exact.high.toFixed(3)}`);
+
+  const f9g = fitStrengths(['o1', 'b1'], g('o1', 'b1', 1, 9), { groupOf: e => (e === 'b1' ? BAR : 'contender') });
+  const p9g = f9g.draws(4000, 1).map(d => sig(d[0] - d[1])).sort((a, b) => a - b);
+  const r9g = { low: qOf(p9g, 0.05), mid: qOf(p9g, 0.5), high: qOf(p9g, 0.95) };
+  check('(i) 9-0 two-group draws stay inside (0, 1), are not a point, and follow the skew',
+    r9g.low > 0.8 && r9g.high < 1 && r9g.high - r9g.low > 0.05 && r9g.mid > 0.96,
+    `${r9g.low.toFixed(3)}/${r9g.mid.toFixed(3)}/${r9g.high.toFixed(3)}`);
+
+  const a7 = f9.draws(20, 7).map(d => [...d]);
+  const b7 = f9.draws(20, 7).map(d => [...d]);
+  const a8 = f9.draws(20, 8).map(d => [...d]);
+  check('(i) draws are repeatable for the same seed and differ across seeds',
+    JSON.stringify(a7) === JSON.stringify(b7) && JSON.stringify(a7) !== JSON.stringify(a8));
+
+  // Extreme one-sided truth (bar far ahead): Laplace puts the range too high and misses low.
+  const ours = ['o1', 'o2', 'o3', 'o4', 'o5', 'o6'], bars = ['b1', 'b2', 'b3', 'b4'], set = clipSet(ours, bars), clips = asClips(set);
+  const truth = Object.fromEntries([...ours.map(e => [e, -2.5]), ...bars.map(e => [e, 1.5])]);
+  const real = sig(-4);
+  let inside = 0, maxMidGap = 0;
+  for (let k = 0; k < 60; k++) {
+    const r = rng(2000 + k), picks = judged(planPairs(set, { pairs: 40, seed: k + 1 }), set, truth, r);
+    const s = scoreDuels({ clips, picks });
+    if (real >= s.bar.rate.low && real <= s.bar.rate.high) inside++;
+    const byE = Object.fromEntries(s.rows.map(row => [row.entry, row.strength]));
+    const mapRate = ours.reduce((acc, e) => acc + bars.reduce((x, b) => x + sig(byE[e] - byE[b]), 0) / bars.length, 0) / ours.length;
+    maxMidGap = Math.max(maxMidGap, Math.abs(s.bar.rate.mid - mapRate));
+  }
+  check('(i) extreme one-sided rounds hold the truth in the 90% range', inside / 60 >= 0.8, `${inside} of 60`);
+  check('(i) extreme one-sided mid stays within 1 point of the MAP bar win rate', maxMidGap < 0.01, `max gap ${maxMidGap.toFixed(4)}`);
+}
+
 console.log(`\n${total - failed} of ${total} passed`);
 process.exit(failed ? 1 : 0);
