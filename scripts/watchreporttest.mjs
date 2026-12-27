@@ -65,7 +65,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { bestMoment, mdToHtml, renderPage, reportSections, writeReport, BEST_MIN, BEST_MAX, BEST_EMBED_BYTES } from './watchreport.mjs';
+import { bestArgs, bestMoment, mdToHtml, renderPage, reportSections, writeReport, BEST_MIN, BEST_MAX, BEST_EMBED_BYTES } from './watchreport.mjs';
 import { blobTake } from './watchreadtest.mjs';
 import { KINDS, sectionSources } from './watchsource.mjs';
 import * as source from './watchsource.mjs';
@@ -219,6 +219,20 @@ const ps = fs.existsSync(still) ? probe(still).streams?.[0] : null;
 check('(e) best.png is at the source\'s size', ps?.width === W && ps?.height === H, `${ps?.width}x${ps?.height}`);
 const dStill = diff(grab(still, 0), grab(film, b.at + 0.02)), dStillOff = diff(grab(still, 0), grab(film, b.at + 1.02));
 check('(e) best.png is the source\'s frame at its time', dStill < 6 && dStillOff > 2 * dStill + 1, `${dStill.toFixed(1)} vs ${dStillOff.toFixed(1)}`);
+// The frames before the moment are dropped before they are scaled or turned to
+// RGB (R-422), and what is written is what -ss alone wrote, to the byte.
+{
+  const plain = a => { const i = a.indexOf('-vf'), f = a[i + 1].replace(/^trim=start=[^,]+,?/, ''); return [...a.slice(0, i), ...(f ? ['-vf', f] : []), ...a.slice(i + 2)]; };
+  const raw = a => { const r = spawnSync(ff, [...a.slice(0, -1), '-f', 'framemd5', '-'], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.split('\n').filter(l => l && !l.startsWith('#')) : []; };
+  const args = bestArgs({ file: film, best: b, video: ['-c:v', 'rawvideo'], hasAudio: true, clip, still });
+  args.clip.splice(args.clip.indexOf('-movflags'), 2);
+  args.clip[args.clip.indexOf('aac')] = 'pcm_s16le';
+  args.still.splice(-1, 0, '-an'); // a PNG takes no sound, framemd5 would
+  const early = a => a[a.indexOf('-vf') + 1].startsWith('trim=start=');
+  const cNew = raw(args.clip), cOld = raw(plain(args.clip)), sNew = raw(args.still), sOld = raw(plain(args.still));
+  check('(e) frames before the moment are dropped first, and the clip and still are the same to the byte',
+    early(args.clip) && early(args.still) && cNew.length > 12 * FPS && cNew.join() === cOld.join() && sNew.length === 1 && sNew[0] === sOld[0], `${cNew.length} packets, ${sNew.length} still`);
+}
 const md = fs.readFileSync(path.join(out, 'summary.md'), 'utf8');
 const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
 check('(e) summary.md names the moment and the page', /^- best moment: 0:16\.\d to 0:28\.\d/m.test(md) && md.includes('report.html'), md.match(/^- best moment.*$/m)?.[0]);

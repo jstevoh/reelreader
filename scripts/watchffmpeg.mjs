@@ -26,6 +26,21 @@ export function ffmpegVersion(ffPath) {
 }
 
 /**
+ * The filter that prints each frame's time and key-frame flag, for a read
+ * that needs them at the picture's full size (PLAN R-422).
+ *
+ * showinfo also prints a checksum, a mean and a spread for every plane of
+ * every frame, which nothing here reads, and by default it works them out.
+ * On a small grey copy that is nothing. Set before the scale it runs over
+ * every pixel of the source: on a 4 s 4K 10-bit HEVC clip (four cloud cores)
+ * the cadence read's decode took 5.2 s with it and 3.2 s without, against
+ * 3.3 s for the decode with no showinfo at all. The times, the flags and the
+ * pictures are the same (watchcadencetest.mjs holds them to it). The option
+ * is older than -fps_mode, which every read here already asks for.
+ */
+export const TIMES = 'showinfo=checksum=0';
+
+/**
  * How deep an expression tree ffmpeg will build (libavutil/eval.c,
  * MAX_DEPTH): past it the parser's node maker returns nothing and the filter
  * fails with "Cannot allocate memory", whatever memory is free.

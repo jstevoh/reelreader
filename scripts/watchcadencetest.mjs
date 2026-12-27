@@ -52,10 +52,11 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } from './watchcadence.mjs';
 import { useWeights } from './watchweights.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { threadArgs } from './watchffmpeg.mjs';
+import { threadArgs, TIMES } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -296,6 +297,25 @@ check('(f) x264 60->24 with one real extra skip: conversion still named and the 
   const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
   c = await readFile(makeAt('pan_jumps.mp4', 24, 6, () => { acc += 0.3 + 2.5 * nextRand(); return panRgb(acc / 24); }));
   check('(f) x264 random jumps: not named', c.conversion === null, showConv(c));
+}
+
+// (g) the times are asked for without showinfo's sums (R-422): the same times,
+// key frames and pictures, and no read asks for the sums before its scale.
+{
+  const f = makeAt('times.mp4', 60, 2, (_, i) => panRgb(i / 60));
+  const told = by => {
+    const r = spawnSync(ff, ['-hide_banner', '-nostats', '-i', f, '-an', '-vf', `${by},scale=64:36:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1'], { maxBuffer: 1 << 26 });
+    const log = String(r.stderr);
+    return { px: r.stdout, at: log.match(/pts_time:\s*[\d.e+-]+|iskey:\s*\d/g) ?? [], sums: /checksum:\w/.test(log) };
+  };
+  const a = told('showinfo'), b = told(TIMES);
+  check('(g) the times and key frames without the sums are the same, and so is every picture',
+    a.at.length === 240 && a.at.join() === b.at.join() && a.px.length === 120 * 64 * 36 && a.px.equals(b.px) && a.sums && !b.sums,
+    `${b.at.length} readings, sums ${a.sums} before, ${b.sums} now`);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const early = fs.readdirSync(here).filter(n => /^watch.*(?<!test)\.mjs$/.test(n))
+    .filter(n => /showinfo,[^`'\n]*(scale|fps)=/.test(fs.readFileSync(path.join(here, n), 'utf8')));
+  check('(g) no read works the sums out on full-size frames', early.length === 0, early.join(', ') || 'none');
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
