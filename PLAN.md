@@ -164,6 +164,21 @@ misreads on liquid footage. In order within each group, groups in order.
   everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
+### Colour range (the owner, 2026-12-27)
+
+- ~~**R-425**~~ shipped: a clip whose range label is wrong or lost is named
+  (`scripts/watchrange.mjs`, `docs/colour-range.md`). Nothing read the label before. On three
+  clips given the wrong one, contrast and colour moved 7 to 16%, and crushed blacks went from
+  under 2% to 19% in a dark one. Of 327 public clips whose label a re-encode had dropped, 19 (6%) are
+  called full: 7 of the 12 whose original says full, 3 of the 129 whose original says limited
+  (all three look mislabelled at the source). Failed on the way: ffmpeg 8's `colordetect` and the bare
+  minimum and maximum, which one ringing pixel sets off (318 of the 327 would be full).
+- **R-426** open: `beside`, `duel`, `bubbles` and the batch table do not say when a clip's label
+  looks wrong, so a comparison can turn on it. Needs `range` beside each clip's reads.
+- **R-427** open: reading a clip as the other range without rewriting it (`--range full`). Every
+  decode would have to say it, TransNet's and the bubbles' included; today the label is corrected
+  with one ffmpeg command first.
+
 ### Ratings, refit and calibration
 
 - ~~**R-394**~~ shipped (0.10.0): `reelreader beside <clip> <show>` (`scripts/watchbeside.mjs`,
