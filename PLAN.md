@@ -868,22 +868,30 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   Needs that film and a person looking at its frames 2.5 to 2.8 s.
   ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
-- **R-393** an uneven conversion is not named. A 60 fps film cut to 24 or 25 a second by
-  dropping frames keeps two source frames, then three, the whole way, so every other step is
-  half as long again. Seven of our takes were cut that way for pairs against real shows
-  (2026-12-24). On the four read back, the median ratio of a step to the step beside it is 1.41
-  to 1.46 from the first frame to the last (the same takes halved to 30: 1.05; the six real
-  shows in those pairs, filmed at 24 to 30: 1.02 to 1.28). The cadence read, run on two of
-  them, said "8 hitches (8 skipped; 24/min)" at 24 a second and "4 hitches (4 skipped; 12/min)"
-  at 25, on the halved take 1, and on a real show at 24 "no hitch": it counts the few steps
-  that pass its 1.6 and does not see that the steps alternate. Wanted: the pattern's period
-  and ratio (2 at 1.5 for 60 to 24; the five steps 2 2 3 2 3 for 60 to 25), named as a
-  conversion and kept apart from a renderer's hitches (R-167 (a) is the other half, a
-  conversion's own repeats). Known-answer clips are cheap: one moving pattern made at 60 and cut
-  with `fps=24`, against the same made at 24. Until then a pair against a 24 or 25 fps show is
-  cut with frames blended over the output frame, or its unevenness measured: at the size a
-  rating page shows a clip (about 400 px wide) it came to under a pixel here, so those went out
-  as cut.
+- ~~**R-393**~~ shipped (this PR): `watchcadence.mjs` now reports `stepRatio` (the median ratio of
+  each distinct-picture step to the one beside it, larger over smaller, over judged non-cut pairs)
+  and detects uneven frame-rate conversions (`conversion`: `period`, canonical `steps`, `ratio`,
+  `idealRatio`, `sourceFps`, `agreement`) when `stepRatio >= 1.35` (midway between the highest
+  native 24 to 30 fps show at 1.28 and the lowest 60 fps take cut to 24 or 25 fps at 1.41) and a
+  repeating low/high cycle of period 2 to 5 holds across contiguous motion with a long/short ratio
+  fitting consecutive integers (`1` and `2`, or `2` and `3`), marking `smooth` false, naming the
+  conversion and implied rates in `cadenceLines` (and `report.html`'s cadence section), and
+  keeping the conversion's own long steps apart from renderer hitches while leaving larger skips
+  counted. Before, on made constant-speed clips (`watchcadencetest.mjs` (f)): 60 to 24 and 60 to
+  25 reported `no hitch, intervals even (jitter 0 ms)` and `smooth true`, and 30 to 24 reported
+  `hitches 36`. After: 60 to 24 `stepRatio 1.488`, `60->24 [2 3] p=2 r=1.519 ag=1`, `hitches 0`,
+  `smooth false`; 60 to 25 `stepRatio 1.466`, `60->25 [2 2 3 2 3] p=5 r=1.481 ag=1`, `hitches 0`,
+  `smooth false`; 30 to 24 `stepRatio 1.848`, `30->24 [1 1 1 2] p=4 r=2.098 ag=1`, `hitches 0`,
+  `smooth false`; 60 to 24 with one real extra skip still counts `hitches 1`; halved 60 to 30
+  `stepRatio 1.023`, native 24 `stepRatio 1.034`, still `stepRatio null`, and random/1:3 jumps
+  are not named. (Previously, seven takes were cut that way for pairs against real shows on
+  2026-12-24; the four read back read 1.41 to 1.46, halved to 30 read 1.05, six real shows read
+  1.02 to 1.28, and two takes reported 8 and 4 skipped hitches at 24 and 25 fps.)
+- **R-393a** uneven conversions whose long steps are too rare to move the median adjacent ratio
+  (such as 50 to 24, where 10 of 12 pairs are 1.0), whose period exceeds 5, or whose slow motion
+  lets codec quantization pull a 1.5 ratio under 1.35 remain unnamed; the conversion thresholds
+  also sit as constants outside `cadenceWeights` (so `docs/weights.md` stays unchanged here) and
+  can move into `cadenceWeights` if callers need to tune them.
 
 - ~~**R-195**~~ shipped (2026-12-22): a missed frame on a variable-rate take was counted twice, as a gap
   and as a skip on the frame that closes it (found by ChromaGlass adopting 0.3.7). A step is now
