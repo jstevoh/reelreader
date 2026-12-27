@@ -1180,10 +1180,12 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   98 s to 90 s; `design.json` (its timers aside), `best.mp4` and `best.png` the same to the byte. No
   measurable change on a 12 s 640 by 360 clip (39 s both). Tried and dropped: seeking to the still before
   `-i`, which gave another frame in 28 of 42 tries over seven made files.
-- ~~**R-423**~~ shipped (this PR), for a phone's 4K 10-bit HEVC only: full decodes on a Mac's video
+- ~~**R-423**~~ shipped (this PR), for a phone's 4K 10-bit HEVC of 50 Mb/s and up only: full decodes on a Mac's video
   chip (`-hwaccel videotoolbox`; `chipArgs` in `watchffmpeg.mjs`; `--no-hwaccel` turns it off). On a
-  real 14 s phone film (4K60, HLG) a loaded 10-core Mac took 266 s without it and 178 and 152 s
-  with it, every value of `design.json` and `best.png` the same. On a made 10 s one, 94 s against
+  real 14 s phone film (4K60, HLG) a loaded 10-core Mac took 266 and 228 s without it and 178
+  and 152 s with it, and a busy 18-core one 183 and 123 against 106 and 95; another phone's film, 335 s
+  against 105. Every value of `design.json` and `best.png` the same. A lighter one (39 Mb/s, from the
+  web) was slower on the 18-core Mac, 85 and 120 s against 79 and 111, hence the floor. On a made 10 s one, 94 s against
   234 to 262, ffmpeg's processor time 76 s against 773 to 821. **Nothing else, on purpose:** on an
   18-core Mac, busy with other work, it was slower at decoding 1080p60 H.264 (2.2 s against 0.5),
   3024 wide VP9 (4.6 against 1.4) and a small 10-bit HEVC (0.28 against 0.17); a real 4K AV1 changed

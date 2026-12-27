@@ -133,18 +133,25 @@ export function threadArgs(n) {
  * chip was slower than the processor at 1080p H.264, at VP9 3024 wide and at
  * a small HEVC, so the size matters; and on a 4K AV1 and a 4K H.264 it handed
  * back different pictures or times and moved a tenth of design.json, so the
- * codec does. On a 14 s phone film at 4K60 a whole run on a loaded 10-core
- * Mac went from 266 s to 178 and 152, every reading the same.
+ * codec does. On a 14 s phone film at 4K60 (98 Mb/s) a whole run on a loaded
+ * 10-core Mac went from 266 and 228 s to 178 and 152, and on a busy 18-core
+ * one from 183 and 123 to 106 and 95, every reading the same.
+ *
+ * And only a heavy one: the processor's work grows with the bits and the
+ * chip's hardly does. A 4K60 10-bit HEVC of 39 Mb/s from the web took the
+ * 18-core Mac 85 and 120 s on the chip against 79 and 111.
  *
  * An ffmpeg without the chip built in refuses the option and stops, so it is
  * asked first. One that has it and cannot use it goes back to the processor
  * by itself.
  */
 export function chipArgs(ffPath, said, platform = process.platform, lists = null) {
-  const v = /Video: hevc[^\n]*?, yuv420p10[^\n]*?, (\d{3,5})x(\d{3,5})/.exec(said ?? '');
-  if (platform !== 'darwin' || !v || v[1] * v[2] < CHIP_PIXELS) return [];
+  const v = /Video: hevc[^\n]*?, yuv420p10[^\n]*?, (\d{3,5})x(\d{3,5})[^\n]*?, (\d+) kb\/s/.exec(said ?? '');
+  if (platform !== 'darwin' || !v || v[1] * v[2] < CHIP_PIXELS || v[3] < CHIP_KBPS) return [];
   const has = lists ?? spawnSync(ffPath, ['-hide_banner', '-hwaccels'], { encoding: 'utf8' }).stdout ?? '';
   return /^videotoolbox\s*$/m.test(has) ? ['-hwaccel', 'videotoolbox'] : [];
 }
 /** 4K UHD. Nothing between it and 1080p was timed. */
 const CHIP_PIXELS = 3840 * 2160;
+/** 50 Mb/s: a made film of 52 gained on the 10-core Mac, and nothing between it and the 39 above was timed. */
+const CHIP_KBPS = 50000;
