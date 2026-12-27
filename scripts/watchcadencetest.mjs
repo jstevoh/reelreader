@@ -221,6 +221,83 @@ await watchVideo(dupFile, { out: out5, quiet: true, faces: false, text: false, c
 const dj4 = JSON.parse(fs.readFileSync(path.join(out4, 'design.json'), 'utf8')), dj5 = JSON.parse(fs.readFileSync(path.join(out5, 'design.json'), 'utf8'));
 check('(e) --general --metrics-only skips the structure read; --structure reads it again', !!dj4.structure?.skipped && dj5.structure && !dj5.structure.skipped, `${JSON.stringify(dj4.structure?.skipped ?? null)} / ${JSON.stringify(dj5.structure?.skipped ?? null)}`);
 
+// ─── (f) uneven frame-rate conversions (R-393) ──────────────────────────────
+// A constant-speed panning texture (distinct from the oscillating blob above,
+// whose speed varies with sin t) at 60 fps, then cut down by dropping frames.
+function panRgb(t) {
+  const b = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = 0.5 + 0.3 * Math.sin((x + 80 * t) / 18) + 0.15 * Math.cos((y + 40 * t) / 24);
+    const g = Math.max(0, Math.min(255, Math.round(v * 200))), i = (y * W + x) * 3;
+    b[i] = g; b[i + 1] = (g * 0.7) | 0; b[i + 2] = 255 - g;
+  }
+  return b;
+}
+function makeAt(name, fps, secs, fn, vf = null) {
+  const file = path.join(dir, name);
+  const raw = Buffer.concat(Array.from({ length: Math.round(fps * secs) }, (_, i) => fn(i / fps, i)));
+  const r = spawnSync(ff, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
+    ...(vf ? ['-vf', vf] : []), ...X264, file], { input: raw, maxBuffer: 1 << 30 });
+  if (r.status) throw new Error(`could not make ${name}: ${r.stderr}`);
+  return file;
+}
+const showConv = x => (x ? `stepRatio ${x.stepRatio}, conv ${x.conversion ? `${x.conversion.sourceFps}->${x.fps} [${x.conversion.steps.join(' ')}] p=${x.conversion.period} r=${x.conversion.ratio} ag=${x.conversion.agreement}` : 'none'}, hitches ${x.hitchCount}, smooth ${x.smooth}` : 'null');
+
+// On frames made directly: 60->24, 60->25, 60->30, native 24, still, jumps.
+const n24 = 144, t24 = Array.from({ length: n24 }, (_, k) => k / 24);
+const n25 = 150, t25 = Array.from({ length: n25 }, (_, k) => k / 25);
+const n30 = 180, t30 = Array.from({ length: n30 }, (_, k) => k / 30);
+const f60 = i => small(i);
+c = cadenceFromFrames({ times: t24, frames: t24.map((_, k) => f60(Math.floor(k * 2.5))) });
+check('(f) frames 60->24: ratio >= 1.4, named as 2 3 from 60 fps, no hitch, not smooth', c.stepRatio >= 1.4 && c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth, showConv(c));
+c = cadenceFromFrames({ times: t25, frames: t25.map((_, k) => f60(Math.floor(k * 2.4))) });
+check('(f) frames 60->25: ratio >= 1.4, named as 2 2 3 2 3 from 60 fps, no hitch, not smooth', c.stepRatio >= 1.4 && c.conversion?.period === 5 && c.conversion?.steps.join(' ') === '2 2 3 2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth, showConv(c));
+c = cadenceFromFrames({ times: t30, frames: t30.map((_, k) => f60(k * 2)) });
+check('(f) frames 60->30: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = cadenceFromFrames({ times: t24, frames: t24.map(t => small(t * FPS)) });
+check('(f) frames native 24: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = cadenceFromFrames({ times: t24, frames: t24.map(() => small(0)) });
+check('(f) frames still: ratio null, not named', c.stepRatio === null && c.conversion === null, showConv(c));
+{
+  let seed = 1234567, acc = 0;
+  const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const randFrames = t24.map(() => { acc += 0.3 + 2.5 * nextRand(); return small(acc * 2.5); });
+  c = cadenceFromFrames({ times: t24, frames: randFrames });
+  check('(f) frames random jumps: not named', c.conversion === null, showConv(c));
+  let jump = 0;
+  const alt13Frames = t24.map((_, k) => { jump += k % 2 ? 3 : 1; return small(jump * 1.5); });
+  c = cadenceFromFrames({ times: t24, frames: alt13Frames });
+  check('(f) frames alternating 1:3 jumps: not named', c.conversion === null, showConv(c));
+}
+
+// Through x264 with ffmpeg's fps filter.
+c = await readFile(makeAt('pan60_24.mp4', 60, 6, panRgb, 'fps=24'));
+check('(f) x264 60->24 (fps=24): ratio >= 1.4, named as 2 3 from about 60 fps, no hitch, not smooth',
+  c.stepRatio >= 1.4 && c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth && /converted unevenly from about 60 fps to 24 fps/.test(cadenceLines(c)[0] ?? ''),
+  `${showConv(c)}; ${cadenceLines(c)[0]}`);
+c = await readFile(makeAt('pan60_25.mp4', 60, 6, panRgb, 'fps=25'));
+check('(f) x264 60->25 (fps=25): ratio >= 1.4, named as 2 2 3 2 3 from about 60 fps, no hitch, not smooth',
+  c.stepRatio >= 1.4 && c.conversion?.period === 5 && c.conversion?.steps.join(' ') === '2 2 3 2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth && /converted unevenly from about 60 fps to 25 fps/.test(cadenceLines(c)[0] ?? ''),
+  `${showConv(c)}; ${cadenceLines(c)[0]}`);
+c = await readFile(makeAt('pan60_30.mp4', 60, 6, panRgb, 'fps=30'));
+check('(f) x264 60->30 (fps=30): ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = await readFile(makeAt('pan24.mp4', 24, 6, panRgb));
+check('(f) x264 native 24: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = await readFile(makeAt('pan30_24.mp4', 30, 6, panRgb, 'fps=24'));
+check('(f) x264 30->24 (fps=24): named as 1 1 1 2 from about 30 fps, its own long steps not counted as hitches',
+  c.conversion?.period === 4 && c.conversion?.steps.join(' ') === '1 1 1 2' && Math.abs((c.conversion?.sourceFps ?? 0) - 30) < 1 && c.hitchCount === 0 && !c.smooth,
+  showConv(c));
+c = await readFile(makeAt('pan60_24_skip.mp4', 60, 6, (_, i) => panRgb((i >= 180 ? i + 2 : i) / 60), 'fps=24'));
+check('(f) x264 60->24 with one real extra skip: conversion still named and the skip still counted',
+  c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && c.skips === 1,
+  showConv(c));
+{
+  let seed = 1234567, acc = 0;
+  const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  c = await readFile(makeAt('pan_jumps.mp4', 24, 6, () => { acc += 0.3 + 2.5 * nextRand(); return panRgb(acc / 24); }));
+  check('(f) x264 random jumps: not named', c.conversion === null, showConv(c));
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);
