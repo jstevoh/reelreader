@@ -14,7 +14,8 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
+First of all, since 2026-12-27: **R-431**, HDR video read without converting it. Then
+the top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -163,6 +164,26 @@ misreads on liquid footage. In order within each group, groups in order.
   speeding up from 11 to 80 degrees read one turn in 6.2 s, now 25 to 71. Unturned it is 1.4. Of 189
   everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
+
+### HDR video (the owner, 2026-12-27: "lets put this into the plan"; first of the open reelreader work)
+
+- **R-431** open, first in the order: HDR video (HLG or PQ) is read as if it were standard. Phones
+  film HDR by default, so this is most phone originals.
+  - **What goes wrong:** the container read names HLG and PQ (`watchcontainer.mjs`), but no decode
+    converts them, so the picture comes out pale and every colour, light and contrast number on
+    such a film is suspect, with whatever is judged from the frames.
+  - **Measured** on one phone's 4K HLG original: saturation 0.20, against 0.30 on standard copies
+    of the same take; a face found in 14% of it, against 21% and 29%. The copies were 720p, so
+    size may account for part of the face difference; it was not measured apart.
+  - **The fix:** one tone map to BT.709, put before the reads in every decode (the reads', the
+    stills', TransNet's, the arc's, the bubbles'), only where the label says HLG or PQ.
+  - **The trap:** `zscale` with `tonemap` does it, but the ffmpeg 9.0.2 on the owner's 10-core Mac
+    has no `zscale` or `libplacebo`. It needs a way that works without them (a made lookup table
+    through `lut3d` is the first to try), or a line in the report saying the colours were not converted.
+  - **How it is checked:** a made clip of known colours, written once as BT.709 and once each as
+    HLG and PQ: the HDR ones must read like the standard one, and must fail with the conversion
+    taken out. A standard clip's `design.json` must not change at all. Then a real phone original
+    beside its standard copy at the same size, and the time it adds to a 4K run.
 
 ### Colour range (the owner, 2026-12-27)
 
@@ -1206,12 +1227,6 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   link is named; and "the sound" where nothing says it is music.
 - **R-430** open, from the second clip: words on a television inside the room (a score bar, a
   banner), readable in our own contact sheets, were not found by the on-screen text read.
-- **R-431** open, from a phone's original 4K film: HDR video (HLG or PQ) is read as if it were
-  standard. Nothing in the decode converts it, so it comes out pale: saturation 0.20 against 0.30
-  on standard copies of the same take, and a face found in 14% of it against 21% and 29%. Every
-  colour, light and contrast number on such a film is suspect. Wants a tone map to BT.709 before
-  the reads (`zscale` with `tonemap` where the ffmpeg has them, and a line that says so where it
-  does not), held against a made HLG clip with known colours. Phones film HDR by default.
 - **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
   49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
   the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
