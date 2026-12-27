@@ -544,10 +544,25 @@ misreads on liquid footage. In order within each group, groups in order.
   to evaluate and tune measures, but their videos, ratings and feature rows never enter this
   repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
   reads run on the owner's Mac.
-- **R-55** (R-78 found the need on real footage: the noise read follows DOVER's technical score at
-  rho +0.50 over 36 YouTube-UGC clips, so it reads fine detail as noise) noise against grain: whether noise rises with brightness (sensor shot noise, as the
-  square root of the signal), is texture fixed to the frame (film grain), or sits in compression
-  blocks. R-40's noise sigma is one number for all three.
+- ~~**R-55**~~ shipped (this PR): `noiseKind(frames)` in `scripts/watchquality.mjs` (called from
+  `qualityRead()`, printed beside `noise` sigma in `summary.md` and stored in `design.json` as
+  `quality.noiseKind`, keeping `noiseSigma()` unchanged) tells `'shot'` (residual spread rising as
+  the square root of the 3x3 local mean across brightness bins, log-log slope 0.30 to 0.72 and
+  R^2 >= 0.80 in both log-log and variance-linear fits), `'grain'` (cross-still residual
+  correlation >= 0.40 with fixed sigma >= 0.5 on unclipped flat pixels where the local mean moved
+  by more than 4 grey levels), and `'blocks'` (phase-invariant column/row-median 8 px grid step
+  ratio >= 1.25, catching motion-compensated P-frames whose old block boundaries drifted off
+  `(0, 0) mod 8`), or `'none'`. In `watchqualitytest.mjs` (22 new checks, 36 ok / 22 failed before,
+  58 ok / 0 failed after), lossless `ffv1` clips at sigma 4, 8 and 12 name `'shot'` (slopes 0.46,
+  0.52, 0.49), `'grain'` (correlations 0.99, 1.00, 1.00) and synthetic 8x8 `'blocks'` (ratios 3.40,
+  6.51, 9.56); lossy `mpeg4` (`-q:v` 8, 15, 25; RMSE 3.25, 4.75, 6.13) names `'blocks'` (ratios
+  2.68, 2.43, 1.91); clean moving foliage (`noise` 10.85), multiplicatively lit crisp detail
+  (`noise` 3.24, slope 0.83), static foliage (`noise` 10.85) and constant white noise (`noise`
+  7.99) each name `'none'`.
+  - **R-55a** check `noiseKind` on the 36 YouTube-UGC clips against DOVER's technical score and
+    Maxwell's noise mark, and decide whether to add a linear-light (gamma-undone) shot-noise check,
+    H.264 deblocked-block detection, and a native-resolution read when clip width exceeds
+    `QUALITY_WIDTH` (1280). Also `watchquality.mjs` still keeps `noiseSigma` itself unchanged.
 - **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
   (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
   flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
