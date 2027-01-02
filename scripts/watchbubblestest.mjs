@@ -203,6 +203,86 @@ try {
   check('(e) --json is JSON alone, --from and --to keep to their part', JSON.parse(j.out).clip.at.every(m => m.t > 0.2 && m.t < 1));
   const bad = [await say([]), await say(['nowhere.mp4']), await say([dish, '--wrong']), await say([dish, '--from', 'x']), await say([dish, '--from', '3', '--to', '2'])];
   check('(e) no file, a missing file, an unknown option, a bad time: 2 and a reason', bad.every(x => x.code === 2 && x.err), bad.map(x => x.code).join());
+  // ─── (f) packed cells / foam (PLAN R-411) ───
+  {
+    let fseed = 41101;
+    const frnd = () => ((fseed = (fseed * 16807) % 2147483647) / 2147483647);
+    const FW = 640, FH = 400, cols = 10, rows = 6;
+    const voronoiSeeds = () => {
+      const s = [], pw = (FW - 20) / cols, ph = (FH - 20) / rows;
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) s.push({ x: 10 + (c + 0.5 + (frnd() - 0.5) * 0.45) * pw, y: 10 + (r + 0.5 + (frnd() - 0.5) * 0.45) * ph });
+      return s;
+    };
+    const renderFoam = (seeds, wall, fg, bg, outerWall = true) => {
+      const buf = Buffer.alloc(3 * FW * FH), areas = new Int32Array(seeds.length), edge = new Uint8Array(seeds.length);
+      for (let y = 0, i = 0; y < FH; y++) for (let x = 0; x < FW; x++, i += 3) {
+        let d1 = Infinity, d2 = Infinity, k1 = 0, k2 = 0;
+        for (let k = 0; k < seeds.length; k++) { const d = (x - seeds[k].x) ** 2 + (y - seeds[k].y) ** 2; if (d < d1) { d2 = d1; k2 = k1; d1 = d; k1 = k; } else if (d < d2) { d2 = d; k2 = k; } }
+        const dist = Math.hypot(seeds[k1].x - seeds[k2].x, seeds[k1].y - seeds[k2].y) || 1, perp = (d2 - d1) / (2 * dist);
+        const isBorder = outerWall && (x < 10 + wall || y < 10 + wall || x >= FW - 10 - wall || y >= FH - 10 - wall) && x >= 10 && y >= 10 && x < FW - 10 && y < FH - 10;
+        const outside = outerWall && (x < 10 || y < 10 || x >= FW - 10 || y >= FH - 10);
+        const col = outside ? bg : (isBorder || perp <= wall / 2) ? fg : bg;
+        buf[i] = col[0]; buf[i + 1] = col[1]; buf[i + 2] = col[2];
+        if (!outside) { areas[k1]++; if (x === 0 || y === 0 || x === FW - 1 || y === FH - 1) edge[k1] = 1; }
+      }
+      const widths = []; for (let k = 0; k < seeds.length; k++) if (outerWall || !edge[k]) widths.push((2 * Math.sqrt(areas[k] / Math.PI)) / FW);
+      return { buf, meanW: widths.reduce((a, b) => a + b, 0) / widths.length };
+    };
+    const shiftBuf = (src, dx, dy) => {
+      const out = Buffer.alloc(3 * FW * FH);
+      for (let y = 0, i = 0; y < FH; y++) for (let x = 0; x < FW; x++, i += 3) {
+        const sx = Math.min(FW - 1.001, Math.max(0, x - dx)), sy = Math.min(FH - 1.001, Math.max(0, y - dy));
+        const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, p = 3 * (y0 * FW + x0);
+        for (let j = 0; j < 3; j++) out[i + j] = Math.round((src[p + j] * (1 - fx) + src[p + 3 + j] * fx) * (1 - fy) + (src[p + 3 * FW + j] * (1 - fx) + src[p + 3 * FW + 3 + j] * fx) * fy);
+      }
+      return out;
+    };
+    const seeds = voronoiSeeds();
+    const brightFoam = renderFoam(seeds, 2, [240, 240, 240], [50, 55, 65]);
+    const darkFoam = renderFoam(seeds, 2, [15, 15, 20], [200, 195, 185]);
+    const bf = film('foam-bright.mp4', FW, FH, 45, k => shiftBuf(brightFoam.buf, 0.15 * k, 0.08 * k));
+    const df = film('foam-dark.mp4', FW, FH, 45, k => shiftBuf(darkFoam.buf, 0.15 * k, 0.08 * k));
+    const br = await bubblesRead({ ff, input: bf }), dr = await bubblesRead({ ff, input: df });
+    const meanOf = res => { const all = res.at.flatMap(m => m.bodies); return all.length ? all.reduce((s, b) => s + b.width, 0) / all.length : null; };
+    const bMean = meanOf(br), dMean = meanOf(dr);
+    check('(f) 60-cell Voronoi foam with thin bright walls moving slowly: 54 to 66 cells and mean size within 10%', br.walls === 'bright' && br.count >= 54 && br.count <= 66 && bMean != null && near(bMean / brightFoam.meanW, 1, 0.1), `${br.count} cells (walls ${br.walls}), mean ${f(100 * bMean, 2)}% against ${f(100 * brightFoam.meanW, 2)}%, followed ${br.followed}`);
+    check('(f) 60-cell Voronoi foam with thin dark walls moving slowly: 54 to 66 cells and mean size within 10%', dr.walls === 'dark' && dr.count >= 54 && dr.count <= 66 && dMean != null && near(dMean / darkFoam.meanW, 1, 0.1), `${dr.count} cells (walls ${dr.walls}), mean ${f(100 * dMean, 2)}% against ${f(100 * darkFoam.meanW, 2)}%, followed ${dr.followed}`);
+    // A 60-cell raft sitting inside open liquid (bright walls on dark liquid, dark walls on bright liquid).
+    const rSeeds = []; for (let tries = 0; rSeeds.length < 60 && tries < 50000; tries++) { const x = (frnd() - 0.5) * 340, y = (frnd() - 0.5) * 300; if (Math.hypot(x / 170, y / 150) <= 0.92 && rSeeds.every(p => Math.hypot(p.x - (320 + x), p.y - (200 + y)) >= 26)) rSeeds.push({ x: 320 + x, y: 200 + y }); }
+    const renderRaft = (fg, bg, outerBg) => {
+      const buf = Buffer.alloc(3 * FW * FH), areas = new Int32Array(rSeeds.length);
+      for (let y = 0, i = 0; y < FH; y++) for (let x = 0; x < FW; x++, i += 3) {
+        const dr = Math.hypot((x - 320) / 180, (y - 200) / 160);
+        if (dr > 1) { buf[i] = outerBg[0]; buf[i + 1] = outerBg[1]; buf[i + 2] = outerBg[2]; continue; }
+        let d1 = Infinity, d2 = Infinity, k1 = 0, k2 = 0;
+        for (let k = 0; k < rSeeds.length; k++) { const d = (x - rSeeds[k].x) ** 2 + (y - rSeeds[k].y) ** 2; if (d < d1) { d2 = d1; k2 = k1; d1 = d; k1 = k; } else if (d < d2) { d2 = d; k2 = k; } }
+        const dist = Math.hypot(rSeeds[k1].x - rSeeds[k2].x, rSeeds[k1].y - rSeeds[k2].y) || 1, perp = (d2 - d1) / (2 * dist);
+        const col = (dr > 0.988 || perp <= 1) ? fg : bg;
+        buf[i] = col[0]; buf[i + 1] = col[1]; buf[i + 2] = col[2]; areas[k1]++;
+      }
+      const widths = Array.from(areas, a => (2 * Math.sqrt(a / Math.PI)) / FW);
+      return { buf, meanW: widths.reduce((a, b) => a + b, 0) / widths.length };
+    };
+    const raftBright = renderRaft([240, 240, 240], [50, 55, 65], [30, 30, 40]);
+    const raftDark = renderRaft([15, 15, 20], [200, 195, 185], [210, 205, 195]);
+    const rbf = bubblesFrame(raftBright.buf, FW, FH), rdf = bubblesFrame(raftDark.buf, FW, FH);
+    const rbMean = rbf.bodies.length ? rbf.bodies.reduce((s, b) => s + b.width, 0) / rbf.bodies.length : null;
+    const rdMean = rdf.bodies.length ? rdf.bodies.reduce((s, b) => s + b.width, 0) / rdf.bodies.length : null;
+    check('(f) 60-cell raft on open liquid (bright and dark walls): 54 to 66 cells and mean size within 10%', rbf.walls === 'bright' && rbf.bodies.length >= 54 && rbf.bodies.length <= 66 && near(rbMean / raftBright.meanW, 1, 0.1) && rdf.walls === 'dark' && rdf.bodies.length >= 54 && rdf.bodies.length <= 66 && near(rdMean / raftDark.meanW, 1, 0.1), `bright ${rbf.bodies.length} (${f(100 * rbMean, 2)}% vs ${f(100 * raftBright.meanW, 2)}%), dark ${rdf.bodies.length} (${f(100 * rdMean, 2)}% vs ${f(100 * raftDark.meanW, 2)}%)`);
+    const foamLines = bubblesLines(br);
+    check('(f) a foam says its shared walls were traced; a separate-bubble dish does not', foamLines.some(l => /walls/.test(l)) && !bubblesLines(r).some(l => /walls/.test(l)) && r.walls === null, foamLines[0]);
+    // Negative controls: separate thin rings, tight separate discs, 3 touching discs, checkerboard, stripes.
+    const drawRaw = fn => { const b = Buffer.alloc(3 * FW * FH); for (let y = 0, i = 0; y < FH; y++) for (let x = 0; x < FW; x++, i += 3) { const c = fn(x, y); b[i] = c[0]; b[i + 1] = c[1]; b[i + 2] = c[2]; } return b; };
+    const thinRings = Array.from({ length: 12 }, (_, i) => ({ x: 80 + (i % 4) * 160, y: 75 + Math.floor(i / 4) * 125, r: 22, c: [40, 40, 50], rim: { w: 0.1, c: [240, 240, 240] } }));
+    const tightSep = Array.from({ length: 24 }, (_, i) => ({ x: 70 + (i % 6) * 50, y: 70 + Math.floor(i / 6) * 50, r: 24, c: [200, 200, 200], rim: { w: 0.1, c: [10, 10, 10] } }));
+    const threeTouch = [{ x: 300, y: 200, r: 30, c: [40, 40, 50], rim: { w: 0.1, c: [240, 240, 240] } }, { x: 356, y: 200, r: 30, c: [40, 40, 50], rim: { w: 0.1, c: [240, 240, 240] } }, { x: 328, y: 248, r: 30, c: [40, 40, 50], rim: { w: 0.1, c: [240, 240, 240] } }];
+    const rRings = bubblesFrame(draw(FW, FH, [40, 40, 50], thinRings), FW, FH);
+    const rTight = bubblesFrame(draw(FW, FH, [200, 200, 200], tightSep), FW, FH);
+    const rThree = bubblesFrame(draw(FW, FH, [40, 40, 50], threeTouch), FW, FH);
+    const rCheck = bubblesFrame(drawRaw((x, y) => (((Math.floor(x / 40) + Math.floor(y / 40)) % 2) ? [220, 220, 220] : [40, 40, 40])), FW, FH);
+    const rStripe = bubblesFrame(drawRaw(x => (x % 40 < 3 ? [240, 240, 240] : [40, 40, 40])), FW, FH);
+    check('(f) separate thin rings, tight separate discs 2 px apart, three touching discs, checkerboard and stripes are not traced as a foam', rRings.walls === null && rRings.bodies.length === 12 && rTight.walls === null && rTight.bodies.length === 24 && rThree.walls === null && rCheck.walls === null && rStripe.walls === null && rStripe.bodies.length === 0, `rings ${rRings.bodies.length}/${rRings.walls}, tight ${rTight.bodies.length}/${rTight.walls}, three ${rThree.walls}, check ${rCheck.bodies.length}/${rCheck.walls}, stripe ${rStripe.bodies.length}/${rStripe.walls}`);
+  }
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(`${total - failed} of ${total} passed`);

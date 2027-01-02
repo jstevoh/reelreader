@@ -11,7 +11,11 @@
  * as round as an ellipse is and stands off what lies round it for three quarters of the way or more is a candidate; of
  * those that lie on one another the strongest outline is kept. Colour counts as much as light: the yellow drops on
  * violet of a 1969 film hardly differ in light. A ring, its inside and its glint are one body. What it is not told: air
- * from oil. A drop, a bubble and a round hole between drops are all bodies.
+ * from oil. A drop, a bubble and a round hole between drops are all bodies. When cells are packed until they share thin
+ * bright or dark walls (a foam or a raft), the same colour lies on both sides of the wall, so `outline()` steps across
+ * it and misses the cell. A separate wall pass (`wallCells`) isolates thin ridges and valleys by morphological top-hat
+ * and black-hat, seals tiny breaks, and takes the enclosed regions only when they form a connected web sharing real wall
+ * pixels with neighbours, leaving pictures of separate bubbles untouched.
  *
  * Reading them. The rim is measured on the ring of median light at each share of the radius, so that a neighbour or a
  * glint on one side does not count; its width is taken at half its depth on either side, which a blurred file widens,
@@ -56,6 +60,12 @@ const RHO = 0.05, NR = 33;
 // under-reads radius by 11%.
 const CUT_MIN_ARC = Math.PI / 3, CUT_MAX_REL_RMS = 0.025;
 const FIT_MIN_ARC = (2 * Math.PI) / 3, FIT_MIN_PTS = 20, FIT_MAX_REL_RMS = 0.015;
+// Thin-wall tracing for foams and rafts (PLAN R-411). A cell packed against neighbours has the same colour on both
+// sides of a thin wall, so outline() jumps over it. Morphological white/black top-hat isolates ridges and valleys
+// thinner than twice the box radius; a frame counts as a foam or raft only when enclosed cells share real (un-bridged)
+// wall pixels with neighbours (at least six packed cells, six shared edges, and 30% of their wall perimeter shared).
+// Across 602 random interior Voronoi cells, roundness ranged 0.867–0.99 (median 0.959), so 0.85 keeps irregular cells.
+const WALL_MIN_CELLS = 6, WALL_MIN_ROUND = 0.85, WALL_MIN_SHARED = 0.3, WALL_CELL_SHARED = 0.15, WALL_MIN_EDGE = 6, WALL_TH_PART = 0.35, WALL_MIN_HITS = 40;
 
 export const bubblesWeights = defineWeights('bubbles', {
   moments: 8, levels: 14, levelMost: 0.05, minPx: 5, minShare: 0.006, maxShare: 0.45, round: 0.9, long: 2.2, edge: 0.05, same: 0.55, centred: 0.25, echo: 0.7,
@@ -171,7 +181,159 @@ function scanBodies(img, o, dish, minShare, wantCut) {
     keep.push(b); const c = 2 ** (z + 1), key = `${z} ${Math.floor(b.x / c)} ${Math.floor(b.y / c)}`; if (bins.has(key)) bins.get(key).push(b); else bins.set(key, [b]);
   }
   const bodies = oneEach(img, keep, o);
-  return { bodies, cutBodies: wantCut ? dedupeCut(cutFound, keep, o) : [] };
+  const wc = wallCells(img, o, dish, minShare, S);
+  const cutBodies = wantCut ? dedupeCut(cutFound, keep, o) : [];
+  if (!wc) return { bodies, cutBodies, walls: null };
+  // Drop stray outline detections that overlap the packed cell web, while keeping any separate bubble outside a raft.
+  const traced = wc.cells.map(b => ({ ...b, ...rimOf(img, b, o) }));
+  const keepSep = bodies.filter(b => !traced.some(c => overlap(b, c) > 0.2 || (Math.hypot(c.x - b.x, c.y - b.y) < Math.max(b.a, b.b) && b.area > 0.5 * c.area)));
+  return { bodies: [...keepSep, ...traced].sort((p, r) => r.score - p.score), cutBodies, walls: wc.kind };
+}
+
+// Separable O(n) sliding-window min/max (monotonic deque) for morphological white/black top-hat.
+function minMaxRow(src, tmp, w, h, r, isMax, qi) {
+  for (let y = 0; y < h; y++) {
+    const off = y * w, lim = Math.min(w, r); let head = 0, tail = 0;
+    if (isMax) {
+      for (let i = 0; i < lim; i++) { const v = src[off + i]; while (tail > head && v >= src[off + qi[tail - 1]]) tail--; qi[tail++] = i; }
+      for (let i = 0; i < w; i++) { if (i + r < w) { const v = src[off + i + r]; while (tail > head && v >= src[off + qi[tail - 1]]) tail--; qi[tail++] = i + r; } if (qi[head] < i - r) head++; tmp[off + i] = src[off + qi[head]]; }
+    } else {
+      for (let i = 0; i < lim; i++) { const v = src[off + i]; while (tail > head && v <= src[off + qi[tail - 1]]) tail--; qi[tail++] = i; }
+      for (let i = 0; i < w; i++) { if (i + r < w) { const v = src[off + i + r]; while (tail > head && v <= src[off + qi[tail - 1]]) tail--; qi[tail++] = i + r; } if (qi[head] < i - r) head++; tmp[off + i] = src[off + qi[head]]; }
+    }
+  }
+}
+function minMaxCol(tmp, out, w, h, r, isMax, qi) {
+  for (let x = 0; x < w; x++) {
+    const lim = Math.min(h, r); let head = 0, tail = 0;
+    if (isMax) {
+      for (let i = 0; i < lim; i++) { const v = tmp[i * w + x]; while (tail > head && v >= tmp[qi[tail - 1] * w + x]) tail--; qi[tail++] = i; }
+      for (let i = 0; i < h; i++) { if (i + r < h) { const v = tmp[(i + r) * w + x]; while (tail > head && v >= tmp[qi[tail - 1] * w + x]) tail--; qi[tail++] = i + r; } if (qi[head] < i - r) head++; out[i * w + x] = tmp[qi[head] * w + x]; }
+    } else {
+      for (let i = 0; i < lim; i++) { const v = tmp[i * w + x]; while (tail > head && v <= tmp[qi[tail - 1] * w + x]) tail--; qi[tail++] = i; }
+      for (let i = 0; i < h; i++) { if (i + r < h) { const v = tmp[(i + r) * w + x]; while (tail > head && v <= tmp[qi[tail - 1] * w + x]) tail--; qi[tail++] = i + r; } if (qi[head] < i - r) head++; out[i * w + x] = tmp[qi[head] * w + x]; }
+    }
+  }
+}
+function morphHat(L, w, h, r, bright, ws) {
+  minMaxRow(L, ws.tmp, w, h, r, !bright, ws.qi); minMaxCol(ws.tmp, ws.a, w, h, r, !bright, ws.qi);
+  minMaxRow(ws.a, ws.tmp, w, h, r, bright, ws.qi); minMaxCol(ws.tmp, ws.b, w, h, r, bright, ws.qi);
+  for (let i = 0; i < w * h; i++) ws.a[i] = bright ? L[i] - ws.b[i] : ws.b[i] - L[i];
+  return ws.a;
+}
+// 3x3 binary closing seals 1–2 px breaks in a thin wall without thickening solid wall segments.
+function closeBin(on, w, h, tmp, out) {
+  for (let y = 0; y < h; y++) for (let x = 0, i = y * w; x < w; x++, i++) {
+    tmp[i] = (on[i] || (x && on[i - 1]) || (x < w - 1 && on[i + 1]) || (y && on[i - w]) || (y < h - 1 && on[i + w]) || (x && y && on[i - w - 1]) || (x < w - 1 && y && on[i - w + 1]) || (x && y < h - 1 && on[i + w - 1]) || (x < w - 1 && y < h - 1 && on[i + w + 1])) ? 1 : 0;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0, i = y * w; x < w; x++, i++) {
+    out[i] = (tmp[i] && (!x || tmp[i - 1]) && (x === w - 1 || tmp[i + 1]) && (!y || tmp[i - w]) && (y === h - 1 || tmp[i + w]) && (!x || !y || tmp[i - w - 1]) && (x === w - 1 || !y || tmp[i - w + 1]) && (!x || y === h - 1 || tmp[i + w - 1]) && (x === w - 1 || y === h - 1 || tmp[i + w + 1])) ? 1 : 0;
+  }
+}
+function statsShape(A, sx, sy, xx, yy, xy) {
+  if (!A) return null;
+  const mx = sx / A, my = sy / A, u = xx / A - mx * mx + 1 / 12, v = yy / A - my * my + 1 / 12, c = xy / A - mx * my, det = u * v - c * c;
+  if (!(det > 0)) return null;
+  const m = (u + v) / 2, d = Math.sqrt(((u - v) / 2) ** 2 + c * c), a = 2 * Math.sqrt(m + d), b = 2 * Math.sqrt(Math.max(1e-6, m - d)), f = Math.sqrt(A / (Math.PI * a * b));
+  return { x: mx, y: my, a: a * f, b: b * f, turn: 0.5 * Math.atan2(2 * c, u - v), area: A, round: A / (4 * Math.PI * Math.sqrt(det)) };
+}
+
+/** Cells separated by thin shared walls (bright ridges or dark valleys) when the frame is a foam or raft, else null. */
+function wallCells(img, o, dish, minShare, S) {
+  const { w, h, P } = img, n = w * h, L = P[0];
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) { if (L[i] < lo) lo = L[i]; if (L[i] > hi) hi = L[i]; }
+  if (hi - lo < o.edge) return null;
+  const r = Math.max(3, Math.min(10, Math.round(w / 160)));
+  const ws = wallCells.s?.n === n ? wallCells.s : (wallCells.s = { n, tmp: new Float32Array(n), a: new Float32Array(n), b: new Float32Array(n), qi: new Int32Array(Math.max(w, h) + 32), wall: new Uint8Array(n), closed: new Uint8Array(n), inv: new Uint8Array(n), ctmp: new Uint8Array(n), own: new Int32Array(n), dist: new Uint8Array(n), q: new Int32Array(n), bins: new Int32Array(100) });
+  const { wall, closed, inv, ctmp, own, dist, q: queue, bins } = ws, { lab, par, x0, x1, y0, y1, c: cnts } = S;
+  const least = Math.PI * (Math.max(o.minPx, minShare * (dish ? 2 * dish.r : w)) / 2) ** 2, most = o.maxShare * Math.max(w, h);
+  let best = null;
+  for (const bright of [true, false]) {
+    const hat = morphHat(L, w, h, r, bright, ws);
+    bins.fill(0); let cnt = 0;
+    for (let i = 0; i < n; i++) if (hat[i] > o.edge) { bins[Math.min(99, (hat[i] * 100) | 0)]++; cnt++; }
+    if (cnt < WALL_MIN_HITS) continue;
+    let acc = 0, p75 = o.edge;
+    for (let k = 0; k < 100; k++) { acc += bins[k]; if (acc >= 0.75 * cnt) { p75 = (k + 0.5) / 100; break; } }
+    const th = Math.max(o.edge, WALL_TH_PART * p75);
+    for (let i = 0; i < n; i++) wall[i] = hat[i] >= th ? 1 : 0;
+    closeBin(wall, w, h, ctmp, closed);
+    for (let i = 0; i < n; i++) inv[i] = closed[i] ? 0 : 1;
+    const m = regions(inv, w, h, S);
+    for (let k = 0; k < m; k++) { x0[k] = w; x1[k] = -1; y0[k] = h; y1[k] = -1; cnts[k] = 0; }
+    const sx = new Float64Array(m), sy = new Float64Array(m), xx = new Float64Array(m), yy = new Float64Array(m), xy = new Float64Array(m);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      if (!inv[i]) continue;
+      const k = lab[i] = par[lab[i]];
+      if (x < x0[k]) x0[k] = x; if (x > x1[k]) x1[k] = x; if (y < y0[k]) y0[k] = y; y1[k] = y;
+      cnts[k]++; sx[k] += x; sy[k] += y; xx[k] += x * x; yy[k] += y * y; xy[k] += x * y;
+    }
+    const cand = [], remap = new Int32Array(m).fill(-1);
+    for (let k = 0; k < m; k++) {
+      if (par[k] !== k || cnts[k] < least) continue;
+      if (x0[k] === 0 || y0[k] === 0 || x1[k] === w - 1 || y1[k] === h - 1) continue;
+      const bw = x1[k] - x0[k] + 1, bh = y1[k] - y0[k] + 1;
+      if (bw < o.minPx - 1 || bh < o.minPx - 1 || bw > most || bh > most) continue;
+      const b = statsShape(cnts[k], sx[k], sy[k], xx[k], yy[k], xy[k]);
+      if (!b || b.round < WALL_MIN_ROUND || b.a > o.long * b.b) continue;
+      if (dish && Math.hypot(b.x - dish.cx, b.y - dish.cy) + b.b > dish.r * 0.985) continue;
+      remap[k] = cand.length; cand.push(b);
+    }
+    if (cand.length < WALL_MIN_CELLS) continue;
+    // Propagate each cell across the wall pixels up to r+1 so opposite sides meet at the wall midline (and never leak outside a raft).
+    own.fill(-1); dist.fill(0); let qh = 0, qt = 0;
+    for (let i = 0; i < n; i++) if (inv[i] && remap[lab[i]] >= 0) own[i] = remap[lab[i]];
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      if (!closed[i]) continue;
+      let c = -1;
+      if (x && inv[i - 1] && own[i - 1] >= 0) c = own[i - 1];
+      else if (x < w - 1 && inv[i + 1] && own[i + 1] >= 0) c = own[i + 1];
+      else if (y && inv[i - w] && own[i - w] >= 0) c = own[i - w];
+      else if (y < h - 1 && inv[i + w] && own[i + w] >= 0) c = own[i + w];
+      if (c >= 0) { own[i] = c; dist[i] = 1; queue[qt++] = i; }
+    }
+    while (qh < qt) {
+      const i = queue[qh++], d = dist[i]; if (d >= r + 1) continue;
+      const x = i % w, y = (i / w) | 0, c = own[i];
+      if (x && closed[i - 1] && own[i - 1] < 0) { own[i - 1] = c; dist[i - 1] = d + 1; queue[qt++] = i - 1; }
+      if (x < w - 1 && closed[i + 1] && own[i + 1] < 0) { own[i + 1] = c; dist[i + 1] = d + 1; queue[qt++] = i + 1; }
+      if (y && closed[i - w] && own[i - w] < 0) { own[i - w] = c; dist[i - w] = d + 1; queue[qt++] = i - w; }
+      if (y < h - 1 && closed[i + w] && own[i + w] < 0) { own[i + w] = c; dist[i + w] = d + 1; queue[qt++] = i + w; }
+    }
+    // Count only un-bridged wall pixels meeting another cell so separate rims 1–2 px apart closed by closeBin do not pass.
+    const nc = cand.length, wallTot = new Int32Array(nc), wallSh = new Int32Array(nc), edges = new Set(), hats = Array.from({ length: nc }, () => []);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      if (!closed[i] || own[i] < 0) continue;
+      const c = own[i]; let hit = 0;
+      if (wall[i]) {
+        const chk = j => { if (own[j] >= 0 && own[j] !== c && (wall[j] || !closed[j])) { hit = 1; const d = own[j]; edges.add(c < d ? c * nc + d : d * nc + c); } };
+        if (x) chk(i - 1); if (x < w - 1) chk(i + 1); if (y) chk(i - w); if (y < h - 1) chk(i + w);
+      }
+      if (hit) { wallSh[c]++; hats[c].push(hat[i]); }
+      if (dist[i] === 1) wallTot[c]++;
+    }
+    let shSum = 0, totSum = 0, packed = 0;
+    for (let c = 0; c < nc; c++) { shSum += wallSh[c]; totSum += wallTot[c]; if (wallTot[c] && wallSh[c] >= WALL_CELL_SHARED * wallTot[c]) packed++; }
+    const shFrac = totSum ? shSum / totSum : 0;
+    if (packed < WALL_MIN_CELLS || edges.size < WALL_MIN_EDGE || shFrac < WALL_MIN_SHARED) continue;
+    if (best && (packed < best.packed || (packed === best.packed && edges.size <= best.edges))) continue;
+    // Re-measure each cell including its owned half of the shared wall so cell widths stay unbiased by wall thickness.
+    const fA = new Int32Array(nc), fsx = new Float64Array(nc), fsy = new Float64Array(nc), fxx = new Float64Array(nc), fyy = new Float64Array(nc), fxy = new Float64Array(nc);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const c = own[i]; if (c < 0) continue;
+      fA[c]++; fsx[c] += x; fsy[c] += y; fxx[c] += x * x; fyy[c] += y * y; fxy[c] += x * y;
+    }
+    const cells = [];
+    for (let c = 0; c < nc; c++) {
+      if (!wallSh[c]) continue;
+      const b = statsShape(fA[c], fsx[c], fsy[c], fxx[c], fyy[c], fxy[c]) ?? cand[c];
+      const e = hats[c].length ? q(hats[c], 0.25) : th;
+      cells.push({ ...b, edge: e, dir: [bright ? e : -e, 0, 0], score: e * (b.round - 0.6) });
+    }
+    best = { kind: bright ? 'bright' : 'dark', packed, edges: edges.size, cells };
+  }
+  return best;
 }
 
 function solve3(A, b) {
@@ -501,7 +663,7 @@ function paintCut(M, cut, w, h) {
 
 /** One moment at full size: every body measured, the share of the dish they cover (including bodies cut by the frame), and what they hold of the eye. */
 export function bubblesFrame(px, w, h, o = bubblesWeights(), dish = null) {
-  const img = planes(px, w, h), W = dish ? 2 * dish.r : w, { bodies: B, cutBodies: C } = scanBodies(img, o, dish, o.minShare, true), M = maskOf(B, w, h);
+  const img = planes(px, w, h), W = dish ? 2 * dish.r : w, { bodies: B, cutBodies: C, walls } = scanBodies(img, o, dish, o.minShare, true), M = maskOf(B, w, h);
   let blown = 0, theirs = 0;
   for (let i = 0; i < M.length; i++) if (img.white[i] && !(dish && Math.hypot((i % w) - dish.cx, Math.floor(i / w) - dish.cy) > dish.r)) { blown++; theirs += M[i]; }
   // Cut bodies count toward cover (without double-counting overlap with whole bodies), and stay out of rim, whiteDiscs, pull and width percentiles.
@@ -510,7 +672,7 @@ export function bubblesFrame(px, w, h, o = bubblesWeights(), dish = null) {
   const all = dish ? Math.PI * dish.r ** 2 : w * h;
   const bodies = B.map(b => { const i = insideOf(img, b); return { x: b.x, y: b.y, a: b.a, b: b.b, turn: b.turn, width: (2 * Math.sqrt(b.a * b.b)) / W, edge: b.edge, rim: b.rim, measured: Math.sqrt(b.a * b.b) >= o.rimPx, centre: b.centreRatio, white: i.white, whiteOff: i.whiteOff }; });
   const cutBodies = C.map(b => ({ x: b.x, y: b.y, r: b.r, width: b.fit ? (2 * b.r) / W : null, arc: b.arc, err: b.err, fit: b.fit, ring: b.ring, area: b.area }));
-  return { bodies, cutBodies, cover: c / all, blown: blown / all, blownIn: blown > 0.0005 * all ? theirs / blown : null, ...pullOf(img, B, dish) };
+  return { bodies, cutBodies, walls, cover: c / all, blown: blown / all, blownIn: blown > 0.0005 * all ? theirs / blown : null, ...pullOf(img, B, dish) };
 }
 
 // ── over time ──
@@ -695,10 +857,11 @@ const decode = ({ ff, input, at, vf, more = [], N, threads }, each) => new Promi
 
 /** Moments and followed stretches put together: what the clip's bubbles are like, in one flat set of numbers. */
 export function bubblesOf(moments, runs, o = bubblesWeights()) {
-  const all = moments.flatMap(m => m.bodies), big = all.filter(b => b.measured), rims = big.filter(b => b.rim?.kind === 'dark'), glow = big.filter(b => b.rim?.kind === 'bright'), W = all.map(b => b.width);
+  const all = moments.flatMap(m => m.bodies), big = all.filter(b => b.measured), rims = big.filter(b => b.rim?.kind === 'dark'), glow = big.filter(b => b.rim?.kind === 'bright'), W = all.map(b => b.width), wallM = moments.filter(m => m.walls);
+  const walls = wallM.length * 2 > moments.length ? (wallM.filter(m => m.walls === 'bright').length >= wallM.filter(m => m.walls === 'dark').length ? 'bright' : 'dark') : null;
   const T = runs.flatMap(r => r.tracks), E = runs.flatMap(r => r.events), sec = runs.reduce((s, r) => s + r.seconds, 0), of = k => E.filter(e => e.kind === k), K = runs.map(r => r.kicks).filter(Boolean), n = K.reduce((s, x) => s + x.count, 0), mid = (list, f) => med(list.map(f).filter(v => v != null));
   return {
-    moments: moments.length, count: mid(moments, m => m.bodies.length), cut: mid(moments, m => m.cutBodies?.length ?? 0),
+    moments: moments.length, count: mid(moments, m => m.bodies.length), cut: mid(moments, m => m.cutBodies?.length ?? 0), walls,
     small: q(W, 0.1), middle: med(W), large: q(W, 0.9), largest: moments.length ? med(moments.map(m => Math.max(0, ...m.bodies.map(b => b.width), ...(m.cutBodies ?? []).filter(b => b.width != null).map(b => b.width)))) : null, cover: mid(moments, m => m.cover),
     measured: big.length, rimmed: big.length ? rims.length / big.length : null, rimWidth: mid(rims, b => b.rim.width), rimLight: mid(rims, b => b.rim.light), glowing: big.length ? glow.length / big.length : null,
     centre: mid(big, b => b.centre), rimmedCentre: mid(rims, b => b.centre), whiteDiscs: big.length ? big.filter(b => b.white >= o.disc && b.whiteOff < 0.25).length / big.length : null, blown: mid(moments, m => m.blown), blownIn: mid(moments, m => m.blownIn),
@@ -758,6 +921,7 @@ export function bubblesLines(r) {
   }
   const out = [
     `- bodies: ${Math.round(r.count)} at a moment${r.cut ? ` (${Math.round(r.cut)} more cut by the frame)` : ''}, covering ${pc(r.cover)} of the ${r.across}`,
+    ...(r.walls ? [`- walls: traced ${r.walls} shared walls (packed foam or raft)`] : []),
     `- widths, as shares of the ${r.across}'s: a small one ${pc(r.small, 1)}, the middle one ${pc(r.middle, 1)}, a big one ${pc(r.large, 1)}, the largest ${pc(r.largest, 1)} (under ${pc(r.least, 1)} is not seen)`,
   ];
   if (r.measured) out.push(`- rims, on the ${r.measured} seen at ${pc(r.rimLeast, 1)} of the width or more: ${pc(r.rimmed)} have a dark one${r.rimmed ? `, ${pc(r.rimWidth)} of the radius wide at ${pc(r.rimLight)} of the light around it` : ''}${r.glowing >= 0.01 ? `; ${pc(r.glowing)} have a bright one` : ''}`,
