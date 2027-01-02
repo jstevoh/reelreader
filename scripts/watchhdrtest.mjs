@@ -163,7 +163,7 @@ else {
     const calls = async k => {
     const log = path.join(dir, `calls-${k}.txt`), wrap = path.join(dir, `ff-${k}.sh`);
     fs.writeFileSync(wrap, `#!/bin/sh\n(IFS=$(printf '\\037'); printf '%s\\n' "$*" >> "${log}")\nexec "${ff}" "$@"\n`, { mode: 0o755 });
-    const r = await new Promise(done => { let stderr = ''; const p = spawn(process.execPath, [path.join(HERE, 'watch.mjs'), film[k], '--out', path.join(dir, `calls-${k}`), '--waves', '--probe-arc', '--at', '1', '--structure', '--expressions'], { env: { ...process.env, FFMPEG: wrap }, stdio: ['ignore', 'ignore', 'pipe'] });
+    const r = await new Promise(done => { let stderr = ''; const p = spawn(process.execPath, [path.join(HERE, 'watch.mjs'), film[k], '--out', path.join(dir, `calls-${k}`), '--waves', '--probe-arc', '--at', '1', '--structure', '--expressions', '--cuts', 'transnet'], { env: { ...process.env, FFMPEG: wrap }, stdio: ['ignore', 'ignore', 'pipe'] });
       p.stderr.on('data', d => { stderr += d; }); p.on('close', status => done({ status, stderr })); });
     const all = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => l.split('\x1f'));
     // The film's picture decoded to something: not a look at the header (-i and nothing after), nor sound alone, nor showinfo's look at the clock.
@@ -173,6 +173,8 @@ else {
   const bare = h.all.filter(c => !toned(c) && !stored(c)), first = h.all.filter(c => { const f = c.find(x => x.includes('lut3d=')) ?? '', at = f.indexOf('lut3d='), sc = f.search(/(^|,)scale=(?!out_color)/); return sc > at; });
   check('(f) every decode of an HDR film converts it', h.status === 0 && h.all.length >= 12 && bare.length === 0, `${h.all.length} decodes; ${bare.map(c => c.slice(c.indexOf('-i') + 2).join(' ').slice(0, 120)).join(' | ') || h.err.slice(-200)}`);
   check('(f) and after its scale, where there is one', first.length === 0, first.map(c => c.join(' ').slice(-160)).join(' | '));
+  // The model is fetched once; without it there is no such decode, and this says so.
+  check('(f) TransNet\'s frames among them, when it reads the cuts', h.all.some(c => c.includes('48x27') && toned(c)), h.err.slice(-200));
   check('(f) the range read takes it as stored', h.all.filter(stored).length > 0 && !h.all.filter(stored).some(toned));
   check('(f) no decode of a standard film does', s.status === 0 && s.all.length === h.all.length && !s.all.some(toned), `${s.all.length} decodes`);
 }

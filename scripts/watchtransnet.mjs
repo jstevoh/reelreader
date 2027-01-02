@@ -581,7 +581,7 @@ export function stretchLevels(frames) {
  * with times in the clip's seconds. Throws when the weights cannot be had;
  * watch.mjs turns that into a line and keeps its own cuts.
  */
-export async function transnetRead({ file, ff = 'ffmpeg', from = 0, to = 0, env = process.env, fetcher, threads, ffThreads = 0, chip = [] } = {}) {
+export async function transnetRead({ file, ff = 'ffmpeg', from = 0, to = 0, env = process.env, fetcher, threads, ffThreads = 0, chip = [], hdr = null } = {}) {
   const pth = await modelBytes({ env, fetcher });
   const t0 = Date.now();
   const { frames, n, fps } = await decodeSmall({ ff, file, from, to, ffThreads, chip, hdr });
