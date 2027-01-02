@@ -130,7 +130,7 @@ import { hdrPlan, tonePre, late, hdrLines } from './watchhdr.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, hwaccel: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, hwaccel: true, toneMap: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */

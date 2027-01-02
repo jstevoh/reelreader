@@ -13,16 +13,28 @@
  * decode passes through one table that turns the picture into BT.709, and
  * from there on it is a standard clip. The steps, all published ones:
  *
- *   1. the signal to light: PQ's own curve (SMPTE ST 2084), or HLG's with the
- *      BT.2100 system gamma of 1.2 for a 1000 nit screen;
- *   2. 203 nits, where BT.2408 puts an HDR picture's white, becomes standard
- *      white;
- *   3. BT.2020 to BT.709 primaries; a colour outside BT.709 is paled just
- *      enough to fit, so its hue and its lightness stay;
- *   4. highlights from 1000 nits down are folded in under white by the BT.2390
- *      curve, worked on the strongest channel with the other two following,
- *      so a bright colour does not change hue. Under about 94 nits it changes nothing;
- *   5. light to signal by BT.1886's 2.4, what a standard screen undoes.
+ *   1. the signal to light. PQ says its light outright (SMPTE ST 2084). HLG
+ *      does not: it is made to be shown at whatever a screen can do, by a
+ *      gamma BT.2100 gives for the screen's peak, so it is shown here on a
+ *      screen whose peak is standard white, where that gamma is 0.91;
+ *   2. 203 nits, where BT.2408 puts an HDR picture's white, is standard white;
+ *   3. BT.2020 to BT.709 primaries, what falls outside BT.709 cut at its edge;
+ *   4. PQ only: highlights from 1000 nits down are folded in under white by
+ *      the BT.2390 curve, each channel by itself, so that a light too bright
+ *      for the screen pales toward white. Under about 94 nits it changes
+ *      nothing. HLG needs none, its top being the screen's;
+ *   5. light to signal by a gamma of 2.3, between a monitor's 2.2 and the 2.4
+ *      of a television in the dark.
+ *
+ * How they were chosen. The first version read HLG as broadcasters set it up,
+ * for a 1000 nit screen with standard white at 75% signal, and folded it as
+ * PQ. Made clips came back right and a real phone film did not: its mean
+ * light read 155 of 255 against 111 in the system's own standard copy, worse
+ * than the 137 of no conversion at all. Phones put far more of a picture over
+ * 75% than broadcasters do. So a chart of greys and colours was put through
+ * macOS's converter, which a phone film's owner sees the result of, and the
+ * steps above are the published ones that come closest to it (docs/hdr.md).
+ * Paling a colour that does not fit BT.709, which is kinder to the eye, was twice as far off.
  *
  * Why a table. ffmpeg can do this with zscale and tonemap, or with libplacebo,
  * and Homebrew's 9.0.2 on one of the owner's Macs has none of the three;
@@ -40,9 +52,8 @@
  * What it does not do. A file with no label, or a wrong one, is taken at its
  * word. Dolby Vision's own per-shot instructions are not read: a phone's
  * (profile 8.4) has a plain HLG picture under them, which is what is
- * converted, but profile 5 has no such picture. And it is a standard
- * conversion, not the phone maker's: a phone's own standard copy is graded by
- * its own recipe.
+ * converted, but profile 5 has no such picture. An HLG programme made to
+ * broadcast levels comes out darker than its makers' own standard version.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -70,20 +81,20 @@ function fold(nits) {
   return fromPq(top * ((2 * t3 - 3 * t2 + 1) * ks + (t3 - 2 * t2 + t) * (1 - ks) + (3 * t2 - 2 * t3) * max));
 }
 
+/** BT.2100's system gamma for HLG on a screen of standard white's brightness. */
+const SYSTEM = 1.2 + 0.42 * Math.log10(WHITE / 1000), GAMMA = 2.3;
+
 /** One HDR signal colour (three 0 to 1) as a BT.709 one. */
 export function toStandard(kind, rgb) {
   let l;
-  if (kind === 'PQ') l = rgb.map(v => fromPq(v));
+  if (kind === 'PQ') l = rgb.map(fromPq);
   else {
-    const s = rgb.map(fromHlg), y = 0.2627 * s[0] + 0.678 * s[1] + 0.0593 * s[2], k = y > 0 ? PEAK * y ** 0.2 : 0;
+    const s = rgb.map(fromHlg), y = 0.2627 * s[0] + 0.678 * s[1] + 0.0593 * s[2], k = y > 0 ? WHITE * y ** (SYSTEM - 1) : 0;
     l = s.map(v => v * k);
   }
   const [r, g, b] = l;
-  let o = [1.660491 * r - 0.587641 * g - 0.07285 * b, -0.12455 * r + 1.1329 * g - 0.008349 * b, -0.018151 * r - 0.100579 * g + 1.11873 * b];
-  const y = 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2], low = Math.min(...o);
-  if (low < 0) { const t = y > 0 ? y / (y - low) : 0; o = o.map(v => Math.max(0, y + (v - y) * t)); }
-  const top = Math.max(...o), f = top > 0 ? fold(top) / top : 0;
-  return o.map(v => Math.min(1, (v * f) / WHITE) ** (1 / 2.4));
+  const o = [1.660491 * r - 0.587641 * g - 0.07285 * b, -0.12455 * r + 1.1329 * g - 0.008349 * b, -0.018151 * r - 0.100579 * g + 1.11873 * b].map(v => Math.max(0, v));
+  return o.map(v => Math.min(1, (kind === 'PQ' ? fold(v) : v) / WHITE) ** (1 / GAMMA));
 }
 
 /**
@@ -130,16 +141,21 @@ export const toneFilter = kind => (kind ? `${HEAD}${kind === 'PQ' ? STRETCH : ''
 /** The same as the front of a chain, as the reads' `pre` is: 'filters,' or ''. */
 export const tonePre = kind => (kind ? `${toneFilter(kind)},` : '');
 
-/** A filter chain with its conversion moved behind the first scale after it. One without a conversion, or without a scale, comes back as it was. */
+/**
+ * A filter chain with its conversion moved behind the first scale after it, or,
+ * with no scale, behind what only chooses frames: the full-size frames the
+ * blockiness check takes came after an fps filter, and with the conversion
+ * before it all 360 frames of six seconds were converted for the six it kept.
+ * A chain without a conversion comes back as it was.
+ */
 export function late(vf) {
   const at = vf.indexOf(HEAD), end = at < 0 ? -1 : vf.indexOf(TAIL, at);
   if (end < 0) return vf;
   const tone = vf.slice(at, end + TAIL.length), rest = vf.slice(end + TAIL.length).replace(/^,/, '');
   const m = /(?:^|,)scale=(?:'[^']*'|\\.|[^,'\\;[])*/.exec(rest);
   // Past a split or a second input the first scale is one branch's only.
-  if (!m || /[;[]/.test(rest.slice(0, m.index))) return vf;
-  const cut = m.index + m[0].length;
-  return `${vf.slice(0, at)}${rest.slice(0, cut)},${tone}${rest.slice(cut)}`;
+  const behind = m && !/[;[]/.test(rest.slice(0, m.index)) ? m.index + m[0].length : /^(?:(?:fps|select|setpts|trim|showinfo)(?:=(?:'[^']*'|\\.|[^,'\\;[])*)?(?:,|$))*/.exec(rest)[0].replace(/,$/, '').length;
+  return vf.slice(0, at) + [rest.slice(0, behind), tone, rest.slice(behind).replace(/^,/, '')].filter(Boolean).join(',');
 }
 
 /**
@@ -160,5 +176,5 @@ export const toneKind = (ff, file) => hdrPlan(ff, spawnSync(ff, ['-hide_banner',
 
 /** The summary's line, only for an HDR file. */
 export const hdrLines = h => (!h ? [] : [h.converted
-  ? `- HDR: the file is ${h.transfer}, converted to standard colour (BT.709) before every read and picture here, with the brightest parts folded in under white. A phone's or a site's own standard copy may be graded a little differently`
+  ? `- HDR: the file is ${h.transfer}, converted to standard colour (BT.709) before every read and picture here. A phone's or a site's own standard copy may be graded a little differently`
   : `- HDR: the file is ${h.transfer} and was NOT converted, ${h.why}: it looks pale here, and every colour, light and contrast figure is wrong for what a viewer sees`]);
