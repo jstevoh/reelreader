@@ -98,7 +98,7 @@ import { textureRead, textureLines } from './watchtexture.mjs';
 import { rangeRead, rangeLines } from './watchrange.mjs';
 import { wavesFile, wavesLines } from './watchwaves.mjs';
 import { blinkRead, blinkLines, blinkSection } from './watchblink.mjs';
-import { hitsFile, hitsLines, hitsSection, hitsOut } from './watchhits.mjs';
+import { hitsFile, hitsLines, hitsSection, hitsOut, hitsAcc, hitsFrame, hitsDecodeAudio, hitsNeedsDecode, hitsWeights, HITS_W } from './watchhits.mjs';
 import { arcProbe, arcLines, shouldProbe } from './watcharc.mjs';
 import { subtitlesRead, scriptLines } from './watchscript.mjs';
 import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
@@ -1256,12 +1256,34 @@ async function watch() {
     return platformRead({ w: shown * 1000, h: 1000, stored: `${sw}x${sh}`, duration: span, hasAudio: pr.audio, loudness: ln, detail: placeDetail, overlays: footage.overlays ?? [],
       textBoxes: text && !text.error ? text.pieces.map(p => ({ ...p.box, kind: p.kind, words: p.words, from: p.from, seconds: p.seconds })) : [], faceBoxes: shotScale?.boxes ?? [], crop: c });
   })();
-  // Frame cadence: repeated, skipped and missing frames at the file's own
-  // frame rate, which the samples above are too far apart to see (R-166,
-  // scripts/watchcadence.mjs). Its own decode of every frame, small; like the
-  // text read, a failure costs this line and never the watch.
-  let cadence = null;
-  if (opt.cadence) {
+  // Frame cadence (R-166) and the sound's hits (R-400) both decode every
+  // frame; when both run and the sound has hits, one ffmpeg decode feeds both
+  // sizes through a split filter (R-405) while hits' 22 kHz audio decodes
+  // alongside it. A failure costs only the affected line, never the watch.
+  let cadence = null, hits = null, sharedHits = false;
+  if (opt.cadence && opt.hits && pcm) {
+    let needHits = false, hitsO = null;
+    try { hitsO = hitsWeights(); needHits = hitsNeedsDecode(pcm, opt.from, hitsO); }
+    catch (e) { hits = { error: String(e.message ?? e).split('\n')[0] }; }
+    if (needHits) {
+      sharedHits = true;
+      const acc = hitsAcc(), hitsH = Math.max(16, 2 * Math.round((HITS_W * (h / w)) / 2));
+      const [cadRes, audRes] = await Promise.allSettled([
+        cadenceRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from, maxSec: opt.cadenceMaxSec, span,
+          hits: { width: HITS_W, height: hitsH, maxSec: hitsO.maxSec, onFrame: (px, t) => hitsFrame(acc, px, t) } }),
+        hitsDecodeAudio({ ff: ff(), seek: seekArgs(), maxSec: hitsO.maxSec }),
+      ]);
+      const firstLine = e => String(e?.message ?? e).split('\n')[0];
+      cadence = cadRes.status === 'fulfilled' ? cadRes.value : { error: firstLine(cadRes.reason) };
+      if (cadRes.status === 'rejected') hits = { error: firstLine(cadRes.reason) };
+      else if (audRes.status === 'rejected') hits = { error: firstLine(audRes.reason) };
+      else {
+        try { hits = await hitsFile({ ff: ff(), seek: seekArgs(), pre, aspect: h / w, from: opt.from, pcm, cuts: cuts.map(k => rows[k].t), span, acc, kindPcm: audRes.value }, hitsO); }
+        catch (e) { hits = { error: firstLine(e) }; }
+      }
+    }
+  }
+  if (opt.cadence && !sharedHits) {
     try { cadence = await cadenceRead({ ff: ff(), seek: seekArgs(), pre, from: opt.from, maxSec: opt.cadenceMaxSec, span }); }
     catch (e) { cadence = { error: String(e.message ?? e).split('\n')[0] }; }
   }
@@ -1274,11 +1296,11 @@ async function watch() {
     catch (e) { blink = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The sound's hits, and whether the picture answers them (R-400,
-  // scripts/watchhits.mjs): one more decode of every frame of the span's first
-  // minute, small and grey, and only when the sound has hits to count. The
-  // sound a silent track gave up is not read. A failure costs its line.
-  let hits = null;
-  if (opt.hits && pcm) {
+  // scripts/watchhits.mjs): when cadence did not already share its decode,
+  // one more decode of every frame of the span's first minute, small and grey,
+  // and only when the sound has hits to count. The sound a silent track gave
+  // up is not read. A failure costs its line.
+  if (opt.hits && pcm && !sharedHits && !hits) {
     try { hits = await hitsFile({ ff: ff(), seek: seekArgs(), pre, aspect: h / w, from: opt.from, pcm, cuts: cuts.map(k => rows[k].t), span }); }
     catch (e) { hits = { error: String(e.message ?? e).split('\n')[0] }; }
   }

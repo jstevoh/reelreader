@@ -448,12 +448,28 @@ misreads on liquid footage. In order within each group, groups in order.
   looks the owner asked to move more on the beat answered nearly every hit with 0.3% and 1.2%.
   Wants a size in what the eye sees (how much of the frame moved, and how far), and a bar from
   judged takes of one look at several strengths.
-- **R-405** open, from R-400: the hits read and the cadence read each decode every frame; one
-  decode at the larger of the two sizes could feed both. Measured 2026-12-27 on two Macs, first
-  20 s (HD) or 10 s (4K): two decodes against one, 3.6 s and 3.0 s at 1080p60 in a run of about
-  50 s, 8.3 and 7.6 at 3024 wide VP9 in a run of about 100. At 4K60 it read 21.4 and 9.0 (HEVC)
-  and 15.7 and 6.9 (H.264) in runs of 100 to 170 s, but part of that was the sums R-422 has since
-  taken out. Worth it for 4K at most; measure again first.
+- ~~**R-405**~~ shipped (this PR): when both the cadence read and the hits read run (and the sound
+  has enough hits to decode), one ffmpeg decode feeds both sizes via `split=2` and `vstack` in a
+  single `gray16le` rawvideo pipe (`cadenceRead` takes an optional `hits` option; `watchhits.mjs`
+  exports `hitsDecodeAudio` and `hitsNeedsDecode`, and `hitsFile` accepts optional `acc` and
+  `kindPcm`). Scaling once to `160x90` and down to `64x36` changed cadence's bytes (33,244 diffs,
+  max 10 levels on 2 s of 1080p60), so both branches scale straight from the decoded frame; widening
+  8-bit `gray` to `gray16le` keeps the exact 8-bit byte in each high byte for both TV and PC
+  ranges (0 diffs across 0..255). Each read enforces its own `maxSec` and `maxFrames` caps, and
+  `watch.mjs` keeps separate error reporting if only the 22 kHz audio decode fails. Measured on a
+  made 20 s 1080p60 H.264 clip with AAC thumps (three interleaved rounds, both reads together
+  including the 22 kHz audio decode): `3.05s`/`1.81s` (`40.8%`), `3.03s`/`1.79s` (`40.9%`),
+  `2.68s`/`1.62s` (`39.6%`); median `3.03s` to `1.79s` (`40.9%` less). `design.json` is byte for
+  byte identical on all four testset clips (`34125`, `39727`, `34507`, `35346` bytes) and on the
+  20 s 1080p60 clip with audio (separate cadence + hits merged vs shared). Tests:
+  `node scripts/watchcadencetest.mjs` `55/55 passed` baseline, `55/57 passed` with new checks on
+  old code, `57/57 passed` after; `node scripts/watchhitstest.mjs` `all 44 ok` baseline,
+  `2 of 46 FAILED` with new checks on old code, `all 46 ok` after.
+  - **R-405a** open, from R-405: on clips much longer than `hits.maxSec` (60 s) with no
+    `--cadence-max-sec`, the combined filter still scales the hits branch past 60 s even though
+    the JS side stops feeding `hits` there; also 4K and VP9 whole-run timings were not re-measured
+    here (and the four testset clips have no audio track, so audio-bearing parity was checked on
+    the made 20 s 1080p60 clip and `watchhitstest.mjs`).
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28

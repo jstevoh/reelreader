@@ -64,6 +64,7 @@ import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } 
 import { useWeights } from './watchweights.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { threadArgs, chipArgs, TIMES } from './watchffmpeg.mjs';
+import { hitsDecode, hitsAcc, hitsFrame, HITS_W } from './watchhits.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -343,6 +344,25 @@ check('(f) x264 60->24 with one real extra skip: conversion still named and the 
     const a = sums([]), b = sums(chip);
     check('(h) a made 4K 10-bit HEVC decodes to the same pictures and times on the chip', a.length === 15 && a.join() === b.join(), `${b.length} frames, asked for: ${chip.join(' ') || 'nothing'}`);
   } else console.log('     (h) not a Mac, or no libx265 here: the decode on the chip is not compared');
+}
+
+// (i) shared decode for cadence and hits (R-405): exact parity and independent caps.
+{
+  const hitsH = Math.max(16, 2 * Math.round((HITS_W * (H / W)) / 2));
+  const sepC = await cadenceRead({ ff, seek: ['-i', dupFile] });
+  const sepH = await hitsDecode({ ff, seek: ['-i', dupFile], aspect: H / W });
+  const combAcc = hitsAcc();
+  const combC = await cadenceRead({ ff, seek: ['-i', dupFile], hits: { width: HITS_W, height: hitsH, maxSec: 60, onFrame: (px, t) => hitsFrame(combAcc, px, t) } });
+  const sameH = combAcc.t.length === sepH.t.length
+    && combAcc.t.every((v, i) => v === sepH.t[i])
+    && combAcc.form.every((v, i) => v === sepH.form[i])
+    && combAcc.light.every((v, i) => v === sepH.light[i])
+    && combAcc.lum.every((v, i) => v === sepH.lum[i]);
+  check('(i) shared decode gives the same cadence and hits frames and times', JSON.stringify(combC) === JSON.stringify(sepC) && sameH && combAcc.t.length === 360, `cadence same ${JSON.stringify(combC) === JSON.stringify(sepC)}, hits frames ${combAcc.t.length}/${sepH.t.length}, hits same ${sameH}`);
+  let h3 = 0, h60 = 0;
+  const c3 = await cadenceRead({ ff, seek: ['-i', dropFile], maxSec: 3, span: 6, hits: { width: HITS_W, height: hitsH, maxSec: 60, onFrame: () => { h60++; } } });
+  const cAll = await cadenceRead({ ff, seek: ['-i', dropFile], maxSec: 0, span: 6, hits: { width: HITS_W, height: hitsH, maxSec: 3, onFrame: () => { h3++; } } });
+  check('(i) shared decode respects separate caps: cadence 3 s / hits 60 s and cadence all / hits 3 s', c3.frames >= 175 && c3.frames <= 182 && c3.truncated === true && c3.maxSec === 3 && h60 === 360 && one(cAll, 'skip', 3.333) && cAll.frames === 360 && h3 >= 175 && h3 <= 182, `c3=${c3.frames}/h60=${h60}, cAll=${cAll.frames}/h3=${h3}`);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

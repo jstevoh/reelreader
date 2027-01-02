@@ -27,6 +27,8 @@ import path from 'node:path';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { clipReads } from './watchbatch.mjs';
 import { hitsAcc, hitsFrame, hitsLines, hitsOut, hitsRead, hitsSection, hitsWeights, soundHits } from './watchhits.mjs';
+import * as hitsMod from './watchhits.mjs';
+import { cadenceRead } from './watchcadence.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -336,6 +338,21 @@ try {
   check('(d) a lamp flashing every half second reports its first peak, not the next beat\'s echo',
     l.swell && near(l.swell.delayMs, 33, 50) && l.swell.near >= l.swell.of - 2,
     l.swell ? `${l.swell.delayMs} ms (${l.swell.near} of ${l.swell.of})` : 'none');
+  // R-405: shared decode helpers and watchVideo parity with cadence enabled.
+  const hitPcm = int16(sound(SEC, { thumps: beats })), tonePcm = int16(sound(SEC, { pad: 0.3 }));
+  check('(d) hitsNeedsDecode distinguishes hits from tone, silence and missing audio',
+    typeof hitsMod.hitsNeedsDecode === 'function' && hitsMod.hitsNeedsDecode(hitPcm, 0) === true && hitsMod.hitsNeedsDecode(tonePcm, 0) === false && hitsMod.hitsNeedsDecode(null, 0) === false && hitsMod.hitsNeedsDecode(hitPcm.subarray(0, 4000), 0) === false,
+    `fn=${typeof hitsMod.hitsNeedsDecode}`);
+  const sharedAcc = hitsAcc(), hitsH = Math.max(16, 2 * Math.round((hitsMod.HITS_W * (H / W)) / 2));
+  const sharedC = await cadenceRead({ ff, seek: ['-i', on], span: SEC, hits: { width: hitsMod.HITS_W, height: hitsH, maxSec: o.maxSec, onFrame: (px, t) => hitsFrame(sharedAcc, px, t) } });
+  const sharedKind = typeof hitsMod.hitsDecodeAudio === 'function' ? await hitsMod.hitsDecodeAudio({ ff, seek: ['-i', on], maxSec: o.maxSec }) : null;
+  const sepHDirect = await hitsMod.hitsFile({ ff, seek: ['-i', on], aspect: H / W, pcm: hitPcm, span: SEC }, o);
+  const sharedH = sharedAcc.t.length && sharedKind ? await hitsMod.hitsFile({ ff, seek: ['-i', on], aspect: H / W, pcm: hitPcm, span: SEC, acc: sharedAcc, kindPcm: sharedKind }, o) : null;
+  const sepCOnly = await read(on, { ...quick, cadence: true, hits: false });
+  const bothOn = await read(on, { ...quick, cadence: true, hits: true });
+  check('(d) shared decode gives the same hits and cadence as running them separately',
+    sharedAcc.t.length === SEC * FPS && JSON.stringify(sharedC) === JSON.stringify(sepCOnly.design.cadence) && JSON.stringify(hitsOut(sharedH)) === JSON.stringify(hitsOut(sepHDirect)) && JSON.stringify(bothOn.design.hits) === JSON.stringify(a) && JSON.stringify(bothOn.design.cadence) === JSON.stringify(sepCOnly.design.cadence),
+    `sharedFrames=${sharedAcc.t.length}, directSame=${JSON.stringify(hitsOut(sharedH)) === JSON.stringify(hitsOut(sepHDirect))}, hitsSame=${JSON.stringify(bothOn.design.hits) === JSON.stringify(a)}, cadSame=${JSON.stringify(bothOn.design.cadence) === JSON.stringify(sepCOnly.design.cadence)}`);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(failed ? `\n${failed} of ${total} FAILED` : `\nall ${total} ok`);
