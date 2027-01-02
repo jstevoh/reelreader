@@ -24,7 +24,7 @@ colour: a bubble, a drop of oil or dye, a round hole between drops.
 
 | In `bubbles.json` | |
 |---|---|
-| `count`, `cut`, `cover` | whole bodies at a moment, bodies cut by the frame, and the share of the dish both cover |
+| `count`, `cut`, `cover`, `walls` | whole bodies at a moment, bodies cut by the frame, the share of the dish both cover, and `'bright'` or `'dark'` when cells were traced between thin shared walls (else `null`) |
 | `small`, `middle`, `large`, `largest` | widths as shares of the dish's width (a tenth are smaller, half are, nine tenths are, the largest of a moment including cut bodies whose visible arc spans 120° or more with a tight circle fit) |
 | `rimmed`, `rimWidth`, `rimLight` | the share with a dark rim, its width in shares of the radius, its light over the light round the body |
 | `centre`, `rimmedCentre` | the light of the middle over the light round the body, for all and for those with a dark rim |
@@ -101,7 +101,17 @@ was sure.** Look at a pop's time and place in `bubbles.json` before quoting it.
   like, not that an air bubble has no dark rim.
 - **How often bubbles pop.** See above: a count to go and look at. Seconds of film give no rate either. While a plate is being thrown
   nothing is counted, and a froth that turns over within half a second is undercounted.
-- **Foam.** Cells that share walls are found in part (R-411).
+- **Foam.** Packed cells sharing thin bright or dark walls (a foam or a raft) are now found as the
+  regions between walls (`wallCells`, PLAN R-411). A wall map is built by morphological white and
+  black top-hat (radius 3 to 10 px scaled with width) followed by a 3×3 closing to seal 1–2 px
+  breaks, and a frame is treated as a foam or raft only when at least six interior cells (roundness
+  0.85 or more) share at least six edges and 30% of their wall perimeter across un-bridged wall
+  pixels (so separate thin rings, separate discs 2 px apart, and three touching discs stay untouched,
+  and a made dish of separate bubbles reads as before). Each cell claims its nearest half of the wall
+  for width measurement. What is still missed: thin walls that differ only in colour and not in
+  lightness, the outer ring of cells of a bright-walled raft on bright liquid (or dark-walled on
+  dark liquid) where the outer wall merges into the ground, and partial foam cells cut by the frame
+  border (not counted in `cut`). A regular grid of thin lines also reads as packed cells.
 - **Bits of texture.** Torn or speckled liquid has round bits and they count as bodies, small ones
   mostly. Read the largest and the big ones first, and open the picture.
 - **Small rims.** Under 16 pixels across a rim is not read, and blur widens and lightens the rest: a

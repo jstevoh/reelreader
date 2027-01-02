@@ -376,8 +376,21 @@ misreads on liquid footage. In order within each group, groups in order.
   1.8 times a second (real: 0 to 0.3 times). Closes R-255 but for its stair-step read, and most of
   what R-319 needs (a bubble followed). Tried and dropped: levels from the middle 98% of the range,
   a lost body's place judged a second late, the nearest body as the same body (264 false pops in 6 s).
-- **R-411** open, from R-410: cells packed until they share walls (a foam, a raft) are missed or
-  found in part: the outline is a wall between two and not closed round one. Needs the walls traced.
+- ~~**R-411**~~ shipped (this PR): trace thin shared walls in `scripts/watchbubbles.mjs`
+  (`wallCells`) using separable O(n) morphological white/black top-hat on Oklab lightness, 3×3
+  binary closing for 1–2 px breaks, and a Voronoi-like BFS across wall pixels so each cell claims
+  its half of the wall for unbiased width. A frame counts as a foam or raft only when at least 6
+  interior cells (roundness >= 0.85) share at least 6 edges and 30% of their wall perimeter across
+  real (un-bridged) wall pixels; separate bubbles read unchanged (`walls: null`). Before and after
+  on `scripts/watchbubblestest.mjs`: 60-cell bright-walled Voronoi foam moving slowly went from 1.5
+  cells (followed 2) to 60 (followed 60, mean 11.04% vs 11.02%); dark-walled went from 0.5 cells
+  (followed 1) to 60 (followed 60, mean 11.05% vs 11.02%); 60-cell raft on open liquid went from 20
+  (mean 5.33% vs 6.75%) to 60 (6.76% vs 6.75%) for bright walls and from 21 (5.32% vs 6.75%) to 60
+  (6.76% vs 6.75%) for dark walls.
+- **R-411a** open, from R-411: isoluminant chromatic thin walls are missed (`null`, 1 of 60 cells);
+  a raft whose wall polarity matches the surrounding liquid drops its outer ring where the rim
+  merges with the ground (45 of 60 on bright-on-bright and dark-on-dark); partial foam cells cut by
+  the frame border are not counted in `cut`; a regular grid of thin lines also reads as packed cells.
 - **R-412** open, from R-410: air or oil. Both are bodies. Air bends light out at its edge (a dark
   rim, a small glint off centre), but seven real clips hold two sure air domes: needs named footage.
 - **R-413** open, from R-410: what moves inside a still outline (swirls turning in a dome). Not read.
