@@ -81,6 +81,18 @@ const thumbStd = a => {
   return Math.sqrt(v / a.length);
 };
 
+// Mean and standard deviation of a thumbnail's brightness (0..1) in one pass,
+// used by findWhiteFades to tell a flat near-white bridge from a bright
+// textured shot or white title card.
+const thumbStats = a => {
+  let m = 0;
+  for (let i = 0; i < a.length; i++) m += a[i];
+  m /= a.length;
+  let v = 0;
+  for (let i = 0; i < a.length; i++) v += (a[i] - m) ** 2;
+  return { mean: m, std: Math.sqrt(v / a.length) };
+};
+
 // Active-picture brightness correlation and spatial gradient correlation
 // between two TW×TH thumbnails. Black letterbox or pillarbox bars (rows or
 // columns whose mean brightness stays at or under 0.02 in both ends) are left
@@ -272,6 +284,127 @@ export const cutWeights = defineWeights('cuts', {
   },
 }, 'hard cuts and dissolves (watchcuts.mjs)');
 
+// Fade-through-white bridge bounds (PLAN R-348): limited-range video white is
+// 235/255 ≈ 0.922 and an off-grid peak at 4/s on textured blobs reads mean
+// 0.932 and std 0.034, whereas even 1% dark text on a white title card lifts
+// std above 0.08. When colour histograms are present, requiring mass in the
+// bright neutral [3, 3, 3] bin keeps saturated pale frames (pure yellow: 0.00)
+// from acting as white bridges. The bridge itself stays short (up to 1.5 s) so
+// a long white shot stays two separate joins; each fade leg walks out up to
+// 2.5 s from the bridge, stopping when brightness turns around or drops under
+// 30% of the leg's own peak step (and never jumping a sudden cut >2.5x peak).
+const WHITE_LUM = 0.9;
+const WHITE_STD = 0.04;
+const WHITE_BIN_MIN = 0.8;
+const WHITE_MAX_SEC = 1.5;
+const WHITE_RAMP_MAX_SEC = 2.5;
+const WHITE_LEG_STEP_MIN = 0.008;
+const WHITE_LEG_STEP_SHARE = 0.3;
+const WHITE_DISTINCT_OVER = 1.5;
+
+// Find fades through white: a short, flat near-white bridge [w0..w1] entered
+// and/or left via a linear brightness ramp from shot A (`from`) and into an
+// unlike shot B (`to`). Both hardCuts and findDissolves share this helper so
+// a fade through white never splits into two hard cuts at the [3, 3, 3] bin
+// edge, two dissolves around the hold, or zero transitions when a smooth peak
+// misses mixFit or a held bridge inflates inside change. A hard cut into and
+// out of a short white card (no ramp frame on either side) is left alone to
+// match how hard cuts to and from black behave.
+function findWhiteFades({ thumbs, rows = null, rate }) {
+  const n = thumbs ? thumbs.length : 0;
+  if (n < 6 || !(rate > 0)) return [];
+  const w = cutWeights().dissolve;
+  const hasRows = rows && rows.length === n;
+  const hasHist = hasRows && rows.every(r => r?.hist);
+  const tOf = k => (hasRows && Number.isFinite(rows[k]?.t) ? rows[k].t : k / rate);
+  const st = thumbs.map(thumbStats);
+  const isW = k =>
+    !(hasRows && rows[k]?.title) &&
+    st[k].mean >= WHITE_LUM &&
+    st[k].std <= WHITE_STD &&
+    (!hasHist || rows[k].hist[63] >= WHITE_BIN_MIN);
+
+  const runs = [];
+  for (let k = 0; k < n; k++) {
+    if (!isW(k)) continue;
+    let e = k;
+    while (e + 1 < n && isW(e + 1)) e++;
+    if (k > 0 && e < n - 1 && tOf(e) - tOf(k) <= WHITE_MAX_SEC) runs.push([k, e]);
+    k = e;
+  }
+  if (!runs.length) return [];
+
+  const maxLeg = Math.max(2, Math.round(WHITE_RAMP_MAX_SEC * rate));
+  const minAvail = Math.max(2, Math.round(0.25 * rate));
+  const W3 = Math.round(w.revisitSec * rate);
+  const out = [];
+
+  for (const [w0, w1] of runs) {
+    let from = w0, peakL = 0;
+    while (from > 0 && w0 - from < maxLeg && !isW(from - 1)) {
+      const step = st[from].mean - st[from - 1].mean;
+      if (step < Math.max(WHITE_LEG_STEP_MIN, WHITE_LEG_STEP_SHARE * peakL)) break;
+      if (peakL >= 0.04 && step > Math.max(peakL * 2.5, 0.25)) break;
+      peakL = Math.max(peakL, step);
+      from--;
+    }
+    let to = w1, peakR = 0;
+    while (to + 1 < n && to - w1 < maxLeg && !isW(to + 1)) {
+      const step = st[to].mean - st[to + 1].mean;
+      if (step < Math.max(WHITE_LEG_STEP_MIN, WHITE_LEG_STEP_SHARE * peakR)) break;
+      if (peakR >= 0.04 && step > Math.max(peakR * 2.5, 0.25)) break;
+      peakR = Math.max(peakR, step);
+      to++;
+    }
+    // Require at least one intermediate ramp frame so a hard cut into and out
+    // of a short pure-white card stays two hard cuts, matching black shots.
+    if (w0 - from < 2 && to - w1 < 2) continue;
+    if (hasRows && (rows[from]?.title || rows[to]?.title)) continue;
+    if (diff(thumbs[from], thumbs[w0]) <= w.gapMin || diff(thumbs[to], thumbs[w1]) <= w.gapMin) continue;
+
+    // Each ramped leg must stay linear between its shot end and the bridge;
+    // gain ramps lift contrast instead of pulling pixels toward white.
+    let lLeft = 0, lCnt = 0, rLeft = 0, rCnt = 0;
+    for (let j = from + 1; j < w0; j++) { lLeft += mixFit(thumbs[j], thumbs[from], thumbs[w0]).left; lCnt++; }
+    for (let j = w1 + 1; j < to; j++) { rLeft += mixFit(thumbs[j], thumbs[w1], thumbs[to]).left; rCnt++; }
+    const lAvg = lCnt ? lLeft / lCnt : 0, rAvg = rCnt ? rLeft / rCnt : 0;
+    if (!(lAvg < w.leftMax && rAvg < w.leftMax)) continue;
+
+    // Reject a dip through white that returns to the same shot (even after a
+    // gain shift or steady drift over the bridge). Comparing the end-to-end
+    // difference against each side's own drift over the same span, stopping
+    // before any neighbouring white frame, keeps moving dips from firing.
+    if (isExposureLike(thumbs[from], thumbs[to], w.corrMax, w.gradCorrMin)) continue;
+    const L = to - from, need = Math.min(L, minAvail);
+    let availB = 0;
+    while (availB < L && from - availB - 1 >= 0 && !isW(from - availB - 1)) availB++;
+    let availA = 0;
+    while (availA < L && to + availA + 1 < n && !isW(to + availA + 1)) availA++;
+    if (availB < need && availA < need) continue;
+    const tSides = [], hSides = [];
+    if (availB >= need) {
+      tSides.push(diff(thumbs[from], thumbs[from - availB]) * (L / availB));
+      if (hasHist) hSides.push(histDiff(rows[from].hist, rows[from - availB].hist) * (L / availB));
+    }
+    if (availA >= need) {
+      tSides.push(diff(thumbs[to], thumbs[to + availA]) * (L / availA));
+      if (hasHist) hSides.push(histDiff(rows[to].hist, rows[to + availA].hist) * (L / availA));
+    }
+    const tIn = Math.max(...tSides), hIn = hSides.length ? Math.max(...hSides) : 0;
+    const gap = diff(thumbs[from], thumbs[to]);
+    const hGap = hasHist ? histDiff(rows[from].hist, rows[to].hist) : 0;
+    const byHist = hasHist && hGap > w.histGapMin && hGap > WHITE_DISTINCT_OVER * hIn;
+    const byThumb = gap > w.gapMin && gap > WHITE_DISTINCT_OVER * tIn;
+    if (!byHist && !byThumb) continue;
+
+    let seen = Infinity;
+    for (let j = Math.max(0, from - W3); j < from; j++) seen = Math.min(seen, diff(thumbs[to], thumbs[j]));
+    for (let j = to + 1; j <= Math.min(n - 1, to + W3); j++) seen = Math.min(seen, diff(thumbs[from], thumbs[j]));
+    out.push({ from, to, mid: Math.round((w0 + w1) / 2), gap, inside: tIn, left: Math.max(lAvg, rAvg), fall: 1, seen });
+  }
+  return out;
+}
+
 /**
  * The dissolves in a clip: `thumbs[k]` is sample k's thumbnail, `cuts` the
  * hard cuts' samples, `rate` samples a second, `rows` (optional) the sample
@@ -327,6 +460,10 @@ export function findDissolves({ thumbs, cuts = [], rate, rejected = null, rows =
   const near = Math.max(1, Math.round(rate / w.cutGuardDiv)), W3 = Math.round(w.revisitSec * rate);
   const minAvail = Math.max(2, Math.round(0.25 * rate));
   const out = [];
+  for (const wf of findWhiteFades({ thumbs, rows, rate })) {
+    if (cutsSorted.some(c => c > wf.from && c <= wf.to)) continue;
+    out.push(wf);
+  }
   const overlaps = (list, a, b) => list.some(x => a <= (x.to ?? x[1]) && b >= (x.from ?? x[0]));
   const pending = runs.map(([s, e]) => ({ from: s - 1, to: e, done: false, last: null, mixCand: false, mixBad: false }));
   // Pre-flag thumbnail runs whose interior frames are (or are not) a clean
@@ -635,6 +772,8 @@ export const { winSec: WIN_S, sameSec: SAME_S, blend: BLEND } = cutWeights.defau
 export function hardCuts(rows, rate, { thumbs = null } = {}) {
   const n = rows.length, cuts = [], w = cutWeights().hard;
   const hasThumbs = thumbs && thumbs.length === n;
+  const whiteFade = hasThumbs ? new Uint8Array(n) : null;
+  if (whiteFade) for (const wf of findWhiteFades({ thumbs, rows, rate })) for (let j = wf.from + 1; j <= wf.to; j++) whiteFade[j] = 1;
   const change = rows.map((r, k) => (k ? histDiff(r.hist, rows[k - 1].hist) : 0));
   const td = hasThumbs ? thumbs.map((t, k) => (k ? diff(t, thumbs[k - 1]) : 0)) : null;
   const hasLum = rows.every(r => Number.isFinite(r.lum));
@@ -686,6 +825,7 @@ export function hardCuts(rows, rate, { thumbs = null } = {}) {
     return false;
   };
   for (let k = 1; k < n; k++) {
+    if (whiteFade && whiteFade[k]) continue;
     const last = cuts.at(-1);
     const same = last != null && (rows[k].t - rows[last].t < w.sameSec - 1e-9 || (k - last === 1 && hAcross(k - 2, k) > w.blend * (change[k - 1] + change[k])));
     // Cut to or from black (R-82): checked before the title skip because

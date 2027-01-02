@@ -84,6 +84,7 @@ const up = (kind, rgb) => {
   check('(c) a comma in quotes or escaped does not end the scale', late(`${T}select='eq(n,1)',scale='trunc(min(640,iw)/2)*2':-2:flags=area,format=gray`) === `select='eq(n,1)',scale='trunc(min(640,iw)/2)*2':-2:flags=area,${t},format=gray`
     && late(`${T}scale=min(640\\,iw):-2,format=gray`) === `scale=min(640\\,iw):-2,${t},format=gray`);
   check('(c) no scale, or one in a branch only: it stays in front', late(T.slice(0, -1)) === t && late(`${T}format=rgb24`) === `${T}format=rgb24` && late(`${T}split[a][b];[a]scale=8:8[c];[b][c]vstack`) === `${T}split[a][b];[a]scale=8:8[c];[b][c]vstack`);
+  check('(c) one decode split for two reads: behind the scale of each', late(`${T}showinfo,split=2[h][c];[h]scale=480:270:flags=area,format=gray16le[a];[c]scale=64:36:flags=area,format=gray[b];[a][b]vstack=inputs=2`) === `showinfo,split=2[h][c];[h]scale=480:270:flags=area,${t},format=gray16le[a];[c]scale=64:36:flags=area,${t},format=gray[b];[a][b]vstack=inputs=2`);
   check('(c) no scale: behind what only picks frames, so the rest are not converted for nothing', late(`crop=2:2:0:0,${T}fps=2`) === `crop=2:2:0:0,fps=2,${t}` && late(`${T}setpts=PTS-STARTPTS,select='eq(n,1)',format=gray`) === `setpts=PTS-STARTPTS,select='eq(n,1)',${t},format=gray`);
   check('(c) a standard clip\'s chain is not touched', tonePre(null) === '' && toneFilter(null) === '' && late('fps=4,scale=640:-2') === 'fps=4,scale=640:-2');
   // Windows allows no colon in a folder's name, and has one in every path already.

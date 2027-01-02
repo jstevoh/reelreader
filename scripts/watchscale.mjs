@@ -1103,6 +1103,57 @@ export function detectFaces(g, px, W, H, { minScore = scaleWeights().minScore, n
   }).filter(f => f.w > 0 && f.h > 0);
 }
 
+const rotateRgb90 = (px, W, H, cw) => {
+  const out = Buffer.allocUnsafe(W * H * 3);
+  if (cw) {
+    for (let y = 0; y < H; y++) {
+      const rx = H - 1 - y;
+      for (let x = 0; x < W; x++) {
+        const s = (y * W + x) * 3, d = (x * H + rx) * 3;
+        out[d] = px[s]; out[d + 1] = px[s + 1]; out[d + 2] = px[s + 2];
+      }
+    }
+  } else {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const s = (y * W + x) * 3, d = ((W - 1 - x) * H + y) * 3;
+        out[d] = px[s]; out[d + 1] = px[s + 1]; out[d + 2] = px[s + 2];
+      }
+    }
+  }
+  return out;
+};
+
+const unrotateFace = (f, W, H, cw) => {
+  const x = cw ? f.y : W - f.y - f.h;
+  const y = cw ? H - f.x - f.w : f.x;
+  const kps = f.kps ? f.kps.map(([kx, ky]) => (cw ? [ky, H - kx] : [W - ky, kx])) : null;
+  // On a 90-degree-turned face the chin-to-brow height runs along x in the
+  // upright frame (`f.h`, equal to the mapped box's `w`), so `faceH` keeps
+  // that anatomical height beside the upright box for shot scale and opening
+  // sizing without skewing safe-zone boxes.
+  return { x, y, w: f.h, h: f.w, faceH: f.h, score: f.score, kps };
+};
+
+/**
+ * Faces in one RGB frame, falling back to 90-degree clockwise and
+ * counter-clockwise copies only when the upright pass finds none (PLAN R-428:
+ * YuNet misses faces lying sideways). Keeps the turned pass with the higher
+ * top score and maps every box and landmark back into upright (W, H)
+ * coordinates; turned finds carry their chin-to-brow height as `faceH`.
+ */
+export function detectFacesTurned(g, px, W, H, opts) {
+  const up = detectFaces(g, px, W, H, opts);
+  if (up.length) return up;
+  const cw = detectFaces(g, rotateRgb90(px, W, H, true), H, W, opts);
+  const ccw = detectFaces(g, rotateRgb90(px, W, H, false), H, W, opts);
+  if (!cw.length && !ccw.length) return up;
+  const useCw = !ccw.length || (cw.length && cw[0].score >= ccw[0].score);
+  return (useCw ? cw : ccw).map(f => unrotateFace(f, W, H, useCw));
+}
+
+const faceHeight = f => f.faceH ?? f.h;
+
 // ---------------------------------------------------------------- shots
 
 /**
@@ -1141,7 +1192,7 @@ export function shotPicks(shot, opts) {
  * different sizes (R-47).
  */
 export function shotScaleFrom(frameFaces, H, W = 0) {
-  const shares = frameFaces.map(fs => (fs.length ? Math.max(...fs.map(f => f.h)) / H : 0));
+  const shares = frameFaces.map(fs => (fs.length ? Math.max(...fs.map(faceHeight)) / H : 0));
   const with_ = shares.filter(v => v > 0).sort((a, b) => a - b);
   const faces = Math.max(0, ...frameFaces.map(fs => fs.length));
   if (!with_.length || with_.length < shares.length * scaleWeights().faceShare) return { face: null, faces: 0, times: { close: 0, medium: 0, wide: 0, unknown: 1 }, change: null, ...scaleOf(null) };
@@ -1238,7 +1289,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   for (let s = 0; s < list.length; s++) {
     const ff_ = picks[s].map(() => frames[k++]).filter(Boolean);
     perShot.push(ff_);
-    for (const f of ff_) { f.faces ??= detectFaces(g, f.px, f.W, f.H); f.shot ??= s; }
+    for (const f of ff_) { f.faces ??= detectFacesTurned(g, f.px, f.W, f.H); f.shot ??= s; }
   }
   // The opening is read from its own three frames and from every shot
   // frame inside its three seconds: Big Buck Bunny's close-up of the rabbit
@@ -1246,7 +1297,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // 2.5 s, and the hook scored "face 0" over it (PLAN R-172).
   const shotOpen = times.map((t, i) => ({ t, f: frames[i] })).filter(x => x.f && x.t < from + 3).map(x => x.f);
   const of = [...new Set([...frames.slice(times.length).filter(Boolean), ...shotOpen])];
-  for (const f of of) { f.faces ??= detectFaces(g, f.px, f.W, f.H); f.shot ??= shotAt(from + f.t); }
+  for (const f of of) { f.faces ??= detectFacesTurned(g, f.px, f.W, f.H); f.shot ??= shotAt(from + f.t); }
   // Then the profile model where YuNet found none, in shots that can hold a
   // person (profilePass), and a find with no face beside it is dropped
   // (confirmProfiles).
@@ -1320,7 +1371,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   }
   // Turned to the camera in the opening (R-140), for the hook read: the
   // share of the opening's frames whose largest face is turned to it.
-  if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (q.h > p.h ? q : p)).kps)?.toward).length / of.length;
+  if (of.length) opening.towardCamera = openFaces.filter(fs => fs.length && headTurn(fs.reduce((p, q) => (faceHeight(q) > faceHeight(p) ? q : p)).kps)?.toward).length / of.length;
   // Screen time, head turn and the opt-in expression read (watchfaces.mjs),
   // from the frames already decoded and the faces already found.
   let expr = exprModel, exprError = null;
@@ -1331,7 +1382,7 @@ export async function scaleRead({ shots, ff, seek, pre = '', from = 0, env = pro
   // The largest face of every frame looked at, in fractions of the frame, for
   // the platform safe zones (R-136, watchplatform.mjs); not in design.json.
   const boxes = perShot.flat().filter(f => f.faces?.length).map(f => {
-    const b = f.faces.reduce((p, q) => (q.h > p.h ? q : p));
+    const b = f.faces.reduce((p, q) => (faceHeight(q) > faceHeight(p) ? q : p));
     return { x: b.x / f.W, y: b.y / f.H, w: b.w / f.W, h: b.h / f.H, t: from + f.t };
   });
   return { ...sum, faces, people: pplSum, boxes, lines: [...sum.lines, ...faceLines(faces), ...peopleLines(pplSum)], seconds: (Date.now() - t0) / 1000 };
@@ -1351,7 +1402,7 @@ export async function faceShareOver({ ff, seek, pre = '', from = 0, span, n = 8,
   const times = Array.from({ length: n }, (_, i) => from + ((i + 0.5) / n) * span);
   const frames = (await framesAt({ ff, seek, pre, from, times })).filter(Boolean);
   if (!frames.length) return null;
-  const hit = frames.filter(f => detectFaces(g, f.px, f.W, f.H).length).length;
+  const hit = frames.filter(f => detectFacesTurned(g, f.px, f.W, f.H).length).length;
   return { share: hit / frames.length, frames: frames.length };
 }
 
@@ -1373,7 +1424,7 @@ export function openingTimes(from, end) {
 
 /** The opening's faces: { seconds, frames, hasFace, faceCount (most in one frame), maxFaceHeight (share of the height) }. */
 export function openingFrom(frameFaces, H) {
-  const heights = frameFaces.flat().map(f => f.h / H);
+  const heights = frameFaces.flat().map(f => faceHeight(f) / H);
   return {
     seconds: 3, frames: frameFaces.length, hasFace: heights.length > 0,
     faceCount: Math.max(0, ...frameFaces.map(fs => fs.length)),

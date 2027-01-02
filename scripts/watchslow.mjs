@@ -65,7 +65,7 @@
  *      many seconds. A stretch that plays again later is named too (replayRead).
  *
  * What it cannot see: what any of it means. A chapter here is a change of
- * light, colour, form, motion or sound; a film can turn on one line with none of
+ * light, colour, form, lit area, motion or sound; a film can turn on one line with none of
  * them moving, and a grade can change with no turn in the story. The lines
  * say what changed and the agent (story.md) says what it was for.
  *
@@ -90,6 +90,14 @@
  * which half of that denoised variance has vanished, corrected for the baseline
  * blur width, is proportional to the forms' diameter and steady from sample to
  * sample as shapes drift across the frame.
+ *
+ * Lit area (PLAN R-282) is the seventh measure: `1 - r.dark`, the share of the
+ * frame's unmasked pixels at or above Y = 0.1, already recorded on every
+ * watch.mjs sample row so it costs no extra decode. A projected disc shrinking
+ * while its brightness rises to hold mean luminance steady leaves `light` flat
+ * but drops `lit` steadily. Like `form`, it is omitted when rows carry no
+ * finite `dark` values, so callers without that field behave unchanged. Its
+ * step is 0.15, matching `colour`'s share of the frame.
  */
 
 import { esc } from './watchreport.mjs';
@@ -100,17 +108,17 @@ import { defineWeights } from './watchweights.mjs';
  * (scripts/watchweights.mjs, docs/weights.md).
  */
 export const slowWeights = defineWeights('slow', {
-  steps: { light: 0.08, colour: 0.15, hue: 0.25, motion: 1, sound: 6, form: 1 },
+  steps: { light: 0.08, colour: 0.15, hue: 0.25, motion: 1, sound: 6, form: 1, lit: 0.15 },
   form: { minContrast: 0.02 },
   scales: { fastSec: 2, slowSec: 10, minSec: 20 },
   drift: { fit: 0.8, minSteps: 1, hueDeg: 45 },
   cycle: { minSec: 2, minCycles: 3, barBase: 0.3, barPerCycle: 1.2, minSteps: 0.5, windowSec: 60, together: 0.08 },
   replay: { minSec: 30, windowSec: 20, lengthSec: 40, match: 0.85, minSteps: 0.15 },
-  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, home: 0.85, soundWeight: 0.5, motionWeight: 0.5, formWeight: 1, said: 0.75 },
+  chapter: { minSpanSec: 30, minSec: 8, minShare: 0.05, penalty: 0.1, gap: 1, spread: 1.4, back: 0.75, home: 0.85, soundWeight: 0.5, motionWeight: 0.5, formWeight: 1, litWeight: 1, said: 0.75 },
 }, 'slow drifts, repeating cycles and chapters of the look (watchslow.mjs)');
 export const SLOW = slowWeights.defaults;
 
-export const MEASURES = ['light', 'colour', 'hue', 'motion', 'sound', 'form'];
+export const MEASURES = ['light', 'colour', 'hue', 'motion', 'sound', 'form', 'lit'];
 const HUE_NAMES = ['red', 'orange', 'yellow', 'chartreuse', 'green', 'spring green', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'rose'];
 const PHASES = 12;         // cells across one folded cycle
 const PER_PERIOD = 8;      // grid samples in the shortest period looked for
@@ -376,6 +384,7 @@ export function slowSeries(rows, rate, w = slowWeights()) {
   put('motion', [of((r, k) => (k === 0 || r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5) / S.motion))]);
   if (rows.some(r => Number.isFinite(r.loud))) put('sound', [of(r => Math.max(-60, r.loud) / S.sound)]);
   if (rows.some(r => Number.isFinite(r.form) && r.form > 0)) put('form', [of(r => (Number.isFinite(r.form) && r.form > 0 ? Math.log2(r.form) / S.form : NaN))]);
+  if (rows.some(r => Number.isFinite(r.dark))) put('lit', [of(r => (Number.isFinite(r.dark) ? (1 - r.dark) / S.lit : NaN))]);
   return out;
 }
 
@@ -709,8 +718,9 @@ function look(rows, rate) {
   const colour = mean(use.map(r => r.colour)), mv = use.filter(r => !r.cut && !r.fade).map(r => r.motion * rate);
   const loud = use.map(r => r.loud).filter(Number.isFinite).map(v => Math.max(-60, v));
   const fm = use.map(r => r.form).filter(v => Number.isFinite(v) && v > 0);
+  const lt = use.map(r => r.dark).filter(Number.isFinite).map(d => 1 - d);
   const hues = colour < 0.1 ? [] : hue12.map((v, h) => [HUE_NAMES[h], v / colour]).filter(x => x[1] >= 0.2).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  return { light: r3(mean(use.map(r => r.lum))), colour: r3(colour), hues, motion: r2(Math.max(0, 2 ** mean((mv.length ? mv : [0]).map(v => Math.log2(v + 0.5))) - 0.5)), sound: loud.length ? r2(mean(loud)) : null, ...(fm.length ? { form: r2(2 ** mean(fm.map(Math.log2))) } : {}) };
+  return { light: r3(mean(use.map(r => r.lum))), colour: r3(colour), hues, motion: r2(Math.max(0, 2 ** mean((mv.length ? mv : [0]).map(v => Math.log2(v + 0.5))) - 0.5)), sound: loud.length ? r2(mean(loud)) : null, ...(fm.length ? { form: r2(2 ** mean(fm.map(Math.log2))) } : {}), ...(lt.length ? { lit: r3(mean(lt)) } : {}) };
 }
 
 /** What changed from one look to the next, biggest first, in words with the figures. */
@@ -722,6 +732,7 @@ function changes(a, b, gaps, o) {
     motion: () => `${b.motion > a.motion ? 'busier' : 'calmer'} (${a.motion.toFixed(1)} to ${b.motion.toFixed(1)}% a second)`,
     sound: () => (a.sound == null ? null : `${b.sound > a.sound ? 'louder' : 'quieter'} (${a.sound.toFixed(0)} to ${b.sound.toFixed(0)} dB)`),
     form: () => (a.form == null || b.form == null ? null : `the forms ${b.form > a.form ? 'grow' : 'shrink'} from about ${fmtForm(a.form)} to ${fmtForm(b.form)} of the width`),
+    lit: () => (a.lit == null || b.lit == null ? null : `the lit area ${b.lit > a.lit ? 'grows' : 'shrinks'} from ${Math.round(a.lit * 100)}% to ${Math.round(b.lit * 100)}% of the frame`),
   };
   const all = Object.entries(gaps).sort((x, y) => y[1] - x[1]).map(([m, g]) => ({ measure: m, steps: r2(g), text: say[m]() })).filter(x => x.text);
   const said = all.filter(x => x.steps >= o.said);
@@ -736,7 +747,7 @@ function drifts(series, a, b, rate, w, cuts = []) {
     const c = cells(series[m][0].subarray(a, b), size), l = line(c), move = l.slope * (c.length - 1);
     if (l.fit >= w.drift.fit && Math.abs(move) >= w.drift.minSteps) {
       // The line's ends, kept to what the measure can be: one read from -4% of the frame.
-      const [v0, v1] = [l.mid - move / 2, l.mid + move / 2].map(v => v * w.steps[m]).map(v => (m === 'light' || m === 'colour' ? Math.max(0, Math.min(1, v)) : v));
+      const [v0, v1] = [l.mid - move / 2, l.mid + move / 2].map(v => v * w.steps[m]).map(v => (m === 'light' || m === 'colour' || m === 'lit' ? Math.max(0, Math.min(1, v)) : v));
       const val = v => (m === 'motion' ? Math.max(0, 2 ** v - 0.5) : m === 'form' ? Math.max(0.1, Math.min(100, 2 ** v)) : v);
       out.push({ measure: m, from: a / rate, to: b / rate, start: val(v0), end: val(v1), steps: Math.abs(move), fit: l.fit });
     }
@@ -831,7 +842,7 @@ function chapterRead({ rows, series, rate, from }, w) {
   const o = w.chapter, n = rows.length, span = n / rate;
   const minSec = Math.max(o.minSec, o.minShare * span), winSec = Math.max(1, span / WINDOWS);
   const N = Math.max(2, Math.round(span / winSec));
-  const weight = { motion: o.motionWeight, sound: o.soundWeight, form: o.formWeight };
+  const weight = { motion: o.motionWeight, sound: o.soundWeight, form: o.formWeight, lit: o.litWeight };
   const dims = Object.keys(series).flatMap(m => series[m].map(x => ({ m, x: x.map(v => v * (weight[m] ?? 1)) })));
   const wins = dims.map(d => cells(d.x, n / N));
   const X = Array.from({ length: N }, (_, i) => Float64Array.from(wins, c => c[i]));
@@ -912,31 +923,32 @@ function crossing(dims, A, B, at, lo, hi, rate, rows) {
 }
 
 const joinAnd = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-const UNIT = { light: v => v.toFixed(2), colour: v => `${Math.round(v * 100)}% of the frame`, motion: v => `${v.toFixed(1)}% a second`, sound: v => `${v.toFixed(0)} dB`, hue: v => hueName(v), form: v => `${fmtForm(v)} of the width` };
+const UNIT = { light: v => v.toFixed(2), colour: v => `${Math.round(v * 100)}% of the frame`, motion: v => `${v.toFixed(1)}% a second`, sound: v => `${v.toFixed(0)} dB`, hue: v => hueName(v), form: v => `${fmtForm(v)} of the width`, lit: v => `${Math.round(v * 100)}% of the frame` };
 
 /** The summary's lines. */
 export function slowLines(s, w = slowWeights()) {
   if (!s) return [];
   const out = [];
+  const label = m => (m === 'lit' ? 'lit area' : m);
   if (s.scales) {
     const at = m => { const q = s.scales[m]; return q.slow >= 0.5 ? 'slowly' : q.fast >= 0.5 ? 'fast' : 'mix'; };
     const live = Object.keys(s.scales).filter(m => s.scales[m].range >= 1);
-    const say = (k, words) => { const l = live.filter(m => at(m) === k); return l.length ? `${joinAnd(l.map(m => `${m} (${Math.round(100 * s.scales[m][k === 'fast' ? 'fast' : 'slow'])}%)`))} ${words}` : null; };
+    const say = (k, words) => { const l = live.filter(m => at(m) === k); return l.length ? `${joinAnd(l.map(m => `${label(m)} (${Math.round(100 * s.scales[m][k === 'fast' ? 'fast' : 'slow'])}%)`))} ${words}` : null; };
     const parts = [say('slowly', `mostly over more than ${w.scales.slowSec} s`), say('fast', `mostly within ${w.scales.fastSec} s`),
-      (l => (l.length ? `${joinAnd(l)} at every speed` : null))(live.filter(m => at(m) === 'mix'))].filter(Boolean);
+      (l => (l.length ? `${joinAnd(l.map(label))} at every speed` : null))(live.filter(m => at(m) === 'mix'))].filter(Boolean);
     out.push(`- speeds of change: ${parts.length ? parts.join('; ') : 'nothing changes by a noticeable step'}`);
   }
-  const cyc = s.cycles.map(c => `${joinAnd(c.measures.map(m => m.measure))} every ${c.period.toFixed(1)} s (${stamp(c.from)}–${stamp(c.to)}, ${Math.floor(c.cycles + 0.05)} times, ${Math.round(100 * c.measures[0].regularity)}% regular)`);
+  const cyc = s.cycles.map(c => `${joinAnd(c.measures.map(m => label(m.measure)))} every ${c.period.toFixed(1)} s (${stamp(c.from)}–${stamp(c.to)}, ${Math.floor(c.cycles + 0.05)} times, ${Math.round(100 * c.measures[0].regularity)}% regular)`);
   out.push(`- slow cycles (an LFO's kind of swing, ${w.cycle.minSec} s or longer, at least ${w.cycle.minCycles} times round): ${cyc.length ? `${cyc.slice(0, 5).join('; ')}${cyc.length > 5 ? `; and ${cyc.length - 5} more` : ''}` : 'none'}`);
-  if (s.drifts) out.push(`- drifts: ${s.drifts.length ? s.drifts.slice(0, 6).map(d => d.degrees > 360 ? `hue goes right round the wheel, once every ${((d.to - d.from) * 360 / d.degrees).toFixed(0)} s, ${stamp(d.from)}–${stamp(d.to)}` : `${d.measure} ${UNIT[d.measure](d.start)} to ${UNIT[d.measure](d.end)}${d.measure === 'hue' ? ` (${d.degrees}° round)` : ''}, ${stamp(d.from)}–${stamp(d.to)}`).join('; ') : 'none, nothing goes steadily one way'}`);
+  if (s.drifts) out.push(`- drifts: ${s.drifts.length ? s.drifts.slice(0, 6).map(d => d.degrees > 360 ? `hue goes right round the wheel, once every ${((d.to - d.from) * 360 / d.degrees).toFixed(0)} s, ${stamp(d.from)}–${stamp(d.to)}` : d.measure === 'lit' ? `lit area ${d.end > d.start ? 'grows' : 'shrinks'} from ${Math.round(d.start * 100)}% to ${Math.round(d.end * 100)}% of the frame, ${stamp(d.from)}–${stamp(d.to)}` : `${d.measure} ${UNIT[d.measure](d.start)} to ${UNIT[d.measure](d.end)}${d.measure === 'hue' ? ` (${d.degrees}° round)` : ''}, ${stamp(d.from)}–${stamp(d.to)}`).join('; ') : 'none, nothing goes steadily one way'}`);
   if (s.replays?.length) out.push(`- plays again: ${s.replays.slice(0, 5).map(r => `${stamp(r.from)}–${stamp(r.to)} comes back at ${stamp(r.again)} (light and motion match ${Math.round(100 * r.match)}%, so the same footage, though it may be flipped or recoloured)`).join('; ')}`);
   else if (s.replays && s.span >= 60 && s.replayable < 0.5) out.push(`- plays again: not known, the light or the motion is too even to tell one stretch from another in ${Math.round(100 * (1 - s.replayable))}% of it`);
   if (!s.chapters) { out.push(`- chapters: under ${w.chapter.minSpanSec} s watched, too short for one`); return out; }
-  if (s.chapters.length === 1) out.push(`- chapters by look and sound: one, the light, colour, ${s.scales?.form ? 'form, ' : ''}motion and sound keep to one state`);
+  if (s.chapters.length === 1) out.push(`- chapters by look and sound: one, the light, colour, ${s.scales?.form ? 'form, ' : ''}${s.scales?.lit?.range >= 1 ? 'lit area, ' : ''}motion and sound keep to one state`);
   else {
     out.push(`- chapters by look and sound: ${s.chapters.length}, ${s.form} (a letter that comes back is a look that comes back; what changed, not what it means)`);
     for (const c of s.chapters) {
-      const L = c.look, is = [L.hues.join(' and ') || 'little or no leading hue', `light ${L.light.toFixed(2)}`, `motion ${L.motion.toFixed(1)}% a second`, ...(L.form != null ? [`forms about ${fmtForm(L.form)}`] : [])].join(', ');
+      const L = c.look, is = [L.hues.join(' and ') || 'little or no leading hue', `light ${L.light.toFixed(2)}`, `motion ${L.motion.toFixed(1)}% a second`, ...(L.form != null ? [`forms about ${fmtForm(L.form)}`] : []), ...(L.lit != null && s.scales?.lit?.range >= 1 ? [`lit ${Math.round(L.lit * 100)}%`] : [])].join(', ');
       const how = c.change && (c.change.cut ? 'with a cut' : c.change.seconds <= 1.5 ? 'at once' : `over ${c.change.seconds.toFixed(0)} s`);
       out.push(`  - ${c.letter} ${stamp(c.from)}–${stamp(c.to)}: ${is}${c.change ? `; changed ${how}: ${c.change.what.map(x => x.text).join(', ')}` : ''}`);
     }
@@ -955,7 +967,7 @@ export function slowOut(s) {
 export function slowSection(s, rows, rate, from = 0, arrivals = null) {
   if (!s) return null;
   const W = 600, LANE = 34, X = t => ((t - from) / s.span) * W;
-  const get = { light: r => r.lum, colour: r => r.colour, motion: r => (r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5)), sound: r => r.loud, form: r => (Number.isFinite(r.form) && r.form > 0 ? Math.log2(r.form) : NaN) };
+  const get = { light: r => r.lum, colour: r => r.colour, motion: r => (r.cut || r.fade ? NaN : Math.log2(r.motion * rate + 0.5)), sound: r => r.loud, form: r => (Number.isFinite(r.form) && r.form > 0 ? Math.log2(r.form) : NaN), lit: r => (Number.isFinite(r.dark) ? 1 - r.dark : NaN) };
   const lanes = Object.keys(get).map(m => [m, filled(rows.map((r, k) => (r.title || (m === 'motion' && !k) ? NaN : get[m](r) ?? NaN)))]).filter(x => x[1]);
   const H = lanes.length * LANE + 16;
   const bands = (s.chapters ?? []).map((c, i) => `<rect x="${X(c.from).toFixed(1)}" y="0" width="${Math.max(0, X(c.to) - X(c.from)).toFixed(1)}" height="${H}" fill="currentColor" opacity="${i % 2 ? 0.04 : 0.1}"/><text x="${(X(c.from) + 4).toFixed(1)}" y="12" font-size="11" fill="currentColor">${c.letter}</text>`).join('');
@@ -967,7 +979,8 @@ export function slowSection(s, rows, rate, from = 0, arrivals = null) {
   }).join('');
   const allLines = [...s.lines, ...(arrivals?.lines ?? [])];
   const items = allLines.map(l => `<li>${esc(l.replace(/^\s*- /, ''))}</li>`).join('');
-  const hasForm = lanes.some(l => l[0] === 'form');
+  const hasForm = lanes.some(l => l[0] === 'form'), hasLit = lanes.some(l => l[0] === 'lit');
+  const extras = [hasForm && 'form', hasLit && 'lit area'].filter(Boolean);
   return { after: 'pace', id: 'slow', title: 'Slow changes and chapters',
-    html: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="light, colour, motion and sound over the clip${hasForm ? ', with form' : ''}, smoothed over a second, each on its own scale, with the chapters behind">${bands}${curves}</svg><ul>${items}</ul>` };
+    html: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="light, colour, motion and sound over the clip${extras.length ? `, with ${extras.join(' and ')}` : ''}, smoothed over a second, each on its own scale, with the chapters behind">${bands}${curves}</svg><ul>${items}</ul>` };
 }

@@ -178,6 +178,52 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchslow-'));
   if (process.env.KEEP_SLOW) fs.cpSync(out, process.env.KEEP_SLOW, { recursive: true });
 }
 
+// ─── (d) lit area (PLAN R-282) ──────────────────────────────────────────────
+{
+  const litRows = (sec, rate, darkAt) => Array.from({ length: Math.round(sec * rate) }, (_, k) => {
+    const t = k / rate, r = { t, lum: 0.30, colour: 0.50, hue12: hues(30), motion: 1.0, loud: -30 };
+    if (darkAt) r.dark = darkAt(t, k);
+    return r;
+  });
+  const shrink = slowRead({ rows: litRows(50, 2, (_, k) => 0.36 + (0.93 - 0.36) * (k / 99)), rate: 2 });
+  const ld = shrink.drifts.find(d => d.measure === 'lit' && d.from === 0 && d.to === 50);
+  check('(d) lit area shrinking 0.64 -> 0.07 at constant lum: lit drift reported and worded',
+    Boolean(ld && near(ld.start, 0.64, 0.03) && near(ld.end, 0.07, 0.03) && /lit area shrinks/i.test(shrink.lines.join('\n'))),
+    `${dri(shrink)}; ${chap(shrink)}; ${shrink.lines.join(' | ')}`);
+  const flatDark = slowRead({ rows: litRows(50, 2, () => 0.50), rate: 2 });
+  check('(d) constant dark (0.50): no lit drift, no cycle, one chapter, no step',
+    !flatDark.drifts.length && !flatDark.cycles.length && flatDark.form === 'A' && /nothing changes by a noticeable step/.test(flatDark.lines[0]),
+    `${dri(flatDark)}; ${cyc(flatDark)}; ${chap(flatDark)}; ${flatDark.lines[0]}`);
+  const noDark = slowRead({ rows: litRows(50, 2, null), rate: 2 });
+  check('(d) omitted dark: no lit scale, no drift, no cycle, one chapter, no step',
+    !('lit' in noDark.scales) && !noDark.drifts.length && !noDark.cycles.length && noDark.form === 'A' && /nothing changes by a noticeable step/.test(noDark.lines[0]),
+    `scales=${Object.keys(noDark.scales).join(',')}; ${dri(noDark)}; ${chap(noDark)}; ${noDark.lines[0]}`);
+
+  const W = 320, H = 180, FPS = 4, SEC = 50, file = path.join(dir, 'shrink-disc.webm');
+  const p = spawn(findFfmpeg(), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0', '-c:v', 'libvpx', '-b:v', '3M', '-an', file], { stdio: ['pipe', 'ignore', 'inherit'] });
+  const done = new Promise((res, rej) => p.on('close', c => (c ? rej(new Error(`ffmpeg ${c}`)) : res())));
+  for (let f = 0; f < FPS * SEC; f++) {
+    const t = f / FPS, area = 0.43 + (0.13 - 0.43) * (t / SEC);
+    const rad = Math.sqrt((area * W * H) / Math.PI), cx = W / 2 + (W / 2 - rad) * Math.sin(t * 0.7), cy = H / 2;
+    const grey = Math.min(255, Math.round((0.12 / area) * 255)), img = Buffer.alloc(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < rad + 0.5) {
+        const w = d <= rad - 0.5 ? 1 : rad + 0.5 - d, v = Math.round(grey * w), i = (y * W + x) * 3;
+        img[i] = v; img[i + 1] = v; img[i + 2] = v;
+      }
+    }
+    if (!p.stdin.write(img)) await new Promise(r => p.stdin.once('drain', r));
+  }
+  p.stdin.end(); await done;
+  const out = path.join(dir, 'out-lit');
+  const r = await watchVideo(file, { out, rate: 2, frames: 6, quiet: true, liquid: false, faces: false, text: false, cadence: false, report: false });
+  const ed = r.slow.drifts.find(d => d.measure === 'lit');
+  check('(d) ffmpeg shrinking disc at flat mean lum: lit drift downward detected',
+    Boolean(ed && ed.end < ed.start && near(ed.start, 0.43, 0.05) && near(ed.end, 0.13, 0.05) && !r.slow.drifts.some(d => d.measure === 'light')),
+    `drifts=${dri(r.slow)}; titles=${r.rows.filter(x => x.title).length}; lum=${Math.min(...r.rows.map(x => x.lum)).toFixed(3)}..${Math.max(...r.rows.map(x => x.lum)).toFixed(3)}`);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
 process.exit(failed ? 1 : 0);

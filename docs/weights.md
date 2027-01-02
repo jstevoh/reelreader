@@ -827,7 +827,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 
 | Key | Default | What it does |
 |---|---|---|
-| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound`, `slow.steps.form` | 0.08, 0.15, 0.25, 1, 6, 1 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB, doublings of form width. Raise one to make that measure count for less. |
+| `slow.steps.light`, `slow.steps.colour`, `slow.steps.hue`, `slow.steps.motion`, `slow.steps.sound`, `slow.steps.form`, `slow.steps.lit` | 0.08, 0.15, 0.25, 1, 6, 1, 0.15 | One step: mean brightness (0 to 1), coloured share of the frame, share of the hue histogram, doublings of motion, dB, doublings of form width, lit share of the frame (`Y >= 0.1`). Raise one to make that measure count for less. |
 | `slow.form.minContrast` | 0.02 | Least denoised RMS contrast (0 to 1) a frame needs for a form size to be read; under it, form is missing rather than guessed from noise. |
 | `slow.scales.fastSec`, `slow.scales.slowSec` | 2, 10 | Change gone when smoothed over the first is fast; what is left after the second is slow. |
 | `slow.scales.minSec` | 20 | Under this many seconds watched, no speeds or drifts. |
@@ -845,7 +845,7 @@ Every bar is in steps, a step being a change of that measure a viewer would noti
 | `slow.chapter.gap`, `slow.chapter.spread` | 1, 1.4 | How far apart neighbours must be, in steps, and against their own spread. |
 | `slow.chapter.back` | 0.75 | A chapter is an earlier look come back when it is this much nearer to it (as a share) than to the chapter before. |
 | `slow.chapter.home` | 0.85 | And within this many steps of it. |
-| `slow.chapter.soundWeight`, `slow.chapter.motionWeight`, `slow.chapter.formWeight` | 0.5, 0.5, 1 | What sound, motion and form count for beside light, colour and hue. |
+| `slow.chapter.soundWeight`, `slow.chapter.motionWeight`, `slow.chapter.formWeight`, `slow.chapter.litWeight` | 0.5, 0.5, 1, 1 | What sound, motion, form and lit area count for beside light, colour and hue. |
 | `slow.chapter.said` | 0.75 | A measure is named in a change from this many steps. |
 
 ### `story`: the brief and the critique check (`watchstory.mjs`)

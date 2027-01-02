@@ -51,7 +51,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { cacheDir } from './watchscale.mjs';
@@ -528,8 +528,54 @@ export function mergeDropouts(trs, frames, n, fps, w = transnetWeights().dropout
   return { transitions: kept, dropped };
 }
 
+function parseRate(s) {
+  const t = String(s ?? '').trim();
+  const m = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t);
+  if (m) {
+    const num = Number(m[1]), den = Number(m[2]);
+    return den > 0 && num > 0 && Number.isFinite(num / den) ? num / den : null;
+  }
+  const v = Number(t);
+  return t !== '' && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/**
+ * The video stream's frame rate as a fraction from ffprobe beside `ff`, or
+ * null when ffprobe is absent or cannot report one (PLAN R-366). Prefers
+ * `r_frame_rate` over `avg_frame_rate` because decodeSmall writes `-f rawvideo`,
+ * whose default `-fps_mode cfr` paces the frames ffmpeg hands over to the
+ * stream's `r_frame_rate` (`tbr` on the probe line), duplicating or dropping
+ * frames on variable-rate clips. Checked on made clips: concatenating 2 s of
+ * 24000/1001 and 2 s of 30000/1001 gives r_frame_rate 24000/1001 and
+ * avg_frame_rate 21600/1001, and ffmpeg outputs 120 frames over 5.005 s
+ * (23.976024 fps, not 21.58); a variable 12/24 fps mp4 (r 24/1, avg 18/1)
+ * outputs 96 frames over 4.0 s. Falls back to `avg_frame_rate` only when
+ * `r_frame_rate` is missing or 0/0. Matches `.exe` case-insensitively on
+ * Windows, like watchbatchtest.mjs and watchreporttest.mjs, and skips the
+ * spawn when `ff` does not end in `ffmpeg` (such as imageio-ffmpeg's named
+ * binary) so it never calls ffmpeg with ffprobe flags.
+ */
+function probeRate(ff, file, ffprobe) {
+  const bin = ffprobe ?? ff.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
+  if (bin === ff) return null;
+  try {
+    const r = spawnSync(bin, [
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=r_frame_rate,avg_frame_rate',
+      '-of', 'default=nw=1', file,
+    ], { encoding: 'utf8', timeout: 10_000, windowsHide: true });
+    if (r.status !== 0) return null;
+    const vals = {};
+    for (const line of (r.stdout ?? '').split(/\r?\n/)) {
+      const m = /^(\w+)=(.*)$/.exec(line.trim());
+      if (m && !(m[1] in vals)) vals[m[1]] = m[2];
+    }
+    return parseRate(vals.r_frame_rate) ?? parseRate(vals.avg_frame_rate);
+  } catch { return null; }
+}
+
 /** The window's frames at 48x27 RGB, as the port decodes them (ffmpeg's default scaler), and the frame rate. */
-export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads = 0, chip = [], hdr = null }) {
+export function decodeSmall({ ff = 'ffmpeg', ffprobe, file, from = 0, to = 0, ffThreads = 0, chip = [], hdr = null }) {
   return new Promise((resolve, reject) => {
     const args = ['-hide_banner', '-nostdin', ...threadArgs(ffThreads), ...chip, ...(from ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-map', '0:v:0', ...(hdr ? ['-vf', `scale=${W}:${H},${toneFilter(hdr)}`] : []), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-'];
     const p = spawn(ff, args), chunks = []; let err = '';
@@ -539,7 +585,7 @@ export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads =
       if (code !== 0) return reject(new Error(`ffmpeg: ${err.trim().split('\n').at(-1)}`));
       const b = Buffer.concat(chunks), n = Math.floor(b.length / (W * H * 3));
       const m = err.match(/Stream #0:\d+[^\n]*Video:[^\n]*?([\d.]+) fps/) ?? err.match(/([\d.]+) tbr/);
-      resolve({ frames: new Uint8Array(b.buffer, b.byteOffset, n * W * H * 3), n, fps: m ? Number(m[1]) : 25 });
+      resolve({ frames: new Uint8Array(b.buffer, b.byteOffset, n * W * H * 3), n, fps: probeRate(ff, file, ffprobe) ?? (m ? Number(m[1]) : 25) });
     });
   });
 }

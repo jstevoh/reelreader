@@ -126,8 +126,18 @@ misreads on liquid footage. In order within each group, groups in order.
   (five clips each: a pull in, a pull off, a rack, no change, dimming only) it found 21 of 24
   moves and claimed none on the 16 without one. The focus was moved by a made blur, not by a lens.
   Left open:
-  - **R-344** a soft-edged picture hides a pull: all 3 misses were one soft liquid film, and an
-    earlier set of soft clips read 2 of 12. The ratio is already high there and has little room.
+  - ~~**R-344**~~ shipped (this PR): coarser-scale (half- and quarter-size) Crete re-blur fallback
+    in `scripts/watchfocus.mjs` for soft-edged shots where the 9-pixel full-size ratio starts near
+    saturation (`>= 0.80`) or dips under 8-bit rounding and mild sensor grain (half size `>= 0.60`),
+    keeping the full-size path untouched and keeping full-size `b0`/`b1` while recording `scale`,
+    `scaleB0` and `scaleB1` on coarser-scale events. `watchfocustest.mjs` went from `47 ok, 6 failed`
+    (missing `2.5`, `3.5`, `3.5` with grain `1.5`, and `5 px` soft-blob pulls and reverse pulls) to
+    `53 ok, 0 failed` while rejecting `3.5 px` held soft, dimming, horizontal pan, push-in zoom and
+    small breathing (`0` events).
+    - **R-344a** the real soft liquid film (3 misses in R-85) and the earlier 12-clip soft set
+      (2 of 12) are not in this repository, so they still need to be re-graded against the
+      coarser-scale fallback; and `SOFT_FULL_MIN` (`0.80`) / `SOFT_HALF_MIN` (`0.60`) can move into
+      `focusWeights` and `docs/weights.md` if footage asks to tune them.
   - ~~**R-345**~~ a dissolve the cut rules missed read as a pull (one liquid film of 18, 16.9 to
     19.9 s). With the cut reads of R-84 in, the dissolve is found (19.5 s) and no pull is claimed.
   - **R-346** no real lens pull has been tried: a rack that breathes (the frame grows as focus moves)
@@ -140,7 +150,22 @@ misreads on liquid footage. In order within each group, groups in order.
   raised but one real dissolve. R-78's own reels were not at hand, so its table stands. Left open:
   - **R-347** dissolves still missed: 8 of 36, most of them 1.5 s ones into a fast shot, between
     two dim shots, or where the old picture comes back within 3 s.
-  - **R-348** a fade through white reads as two joins (into the white, out of it), one transition.
+  - ~~**R-348**~~ shipped (this PR): fades through white (`scripts/watchcuts.mjs` `findWhiteFades`,
+    shared by `hardCuts` and `findDissolves`). A short, flat near-white bridge (mean ≥ 0.90,
+    std ≤ 0.04, bright neutral `[3,3,3]` bin ≥ 0.80 when histograms are present, ≤ 1.5 s) entered or
+    left via a linear brightness ramp between unlike shots collapses into one dissolve centred on
+    the bridge. Textured `0.5/0.3/0.5 @10`, `0.6/0.6/0.6 @10`, `0.75/0.5/0.75 @4`,
+    `0.75/0.5/0.75 @10` and `0.75/0/0.75 @10` go from two hard cuts, two dissolves or zero
+    transitions to one dissolve each (`softBin`, `hardBin`, and solid red→white→blue); end-to-end
+    H.264 `watchVideo` clips go from `[4.5, 5.75]`/`[]`, `[4.8]`/`['4.00-5.50']`, `[]`/`[]` to
+    `[5]`/`['4.00-6.00']`, `[4.8]`/`['4.00-5.50']`, `[5]`/`['4.00-6.00']` (the `cuts` entry is
+    the dissolve midpoint added by `watch.mjs`). Flashes and fades returning to the same shot stay
+    0 transitions; a direct cut between bright shots stays 1 hard cut; a 4 s white shot, a 1 s
+    white title card (dark text), and a 0.8 s hard-cut white shot each stay 2 hard cuts.
+    `scripts/watchcutstest.mjs`: `3 of 22 FAIL` before, `all 22 ok` after.
+    - **R-348a** unmeasured on real footage (non-uniform white flashes/glows) and off-grid 0 s-hold
+      peaks between very dark shots at low sample rates (where the nearest sample stays below
+      mean 0.90).
 - **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
   agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
   P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
@@ -176,11 +201,11 @@ misreads on liquid footage. In order within each group, groups in order.
   reading unchanged. One made table through `lut3d`, since Homebrew's ffmpeg has no `zscale` or
   `libplacebo`. Failed on the way: HLG at broadcast levels (standard white at 75%), right on made
   clips and too bright on a real phone film; converting 4K frames before choosing or shrinking them.
-- **R-432** open: the conversion is checked on one real phone film. An Android phone's HLG, and a PQ
+- **R-435** open: the conversion is checked on one real phone film. An Android phone's HLG, and a PQ
   master beside its own standard version, have not been tried.
 - **R-434** open: the darkest parts of an HLG film come out lighter than macOS makes them (11 levels
   against 2 at signal 5), with less colour there.
-- **R-433** open: `agree` compares an HDR clip with its reference unconverted.
+- **R-436** open: `agree` compares an HDR clip with its reference unconverted.
 
 ### Colour range (the owner, 2026-12-27)
 
@@ -373,8 +398,21 @@ misreads on liquid footage. In order within each group, groups in order.
   1.8 times a second (real: 0 to 0.3 times). Closes R-255 but for its stair-step read, and most of
   what R-319 needs (a bubble followed). Tried and dropped: levels from the middle 98% of the range,
   a lost body's place judged a second late, the nearest body as the same body (264 false pops in 6 s).
-- **R-411** open, from R-410: cells packed until they share walls (a foam, a raft) are missed or
-  found in part: the outline is a wall between two and not closed round one. Needs the walls traced.
+- ~~**R-411**~~ shipped (this PR): trace thin shared walls in `scripts/watchbubbles.mjs`
+  (`wallCells`) using separable O(n) morphological white/black top-hat on Oklab lightness, 3×3
+  binary closing for 1–2 px breaks, and a Voronoi-like BFS across wall pixels so each cell claims
+  its half of the wall for unbiased width. A frame counts as a foam or raft only when at least 6
+  interior cells (roundness >= 0.85) share at least 6 edges and 30% of their wall perimeter across
+  real (un-bridged) wall pixels; separate bubbles read unchanged (`walls: null`). Before and after
+  on `scripts/watchbubblestest.mjs`: 60-cell bright-walled Voronoi foam moving slowly went from 1.5
+  cells (followed 2) to 60 (followed 60, mean 11.04% vs 11.02%); dark-walled went from 0.5 cells
+  (followed 1) to 60 (followed 60, mean 11.05% vs 11.02%); 60-cell raft on open liquid went from 20
+  (mean 5.33% vs 6.75%) to 60 (6.76% vs 6.75%) for bright walls and from 21 (5.32% vs 6.75%) to 60
+  (6.76% vs 6.75%) for dark walls.
+- **R-411a** open, from R-411: isoluminant chromatic thin walls are missed (`null`, 1 of 60 cells);
+  a raft whose wall polarity matches the surrounding liquid drops its outer ring where the rim
+  merges with the ground (45 of 60 on bright-on-bright and dark-on-dark); partial foam cells cut by
+  the frame border are not counted in `cut`; a regular grid of thin lines also reads as packed cells.
 - **R-412** open, from R-410: air or oil. Both are bodies. Air bends light out at its edge (a dark
   rim, a small glint off centre), but seven real clips hold two sure air domes: needs named footage.
 - **R-413** open, from R-410: what moves inside a still outline (swirls turning in a dome). Not read.
@@ -445,12 +483,28 @@ misreads on liquid footage. In order within each group, groups in order.
   looks the owner asked to move more on the beat answered nearly every hit with 0.3% and 1.2%.
   Wants a size in what the eye sees (how much of the frame moved, and how far), and a bar from
   judged takes of one look at several strengths.
-- **R-405** open, from R-400: the hits read and the cadence read each decode every frame; one
-  decode at the larger of the two sizes could feed both. Measured 2026-12-27 on two Macs, first
-  20 s (HD) or 10 s (4K): two decodes against one, 3.6 s and 3.0 s at 1080p60 in a run of about
-  50 s, 8.3 and 7.6 at 3024 wide VP9 in a run of about 100. At 4K60 it read 21.4 and 9.0 (HEVC)
-  and 15.7 and 6.9 (H.264) in runs of 100 to 170 s, but part of that was the sums R-422 has since
-  taken out. Worth it for 4K at most; measure again first.
+- ~~**R-405**~~ shipped (this PR): when both the cadence read and the hits read run (and the sound
+  has enough hits to decode), one ffmpeg decode feeds both sizes via `split=2` and `vstack` in a
+  single `gray16le` rawvideo pipe (`cadenceRead` takes an optional `hits` option; `watchhits.mjs`
+  exports `hitsDecodeAudio` and `hitsNeedsDecode`, and `hitsFile` accepts optional `acc` and
+  `kindPcm`). Scaling once to `160x90` and down to `64x36` changed cadence's bytes (33,244 diffs,
+  max 10 levels on 2 s of 1080p60), so both branches scale straight from the decoded frame; widening
+  8-bit `gray` to `gray16le` keeps the exact 8-bit byte in each high byte for both TV and PC
+  ranges (0 diffs across 0..255). Each read enforces its own `maxSec` and `maxFrames` caps, and
+  `watch.mjs` keeps separate error reporting if only the 22 kHz audio decode fails. Measured on a
+  made 20 s 1080p60 H.264 clip with AAC thumps (three interleaved rounds, both reads together
+  including the 22 kHz audio decode): `3.05s`/`1.81s` (`40.8%`), `3.03s`/`1.79s` (`40.9%`),
+  `2.68s`/`1.62s` (`39.6%`); median `3.03s` to `1.79s` (`40.9%` less). `design.json` is byte for
+  byte identical on all four testset clips (`34125`, `39727`, `34507`, `35346` bytes) and on the
+  20 s 1080p60 clip with audio (separate cadence + hits merged vs shared). Tests:
+  `node scripts/watchcadencetest.mjs` `55/55 passed` baseline, `55/57 passed` with new checks on
+  old code, `57/57 passed` after; `node scripts/watchhitstest.mjs` `all 44 ok` baseline,
+  `2 of 46 FAILED` with new checks on old code, `all 46 ok` after.
+  - **R-405a** open, from R-405: on clips much longer than `hits.maxSec` (60 s) with no
+    `--cadence-max-sec`, the combined filter still scales the hits branch past 60 s even though
+    the JS side stops feeding `hits` there; also 4K and VP9 whole-run timings were not re-measured
+    here (and the four testset clips have no audio track, so audio-bearing parity was checked on
+    the made 20 s 1080p60 clip and `watchhitstest.mjs`).
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
@@ -951,11 +1005,26 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 - ~~**R-192**~~ shipped (2026-12-22): the camera line says when it could not read every shot: "68 of 124
   shots it could read (of the run's 133) move". The TransNet line's 434 s was its reading time and says
   so since R-183 ("14113 frames (588.0 s of video, read in 434 s)").
-- **R-366** TransNet's cut times drift on film rates. `decodeSmall` (watchtransnet.mjs) reads the frame
-  rate from ffmpeg's printed line, which rounds 24000/1001 to "23.98", and a cut's time is its frame over
-  that: frame 14,000 is put at 583.82 s and is at 583.92, 0.1 s or two frames early at ten minutes, 0.6 s at
-  an hour. Worked out from the arithmetic, not seen on a film. Take the times from the frames
-  (showinfo) or the rate as a fraction from ffprobe. The story sheets' 0.1 s inset covers ten minutes of it.
+- ~~**R-366**~~ shipped (this PR): `decodeSmall` (watchtransnet.mjs) now reads `r_frame_rate` as a
+  fraction from `ffprobe` beside `ff` (falling back to `avg_frame_rate` if `r_frame_rate` is missing or
+  `0/0`, and to ffmpeg's printed line when `ffprobe` is absent). `r_frame_rate` matches the constant-rate
+  frames `-f rawvideo` emits (`-fps_mode cfr`). On made clips: `24000/1001` went from `23.980000` fps
+  (frame 14,000 at `583.820 s`) to `23.976024` (`583.917 s`); `30000/1001` from `29.970000` (`467.134 s`)
+  to `29.970030` (`467.133 s`); `24`, `25` and `30` stay exact (`583.333333`, `560.000000` and
+  `466.666667 s`); a mixed `24000/1001` + `30000/1001` concat went from `21.580000` fps (120 frames over
+  `5.005 s` read as `5.561 s`) to `23.976024` (`5.005 s`). Checked without the model installed in
+  `scripts/watchtransnettest.mjs` `(i)`, including fallback to `23.98` without `ffprobe`.
+  Tried on review on clips whose frames are not evenly spaced, where the average was worse than rounded:
+  a 30 fps clip with bursts of 60 read 31.5 for the 60.0 frames a second it was decoded at, and a 30 fps
+  clip with 15% of its frames dropped read 25.34 for 30.0. Both are exact now, and interlaced, telecined,
+  WebM, GIF and one frame a second clips are right too.
+- **R-366a** open, from R-366: `probeBitrate` (watchfootage.mjs) derives `ffprobe` with
+  `ff.replace(/ffmpeg$/, 'ffprobe')`, which does not match `ffmpeg.exe` on Windows (unlike
+  `watchtransnet.mjs`, `watchbatchtest.mjs` and `watchreporttest.mjs`, which use `/ffmpeg(\.exe)?$/i`).
+  Switch it to the same pattern (or a shared helper in `watchffmpeg.mjs`).
+- **R-366b** open, from R-366: `probe()` (watch.mjs) still reads `fps` from ffmpeg's printed line
+  (`23.98` on `24000/1001`, `29.97` on `30000/1001`). Reading the fraction from `ffprobe` would keep
+  summary headers, sample caps and bitrate math exact too.
 
 ### Liquid footage and the structure read (ChromaGlass's takes)
 
@@ -1228,12 +1297,25 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   with no clear gain. R-422's fix alone made no difference to whole runs on the 10-core Mac (235 and
   262 s against 234 and 242). A film sent through a phone app can arrive as a 720p H.264 copy:
   check its codec before timing it.
-- **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
-  tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
-  with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
-  about half. The people read missed the same frames, and the first clip's hook lost its face part.
-  To try: the detector on turned copies of a frame (90 degrees each way) when it finds nobody upright,
-  with a check that this adds no faces to clips without people.
+- ~~**R-428**~~ shipped (this PR): `detectFacesTurned` (`scripts/watchscale.mjs`) runs `detectFaces`
+  upright first and, only when it returns `[]`, retries on 90-degree clockwise and counter-clockwise
+  copies of the RGB24 buffer, keeps the higher-scoring pass, maps the box and five landmarks back
+  into upright coordinates, and carries the turned chin-to-brow height as `faceH` for `shotScaleFrom`,
+  `openingFrom`, and largest-face selection without skewing safe-zone `boxes`. `scaleRead` and
+  `faceShareOver` now use it; `detectFaces` stays upright-only. `scripts/testdata/portrait.jpg`
+  rotated 90° CCW in a 16:9 `568x320` frame went from `[]` (`faceShareOver` `0`, `scaleRead`
+  `toward 0`, `face 0.365` from the profile fallback) to 1 face (`score 0.9450`, `faceH 142.72`,
+  `face 0.446` close-up, `open 0.446`, `box 0.251x0.351`, `share 1`), matching the upright
+  `320x406` reference within `0.5 px`; upright `portrait.jpg` runs 1 pass only (`0.9319`, exact
+  same box and score); test card, noise, flat grey, `good-take.mp4`, `turned-take.mp4` and
+  `frozen-take.mp4` (3 frames each) all stay `0` faces. `watchscaletest.mjs` (g) read `2.6 s`
+  (`0.175 s` a frame, quiet `1.05x`) before and `2.1 s` (`0.142 s` a frame, `1.24x`, `0.115 s`
+  unloaded) after; whole test `2:36.87` before, `2:51.88` after (`68/68` vs `57/57`).
+  - **R-428a** open: left from R-428 — true side profile (`profile.jpg` reads `0` at upright, 90° CW
+    and 90° CCW) and partial occlusion are unchanged; a sideways face that barely clears `minScore`
+    (`0.75`) upright (e.g. H.264-encoded 90° CCW `portrait.jpg` at `0.7544`, sizing `0.334` medium
+    close-up instead of `0.446` close-up, or 90° CW `portrait.jpg` at `0.8148`) never triggers the
+    turned passes.
 - **R-429** open, from the same clips: music is claimed where none is shown. On sound measured 85%
   and 58% silent, with no voice, the summary still gave "a beat at about 146 bpm" and 85 bpm and "the
   motion goes with the music" (r 0.81 and 0.52; the second only after moving the sound 0.8 s, -0.08
@@ -1393,8 +1475,18 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     public clips, since one cut or splash in a window matches any other. Now none false in 3 h.
   - **R-285** a replay cannot be told where light or motion hardly stirs (0 to 42% of three slow
     shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
-  - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
-    1968 film was not said. The lit share or its bounding circle as a sixth measure.
+  - ~~**R-282**~~ shipped (this PR): the lit area (`lit`, `1 - r.dark`, the share of unmasked pixels
+    with `Y >= 0.1` already on every `watch.mjs` row) is now the seventh measure in
+    `scripts/watchslow.mjs` (step `0.15`, `chapter.litWeight: 1`, documented in `docs/weights.md`).
+    Omitted when rows lack finite `dark`, so callers without it behave unchanged and outputs stay
+    unworded when `lit` does not move by a step. On a 50 s row series with `lum` held at `0.30`
+    and `dark` rising `0.36 -> 0.93`, `drifts` went from `[]` (1 chapter, no step) to
+    `lit 0.637 to 0.076` (2 chapters, `A B`, `lit area shrinks from 64% to 8% of the frame`); on a
+    made 50 s ffmpeg disc shrinking from 43% to 13% area at flat mean luminance (`0.118..0.122`),
+    `drifts` went from `none` to `lit 0.43 to 0.138` with no `light` drift.
+    - **R-282a** `lit` reads `1 - r.dark` (`Y >= 0.1`), so a lit shape dimmer than `0.1` is not
+      counted, and a shrinking disc's bounding-circle radius (as opposed to lit pixel share) is not
+      measured separately.
   - ~~**R-283**~~ shipped (R-328, this PR): a small colour that comes from nothing and stays
     (`scripts/watcharrive.mjs`): when, what colour, how large, where, and when it left. A blue drop at
     0.9% of the frame from 20 to 43 s of a made film is said at 21.0, gone at 42.5. A dim cut the cut
@@ -1451,7 +1543,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   beyond YAMNet's 521 fixed classes, and so a shot's sound and picture can be compared. Weights
   only under Apache-2.0, MIT or CC0. Checks: R-63's made tone, noise, music and silence clip
   reads right through CLAP's zero-shot labels; a text-to-speech clip from a known script reads at
-  under 15% word error (R-63's bar).
+  under 15% word error (R-63's bar). Model watch 2027-01: a 0.45B speech model (Apache-2.0,
+  14 languages, word times from its own alignment head, a Core ML build of about 0.5 GB) came out
+  2026-12-07 and publishes 5.2% word error in English; it is a second `speech` candidate beside
+  Whisper, for the bench (R-68) to choose between. None of this has been run here.
 - **R-64 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
   `look`, a local vision-language model through Ollama or LM Studio on a few frames a shot
   (place, people, objects, the action), plus an `agent` describer that keeps the agent's own
@@ -1491,7 +1586,11 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   a made clip of one picture still and then panned reads as two different shots under the video
   embedding and one under the frame embedding; a text query for a made motion finds its shot.
   Licence first (not stated on the release notes read; Apache-2.0 or MIT only), and the bench
-  (R-68) decides which embedding stays.
+  (R-68) decides which embedding stays. Model watch 2027-01: the licence is settled, Apache-2.0
+  (1.2B, about 2.5 GB), but that model hears nothing. A 0.9B one released 2026-12 (Apache-2.0,
+  about 2 GB, a community build runs on Apple Silicon) puts text, pictures, video and sound in one
+  space, so one model might do R-65's, R-92's and this item's work: try it first. Its makers'
+  sound scores are the weaker half, so R-92's made sound clip is the check that could rule it out.
 - **R-93 SigLIP-style captions and similarity** (folds into R-64 and R-65). A SigLIP-class image
   embedding per shot (SigLIP is Apache-2.0) for shots alike within and across clips, scenes and
   loops (R-65's checks: an A B A B clip groups into two scenes, a clip ending on its first shot is
@@ -1509,6 +1608,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   own sample-code terms). Checks: a made clip of two flat planes at known depths, one scaled
   (zoom) and one moved with parallax (dolly), reads the right move and the planes' depth order;
   on the test set, hand-labelled deep or shallow shots, the agreement printed.
+  Model watch 2027-01: that 2026-11 release is ruled out. Its weights are for research only, so they
+  cannot be shipped or recommended here. Use an open multi-view depth family instead, in its small
+  or base size (Apache-2.0; its largest sizes are non-commercial): it also gives the camera's own
+  pose per frame, which answers dolly against zoom directly rather than from parallax.
 - **R-66 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
   takes a whole clip with its sound, about one to four cents a minute) for long videos. Off unless
   `--cloud` and `--max-usd` are given (default 0); estimated before upload and refused over the
@@ -1520,6 +1623,31 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   tokens, well above the older per-minute figure above) and can read only a time slice of an
   upload, so the estimate reads each model's own rate from the config, never a fixed per-minute
   number, and a describer asks only for the shots that need a look.
+  Model watch 2027-01: a second provider can now read a clip with its sound (in time ranges it asks for), so this describer
+  should not be written around one. List prices worked out per minute at one frame a second, input
+  only: about 0.2 to 2.4 cents at the first provider, about 20 cents at the second. The first also
+  has a mode that looks only where it needs to (1,500 to 3,000 tokens a minute against about
+  6,000), whose cost cannot be known before the run, so the estimate must use the full rate as its
+  ceiling.
+- **R-432 find a moment from words, and answer a yes or no about a clip** (model watch 2027-01).
+  reelreader times what it measures (cuts, hits, text, speech), and cannot answer "when does the
+  singer turn round" or "does the glass ever spill": nothing here ties a described event to
+  seconds, and a caption per shot (R-64) says what a shot holds, not when in it. A 4B model
+  released 2026-12 (Apache-2.0, 3 to 5 GB at 4 or 8 bits, runs on Apple Silicon or the processor)
+  takes one clip and a question and returns start and end seconds, or a probability for yes, with
+  no prose to parse. A `moment` describer (R-62's layer): `reelreader --advanced <clip> --find
+  "<words>"` writes the span, its confidence and a strip of frames from it, marked "the model
+  says". A critique's claims could be put to it the same way, as a second opinion and never as a
+  measurement. Known limit: it looks at no more than 64 frames of a clip up to three minutes, so an
+  event shorter than about three seconds in such a clip can fall between them; feed it one shot at
+  a time. Its makers' own timing score is 69% of spans at half overlap, on 42 questions, which is
+  too few to trust. Checks: a made clip where a red disc crosses a blue ground at known seconds is
+  found within half a second, and the same question on a clip with no disc reads no; on the test
+  set, ten hand-timed events, the overlap printed; a stand-in describer covers CI. Waits on R-62.
+- **R-433** open: repotest (d) reads `npm pack --json` from stdout and stderr joined, so when npm
+  adds its "new version available" notice (about once a week on a machine) the JSON does not parse
+  and two checks fail with "0 files". Seen 2027-01-02: 28 of 30, then 30 of 30 on the same tree
+  minutes later, the notifier's file stamped by the failing run. Parse stdout alone.
 - **R-67 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
   vision model and Whisper together fight for memory); a watch folder on the NAS (`inbox/` to
   `done/`) run by launchd, so a cloud session drops a clip and reads `describe.json` back.

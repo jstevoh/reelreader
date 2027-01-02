@@ -146,12 +146,19 @@ export const tonePre = kind => (kind ? `${toneFilter(kind)},` : '');
  * with no scale, behind what only chooses frames: the full-size frames the
  * blockiness check takes came after an fps filter, and with the conversion
  * before it all 360 frames of six seconds were converted for the six it kept.
+ * Where a split comes first, each branch gets it behind its own scale.
  * A chain without a conversion comes back as it was.
  */
 export function late(vf) {
   const at = vf.indexOf(HEAD), end = at < 0 ? -1 : vf.indexOf(TAIL, at);
   if (end < 0) return vf;
   const tone = vf.slice(at, end + TAIL.length), rest = vf.slice(end + TAIL.length).replace(/^,/, '');
+  // One decode split for several reads (cadence and hits): each branch scales
+  // for itself, so each converts for itself, behind its own scale.
+  const split = /(?:^|,)split=(\d+)((?:\[\w+\])+);/.exec(rest), names = split?.[2].match(/\w+/g);
+  if (split && !/scale=/.test(rest.slice(0, split.index)) && names.every(n => rest.includes(`;[${n}]scale=`))) {
+    return vf.slice(0, at) + names.reduce((r, n) => r.replace(new RegExp(`;\\[${n}\\]scale=(?:'[^']*'|\\\\.|[^,'\\\\;[])*`), x => `${x},${tone}`), rest);
+  }
   const m = /(?:^|,)scale=(?:'[^']*'|\\.|[^,'\\;[])*/.exec(rest);
   // Past a split or a second input the first scale is one branch's only.
   const behind = m && !/[;[]/.test(rest.slice(0, m.index)) ? m.index + m[0].length : /^(?:(?:fps|select|setpts|trim|showinfo)(?:=(?:'[^']*'|\\.|[^,'\\;[])*)?(?:,|$))*/.exec(rest)[0].replace(/,$/, '').length;
