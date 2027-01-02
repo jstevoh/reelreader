@@ -173,6 +173,41 @@ check('(g) orange to red held for 6 of 10 s, moving for 2 as blue does: the free
 const still2 = r => (r.footage?.overlays ?? []).map(b => [b.x, b.y, b.w, b.h].map(v => v.toFixed(2)).join(' ')).join(', ') || 'none';
 check('(h) the good take and the frozen take have no still overlay (before, 4 each)', !gd.footage?.overlays?.length && !fz.footage?.overlays?.length, `${still2(gd)}; ${still2(fz)}`);
 
+// (i): a title card that comes up out of its own black (R-360). White letters
+// on raised black (video level 24) and on true black, held 2.8 to 5.4 s:
+// blank black is no picture, so comparing the card to it hid the card from
+// detectTitleSpans() and left the raised-black card as a freeze. A dark
+// picture with no letters held for the same span stays a freeze.
+{
+  const hello = path.join(HERE, 'testdata', 'text', 'hello.png');
+  const film = path.join(SET, 'general-film.mp4');
+  const enc = (name, args) => {
+    const out = path.join(dir, name);
+    const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', ...args, '-t', '8', '-c:v', 'libx264', '-crf', '20', out], { encoding: 'utf8' });
+    if (r.status !== 0) { console.log(`FAIL could not make ${name}: ${r.stderr}`); process.exit(1); }
+    return out;
+  };
+  const cardRaised = enc('card-raised.mp4', ['-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.8', '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.6', '-i', hello, '-i', film,
+    '-filter_complex', '[0:v]format=yuv420p,geq=lum=24:cb=128:cr=128[a];[1:v]format=yuv420p,geq=lum=24:cb=128:cr=128[b0];[2:v]scale=480:-1[ov];[b0][ov]overlay=x=(W-w)/2:y=(H-h)/2:format=auto,format=yuv420p[b];[3:v]scale=480:270,setsar=1,fps=30,format=yuv420p[c];[a][b][c]concat=n=3:v=1:a=0']);
+  const cardBlack = enc('card-black.mp4', ['-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.8', '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.6', '-i', hello, '-i', film,
+    '-filter_complex', '[0:v]format=yuv420p[a];[1:v]format=yuv420p[b0];[2:v]scale=480:-1[ov];[b0][ov]overlay=x=(W-w)/2:y=(H-h)/2:format=auto,format=yuv420p[b];[3:v]scale=480:270,setsar=1,fps=30,format=yuv420p[c];[a][b][c]concat=n=3:v=1:a=0']);
+  const cardRaisedOnly = enc('card-raised-only.mp4', ['-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.8', '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.6', '-i', hello, '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.6',
+    '-filter_complex', '[0:v]format=yuv420p,geq=lum=24:cb=128:cr=128[a];[1:v]format=yuv420p,geq=lum=24:cb=128:cr=128[b0];[2:v]scale=480:-1[ov];[b0][ov]overlay=x=(W-w)/2:y=(H-h)/2:format=auto,format=yuv420p[b];[3:v]format=yuv420p,geq=lum=24:cb=128:cr=128[c];[a][b][c]concat=n=3:v=1:a=0']);
+  const darkBox = enc('dark-box.mp4', ['-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.8', '-f', 'lavfi', '-i', 'color=c=black:s=480x270:r=30:d=2.6', '-i', film,
+    '-filter_complex', '[0:v]format=yuv420p,geq=lum=24:cb=128:cr=128[a];[1:v]format=yuv420p,geq=lum=24:cb=128:cr=128,drawbox=x=180:y=100:w=120:h=70:color=0x505050:t=fill[b];[2:v]scale=480:270,setsar=1,fps=30,format=yuv420p[c];[a][b][c]concat=n=3:v=1:a=0']);
+  const cr = await watch(cardRaised, 'card-raised');
+  const cb = await watch(cardBlack, 'card-black');
+  const co = await watch(cardRaisedOnly, 'card-raised-only');
+  const db = await watch(darkBox, 'dark-box');
+  const oneCard = r => { const ts = r.footage?.titleSpans ?? []; return ts.length === 1 && within(ts[0].from, [2.6, 3.0]) && within(ts[0].to, [5.2, 5.6]) && !r.freezes?.length; };
+  check('(i) white letters on raised black (2.8 to 5.4 s) read as one title span and no freeze (R-360)', oneCard(cr), `${spans(cr)}; freezes ${JSON.stringify(cr.freezes)}`);
+  check('(i) white letters on true black (2.8 to 5.4 s) read as one title span and no freeze (R-360)', oneCard(cb), `${spans(cb)}; freezes ${JSON.stringify(cb.freezes)}`);
+  check('(i) white letters between raised black and raised black (2.8 to 5.4 s) read as one title span and no freeze (R-360)', oneCard(co), `${spans(co)}; freezes ${JSON.stringify(co.freezes)}`);
+  check('(i) a dark picture with no letters held after raised black (2.8 to 5.4 s) is still a freeze (R-360)',
+    !(db.footage?.titleSpans ?? []).length && db.freezes?.length === 1 && within(db.freezes[0].from, [2.6, 3.0]) && within(db.freezes[0].to, [5.2, 5.6]),
+    `${spans(db)}; freezes ${JSON.stringify(db.freezes)}`);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} ${failed ? 'FAIL' : 'ok'}`);
 process.exit(failed ? 1 : 0);

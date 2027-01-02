@@ -240,12 +240,22 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
   }
 
   const looksLikeTitle = new Array(n).fill(false);
+  const isBlack = new Array(n).fill(false);
   const hist = new Int32Array(16);
   const intN = Math.max(1, (W - 2) * (H - 2));
   for (let k = 0; k < n; k++) {
     const L = lums[k];
     hist.fill(0);
-    for (let p = 0; p < N; p++) hist[Math.min(15, Math.max(0, Math.floor(L[p] * 16)))]++;
+    let dark = 0;
+    for (let p = 0; p < N; p++) {
+      hist[Math.min(15, Math.max(0, Math.floor(L[p] * 16)))]++;
+      if (L[p] < 0.1) dark++;
+    }
+    // Blank black (true or raised, matching watch.mjs's `blackShare` of
+    // 0.9999 under Y = 0.1, R-176) carries no letters and is not footage.
+    // Checking `dark` rather than mean luminance keeps white letters on true
+    // black (mean ~0.019, dark ~0.973) out of `isBlack`.
+    if (dark / N >= 0.9999) { isBlack[k] = true; continue; }
     let bestGround = 0;
     for (let b = 0; b < 15; b++) bestGround = Math.max(bestGround, hist[b] + hist[b + 1]);
     if (bestGround / N < TITLE_GROUND_SHARE_MIN) continue;
@@ -326,10 +336,20 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
   // change (0.011); the frozen take's held frame 0.015 to 0.019, at most 1.7
   // times; the slow moments of both takes 0.017 to 0.026, at most 2.1 times.
   // The bar sits at TITLE_APART times, never under TITLE_APART_MIN, between.
+  // Blank black frames are no picture, not the footage a card must stand
+  // apart from (R-360): white letters on raised black (level 24) or true
+  // black differ from their own black by only ~0.005–0.019 mean |dY|, under
+  // TITLE_APART_MIN (0.03), so comparing the card to that black hid it from
+  // both `apart` and `nearest`, and on raised black freezes() then read the
+  // card as a freeze. Skipping blank black leaves the card tested against
+  // the real footage, and a card sitting strictly between black and black
+  // (`alone`) has already passed the letter-edge checks and left/returned to
+  // black.
   const r1 = Math.max(1, Math.round(rate));
+  const skip = k => cand[k] || isBlack[k];
   const dLum = (a, b) => { let t = 0; const A = lums[a], B = lums[b]; for (let p = 0; p < N; p++) t += Math.abs(A[p] - B[p]); return t / N; };
   const ownSecond = [];
-  for (let k = 0; k + r1 < n; k += Math.max(1, r1 >> 2)) if (!cand[k] && !cand[k + r1]) ownSecond.push(dLum(k, k + r1));
+  for (let k = 0; k + r1 < n; k += Math.max(1, r1 >> 2)) if (!skip(k) && !skip(k + r1)) ownSecond.push(dLum(k, k + r1));
   ownSecond.sort((a, b) => a - b);
   const ownMed = ownSecond.length ? ownSecond[ownSecond.length >> 1] : 0;
   const apartBar = Math.max(TITLE_APART_MIN, TITLE_APART * ownMed);
@@ -354,14 +374,14 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
   // as a card differs from it (cellular noise: 1.7) still cannot tell a card
   // from a freeze this way, and keeps the card.
   const ownSample = [];
-  for (let k = 0; k + 1 < n; k++) if (!cand[k] && !cand[k + 1]) ownSample.push(dLum(k, k + 1));
+  for (let k = 0; k + 1 < n; k++) if (!skip(k) && !skip(k + 1)) ownSample.push(dLum(k, k + 1));
   ownSample.sort((x, y) => x - y);
   const ownSampleMed = ownSample.length ? ownSample[ownSample.length >> 1] : 0;
   const nearestBar = Math.max(TITLE_APART_MIN, TITLE_NEAREST * ownSampleMed);
   const spans = [];
   for (const [s, e] of rawSpans) {
-    const outNext = e + 1 < n && (diffMean[e + 1] >= 0.02 || movedFrac[e + 1] >= 0.04);
-    const outPrev = s > 0 && (diffMean[s] >= 0.02 || movedFrac[s] >= 0.04);
+    const outNext = e + 1 < n && (diffMean[e + 1] >= 0.02 || movedFrac[e + 1] >= 0.04 || isBlack[e + 1]);
+    const outPrev = s > 0 && (diffMean[s] >= 0.02 || movedFrac[s] >= 0.04 || isBlack[s - 1]);
     if (!outNext && !outPrev) continue;
     // The span's middle frame (its ends can take in a slow sample of the
     // footage beside a card), against the nearest footage a second or more
@@ -369,17 +389,18 @@ export function detectTitleSpans(lums, W, H, rate, t0 = 0) {
     // would otherwise be held against the card).
     const mid = (s + e) >> 1;
     let b = s - r1, a = e + r1;
-    while (b >= 0 && cand[b]) b--;
-    while (a < n && cand[a]) a++;
+    while (b >= 0 && skip(b)) b--;
+    while (a < n && skip(a)) a++;
     // Apart on every side that has footage: a slow moment just after a
     // faded card reached back into the fade (half card) and read as a card
     // itself; a card spliced into footage differs from it both ways, one at
     // the start or the end of the clip on the one side it has.
     const sides = [b >= 0 ? dLum(mid, b) : null, a < n ? dLum(mid, a) : null].filter(x => x != null);
     let nearest = Infinity;
-    for (let k = 0; k < n; k++) if (!cand[k]) nearest = Math.min(nearest, dLum(mid, k));
+    for (let k = 0; k < n; k++) if (!skip(k)) nearest = Math.min(nearest, dLum(mid, k));
     const apart = sides.length && Math.min(...sides) >= apartBar;
-    if (!apart && !(Number.isFinite(nearest) && nearest >= nearestBar)) continue;
+    const alone = !sides.length && !Number.isFinite(nearest);
+    if (!apart && !(Number.isFinite(nearest) && nearest >= nearestBar) && !alone) continue;
     for (let k = s; k <= e; k++) isTitle[k] = true;
     spans.push({
       fromSample: s,
