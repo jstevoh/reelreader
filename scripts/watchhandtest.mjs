@@ -490,6 +490,73 @@ const fmt = m => !m ? 'null'
   }
 }
 
+// ─── (t) fixed lamp off-centre only across the slide (PLAN R-336) ───────────
+// When a plate glides along one axis, `asymR2` collapses to 0, so a lamp near
+// the top/bottom (horizontal slide) or left/right (vertical slide) edge is told
+// from a centred lamp or vignette by cross-glide slope asymmetry `crossAsym`.
+{
+  const runInvSqScene = (seed, { cx, cy, r0 = 70, floor = 0.1, vx = 15, vy = 0, sec = 5, stride = 2, grain = 4 }) => {
+    const n = sec * RATE, plate = makePlate(seed, 'blobs');
+    const { CW, CH, buf } = plate, ox = (CW - W) / 2, oy = (CH - H) / 2;
+    const { gauss } = makeRng(seed + 777), frames = [], acc = movementAcc();
+    for (let k = 0; k < n; k++) {
+      const t = k / RATE, dx = vx * t, dy = vy * t;
+      const img = Buffer.alloc(W * H * 3);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const sx = x + ox - dx, sy = y + oy - dy;
+        const x0 = Math.max(0, Math.min(CW - 2, Math.floor(sx))), y0 = Math.max(0, Math.min(CH - 2, Math.floor(sy)));
+        const fx = Math.max(0, Math.min(1, sx - x0)), fy = Math.max(0, Math.min(1, sy - y0));
+        const p00 = (y0 * CW + x0) * 3, p10 = p00 + 3, p01 = p00 + CW * 3, p11 = p01 + 3;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        const gain = floor + (1 - floor) / (1 + ((x - cx) ** 2 + (y - cy) ** 2) / (r0 * r0));
+        const g = grain ? gauss() * grain : 0;
+        const i = (y * W + x) * 3;
+        for (let c = 0; c < 3; c++) {
+          const v = buf[p00 + c] * w00 + buf[p10 + c] * w10 + buf[p01 + c] * w01 + buf[p11 + c] * w11;
+          img[i + c] = Math.max(0, Math.min(255, Math.round(v * gain + g)));
+        }
+      }
+      frames.push(lumFrame(img, W, H));
+      movementFrame(img, W, H, acc);
+    }
+    const L = RATE, sc = (2 / W) * 100;
+    for (let k = 0; k + L < n; k += stride) {
+      const fl = flowField(frames[k], frames[k + L]), vs = [];
+      for (const g of fl.v) if (g && !g.edge && g.resid <= 0.6) vs.push({ x: (g.x * 2 / W) * 100, y: (g.y * 2 / W) * 100, u: g.dx * sc, w: g.dy * sc });
+      acc.fields.push({ k, vs });
+    }
+    const r = movementRead(acc, { rate: RATE, W, H, frames });
+    if (r?.mover) allAnswers.push(r.mover.answer);
+    return r;
+  };
+  const fmtC = m => !m ? 'null' : `${m.answer} [fR2=${m.light?.fixedR2 ?? '–'} aR2=${m.light?.asymR2 ?? '–'} cAsym=${m.light?.crossAsym ?? '–'}]`;
+
+  const acrossCases = [
+    ['top cy=25', { cx: 160, cy: 25, sigma: 105, floor: 0.22, fixed: true }, t => ({ dx: 15 * t, dy: 0 })],
+    ['bottom cy=155', { cx: 160, cy: 155, sigma: 105, floor: 0.22, fixed: true }, t => ({ dx: 15 * t, dy: 0 })],
+    ['vertical left cx=40', { cx: 40, cy: 90, sigma: 105, floor: 0.22, fixed: true }, t => ({ dx: 0, dy: 14 * t })],
+    ['vertical right cx=280', { cx: 280, cy: 90, sigma: 105, floor: 0.22, fixed: true }, t => ({ dx: 0, dy: 14 * t })],
+  ];
+  for (const [label, lamp, motion] of acrossCases) {
+    const res = SEEDS6.map(s => runScene(s, { sec: 5, stride: 2, grain: 4, motion, lamp }));
+    check(`(t) fixed lamp off-centre only across slide (${label}) -> plate (6 seeds)`,
+      res.every(r => r.mover?.answer === 'plate' && r.mover?.light?.vote === 'plate' && r.mover?.light?.crossAsym >= 0.12),
+      res.map((r, i) => `s${SEEDS6[i]}:${fmtC(r.mover)}`).join(' ; '));
+  }
+  const invSqRes = SEEDS6.map(s => runInvSqScene(s, { cx: 160, cy: 30 }));
+  check('(t) fixed 1/d^2 lamp off-centre across horizontal slide (cy=30) -> plate (6 seeds)',
+    invSqRes.every(r => r.mover?.answer === 'plate' && r.mover?.light?.vote === 'plate' && r.mover?.light?.crossAsym >= 0.12),
+    invSqRes.map((r, i) => `s${SEEDS6[i]}:${fmtC(r.mover)}`).join(' ; '));
+  const centredRes = SEEDS6.map(s => runScene(s, {
+    sec: 5, stride: 2, grain: 4,
+    motion: t => ({ dx: 15 * t, dy: 0 }),
+    lamp: { cx: 160, cy: 90, sigma: 105, floor: 0.22, fixed: true },
+  }));
+  check('(t) centred lamp on horizontal slide (cy=90) -> cannot tell (6 seeds)',
+    centredRes.every(r => r.mover?.answer === 'cannot tell' && r.mover?.light?.centredDome === true),
+    centredRes.map((r, i) => `s${SEEDS6[i]}:${fmtC(r.mover)}`).join(' ; '));
+}
+
 // ─── (s) no input in the suite ever answers 'camera' ────────────────────────
 check('(s) no input in the suite ever answers camera',
   allAnswers.length >= 60 && allAnswers.every(a => a !== 'camera'),

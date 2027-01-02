@@ -302,7 +302,18 @@ misreads on liquid footage. In order within each group, groups in order.
       no real hand-moved plate has been read yet.
     - **R-335** a lamp fixed to the camera but well off its centre reads as a lamp in the room, so a
       handheld glide with one could be called the plate.
-    - **R-336** a lamp off centre only across the slide, not along it, is missed (cannot tell).
+    - ~~**R-336**~~ shipped (this PR): when `hasFixed` holds and `asymR2 < fixedAsymR2`,
+      `handRead` compares the tracked log-brightness slope along the dominant glide axis across the
+      two outer thirds perpendicular to it (`crossGlideAsym`, exposed as `light.crossAsym` and
+      `light.crossT`, bars `fixedCrossAsym: 0.12` and `fixedCrossT: 2.7` using a single-pair
+      `t`-statistic to stay safe on diagonal vignettes). Six-seed horizontal slides with top
+      (`cy = 25`), bottom (`cy = 155`) and `1/d²` (`cy = 30`) off-centre lamps and vertical slides
+      with left (`cx = 40`) and right (`cx = 280`) off-centre lamps move from 0/6 to 6/6 `'plate'`;
+      centred lamp (`cy = 90`, 0/6) and 10%/25%/45% vignettes (0/6 each; 0/60 across a 10-seed
+      sweep including diagonal and logo cases) stay `'cannot tell'`, and `'camera'` stays 0/127.
+      - **R-336a** a pure multiplicative Gaussian lamp with `floor = 0` separates in log space
+        into `f(u) * g(v)` and has zero cross-glide slope asymmetry, so a single-axis glide under
+        one stays `'cannot tell'` (0/10 at `cx = 160, cy = 25`).
 - ~~**R-301**~~ shipped (0.8.0): the taste model (`reelreader taste`, `scripts/watchtaste.mjs`,
   docs/taste.md), a Gaussian process on one person's picks over the movement read and a video
   model's fingerprint of each clip (V-JEPA 2 ViT-L, MIT; DINOv2 base, Apache 2.0, for the look).
