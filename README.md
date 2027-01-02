@@ -157,6 +157,7 @@ reelreader <file> --no-structure            # no cells/edges/specks read (off by
 reelreader <file> --work-width 1920         # read cells, edges and specks at this width, not 640 (fine detail; slower)
 reelreader <file> --cadence-max-sec 60      # the frame cadence read on the first 60 s only
 reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batches side by side)
+reelreader <file> --no-hwaccel               # heavy 4K 10-bit HEVC (a phone's) not decoded on the Mac's video chip
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report

@@ -50,6 +50,10 @@
  *   (g) the frame times are asked for without showinfo's sums (R-422): the
  *       same times, key frames and pictures, and no read has them worked out
  *       on full-size frames.
+ *   (h) the Mac's video chip (R-423) is asked for on 4K 10-bit HEVC and on
+ *       nothing else: not H.264, AV1, 8 bits, a smaller or a lighter film, another system
+ *       or an ffmpeg without it. On a Mac, a made film of that kind decodes
+ *       to the same pictures and times with it as without.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -59,7 +63,7 @@ import { fileURLToPath } from 'node:url';
 import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } from './watchcadence.mjs';
 import { useWeights } from './watchweights.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { threadArgs, TIMES } from './watchffmpeg.mjs';
+import { threadArgs, chipArgs, TIMES } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -319,6 +323,26 @@ check('(f) x264 60->24 with one real extra skip: conversion still named and the 
   const early = fs.readdirSync(here).filter(n => /^watch.*(?<!test)\.mjs$/.test(n))
     .filter(n => /showinfo,[^`'\n]*(scale|fps)=/.test(fs.readFileSync(path.join(here, n), 'utf8')));
   check('(g) no read works the sums out on full-size frames', early.length === 0, early.join(', ') || 'none');
+}
+
+// (h) the video chip: which films, and the same pictures.
+{
+  const said = (codec, pix, size, kbps = 98271) => `  Stream #0:0[0x1](und): Video: ${codec} (x) (y / 0x1), ${pix}(tv, bt2020nc/bt2020/arib-std-b67, progressive), ${size} [SAR 1:1 DAR 16:9], ${kbps} kb/s, 59.97 fps`;
+  const all = 'Hardware acceleration methods:\nvideotoolbox\n', on = (t, sys = 'darwin', has = all) => chipArgs(ff, t, sys, has).join(' ') === '-hwaccel videotoolbox';
+  const phone = said('hevc', 'yuv420p10le', '3840x2160');
+  const wrong = [['H.264', said('h264', 'yuv420p', '3840x2160')], ['AV1', said('av1', 'yuv420p10le', '3840x2160')], ['8 bits', said('hevc', 'yuv420p', '3840x2160')], ['a light 4K', said('hevc', 'yuv420p10le', '3840x2160', 39000)], ['1080p', said('hevc', 'yuv420p10le', '1920x1080')], ['no file', undefined]]
+    .filter(([, t]) => on(t)).map(([n]) => n);
+  if (on(phone, 'linux')) wrong.push('Linux');
+  if (on(phone, 'darwin', 'Hardware acceleration methods:\nvdpau\n')) wrong.push('an ffmpeg without it');
+  check('(h) the video chip is asked for on a phone\'s 4K 10-bit HEVC, either way up, and nothing else', on(phone) && on(said('hevc', 'yuv420p10le', '2160x3840')) && !wrong.length, wrong.join(', ') || 'none wrong');
+  const big = path.join(dir, 'phone.mov');
+  const made = process.platform === 'darwin' && spawnSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=3840x2160:r=30,noise=alls=40:allf=t', '-t', '0.5', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-b:v', '80M', '-pix_fmt', 'yuv420p10le', big]).status === 0;
+  if (made) {
+    const chip = chipArgs(ff, String(spawnSync(ff, ['-hide_banner', '-i', big]).stderr));
+    const sums = pre => String(spawnSync(ff, ['-loglevel', 'error', ...pre, '-i', big, '-an', '-pix_fmt', 'yuv420p10le', '-f', 'framemd5', '-']).stdout).split('\n').filter(l => l && !l.startsWith('#'));
+    const a = sums([]), b = sums(chip);
+    check('(h) a made 4K 10-bit HEVC decodes to the same pictures and times on the chip', a.length === 15 && a.join() === b.join(), `${b.length} frames, asked for: ${chip.join(' ') || 'nothing'}`);
+  } else console.log('     (h) not a Mac, or no libx265 here: the decode on the chip is not compared');
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

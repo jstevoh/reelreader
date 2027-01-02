@@ -14,7 +14,8 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
+First of all, since 2026-12-27: **R-431**, HDR video read without converting it. Then
+the top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -163,6 +164,26 @@ misreads on liquid footage. In order within each group, groups in order.
   speeding up from 11 to 80 degrees read one turn in 6.2 s, now 25 to 71. Unturned it is 1.4. Of 189
   everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
+
+### HDR video (the owner, 2026-12-27: "lets put this into the plan"; first of the open reelreader work)
+
+- **R-431** open, first in the order: HDR video (HLG or PQ) is read as if it were standard. Phones
+  film HDR by default, so this is most phone originals.
+  - **What goes wrong:** the container read names HLG and PQ (`watchcontainer.mjs`), but no decode
+    converts them, so the picture comes out pale and every colour, light and contrast number on
+    such a film is suspect, with whatever is judged from the frames.
+  - **Measured** on one phone's 4K HLG original: saturation 0.20, against 0.30 on standard copies
+    of the same take; a face found in 14% of it, against 21% and 29%. The copies were 720p, so
+    size may account for part of the face difference; it was not measured apart.
+  - **The fix:** one tone map to BT.709, put before the reads in every decode (the reads', the
+    stills', TransNet's, the arc's, the bubbles'), only where the label says HLG or PQ.
+  - **The trap:** `zscale` with `tonemap` does it, but the ffmpeg 9.0.2 on the owner's 10-core Mac
+    has no `zscale` or `libplacebo`. It needs a way that works without them (a made lookup table
+    through `lut3d` is the first to try), or a line in the report saying the colours were not converted.
+  - **How it is checked:** a made clip of known colours, written once as BT.709 and once each as
+    HLG and PQ: the HDR ones must read like the standard one, and must fail with the conversion
+    taken out. A standard clip's `design.json` must not change at all. Then a real phone original
+    beside its standard copy at the same size, and the time it adds to a 4K run.
 
 ### Colour range (the owner, 2026-12-27)
 
@@ -1180,14 +1201,32 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   98 s to 90 s; `design.json` (its timers aside), `best.mp4` and `best.png` the same to the byte. No
   measurable change on a 12 s 640 by 360 clip (39 s both). Tried and dropped: seeking to the still before
   `-i`, which gave another frame in 28 of 42 tries over seven made files.
-- **R-423** open, from the owner's ask to try it (2026-12-27): decoding on a Mac's video chip
-  (`-hwaccel videotoolbox`). **Not as a default.** On an 18-core Mac, busy with other work, it was
-  slower at decoding all three clips: 1080p60 H.264 2.2 s against 0.5, 3024 wide VP9 4.6 against
-  1.4, a small 10-bit HEVC 0.28 against 0.17; whole runs 77 and 84 s against 49 and 54 on the first.
-  On a 10-core Mac a made 4K60 10-bit HEVC (what a phone films) decoded in 2.3 s against 4.4, and
-  whole runs took 112 and 99 s against 128 and 169, readings the same. But a real 4K AV1 changed 86
-  of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 changed 122 of
-  1116 with no clear gain. Left: HEVC only, opt in, on a real phone film and a quiet Mac.
+- ~~**R-423**~~ shipped (this PR), for a phone's 4K 10-bit HEVC of 50 Mb/s and up only: full decodes on a Mac's video
+  chip (`-hwaccel videotoolbox`; `chipArgs` in `watchffmpeg.mjs`; `--no-hwaccel` turns it off). On a
+  real 14 s phone film (4K60, HLG) a loaded 10-core Mac took 266 and 228 s without it and 178
+  and 152 s with it, and a busy 18-core one 183 and 123 against 106 and 95; another phone's film, 335 s
+  against 105. Every value of `design.json` and `best.png` the same. A lighter one (39 Mb/s, from the
+  web) was slower on the 18-core Mac, 85 and 120 s against 79 and 111, hence the floor. On a made 10 s one, 94 s against
+  234 to 262, ffmpeg's processor time 76 s against 773 to 821. **Nothing else, on purpose:** on an
+  18-core Mac, busy with other work, it was slower at decoding 1080p60 H.264 (2.2 s against 0.5),
+  3024 wide VP9 (4.6 against 1.4) and a small 10-bit HEVC (0.28 against 0.17); a real 4K AV1 changed
+  86 of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 122 of 1116,
+  with no clear gain. R-422's fix alone made no difference to whole runs on the 10-core Mac (235 and
+  262 s against 234 and 242). A film sent through a phone app can arrive as a 720p H.264 copy:
+  check its codec before timing it.
+- **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
+  tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
+  with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
+  about half. The people read missed the same frames, and the first clip's hook lost its face part.
+  To try: the detector on turned copies of a frame (90 degrees each way) when it finds nobody upright,
+  with a check that this adds no faces to clips without people.
+- **R-429** open, from the same clips: music is claimed where none is shown. On sound measured 85%
+  and 58% silent, with no voice, the summary still gave "a beat at about 146 bpm" and 85 bpm and "the
+  motion goes with the music" (r 0.81 and 0.52; the second only after moving the sound 0.8 s, -0.08
+  without). Wants a floor under both lines: enough sound, and enough clear hits, before a beat or a
+  link is named; and "the sound" where nothing says it is music.
+- **R-430** open, from the second clip: words on a television inside the room (a score bar, a
+  banner), readable in our own contact sheets, were not found by the on-screen text read.
 - **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
   49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
   the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
