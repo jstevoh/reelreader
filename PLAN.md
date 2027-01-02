@@ -150,7 +150,22 @@ misreads on liquid footage. In order within each group, groups in order.
   raised but one real dissolve. R-78's own reels were not at hand, so its table stands. Left open:
   - **R-347** dissolves still missed: 8 of 36, most of them 1.5 s ones into a fast shot, between
     two dim shots, or where the old picture comes back within 3 s.
-  - **R-348** a fade through white reads as two joins (into the white, out of it), one transition.
+  - ~~**R-348**~~ shipped (this PR): fades through white (`scripts/watchcuts.mjs` `findWhiteFades`,
+    shared by `hardCuts` and `findDissolves`). A short, flat near-white bridge (mean ≥ 0.90,
+    std ≤ 0.04, bright neutral `[3,3,3]` bin ≥ 0.80 when histograms are present, ≤ 1.5 s) entered or
+    left via a linear brightness ramp between unlike shots collapses into one dissolve centred on
+    the bridge. Textured `0.5/0.3/0.5 @10`, `0.6/0.6/0.6 @10`, `0.75/0.5/0.75 @4`,
+    `0.75/0.5/0.75 @10` and `0.75/0/0.75 @10` go from two hard cuts, two dissolves or zero
+    transitions to one dissolve each (`softBin`, `hardBin`, and solid red→white→blue); end-to-end
+    H.264 `watchVideo` clips go from `[4.5, 5.75]`/`[]`, `[4.8]`/`['4.00-5.50']`, `[]`/`[]` to
+    `[5]`/`['4.00-6.00']`, `[4.8]`/`['4.00-5.50']`, `[5]`/`['4.00-6.00']` (the `cuts` entry is
+    the dissolve midpoint added by `watch.mjs`). Flashes and fades returning to the same shot stay
+    0 transitions; a direct cut between bright shots stays 1 hard cut; a 4 s white shot, a 1 s
+    white title card (dark text), and a 0.8 s hard-cut white shot each stay 2 hard cuts.
+    `scripts/watchcutstest.mjs`: `3 of 22 FAIL` before, `all 22 ok` after.
+    - **R-348a** unmeasured on real footage (non-uniform white flashes/glows) and off-grid 0 s-hold
+      peaks between very dark shots at low sample rates (where the nearest sample stays below
+      mean 0.90).
 - **R-83** a hand key for the 36 YouTube-UGC pilot clips' cuts: without one, the detectors
   agree with each other at F1 0.44 to 0.67 on real phone footage (reelreader against TransNet V2
   P 0.79 R 0.59; PySceneDetect fires 109 times where TransNet V2 fires 63), and nobody's false
