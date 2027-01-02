@@ -471,5 +471,139 @@ function scoreJoins(cuts, dissolves, rows, truth) {
   check('(h) fades to black (0.5, 1.0, 1.5 s) are never called hard cuts', fadeBad.length === 0, fadeBad.join('; ') || '0 hard cuts');
 }
 
+// ─── (i) fades through white (PLAN R-348) ────────────────────────────────────
+{
+  const wW = 160, wH = 90;
+  const WARM = [[230, 90, 20], [200, 20, 120], [240, 200, 40]];
+  const COOL = [[20, 160, 200], [40, 200, 90], [90, 60, 220]];
+  const hardBin = (hist, r, g, b) => { hist[Math.min(3, r >> 6) * 16 + Math.min(3, g >> 6) * 4 + Math.min(3, b >> 6)] += 1; };
+  const buildWhite = (frameFn, n, rate, binner = softBin) => {
+    const rows = [], thumbs = [], N = wW * wH;
+    let prev = null;
+    for (let k = 0; k < n; k++) {
+      const px = frameFn(k, k / rate);
+      const cur = new Float32Array(N), hist = new Float32Array(64);
+      let lum = 0, dark = 0, d = 0;
+      for (let i = 0, p = 0; p < N; i += 3, p++) {
+        const Y = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+        cur[p] = Y; lum += Y;
+        if (Y < 0.1) dark++;
+        if (prev) d += Math.abs(Y - prev[p]);
+        binner(hist, px[i], px[i + 1], px[i + 2]);
+      }
+      rows.push({ t: k / rate, lum: lum / N, dark: dark / N, motion: prev ? (d / N) * 100 : 0, hist: hist.map(v => v / N), title: false });
+      thumbs.push(thumb(cur, wW, wH));
+      prev = cur;
+    }
+    return { rows, thumbs };
+  };
+  const makeBlobWhite = (outS, holdS, inS, rate, { same = false, whiteVal = 255, binner = softBin, start = 4.0 } = {}) => {
+    const bA = blobTake(1, WARM, 0.4, wW, wH);
+    const bB = same ? bA : blobTake(4, COOL, 0.4, wW, wH);
+    const n = Math.floor((start + outS + holdS + inS + 4.0) * rate);
+    return buildWhite((k, t) => {
+      if (t < start) return bA(k * 3);
+      if (t < start + outS) {
+        const u = (t - start) / outS, a = bA(k * 3), o = Buffer.alloc(a.length);
+        for (let i = 0; i < o.length; i++) o[i] = Math.round(a[i] * (1 - u) + whiteVal * u);
+        return o;
+      }
+      if (t < start + outS + holdS) return Buffer.alloc(wW * wH * 3, whiteVal);
+      if (t < start + outS + holdS + inS) {
+        const u = (t - (start + outS + holdS)) / inS, b = bB(k * 3), o = Buffer.alloc(b.length);
+        for (let i = 0; i < o.length; i++) o[i] = Math.round(whiteVal * (1 - u) + b[i] * u);
+        return o;
+      }
+      return bB(k * 3);
+    }, n, rate, binner);
+  };
+  const makeSolidWhite = (outS, holdS, inS, rate, start = 4.0) => {
+    const n = Math.floor((start + outS + holdS + inS + 4.0) * rate);
+    return buildWhite((_, t) => {
+      const o = Buffer.alloc(wW * wH * 3);
+      let r = 255, g = 0, b = 0;
+      if (t < start) { r = 255; g = 0; b = 0; }
+      else if (t < start + outS) { const u = (t - start) / outS; r = 255; g = Math.round(255 * u); b = Math.round(255 * u); }
+      else if (t < start + outS + holdS) { r = g = b = 255; }
+      else if (t < start + outS + holdS + inS) { const u = (t - (start + outS + holdS)) / inS; r = Math.round(255 * (1 - u)); g = Math.round(255 * (1 - u)); b = 255; }
+      else { r = 0; g = 0; b = 255; }
+      for (let i = 0; i < o.length; i += 3) { o[i] = r; o[i + 1] = g; o[i + 2] = b; }
+      return o;
+    }, n, rate, softBin);
+  };
+  const runWhite = ({ rows, thumbs }, rate) => {
+    const c = hardCuts(fresh(rows), rate, { thumbs });
+    const d = findDissolves({ thumbs, cuts: c, rate, rows });
+    return { c, d, fmt: `cuts=[${c.map(k => rows[k].t.toFixed(2)).join(',')}] dis=[${d.map(x => `${rows[x.from].t.toFixed(2)}-${rows[x.to].t.toFixed(2)}`).join(',')}]` };
+  };
+  const whiteSpecs = [
+    [0.5, 0.3, 0.5, 10],
+    [0.6, 0.6, 0.6, 10],
+    [0.75, 0.5, 0.75, 4],
+    [0.75, 0.5, 0.75, 10],
+    [0.75, 0, 0.75, 10],
+  ];
+  const blobSoft = [], blobHard = [], solidRes = [];
+  for (const [o, h, i, rate] of whiteSpecs) {
+    const center = 4.0 + o + h / 2, slack = Math.max(0.2, 1 / rate);
+    const s = makeBlobWhite(o, h, i, rate, { binner: softBin }), sr = runWhite(s, rate);
+    const sOk = sr.c.length + sr.d.length === 1 && sr.d.length === 1 && Math.abs(s.rows[sr.d[0].mid].t - center) <= slack;
+    blobSoft.push({ label: `${o}/${h}/${i}@${rate}`, ok: sOk, fmt: sr.fmt });
+    const hb = makeBlobWhite(o, h, i, rate, { binner: hardBin }), hr = runWhite(hb, rate);
+    const hOk = hr.c.length + hr.d.length === 1 && hr.d.length === 1 && Math.abs(hb.rows[hr.d[0].mid].t - center) <= slack;
+    blobHard.push({ label: `${o}/${h}/${i}@${rate}`, ok: hOk, fmt: hr.fmt });
+    const sol = makeSolidWhite(o, h, i, rate), solr = runWhite(sol, rate);
+    const solOk = solr.c.length + solr.d.length === 1 && solr.d.length === 1 && Math.abs(sol.rows[solr.d[0].mid].t - center) <= slack;
+    solidRes.push({ label: `${o}/${h}/${i}@${rate}`, ok: solOk, fmt: solr.fmt });
+  }
+  check('(i) textured A→white→B fades (softBin) each report 1 transition centred on the white bridge',
+    blobSoft.every(x => x.ok), blobSoft.map(x => `${x.label}: ${x.fmt}`).join('; '));
+  check('(i) textured A→white→B fades (hardBin) each report 1 transition centred on the white bridge',
+    blobHard.every(x => x.ok), blobHard.map(x => `${x.label}: ${x.fmt}`).join('; '));
+  check('(i) solid red→white→blue fades each report 1 transition centred on the white bridge',
+    solidRes.every(x => x.ok), solidRes.map(x => `${x.label}: ${x.fmt}`).join('; '));
+
+  // Controls: white flashes and fades returning to the same shot, direct cut between bright shots,
+  // 4 s white shot, white title card (dark text), and 0.8 s hard-cut pure white card.
+  const flash01 = runWhite(makeBlobWhite(0, 0.1, 0, 10, { same: true }), 10);
+  const flash02 = runWhite(makeBlobWhite(0, 0.2, 0, 10, { same: true }), 10);
+  const returnFade = runWhite(makeBlobWhite(0.5, 0.3, 0.5, 10, { same: true }), 10);
+  check('(i) A→white flash/fade→A (same shot returning) reports 0 transitions',
+    flash01.c.length + flash01.d.length === 0 && flash02.c.length + flash02.d.length === 0 && returnFade.c.length + returnFade.d.length === 0,
+    `0.1s: ${flash01.fmt}; 0.2s: ${flash02.fmt}; 0.5/0.3/0.5: ${returnFade.fmt}`);
+
+  const brightCut = (() => {
+    const t1 = getTex(811), t2 = getTex(812), out = Buffer.alloc(wW * wH * 3);
+    const drawBright = (tex, tint) => {
+      for (let y = 0; y < wH; y++) for (let x = 0; x < wW; x++) {
+        const p = (y * TW_ + x) * 3, q = (y * wW + x) * 3;
+        for (let c = 0; c < 3; c++) out[q + c] = Math.min(255, Math.round(145 + tex[p + c] * 0.43 * tint[c]));
+      }
+      return Buffer.from(out);
+    };
+    const imgA = drawBright(t1, [1.05, 0.9, 0.7]), imgB = drawBright(t2, [0.7, 0.95, 1.05]);
+    return runWhite(buildWhite(k => (k < 40 ? imgA : imgB), 80, 10), 10);
+  })();
+  check('(i) direct hard cut between two bright shots reports 1 hard cut and 0 dissolves',
+    brightCut.c.length === 1 && brightCut.d.length === 0, brightCut.fmt);
+
+  const fourSecWhite = runWhite(makeBlobWhite(0, 4.0, 0, 10), 10);
+  check('(i) 4 s bright white shot between two unrelated shots reports 2 hard cuts',
+    fourSecWhite.c.length === 2 && fourSecWhite.d.length === 0, fourSecWhite.fmt);
+
+  const whiteTitleCard = (() => {
+    const bA = blobTake(1, WARM, 0.4, wW, wH), bB = blobTake(4, COOL, 0.4, wW, wH);
+    const card = Buffer.alloc(wW * wH * 3, 255);
+    for (let y = 32; y < 58; y += 5) for (let x = 28; x < 132; x += 4) { const p = (y * wW + x) * 3; card[p] = card[p + 1] = card[p + 2] = 20; }
+    return runWhite(buildWhite((k, t) => (t < 4.0 ? bA(k * 3) : t < 5.0 ? card : bB(k * 3)), 90, 10), 10);
+  })();
+  check('(i) 1 s white title card (dark text) between two unrelated shots reports 2 hard cuts',
+    whiteTitleCard.c.length === 2 && whiteTitleCard.d.length === 0, whiteTitleCard.fmt);
+
+  const hardWhite08 = runWhite(makeBlobWhite(0, 0.8, 0, 10), 10);
+  check('(i) 0.8 s hard-cut white shot (no fade ramp) reports 2 hard cuts',
+    hardWhite08.c.length === 2 && hardWhite08.d.length === 0, hardWhite08.fmt);
+}
+
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
 process.exit(failed ? 1 : 0);
