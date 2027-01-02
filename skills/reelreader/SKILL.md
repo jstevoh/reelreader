@@ -256,6 +256,9 @@ A colour range line appears only when the file's range label and its picture dis
 is cut below black or above white (`range` in design.json). When it says the label looks wrong,
 tell the person first: contrast, colour and crushed blacks are off by it, so do not judge the
 grade until the label is corrected and the clip read again. No line does not prove the label right.
+An HDR line appears only for an HDR film (`hdr` in design.json). Converted: judge it like any
+other, but small colour differences from a phone's or a site's own standard copy are the
+conversion's, not the film's. NOT converted: do not judge its colour, light or contrast.
 The blinking detail line (summary, design.json `blink`; a report section when something blinks)
 says whether rims, thin lines or small spots go light and dark in step at an even rate while the
 picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,

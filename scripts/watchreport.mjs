@@ -73,6 +73,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sectionSources, sourceLine, sourceKey, SOURCE_CSS } from './watchsource.mjs';
+import { toneFilter, late } from './watchhdr.mjs';
 
 /** The best moment's length, in seconds, and what a cut inside it costs. */
 export const BEST_SECONDS = 12;
@@ -215,14 +216,14 @@ export function bestMoment(rows, { rate, seconds = BEST_SECONDS } = {}) {
  * sound, came out the same to the byte. The still 3.4 s into a 4K 10-bit
  * HEVC clip went from 11.6 s to 5.8 s on four cloud cores.
  */
-export function bestArgs({ file, best, cropF = null, video, hasAudio, clip, still, chip = [] }) {
-  const q = ['-hide_banner', '-loglevel', 'error', '-y', ...chip, '-i', file];
-  const vf = (at, ...rest) => { const f = [at > 0 ? `trim=start=${at}` : null, ...rest].filter(Boolean).join(','); return f ? ['-vf', f] : []; };
+export function bestArgs({ file, best, cropF = null, video, hasAudio, clip, still, chip = [], hdr = null }) {
+  const tone = toneFilter(hdr) || null, q = ['-hide_banner', '-loglevel', 'error', '-y', ...chip, '-i', file];
+  const vf = (at, ...rest) => { const f = [at > 0 ? `trim=start=${at}` : null, ...rest].filter(Boolean).join(','); return f ? ['-vf', late(f)] : []; };
   return {
     clip: [...q, '-ss', String(best.from), '-t', String(best.to - best.from),
-      ...vf(best.from, cropF, "scale='min(1280,iw)':-2:flags=lanczos"), ...video,
+      ...vf(best.from, cropF, tone, "scale='min(1280,iw)':-2:flags=lanczos"), ...video,
       ...(hasAudio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', clip],
-    still: [...q, '-ss', String(best.at), '-frames:v', '1', ...vf(best.at, cropF), still],
+    still: [...q, '-ss', String(best.at), '-frames:v', '1', ...vf(best.at, cropF, tone, tone && 'format=rgb24'), still],
   };
 }
 
@@ -233,13 +234,13 @@ export function bestArgs({ file, best, cropF = null, video, hasAudio, clip, stil
  * could not write one). H.264 when the build has libx264 (every common one
  * does), MPEG-4 part 2 when not, which plays in fewer places but plays.
  */
-export function exportBest({ ff, file, out, best, crop, hasAudio, chip = [] }) {
+export function exportBest({ ff, file, out, best, crop, hasAudio, chip = [], hdr = null }) {
   if (!best) return { clip: null, still: null };
   const cropF = crop ? `crop=trunc(iw*${crop.w}/2)*2:trunc(ih*${crop.h}/2)*2:trunc(iw*${crop.x}):trunc(ih*${crop.y})` : null;
   const encoders = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
   const video = /^\s*V\S*\s+libx264\s/m.test(encoders) ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '3'];
   const clip = path.join(out, 'best.mp4'), still = path.join(out, 'best.png');
-  const args = bestArgs({ file, best, cropF, video, hasAudio, clip, still, chip });
+  const args = bestArgs({ file, best, cropF, video, hasAudio, clip, still, chip, hdr });
   const r1 = spawnSync(ff, args.clip), r2 = spawnSync(ff, args.still);
   return { clip: r1.status === 0 && fs.existsSync(clip) ? clip : null, still: r2.status === 0 && fs.existsSync(still) ? still : null };
 }

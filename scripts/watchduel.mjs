@@ -94,6 +94,7 @@ import { judgeFrom, judgeRound } from './watchjudge.mjs';
 import { refName } from './watchrefs.mjs';
 import { esc } from './watchreport.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { tonePre, toneKind, late } from './watchhdr.mjs';
 
 /** The duels' numbers, adjustable through the config's `weights.duel` (docs/weights.md, R-150). */
 export const duelWeights = defineWeights('duel', { priorSd: 1.5, keepP: 0.9, trustPairs: 20, repeatEvery: 8 },
@@ -494,9 +495,9 @@ function cutClip(ff, c, seconds, out, mute = false, match = null) {
   const take = Math.min(seconds, span), from = from0 + (span - take) / 2;
   const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
   const hasX264 = /^\s*V\S*\s+libx264\s/m.test(enc);
-  const vf = match
+  const vf = late(tonePre(toneKind(ff, c.file)) + (match
     ? `${match.fps ? `fps=${match.fps}` : "fps='min(60,source_fps)'"},scale='min(${match.maxW},iw)':'min(${match.maxH},ih)':force_original_aspect_ratio=decrease,scale='trunc(iw/2)*2':'trunc(ih/2)*2',setsar=1`
-    : "fps='min(60,source_fps)',scale='trunc(min(1280,iw)/2)*2':-2,setsar=1";
+    : "fps='min(60,source_fps)',scale='trunc(min(1280,iw)/2)*2':-2,setsar=1"));
   const base = ['-hide_banner', '-loglevel', 'error', '-y', '-i', c.file, '-ss', from.toFixed(3), '-t', take.toFixed(3), '-map', '0:v:0'];
   const sound = audio ? ['-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k'] : [];
   const runCut = (args, label) => {

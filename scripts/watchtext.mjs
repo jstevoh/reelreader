@@ -78,6 +78,7 @@ import { savePng } from './watchimage.mjs';
 import { whichBin } from './watchtools.mjs';
 import { anyOf } from './watchffmpeg.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 /**
  * How the frames are decoded and cut into cells: how the read is computed,
@@ -1691,7 +1692,7 @@ export function readFrames(p, height, onFrame) {
 /** Decode RGB24 frames at `rate` a second and call onFrame(g, rgb, i, W, H) for each. */
 function decodeFrames({ ff, seek, pre = '', rate, height = TEXT.height }, onFrame) {
   const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-    `${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+    late(`${pre}setpts=PTS-STARTPTS,fps=${rate},scale=-2:${height}:flags=area,format=rgb24`), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
   return readFrames(p, height, onFrame);
 }
 
@@ -1710,7 +1711,7 @@ function framesAtFmt({ ff, seek, pre = '', from = 0, times, height, fmt = 'gray'
   const bpp = fmt === 'rgb24' ? 3 : 1;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-      `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${height}:flags=lanczos,format=${fmt},showinfo`,
+      late(`${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${height}:flags=lanczos,format=${fmt},showinfo`),
       '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', fmt, 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));

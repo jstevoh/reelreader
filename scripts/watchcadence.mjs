@@ -145,6 +145,7 @@ import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
 import { esc } from './watchreport.mjs';
 import { TIMES } from './watchffmpeg.mjs';
+import { late } from './watchhdr.mjs';
 
 export const CW = 64, CH = 36;
 /** Frames read at most: 10 minutes at 60 fps. How the read is bounded, not a judgement, so not a weight. */
@@ -581,7 +582,7 @@ export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAM
     const capSec = maxSec > 0 ? ['-t', String(maxSec)] : [];
     return new Promise((resolve, reject) => {
       const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
-        '-vf', `${pre}${TIMES},scale=${CW}:${CH}:flags=area,format=gray`,
+        '-vf', late(`${pre}${TIMES},scale=${CW}:${CH}:flags=area,format=gray`),
         '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), ...capSec, '-f', 'rawvideo', 'pipe:1']);
       const size = CW * CH;
       const frames = [], times = [], keys = [];
@@ -620,7 +621,7 @@ export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAM
   const size = pw * (hh + CH) * 2, hBaseBytes = pw * hh * 2;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
-      '-vf', vf, '-fps_mode', 'passthrough', ...capSec, '-f', 'rawvideo', 'pipe:1']);
+      '-vf', late(vf), '-fps_mode', 'passthrough', ...capSec, '-f', 'rawvideo', 'pipe:1']);
     const frames = [], cadTimes = [], cadKeys = [], times = [], keys = [], waiting = [];
     let buf = Buffer.alloc(0), line = '', tail = '', done = 0, cadCount = 0;
     let cadDone = false, hitsDone = !hits.onFrame, stopped = false;

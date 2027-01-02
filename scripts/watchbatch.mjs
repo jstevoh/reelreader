@@ -46,6 +46,7 @@ import { asRatings, cardScore, mergeRatings, refit, writeFit } from './watchfit.
 import { clipThemes, noteThemes, themeLines } from './watchnotes.mjs';
 import { dataUri, esc, renderPage } from './watchreport.mjs';
 import { ratePage } from './watchrate.mjs';
+import { tonePre, toneKind, late } from './watchhdr.mjs';
 
 export const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|mpg|mpeg|ts|mts|ogv)$/i;
 const RANKS = {
@@ -61,7 +62,7 @@ const RANKS = {
 // batch drops is a silent lie, so the batch test (i) checks each of these arrives.
 /** The sampling rate a batch watches every clip at when --rate is not given (R-121). */
 export const BATCH_RATE = 4;
-export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'hits', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads', 'hwaccel', 'cuts'];
+export const PASS = ['frames', 'perSheet', 'rate', 'from', 'to', 'crop', 'noAutocrop', 'settings', 'config', 'liquid', 'report', 'faces', 'expressions', 'text', 'frameExact', 'metricsOnly', 'cadence', 'blink', 'hits', 'texture', 'waves', 'structure', 'cadenceMaxSec', 'ffmpegThreads', 'hwaccel', 'toneMap', 'cuts'];
 
 const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -112,7 +113,7 @@ export function rateClip({ ff, file, from, span, out, hasAudio }) {
   const video = /^\s*V\S*\s+libx264\s/m.test(enc) ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '6'];
   const f = path.join(out, 'rate.mp4');
   const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(from), '-i', file, '-t', String(span),
-    '-vf', "scale='min(640,iw)':-2", ...video, ...(hasAudio ? ['-c:a', 'aac', '-b:a', '96k'] : ['-an']), '-movflags', '+faststart', f]);
+    '-vf', late(`${tonePre(toneKind(ff, file))}scale='min(640,iw)':-2`), ...video, ...(hasAudio ? ['-c:a', 'aac', '-b:a', '96k'] : ['-an']), '-movflags', '+faststart', f]);
   return r.status === 0 && fs.existsSync(f) ? f : null;
 }
 

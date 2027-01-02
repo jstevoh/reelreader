@@ -127,6 +127,7 @@ import { faceRead, faceLines, faceScore, headTurn, loadExpressions } from './wat
 import { defineWeights } from './watchweights.mjs';
 import { confirmProfiles, loadProfile, profilePass, profileWeights } from './watchprofile.mjs';
 import { bodyScaleOf, detectPeople, loadPeople, peopleLines, peopleRead, peopleWeights } from './watchpeople.mjs';
+import { late } from './watchhdr.mjs';
 
 export const MODEL = Object.freeze({
   file: 'face_detection_yunet_2023mar.onnx',
@@ -1224,7 +1225,7 @@ export function framesAt({ ff, seek, pre = '', from = 0, times }) {
   const sel = anyOf(uniq.map(t => `gte(t,${t})*(lt(prev_t,${t})+isnan(prev_t))`));
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf',
-      `${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${INPUT_H}:flags=area,showinfo`,
+      late(`${pre}setpts=PTS-STARTPTS,select='${sel}',scale=-2:${INPUT_H}:flags=area,showinfo`),
       '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));

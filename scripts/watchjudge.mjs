@@ -52,6 +52,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { tonePre, toneKind, late } from './watchhdr.mjs';
 
 /** Claude Code with nothing but the Read tool: no project's instructions, no servers, no session kept. */
 const CLAUDE = ['claude', '-p', '--tools', 'Read', '--allowedTools', 'Read', '--strict-mcp-config', '--no-session-persistence', '--setting-sources', '', '--system-prompt', 'You judge pairs of short films from pictures of them. You look at every picture before answering, and answer with JSON only.'];
@@ -144,7 +145,7 @@ export function tasteSheets(rated, { a, b }, dir, ff, { most = 6 } = {}) {
   const strip = c => {
     if (c.strip && fs.existsSync(c.strip)) return c.strip;
     c.strip = path.join(dir.strips, `${rated.indexOf(c)}.png`);
-    const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', c.file, '-vf', `fps=${(4 / c.seconds).toFixed(5)},scale=288:162:force_original_aspect_ratio=decrease,pad=288:162:-1:-1,setsar=1,tile=4x1`, '-frames:v', '1', c.strip], { encoding: 'utf8' });
+    const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-i', c.file, '-vf', late(`${tonePre(toneKind(ff, c.file))}fps=${(4 / c.seconds).toFixed(5)},scale=288:162:force_original_aspect_ratio=decrease,pad=288:162:-1:-1,setsar=1,tile=4x1`), '-frames:v', '1', c.strip], { encoding: 'utf8' });
     if (r.status) throw new Error(`duel: no pictures of ${path.basename(c.file)} for --taste: ${(r.stderr || '').trim().split('\n').pop()}`);
     return c.strip;
   };

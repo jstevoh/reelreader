@@ -14,7 +14,7 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-First of all, since 2026-12-27: **R-431**, HDR video read without converting it. Then
+The HDR fix (**R-431**) that came first of all since 2026-12-27 is shipped. Then
 the top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
@@ -190,25 +190,22 @@ misreads on liquid footage. In order within each group, groups in order.
   everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
-### HDR video (the owner, 2026-12-27: "lets put this into the plan"; first of the open reelreader work)
+### HDR video (the owner, 2026-12-27: "lets put this into the plan")
 
-- **R-431** open, first in the order: HDR video (HLG or PQ) is read as if it were standard. Phones
-  film HDR by default, so this is most phone originals.
-  - **What goes wrong:** the container read names HLG and PQ (`watchcontainer.mjs`), but no decode
-    converts them, so the picture comes out pale and every colour, light and contrast number on
-    such a film is suspect, with whatever is judged from the frames.
-  - **Measured** on one phone's 4K HLG original: saturation 0.20, against 0.30 on standard copies
-    of the same take; a face found in 14% of it, against 21% and 29%. The copies were 720p, so
-    size may account for part of the face difference; it was not measured apart.
-  - **The fix:** one tone map to BT.709, put before the reads in every decode (the reads', the
-    stills', TransNet's, the arc's, the bubbles'), only where the label says HLG or PQ.
-  - **The trap:** `zscale` with `tonemap` does it, but the ffmpeg 9.0.2 on the owner's 10-core Mac
-    has no `zscale` or `libplacebo`. It needs a way that works without them (a made lookup table
-    through `lut3d` is the first to try), or a line in the report saying the colours were not converted.
-  - **How it is checked:** a made clip of known colours, written once as BT.709 and once each as
-    HLG and PQ: the HDR ones must read like the standard one, and must fail with the conversion
-    taken out. A standard clip's `design.json` must not change at all. Then a real phone original
-    beside its standard copy at the same size, and the time it adds to a 4K run.
+- ~~**R-431**~~ shipped: HDR video (HLG or PQ) is converted to BT.709 before every read and picture
+  (`scripts/watchhdr.mjs`, `docs/hdr.md`, `--no-tone-map` to turn it off). On
+  a real 4K phone film the picture was 25.4 levels of 255 from macOS's standard copy and is now 2.7,
+  its mean light 136.5 and now 111.5 against 110.6, its saturation 0.173 and now 0.230 against 0.276. Made clips of known
+  colours come back within 0.4 levels on average, against 30 to 34 unconverted; `watchhdrtest.mjs`
+  logs every ffmpeg call of a run and fails on one that does not convert. Three standard clips: every
+  reading unchanged. One made table through `lut3d`, since Homebrew's ffmpeg has no `zscale` or
+  `libplacebo`. Failed on the way: HLG at broadcast levels (standard white at 75%), right on made
+  clips and too bright on a real phone film; converting 4K frames before choosing or shrinking them.
+- **R-435** open: the conversion is checked on one real phone film. An Android phone's HLG, and a PQ
+  master beside its own standard version, have not been tried.
+- **R-434** open: the darkest parts of an HLG film come out lighter than macOS makes them (11 levels
+  against 2 at signal 5), with less colour there.
+- **R-436** open: `agree` compares an HDR clip with its reference unconverted.
 
 ### Colour range (the owner, 2026-12-27)
 

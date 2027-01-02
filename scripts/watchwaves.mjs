@@ -36,6 +36,7 @@ import { spawn } from 'node:child_process';
 import { blinkWindows } from './watchblink.mjs';
 import { flowField } from './watchphysics.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 const W0 = 320, FPS = 12, LAG = 3, TX = 8, TY = 5;
 export const wavesWeights = defineWeights('waves', { moving: 0.9, seen: 0.6, places: 4, words: { swell: [0.6, 1.1, 2], turnback: 0.2 } });
@@ -99,7 +100,7 @@ export function wavesLines(r, o = wavesWeights()) {
 
 const frames = ({ ff, input, at, sec, pre, aspect, threads }) => new Promise((resolve, reject) => {
   const W = W0, H = Math.max(64, 2 * Math.round((W * aspect) / 2)), N = W * H, F = [];
-  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-t', sec.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-vf', `${pre}fps=${FPS},scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', 'pipe:1']);
+  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-t', sec.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-vf', late(`${pre}fps=${FPS},scale=${W}:${H}:flags=area,format=gray`), '-f', 'rawvideo', 'pipe:1']);
   let buf = Buffer.alloc(0), err = '';
   p.stdout.on('data', d => { buf = buf.length ? Buffer.concat([buf, d]) : d; while (buf.length >= N) { F.push({ w: W, h: H, d: Float32Array.from(buf.subarray(0, N)) }); buf = buf.subarray(N); } });
   p.stderr.on('data', d => { err = (err + d).slice(-400); });

@@ -84,6 +84,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineWeights } from './watchweights.mjs';
 import { detectAutocrop } from './watchfootage.mjs';
+import { hdrPlan, tonePre, late } from './watchhdr.mjs';
 
 export const BESIDE_W = 480;
 const COLS = 20, HUE_BINS = 12;
@@ -407,12 +408,12 @@ const probe = (ff, file) => {
   const s = spawnSync(ff, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr ?? '';
   const size = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(s), d = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(s), fps = /Video:.*?(\d+(?:\.\d+)?) fps/.exec(s) ?? /Video:.*?(\d+(?:\.\d+)?) tbr/.exec(s);
   if (!size) throw new Error(`no video in ${file}`);
-  return { width: +size[1], height: +size[2], duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null, fps: fps ? +fps[1] : null };
+  return { tone: tonePre(hdrPlan(ff, s)?.kind), width: +size[1], height: +size[2], duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null, fps: fps ? +fps[1] : null };
 };
 
 /** Two frames at a time of a file, RGB, `at` seconds in. */
-const pair = ({ ff, input, at, W, H, threads }) => new Promise((resolve, reject) => {
-  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-frames:v', '2', '-vf', `scale=${W}:${H}:flags=area,format=rgb24`, '-f', 'rawvideo', 'pipe:1']);
+const pair = ({ ff, input, at, tone, W, H, threads }) => new Promise((resolve, reject) => {
+  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-frames:v', '2', '-vf', late(`${tone}scale=${W}:${H}:flags=area,format=rgb24`), '-f', 'rawvideo', 'pipe:1']);
   const parts = []; let err = '';
   p.stdout.on('data', d => parts.push(d)); p.stderr.on('data', d => { err = (err + d).slice(-400); });
   p.on('error', reject); p.on('close', c => (c ? reject(new Error(`ffmpeg exited ${c}: ${err}`)) : resolve(Buffer.concat(parts))));
@@ -426,7 +427,7 @@ export async function besideRead({ ff, input, from = 0, end = null, threads = []
   const pr = probe(ff, input), W = BESIDE_W, H = Math.max(32, 2 * Math.round((W * pr.height) / pr.width / 2)), N = 3 * W * H;
   const stop = end ?? pr.duration ?? from + 1, n = Math.max(1, Math.min(o.moments, Math.floor((stop - from) * 2))), got = [];
   for (let i = 0; i < n; i++) {
-    const b = await pair({ ff, input, at: from + ((i + 0.5) * (stop - from)) / n, W, H, threads });
+    const b = await pair({ ff, input, at: from + ((i + 0.5) * (stop - from)) / n, tone: pr.tone, W, H, threads });
     if (b.length >= N) got.push([b.subarray(0, N), b.length >= 2 * N ? b.subarray(N, 2 * N) : null]);
   }
   if (!got.length) throw new Error(`no frames read from ${input}`);
