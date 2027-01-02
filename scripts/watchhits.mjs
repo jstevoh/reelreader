@@ -122,6 +122,7 @@ import { spawn } from 'node:child_process';
 import { esc } from './watchreport.mjs';
 import { onsetEnvelope, binomTail, HOP } from './watchshots.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 /** The grey copy's width, and the sound's sample rate as watch.mjs decodes it: how it is read, not judgements. */
 export const HITS_W = 160;
@@ -568,7 +569,7 @@ export function hitsDecode({ ff, seek, pre = '', aspect = 9 / 16, from = 0, maxS
   const W = HITS_W, H = Math.max(16, 2 * Math.round((W * aspect) / 2)), size = W * H * 2;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
-      '-vf', `${pre}setpts=PTS-STARTPTS,scale=${W}:${H}:flags=area,format=gray16le,showinfo`,
+      '-vf', late(`${pre}setpts=PTS-STARTPTS,scale=${W}:${H}:flags=area,format=gray16le,showinfo`),
       '-fps_mode', 'passthrough', '-t', String(maxSec), '-f', 'rawvideo', 'pipe:1']);
     const acc = hitsAcc(), px = new Uint16Array(W * H), times = [];
     let buf = Buffer.alloc(0), line = '', tail = '', done = 0;

@@ -72,6 +72,7 @@ import { measureBlockiness } from './watchfootage.mjs';
 import { containerFacts, containerLine } from './watchcontainer.mjs';
 import { isMainModule } from './watchtools.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { hdrPlan, tonePre, late } from './watchhdr.mjs';
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 /**
@@ -1175,18 +1176,18 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   const cw = crop ? Math.round(pr.W * crop[2] / 2) * 2 : pr.W, ch = crop ? Math.round(pr.H * crop[3] / 2) * 2 : pr.H;
   const cf = crop ? `crop=${cw}:${ch}:${Math.round(pr.W * crop[0])}:${Math.round(pr.H * crop[1])},` : '';
   const sw = Math.min(Math.max(1280, workWidth), cw), sh = Math.round(ch * sw / cw / 2) * 2;
-  const frames = [];
+  const frames = [], tone = tonePre(hdrPlan(ff, pr.text)?.kind);
   const isImage = IMAGE.test(file) || !pr.dur || pr.dur < 0.2;
   const end = Math.min(pr.dur ?? 0, to ?? Infinity);
   const times = isImage ? [null] : Array.from({ length: stills }, (_, i) => from + ((i + 0.5) / stills) * (end - from));
   for (const t of times) {
-    const buf = grab(ff, file, `${cf}scale=${sw}:${sh}:flags=area`, t == null ? [] : ['-ss', String(t)], ['-frames:v', '1']);
+    const buf = grab(ff, file, late(`${cf}${tone}scale=${sw}:${sh}:flags=area`), t == null ? [] : ['-ss', String(t)], ['-frames:v', '1']);
     if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh, srcW: cw });
   }
   let lum = null, cut = null;
   if (!isImage) {
     const lw = 320, lh = Math.round(ch * lw / cw / 2) * 2, span = Math.min(20, end - from);
-    const buf = grab(ff, file, `${cf}fps=10,scale=${lw}:${lh}:flags=area`, ['-ss', String(from), '-t', String(span)]);
+    const buf = grab(ff, file, late(`${cf}${tone}fps=10,scale=${lw}:${lh}:flags=area`), ['-ss', String(from), '-t', String(span)]);
     if (buf) {
       lum = [];
       for (let o = 0; o + lw * lh * 3 <= buf.length; o += lw * lh * 3) lum.push(poolFrame(buf.subarray(o, o + lw * lh * 3), lw, lh, 2));

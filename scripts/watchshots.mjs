@@ -51,6 +51,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { esc } from './watchreport.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 /**
  * The shot list's numbers, adjustable through the config's `weights.shots`
@@ -240,7 +241,7 @@ export function trackBeats(env, { t0 = 0, tightness = 100 } = {}) {
 /** Each frame of the watched window as 32x18 grey, with its time on the samples' clock. */
 function tinyFrames({ ff, seek, pre = '', from = 0 }) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf', `${pre}setpts=PTS-STARTPTS,scale=32:18:flags=area,format=gray,showinfo`,
+    const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-vf', late(`${pre}setpts=PTS-STARTPTS,scale=32:18:flags=area,format=gray,showinfo`),
       '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));
@@ -290,7 +291,7 @@ export const WINDOWS_FROM_S = 30;
 function tinyWindows({ ff, file, pre = '', windows, ps = 0 }) {
   const one = ([a, b]) => new Promise((resolve, reject) => {
     const S = Math.max(0, a + ps);
-    const p = spawn(ff, ['-hide_banner', '-nostats', '-ss', S.toFixed(4), '-i', file, '-t', (b - a + 1e-3).toFixed(4), '-an', '-vf', `${pre}scale=32:18:flags=area,format=gray,showinfo`,
+    const p = spawn(ff, ['-hide_banner', '-nostats', '-ss', S.toFixed(4), '-i', file, '-t', (b - a + 1e-3).toFixed(4), '-an', '-vf', late(`${pre}scale=32:18:flags=area,format=gray,showinfo`),
       '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));

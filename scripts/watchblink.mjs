@@ -53,6 +53,7 @@
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
 import { TIMES } from './watchffmpeg.mjs';
+import { late } from './watchhdr.mjs';
 
 /** The decode's size and rate, and the tiles: how it is read, not a judgement, so not weights. */
 export const BLINK_W = 480, BLINK_FPS = 30;
@@ -241,7 +242,7 @@ export function blinkDecode({ ff, input, at, sec, pre = '', aspect, threads = []
   const up = Array(r).fill('dilation'), down = Array(r).fill('erosion');
   const vf = `${TIMES},${pre}fps=${BLINK_FPS},scale=${W}:${H}:flags=area,format=gray,split=3[p][c][o];[c]${[...up, ...down].join()}[c1];[o]${[...down, ...up].join()}[o1];[p][c1][o1]vstack=3`;
   return new Promise((resolve, reject) => {
-    const p = spawn(ff, ['-hide_banner', '-nostats', ...threads, '-ss', at.toFixed(3), '-t', sec.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-vf', vf, '-f', 'rawvideo', 'pipe:1']);
+    const p = spawn(ff, ['-hide_banner', '-nostats', ...threads, '-ss', at.toFixed(3), '-t', sec.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-vf', late(vf), '-f', 'rawvideo', 'pipe:1']);
     const F = [], keys = []; let buf = Buffer.alloc(0), err = '', line = '';
     p.stdout.on('data', d => { buf = buf.length ? Buffer.concat([buf, d]) : d; while (buf.length >= 3 * N) { F.push(blinkFrame(buf.subarray(0, N), W, H, o, buf.subarray(N, 2 * N), buf.subarray(2 * N, 3 * N))); buf = buf.subarray(3 * N); } });
     p.stderr.on('data', d => {

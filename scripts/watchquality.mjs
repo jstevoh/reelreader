@@ -63,6 +63,7 @@
 import { spawn } from 'node:child_process';
 import { toWork } from './watchimage.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 /**
  * The read's bars, adjustable through the config's `weights.quality`
@@ -483,7 +484,7 @@ export async function dropoutRead({ ff, file, from = 0, span, pre = '', width = 
   const { lineLevel: level, tapeLines, tapeAcross, tapeCells } = qualityWeights();
   const frames = at => new Promise(resolve => {
     // PGM pictures down a pipe: each carries its own size.
-    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-ss', at.toFixed(3), '-i', file, '-an', '-vf', `${pre}scale='trunc(min(${width},iw)/2)*2':-2:flags=area,format=gray`, '-frames:v', '6', '-fps_mode', 'passthrough', '-f', 'image2pipe', '-c:v', 'pgm', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-ss', at.toFixed(3), '-i', file, '-an', '-vf', late(`${pre}scale='trunc(min(${width},iw)/2)*2':-2:flags=area,format=gray`), '-frames:v', '6', '-fps_mode', 'passthrough', '-f', 'image2pipe', '-c:v', 'pgm', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
     const got = [];
     p.stdout.on('data', d => got.push(d));
     p.on('error', () => resolve([]));

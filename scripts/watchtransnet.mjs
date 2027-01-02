@@ -57,6 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { cacheDir } from './watchscale.mjs';
 import { defineWeights } from './watchweights.mjs';
 import { threadArgs } from './watchffmpeg.mjs';
+import { toneFilter } from './watchhdr.mjs';
 
 export const MODEL = {
   name: 'TransNet V2',
@@ -528,9 +529,9 @@ export function mergeDropouts(trs, frames, n, fps, w = transnetWeights().dropout
 }
 
 /** The window's frames at 48x27 RGB, as the port decodes them (ffmpeg's default scaler), and the frame rate. */
-export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads = 0, chip = [] }) {
+export function decodeSmall({ ff = 'ffmpeg', file, from = 0, to = 0, ffThreads = 0, chip = [], hdr = null }) {
   return new Promise((resolve, reject) => {
-    const args = ['-hide_banner', '-nostdin', ...threadArgs(ffThreads), ...chip, ...(from ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-'];
+    const args = ['-hide_banner', '-nostdin', ...threadArgs(ffThreads), ...chip, ...(from ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-map', '0:v:0', ...(hdr ? ['-vf', `scale=${W}:${H},${toneFilter(hdr)}`] : []), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-'];
     const p = spawn(ff, args), chunks = []; let err = '';
     p.stdout.on('data', c => chunks.push(c)); p.stderr.on('data', c => { err += c; });
     p.on('error', reject);
@@ -583,7 +584,7 @@ export function stretchLevels(frames) {
 export async function transnetRead({ file, ff = 'ffmpeg', from = 0, to = 0, env = process.env, fetcher, threads, ffThreads = 0, chip = [] } = {}) {
   const pth = await modelBytes({ env, fetcher });
   const t0 = Date.now();
-  const { frames, n, fps } = await decodeSmall({ ff, file, from, to, ffThreads, chip });
+  const { frames, n, fps } = await decodeSmall({ ff, file, from, to, ffThreads, chip, hdr });
   if (!n) throw new Error('no frames decoded');
   const levels = stretchLevels(frames);
   const { single, many } = await predict(pth, frames, n, { threads });

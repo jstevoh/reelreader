@@ -39,6 +39,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { late } from './watchhdr.mjs';
 
 export const TEXTURE_W = 640;
 const COLS = 20;
@@ -108,7 +109,7 @@ export function textureLines(r, o = textureWeights()) {
 
 /** Two frames at a time of a file, grey, `at` seconds in. */
 const pair = ({ ff, input, at, pre, W, H, threads }) => new Promise((resolve, reject) => {
-  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-frames:v', '2', '-vf', `${pre}scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', 'pipe:1']);
+  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-frames:v', '2', '-vf', late(`${pre}scale=${W}:${H}:flags=area,format=gray`), '-f', 'rawvideo', 'pipe:1']);
   const parts = []; let err = '';
   p.stdout.on('data', d => parts.push(d)); p.stderr.on('data', d => { err = (err + d).slice(-400); });
   p.on('error', reject); p.on('close', c => (c ? reject(new Error(`ffmpeg exited ${c}: ${err}`)) : resolve(Buffer.concat(parts))));

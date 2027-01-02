@@ -41,6 +41,7 @@ import { detectAutocrop } from './watchfootage.mjs';
 import { findDisc, savePng } from './watchimage.mjs';
 import { blinkWindows } from './watchblink.mjs';
 import { defineWeights } from './watchweights.mjs';
+import { hdrPlan, tonePre, late } from './watchhdr.mjs';
 
 /** The stills' greatest width, and the followed frames' width and rate: how it is read, not a judgement, so not weights. */
 export const STILL_W = 1280, TRACK_W = 640, TRACK_FPS = 30;
@@ -470,10 +471,10 @@ const probe = (ff, file) => {
   if (!size) throw new Error(`no video in ${file}`);
   // A phone's upright film is stored on its side and turned as it plays: ffmpeg turns it, so the size turns too.
   const turned = /rotation of -?(90|270)/.test(s), w = +size[1], h = +size[2];
-  return { width: turned ? h : w, height: turned ? w : h, duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null, fps: f ? +f[1] : null };
+  return { tone: tonePre(hdrPlan(ff, s)?.kind), width: turned ? h : w, height: turned ? w : h, duration: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null, fps: f ? +f[1] : null };
 };
 const decode = ({ ff, input, at, vf, more = [], N, threads }, each) => new Promise((resolve, reject) => {
-  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', ...more, '-vf', vf, '-f', 'rawvideo', 'pipe:1']);
+  const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', ...threads, '-ss', at.toFixed(3), '-i', input, '-an', '-sn', '-dn', ...more, '-vf', late(vf), '-f', 'rawvideo', 'pipe:1']);
   let parts = [], have = 0, err = '', bad = null;
   p.stdout.on('data', d => {
     parts.push(d); have += d.length; if (have < N) return;
@@ -506,7 +507,7 @@ export function bubblesOf(moments, runs, o = bubblesWeights()) {
 export async function bubblesRead({ ff, input, from = 0, end = null, overlay = '', track = true, threads = [] }, o = bubblesWeights()) {
   const pr = probe(ff, input), stop = end ?? pr.duration ?? from + 1, span = stop - from, sized = (W, r) => [2 * Math.floor(W / 2), 2 * Math.max(8, Math.round((W * r) / 2))];
   const w = 2 * Math.floor(Math.min(STILL_W, pr.width) / 2), h = 2 * Math.floor((w * pr.height) / pr.width / 2), N = 3 * w * h, n = Math.max(1, Math.min(o.moments, Math.floor(span * 3))), got = [];
-  for (let i = 0; i < n; i++) { const at = from + ((i + 0.5) * span) / n; await decode({ ff, input, at, vf: `scale=${w}:${h}:flags=area,format=rgb24`, more: ['-frames:v', '1'], N, threads }, b => got.push({ t: at, px: Buffer.from(b) })); }
+  for (let i = 0; i < n; i++) { const at = from + ((i + 0.5) * span) / n; await decode({ ff, input, at, vf: `${pr.tone}scale=${w}:${h}:flags=area,format=rgb24`, more: ['-frames:v', '1'], N, threads }, b => got.push({ t: at, px: Buffer.from(b) })); }
   if (!got.length) throw new Error(`no frames read from ${input}`);
   const bars = detectAutocrop(got.map(g => g.px), w, h), box = bars ? { x: Math.round(bars.x * w), y: Math.round(bars.y * h), w: Math.max(16, Math.round(bars.w * w)), h: Math.max(16, Math.round(bars.h * h)) } : { x: 0, y: 0, w, h };
   if (bars) for (const g of got) { const c = Buffer.alloc(3 * box.w * box.h); for (let y = 0; y < box.h; y++) g.px.copy(c, 3 * y * box.w, 3 * ((box.y + y) * w + box.x), 3 * ((box.y + y) * w + box.x + box.w)); g.px = c; }
@@ -520,7 +521,7 @@ export async function bubblesRead({ ff, input, from = 0, end = null, overlay = '
       const F = follow({ fps, w: tw, h: th, dish: dish && { cx: dish.cx * f, cy: dish.cy * f, r: dish.r * f }, t0: s.at }, o);
       // The crop is given in the file's own pixels, since the stills may have been taken smaller than it.
       const z = pr.width / w, crop = bars ? `crop=${Math.round(box.w * z)}:${Math.round(box.h * z)}:${Math.round(box.x * z)}:${Math.round(box.y * z)},` : '';
-      await decode({ ff, input, at: s.at, more: ['-t', s.sec.toFixed(3)], vf: `${crop}fps=${fps},scale=${tw}:${th}:flags=area,format=rgb24`, N: 3 * tw * th, threads }, b => F.step(planes(b, tw, th)));
+      await decode({ ff, input, at: s.at, more: ['-t', s.sec.toFixed(3)], vf: `${crop}${pr.tone}fps=${fps},scale=${tw}:${th}:flags=area,format=rgb24`, N: 3 * tw * th, threads }, b => F.step(planes(b, tw, th)));
       runs.push(F.end());
     }
   }

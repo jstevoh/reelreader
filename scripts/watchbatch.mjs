@@ -46,6 +46,7 @@ import { asRatings, cardScore, mergeRatings, refit, writeFit } from './watchfit.
 import { clipThemes, noteThemes, themeLines } from './watchnotes.mjs';
 import { dataUri, esc, renderPage } from './watchreport.mjs';
 import { ratePage } from './watchrate.mjs';
+import { tonePre, toneKind, late } from './watchhdr.mjs';
 
 export const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|mpg|mpeg|ts|mts|ogv)$/i;
 const RANKS = {
@@ -112,7 +113,7 @@ export function rateClip({ ff, file, from, span, out, hasAudio }) {
   const video = /^\s*V\S*\s+libx264\s/m.test(enc) ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '6'];
   const f = path.join(out, 'rate.mp4');
   const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(from), '-i', file, '-t', String(span),
-    '-vf', "scale='min(640,iw)':-2", ...video, ...(hasAudio ? ['-c:a', 'aac', '-b:a', '96k'] : ['-an']), '-movflags', '+faststart', f]);
+    '-vf', late(`${tonePre(toneKind(ff, file))}scale='min(640,iw)':-2`), ...video, ...(hasAudio ? ['-c:a', 'aac', '-b:a', '96k'] : ['-an']), '-movflags', '+faststart', f]);
   return r.status === 0 && fs.existsSync(f) ? f : null;
 }
 
