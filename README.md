@@ -160,6 +160,8 @@ reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batc
 reelreader <file> --no-hwaccel               # heavy 4K 10-bit HEVC (a phone's) not decoded on the Mac's video chip
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
+reelreader <file> --advanced                # and what is heard and said: describe.json (see below)
+reelreader advanced --check                 # which advanced reads this machine can make, how to add the rest
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report
 reelreader <file> --subs clip.srt           # a transcript for the story brief and the script's arc (clip.srt beside it is found)
 reelreader --batch <folder | playlist | list.txt> [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip]
@@ -302,6 +304,26 @@ VMAF, a learned quality model or a rated set's opinion scores as Spearman's rho,
 and Pearson's r, with a bootstrap interval and a shuffled p. The tools are your own installs,
 run only by `agree run`; none ships with reelreader. What they agree on, with the numbers:
 [docs/agreement.md](docs/agreement.md).
+
+**Advanced mode: what is heard and said.** `--advanced` adds reads made by models on your own
+machine, and writes them as evidence with its source to `describe.json` beside the watch, with
+an "Advanced reads" section in the summary. Each read is optional, and `reelreader advanced
+--check` says which are connected and how to connect the rest. Nothing leaves the machine.
+
+- **sound**: what is heard, every half second (speech, music, applause, a tone, noise,
+  silence and the rest of AudioSet's 521 classes), by YAMNet (Apache-2.0, 15 MB), run in plain
+  JavaScript like the face model and fetched once the same way (`REELREADER_SOUND_MODEL` names a
+  copy). Its scores match TensorFlow's run of the same weights to 0.0002.
+- **speech**: what is said, word by word with its times, by
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp) when you have it (`brew install
+  whisper-cpp` on a Mac) and a model in your cache folder's `whisper/` (or
+  `REELREADER_WHISPER_MODEL`): `ggml-base.en.bin` (140 MB) or `ggml-large-v3-turbo.bin`
+  (1.6 GB). Not fetched for you.
+
+Each answer is cached per shot under the cache folder's `describe/`, so a second run of the
+same clip makes no model calls. Reads that would use a cloud service will run only on your own
+account, with a key from your environment or your Keychain; reelreader ships no key and runs
+no service, so it never pays for, or sees, your use.
 
 ## Liquid or general
 

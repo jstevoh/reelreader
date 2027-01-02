@@ -23,7 +23,8 @@ Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-
 
 **Rule: the user's own key, always** (the owner, 2026-11-29: "so we never pay for other
 people's work"). Every paid or cloud describer runs on the user's own key or account, read
-from their environment, their Keychain or their own `reelreader.config.json`. reelreader ships
+from their environment or their Keychain, never `reelreader.config.json`, which people commit
+and share (R-62's `userKey()` reads only those two). reelreader ships
 no key, runs no proxy and calls no endpoint of ours on a user's behalf; a cloud describer
 calls only its provider's own documented host. repotest (c) fails the build on a key or a
 hosted proxy URL (a function host, or an api path on our own sites) in any text file.
@@ -1430,7 +1431,7 @@ the always-on Mac, with prices, licences and speeds, lives in the project's shar
 LM Studio, whisper.cpp) or a cloud account of their own. Local first, one evidence file, every
 describer optional, nothing leaves the machine unless asked for by name and capped.
 
-- **R-62 the describer layer**: `scripts/watchdescribe.mjs`. A describer declares its name,
+- ~~**R-62 the describer layer**~~ (shipped, written 2026-11-29, merged 2027-01-02): `scripts/watchdescribe.mjs`. A describer declares its name,
   version, where it runs (local, cloud or agent), the aspects it reads, its unit (clip, shot,
   frame or audio span), what it needs (a binary, a model, a key in an environment variable),
   `estimate(job)` (seconds, dollars) and `run(job)` (evidence items). Every run writes
@@ -1442,12 +1443,43 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   file, never in an output. The core keeps zero required dependencies: a missing describer is a
   line, not a failure. Checks: a stand-in describer in CI (no models there); a second run makes
   zero describer calls; with nothing installed the run passes and names each one missing.
-- **R-63 sound and speech describers** (R-12's words): `sound`, a small AudioSet tagger (YAMNet,
+  Shipped as written (`scripts/watchdescribetest.mjs` (d) to (h)): 2 calls on a two-shot clip, 0
+  on the second run, again 2 on a new describer version; a key set in the environment never
+  reaches describe.json or the summary, and one written in the config is not read. Brought up to
+  date before it merged, which found two faults (test (j)): a sound track that starts after the
+  picture was heard early by the gap (2 s late read as 0 s, now 2.000 s), and a clip with no sound
+  track was reported as a failed speech read. A clip with no sound, or a silent one, now runs no
+  model at all, since whisper writes words into silence. `--batch` passes `--advanced` on.
+- ~~**R-63 sound and speech describers**~~ (shipped with R-62; R-12's words): `sound`, a small AudioSet tagger (YAMNet,
   Apache-2.0, 7.5 MB, 521 classes every 0.48 s) run in plain JavaScript as YuNet is: speech,
   music, applause, silence and the rest, by time; `speech`, whisper.cpp (MIT) or ffmpeg 8's
   whisper filter when installed, with word times. Checks: a made clip of tone, noise, music and
   silence reads each class at the right seconds; speech made by a text-to-speech tool from a
   known script reads at under 15% word error. The agent cannot hear, so this is the first gap.
+  Shipped: `scripts/watchsound.mjs` reads the authors' own yamnet.h5 (15.3 MB, not the 7.5 MB
+  guessed above) with a small HDF5 reader and runs it in plain loops; on a made 12 s waveform its
+  24 x 521 scores match TensorFlow's run of yamnet.py to 0.0002 and every patch's top class is
+  the same. A 440 Hz sine reads "Telephone" (a tone class), white noise "White noise", an arpeggio
+  "Music", silence "Silence". `scripts/watchspeech.mjs` runs whisper.cpp word by word; on the
+  owner's Mac (M4, whisper.cpp 1.9.5, `say`) a 38-word script read back at 0.0% word error with
+  ggml-base.en (12.7 s) and ggml-large-v3-turbo (13.0 s warm). Open:
+  Words after a silence were placed by whisper.cpp's own times, which share a segment out by word
+  length: a line said from 3.0 s read from 0.0 s. Starts now come from the model's alignment
+  (`-dtw`); on a Mac, lines at 4 s and 36 s read 0.06 and 0.20 s late with
+  ggml-base.en, 0.08 and 0.24 s with ggml-large-v3-turbo.
+  - **R-63a** ffmpeg 8's whisper filter as a second route (not built: no ffmpeg 8 here to check).
+  - **R-63b** `reelreader advanced --fetch speech` to put a whisper model in the cache with its
+    SHA-256 checked; today the user downloads one (the check says where from and where to).
+  - ~~**R-63c** the whole sound held in memory~~ (shipped with R-62): ten minutes are decoded at a
+    time (38 MB, where an hour was 230 MB). One shot longer than that is still decoded whole.
+  - **R-63d** the speech words as the story brief's transcript (R-58's `--subs`), so a clip with
+    no .srt gets one from what was said.
+  - **R-63f** words invented in silence: with 30 s of silence between two lines, ggml-base.en wrote
+    "," and "3." that nobody said. Drop words where the sound read hears no speech, or use
+    whisper.cpp's `--vad`; check: two lines 30 s apart read back with nothing between them.
+  - **R-63e** a known-answer test must pass with the user's own settings in the environment: the
+    first version's (g) checks saw a REELREADER_WHISPER_MODEL set on the Mac (32/34); they strip
+    it now. Worth a repotest-style scan for tests that spread `process.env` unfiltered.
 - **R-92 Whisper and CLAP for advanced mode's speech and sound** (folds into R-63). Whisper
   (MIT) through whisper.cpp or ffmpeg's filter is already R-63's speech describer; add CLAP, a
   sound and text embedding, so sound can be asked about in words ("crowd", "rain", "a door")
