@@ -1680,9 +1680,28 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   words to a fault, or names a new one. Endings and stop words are still English only.
 - ~~**47p-6e**~~ done before (found 2026-12-22): `scripts/watchmodetest.mjs` has been here, with no
   settings map, since 47x-16e, and holds the general films, the thirteen real shows and the bars.
-- **R-384** the own-flow read's floor rises with grain on smooth dark footage: the good take's still
-  slid at 2.5% a second with noise of 12 levels reads own flow 0.80% (clean 0.07), so two grainy
-  slides can still compare as a change. The carried read takes the grain out (47v-5); this does not.
+- ~~**R-384**~~ shipped (this PR): `watchphysics.mjs` estimates clip grain (`clipGrain`, median
+  47v-5 floor across up to 16 pairs); above `1.2` grey levels at half size, `pairCov` and
+  `pooledOwnRule` pool post-affine residual neighbour dot products across every pair of the clip
+  over the four unit grid directions before any bar is applied. With at least `100` pooled
+  neighbour pairs, `t <= 4` or `frac < 0.08` reads `0.00` (uncorrelated grain); `t > 4` and
+  `frac >= 0.5` scales each pair's residual by `√frac` (removes additive grain from smooth
+  coherent flow); `t > 4` and `0.08 <= frac < 0.5` (short-range real flow) or `< 100` pooled pairs
+  keeps the raw reading and prints `(grain may be part of this)`. Above `3.5` grey levels block
+  matching runs on 3×3-blurred copies while `carried`, `noiseFloor`, turns and lifetime stay on
+  raw frames; under moderate grain (`1.2` to `3.5`) raw runs first and re-matches on 3×3-blurred
+  copies only if pooled coherence confirms flow and raw matching kept under `60%` of textured
+  blocks (keeping dish-rim slides at `0.00` while recovering `turned-take` `alls=12` from `3.75`
+  to `3.26` and `good-take` `alls=20` from `1.63` to `1.56`). `physicsGaps` gates ratio
+  comparisons on held values so `0.00` still compares against real flow. Dim slid blobs: clean
+  `0.05`, Gaussian sd 12 `0.71` -> `0.00` (slide gap `2.57` -> `0`, gap vs 2%/s flow `2.87` ->
+  `5.14`); dim bands at 2%/s: clean `2.15`, sd 12 `2.27` -> `2.01`. Real 6 s clips (clean
+  unchanged): `good-take` clean `1.82`, `alls=12` `1.51`, `alls=20` `0.00` -> `1.56` (-14%);
+  `turned-take` clean `2.62`, `alls=12` `0.00` -> `3.26` (+24%). `good-take` still slid at
+  2.5%/s through H.264: `alls=12` `1.66` -> `0.00`, `alls=12u` `0.42` -> `0.00` (clean `0.12`).
+  - **R-384a** `scripts/watchwords.mjs` still skips `ownSpeed` ratio comparisons when either side
+    is `<= 0` instead of checking `ownHeld`, so comparing a grainy slide reading `0.00` against
+    real flow in words drops that row (not touched in this PR).
 - ~~**R-385**~~ shipped (this PR): `readInfo` in `scripts/watch.mjs` carries a sidecar
   `.info.json`'s `settings` only when it is a plain object (not an array, string or null), so
   `watch.mjs` passes it to "Settings to try" when `--settings` is not given while keeping a

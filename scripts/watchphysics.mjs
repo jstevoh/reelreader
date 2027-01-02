@@ -369,6 +369,153 @@ function quietestBlock(A, B, field) {
 }
 
 /**
+ * Clip grain (grey levels at half size, the same floor carried uses in 47v-5)
+ * above which the flow read denoises a copy of the frames before matching and
+ * takes uncorrelated matching noise out of the own-flow residual (R-384).
+ *
+ * Clean footage sits well under this: the real testset clips read 0.00 to
+ * 0.02, sharp specks 0.00, dim blobs 0.34, full-contrast blobs 0.79 to 1.07.
+ * Grain of ±4 to sd 12 grey levels reads 1.35 to 6.74.
+ */
+const GRAIN_OWN_FLOOR = 1.2;
+
+/**
+ * Grain floor above which block matching runs on 3×3-blurred copies (R-384).
+ * Under moderate grain (1.2 to 3.5) the raw frames still match cleanly, and
+ * blurring them slightly shifted a few rim blocks of the good take's still
+ * slid through H.264 with uniform ±12 noise (own 0.48 with blur, 0.00 raw).
+ * Above 3.5 (Gaussian sd 7+ or ±12 noise before pooling) raw matching loses
+ * most dim blocks, and the 3×3 blur restores them.
+ */
+const GRAIN_BLUR_FLOOR = 3.5;
+
+/**
+ * 3×3 binomial blur ([1 2 1; 2 4 2; 1 2 1] / 16) on a copy of a half-size
+ * luminance image, leaving the raw frame untouched for carried and noiseFloor.
+ * Applied only above GRAIN_BLUR_FLOOR before block matching: it cuts pixel noise
+ * enough to recover smooth dim blocks (matched share on dim blobs at sd 12
+ * rises from 0.38 to 0.88, and smooth dark noise slides recover a field at all)
+ * without a wider 5×5 kernel's border overlap correlating blocks along a
+ * dish's rim (a 5×5 blur put 4 of 12 seeds of the good take's still slid with
+ * ±12 noise over the coherence bar; 3×3 put 0 of 12).
+ */
+function blur3(img) {
+  const { w, h, d } = img;
+  if (w < 3 || h < 3) return img;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0, yp = y + 1 < h ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0, xp = x + 1 < w ? x + 1 : w - 1;
+      const s = 4 * d[y * w + x] + 2 * (d[y * w + xm] + d[y * w + xp] + d[ym * w + x] + d[yp * w + x]) + d[ym * w + xm] + d[ym * w + xp] + d[yp * w + xm] + d[yp * w + xp];
+      out[y * w + x] = (s + 8) >> 4;
+    }
+  }
+  return { w, h, d: out };
+}
+
+/** Median 47v-5 grain floor over up to 16 evenly spaced flow pairs. */
+function clipGrain(F, { title, shotOf, useLong, long, stride }) {
+  const n = F.length;
+  if (n < 2) return 0;
+  const nx = Math.floor(F[0].w / 8), ny = Math.floor(F[0].h / 8);
+  if (nx < 3 || ny < 3) return 0;
+  const cands = [];
+  for (let k = 0; k + 1 < n; k += stride) {
+    if (title[k]) continue;
+    const L = useLong ? (k + long < n && !title[k + long] && shotOf[k + long] === shotOf[k] ? long : 0) : (!title[k + 1] && shotOf[k + 1] === shotOf[k] ? 1 : 0);
+    if (L) cands.push([k, L]);
+  }
+  if (!cands.length) return 0;
+  const step = Math.max(1, Math.floor(cands.length / 16)), floors = [];
+  for (let i = 0; i < cands.length; i += step) {
+    const [k, L] = cands[i];
+    floors.push(Math.min(noiseSigma(F[k], F[k + L]) * 1.128, quietestBlock(F[k], F[k + L], { nx, ny })));
+  }
+  return quant(floors, 0.5) ?? 0;
+}
+
+/**
+ * Pooled spatial coherence bars for taking grain out of own flow (R-384).
+ *
+ * Neighbour dot products E[r(p)·r(q)] are pooled across every pair of a clip
+ * before any bar is applied, so short-range liquid flow (whose single-pair
+ * counts were too small to clear 3.5 standard errors) still stands clearly
+ * above grain. Both `COH_T_MIN` and `COH_FRAC_MIN` must pass to call a clip
+ * flowing: `t` checks statistical significance above uncorrelated noise, and
+ * `frac` (mean dot product over mean squared residual) is dimensionless so a
+ * long grainy slide with a tiny rounding bias (dim blobs with ±6 noise read
+ * `t` up to 3.5 on 14 pairs yet `frac` only 0.03) never flips to flow. Real
+ * liquid (`good-take` at alls=12/20, `turned-take` at alls=12) reads `t`
+ * 10.2 to 13.1 and `frac` 0.18 to 0.22; smooth bands read `frac` 0.79 to 0.93;
+ * grainy slides read `frac` 0.01 to 0.04. Below `COH_MIN_PAIRS` pooled
+ * neighbour pairs, the evidence cannot tell flow from grain, so the raw
+ * reading is kept with a note that grain may be part of it. Above
+ * `COH_SMOOTH_FRAC`, smooth flow dominates and scaling by √frac removes the
+ * additive grain variance; between `COH_FRAC_MIN` and `COH_SMOOTH_FRAC`,
+ * short-range flow is real but neighbour correlation misses most of it, so
+ * the raw reading is kept and flagged.
+ */
+const COH_DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+const COH_MIN_PAIRS = 100;
+const COH_T_MIN = 4;
+const COH_FRAC_MIN = 0.08;
+const COH_SMOOTH_FRAC = 0.5;
+
+/** Per-pair neighbour dot-product sums of post-affine residual vectors (R-384). */
+function pairCov(vs, af, W) {
+  const BS = 8, grid = new Map(), r2 = af.rmsOwn ** 2;
+  if (!(r2 > 0)) return { r2: 0, dirs: COH_DIRS.map(() => [0, 0]) };
+  for (const v of vs) {
+    const i = Math.round((v.x * W) / 200 - BS / 2) / BS;
+    const j = Math.round((v.y * W) / 200 - BS / 2) / BS;
+    const x = v.x - af.cx, y = v.y - af.cy;
+    grid.set(`${Math.round(i)},${Math.round(j)}`, [v.u - (af.u + af.a * x + af.b * y), v.w - (af.v + af.c * x + af.d * y)]);
+  }
+  const dirs = COH_DIRS.map(([dx, dy]) => {
+    let cs = 0, cn = 0;
+    for (const [key, a] of grid) {
+      const [i, j] = key.split(',').map(Number);
+      const b = grid.get(`${i + dx},${j + dy}`);
+      if (b) { cs += a[0] * b[0] + a[1] * b[1]; cn++; }
+    }
+    return [cs, cn];
+  });
+  return { r2, dirs };
+}
+
+/**
+ * Resolve the clip-level own-flow noise rule from pooled `pairCov` sums.
+ * Returns `{ mode: 'zero' | 'smooth' | 'uncertain', frac }`.
+ */
+function pooledOwnRule(pairs) {
+  const sums = COH_DIRS.map(() => ({ cs: 0, cn: 0, r2sum: 0, r4sum: 0 }));
+  for (const p of pairs) {
+    if (!p.cov) continue;
+    const { r2, dirs } = p.cov;
+    for (let di = 0; di < COH_DIRS.length; di++) {
+      const [cs, cn] = dirs[di];
+      if (!cn) continue;
+      sums[di].cs += cs; sums[di].cn += cn; sums[di].r2sum += cn * r2; sums[di].r4sum += cn * r2 * r2;
+    }
+  }
+  let best = null;
+  for (const d of sums) {
+    if (d.cn < 8) continue;
+    const m = d.cs / d.cn;
+    if (!best || m > best.m) best = { ...d, m };
+  }
+  if (!best || best.cn < COH_MIN_PAIRS) return { mode: 'uncertain', frac: 0 };
+  const se = Math.sqrt(best.r4sum / 2) / best.cn;
+  const t = best.m / Math.max(1e-9, se);
+  const avgR2 = best.r2sum / best.cn;
+  const frac = avgR2 > 0 ? Math.max(0, Math.min(1, best.m / avgR2)) : 0;
+  if (t <= COH_T_MIN || frac < COH_FRAC_MIN) return { mode: 'zero', frac: 0 };
+  if (frac >= COH_SMOOTH_FRAC) return { mode: 'smooth', frac };
+  return { mode: 'uncertain', frac };
+}
+
+/**
  * One pair's carried share with the grain taken out of both sides. Grain
  * adds to the change with and without the flow's correction alike, so a
  * plate the flow carries perfectly still read most of its change as
@@ -1030,76 +1177,105 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
   }
   const angle = new Float64Array(n + 1), partOf = (k, j) => (turns ?? []).find(t => k < t.k1 && k + j > t.k0) ?? null;
   for (let k = 0; k < n; k++) { const t = partOf(k, 1); angle[k + 1] = angle[k] + (t ? rateAt(t.rates, k + 0.5) / rate : 0); }
-  const back = (k, j) => { const t = j ? partOf(k, j) : null; return t ? turnImg(F[k + j], angle[k] - angle[k + j], t.cx, t.cy) : F[k + j]; };
-  for (let k = 0; k + 1 < n; k += stride) {
-    if (title[k]) continue;
-    const L = useLong ? (k + long < n && !title[k + long] && shotOf[k + long] === shotOf[k] ? long : 0) : (!title[k + 1] && shotOf[k + 1] === shotOf[k] ? 1 : 0);
-    if (!L) continue;
-    // Followed through time (47x-10, see flowField): the one-sample field,
-    // then each lag seeded from the one before, about 2.5 times shorter.
-    const FL = back(k, L);
-    const fs = L > 1 ? flowField(F[k], back(k, 1), null, 1, mask2) : null;
-    let fl = fs, at = 1;
-    while (at < L) { const next = Math.min(L, Math.round(at * 2.5)); fl = flowField(F[k], next === L ? FL : back(k, next), fl, next / at, mask2); at = next; }
-    if (!fl) fl = flowField(F[k], FL, null, 1, mask2);
-    // The turn's own velocity at a block (% of the width a second), added back
-    // to each vector: positions are % of the width, so ω in radians a second.
-    const part = partOf(k, L), tcx = part ? (part.cx * 2 / W) * 100 : 0, tcy = part ? (part.cy * 2 / W) * 100 : 0;
-    const vs = [];
-    fl.v.forEach((f, i) => {
-      let g = f, lag = L;
-      // Only where the second outran the search (its coarse match hit the
-      // edge): a slow block measured over one sample is mostly the parabola's
-      // pull toward a whole pixel, and pulled the slid texture's speed down.
-      if (fs && f && f.edge && fs.v[i] && !fs.v[i].edge && fs.v[i].resid <= 0.6) { g = fs.v[i]; lag = 1; }
-      if (!g || g.edge || g.resid > 0.6) return;
-      // Half-size pixels over `lag` samples → % of the width per second.
-      const s = (2 / W) * 100 * (rate / lag);
-      const x = (g.x * 2 / W) * 100, y = (g.y * 2 / W) * 100;
-      const om = part ? ((angle[k + lag] - angle[k]) * rate) / lag : 0;
-      vs.push(part ? { x, y, u: g.dx * s - om * (y - tcy), w: g.dy * s + om * (x - tcx) } : { x, y, u: g.dx * s, w: g.dy * s });
-    });
-    onField?.(k, vs.slice());
-    for (const v of vs) { const at = `${v.x.toFixed(1)},${v.y.toFixed(1)}`, e = places.get(at) ?? [0, 0]; e[1]++; if (Math.hypot(v.u, v.w) < STANDS) e[0]++; places.set(at, e); }
-    const valid = fl.v.filter(Boolean).length;
-    // Carried over the second when the long field held for most blocks
-    // (a move of a fraction of a pixel a sample is lost in the codec's noise
-    // over one sample), over one sample when the second outran it.
-    const longOk = fl.v.filter(x => x && !x.edge && x.resid <= 0.6).length >= 0.5 * Math.max(1, valid);
-    const c1 = longOk || !fs ? carried(F[k], FL, fl) : carried(F[k], back(k, 1), fs);
-    // Fit, drop the vectors far off the fit (a block that matched the wrong
-    // blob, or one by the edge whose content left the frame), fit again.
-    let af = affine(vs);
-    if (af) {
-      const off = v => Math.hypot(v.u - (af.u + af.a * (v.x - af.cx) + af.b * (v.y - af.cy)), v.w - (af.v + af.c * (v.x - af.cx) + af.d * (v.y - af.cy)));
-      const offs = vs.map(off).sort((a, b) => a - b), mad = offs[offs.length >> 1];
-      const keep = vs.filter(v => off(v) <= 3 * mad + 0.05 * (Math.abs(af.u) + Math.abs(af.v) + 0.1));
-      if (keep.length >= 6 && keep.length < vs.length) { vs.length = 0; vs.push(...keep); af = affine(vs); }
-    }
-    // The whole-field share with the turn taken out, for the liquid-or-general
-    // cue (watchmode.mjs): the fit's residual is the same with or without a
-    // rigid turn, so only what it is a share of changes.
-    let shareLess = null;
-    if (part && af) {
-      const om = ((angle[k + L] - angle[k]) * rate) / L, tot = vs.reduce((a, v) => a + (v.u + om * (v.y - tcy)) ** 2 + (v.w - om * (v.x - tcx)) ** 2, 0) / vs.length;
-      shareLess = tot > 0 ? Math.max(0, 1 - af.rmsOwn ** 2 / tot) : 0;
-    }
-    const cam = estimateCamera(vs);
-    let flDrift = null;
-    if (cam && vs.length >= 4) {
-      const moving = vs.map(v => ({ u: v.u - cam.cu, w: v.w - cam.cv })).filter(v => Math.hypot(v.u, v.w) > 0.35);
-      if (moving.length >= Math.max(4, 0.12 * vs.length)) {
-        const medA = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
-        const fu = medA(moving.map(v => v.u)), fw = medA(moving.map(v => v.w));
-        flDrift = { u: fu, v: fw, speed: Math.hypot(fu, fw) };
-      } else {
-        flDrift = { u: 0, v: 0, speed: 0 };
+  const grain = clipGrain(F, { title, shotOf, useLong, long, stride });
+  const denoise = grain > GRAIN_OWN_FLOOR;
+  const back = (k, j, src = F) => { const t = j ? partOf(k, j) : null; return t ? turnImg(src[k + j], angle[k] - angle[k + j], t.cx, t.cy) : src[k + j]; };
+  const readPairs = src => {
+    const out = [], pl = new Map();
+    for (let k = 0; k + 1 < n; k += stride) {
+      if (title[k]) continue;
+      const L = useLong ? (k + long < n && !title[k + long] && shotOf[k + long] === shotOf[k] ? long : 0) : (!title[k + 1] && shotOf[k + 1] === shotOf[k] ? 1 : 0);
+      if (!L) continue;
+      // Followed through time (47x-10, see flowField): the one-sample field,
+      // then each lag seeded from the one before, about 2.5 times shorter.
+      // On heavily grainy clips the match runs on 3×3-blurred copies (src)
+      // while carried and its noise floor stay on the raw frames (R-384).
+      const FL = back(k, L, src);
+      const fs = L > 1 ? flowField(src[k], back(k, 1, src), null, 1, mask2) : null;
+      let fl = fs, at = 1;
+      while (at < L) { const next = Math.min(L, Math.round(at * 2.5)); fl = flowField(src[k], next === L ? FL : back(k, next, src), fl, next / at, mask2); at = next; }
+      if (!fl) fl = flowField(src[k], FL, null, 1, mask2);
+      // The turn's own velocity at a block (% of the width a second), added back
+      // to each vector: positions are % of the width, so ω in radians a second.
+      const part = partOf(k, L), tcx = part ? (part.cx * 2 / W) * 100 : 0, tcy = part ? (part.cy * 2 / W) * 100 : 0;
+      const vs = [];
+      fl.v.forEach((f, i) => {
+        let g = f, lag = L;
+        // Only where the second outran the search (its coarse match hit the
+        // edge): a slow block measured over one sample is mostly the parabola's
+        // pull toward a whole pixel, and pulled the slid texture's speed down.
+        if (fs && f && f.edge && fs.v[i] && !fs.v[i].edge && fs.v[i].resid <= 0.6) { g = fs.v[i]; lag = 1; }
+        if (!g || g.edge || g.resid > 0.6) return;
+        // Half-size pixels over `lag` samples → % of the width per second.
+        const s = (2 / W) * 100 * (rate / lag);
+        const x = (g.x * 2 / W) * 100, y = (g.y * 2 / W) * 100;
+        const om = part ? ((angle[k + lag] - angle[k]) * rate) / lag : 0;
+        vs.push(part ? { x, y, u: g.dx * s - om * (y - tcy), w: g.dy * s + om * (x - tcx) } : { x, y, u: g.dx * s, w: g.dy * s });
+      });
+      const rawVs = vs.slice();
+      for (const v of vs) { const at = `${v.x.toFixed(1)},${v.y.toFixed(1)}`, e = pl.get(at) ?? [0, 0]; e[1]++; if (Math.hypot(v.u, v.w) < STANDS) e[0]++; pl.set(at, e); }
+      const valid = fl.v.filter(Boolean).length;
+      // Carried over the second when the long field held for most blocks
+      // (a move of a fraction of a pixel a sample is lost in the codec's noise
+      // over one sample), over one sample when the second outran it.
+      const longOk = fl.v.filter(x => x && !x.edge && x.resid <= 0.6).length >= 0.5 * Math.max(1, valid);
+      const c1 = longOk || !fs ? carried(F[k], back(k, L, F), fl) : carried(F[k], back(k, 1, F), fs);
+      // Fit, drop the vectors far off the fit (a block that matched the wrong
+      // blob, or one by the edge whose content left the frame), fit again.
+      let af = affine(vs);
+      if (af) {
+        const off = v => Math.hypot(v.u - (af.u + af.a * (v.x - af.cx) + af.b * (v.y - af.cy)), v.w - (af.v + af.c * (v.x - af.cx) + af.d * (v.y - af.cy)));
+        const offs = vs.map(off).sort((a, b) => a - b), mad = offs[offs.length >> 1];
+        const keep = vs.filter(v => off(v) <= 3 * mad + 0.05 * (Math.abs(af.u) + Math.abs(af.v) + 0.1));
+        if (keep.length >= 6 && keep.length < vs.length) { vs.length = 0; vs.push(...keep); af = affine(vs); }
       }
+      const cov = af && denoise ? pairCov(vs, af, W) : null;
+      // The whole-field share with the turn taken out, for the liquid-or-general
+      // cue (watchmode.mjs): the fit's residual is the same with or without a
+      // rigid turn, so only what it is a share of changes.
+      let shareLess = null;
+      if (part && af) {
+        const om = ((angle[k + L] - angle[k]) * rate) / L, tot = vs.reduce((a, v) => a + (v.u + om * (v.y - tcy)) ** 2 + (v.w - om * (v.x - tcx)) ** 2, 0) / vs.length;
+        shareLess = tot > 0 ? Math.max(0, 1 - af.rmsOwn ** 2 / tot) : 0;
+      }
+      const cam = estimateCamera(vs);
+      let flDrift = null;
+      if (cam && vs.length >= 4) {
+        const moving = vs.map(v => ({ u: v.u - cam.cu, w: v.w - cam.cv })).filter(v => Math.hypot(v.u, v.w) > 0.35);
+        if (moving.length >= Math.max(4, 0.12 * vs.length)) {
+          const medA = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+          const fu = medA(moving.map(v => v.u)), fw = medA(moving.map(v => v.w));
+          flDrift = { u: fu, v: fw, speed: Math.hypot(fu, fw) };
+        } else {
+          flDrift = { u: 0, v: 0, speed: 0 };
+        }
+      }
+      out.push({ k, vs, rawVs, af, cov, shareLess: shareLess ?? af?.share, cam, flDrift, matched: valid ? vs.length / valid : 0, c1 });
     }
-    pairs.push({ k, vs, af, shareLess: shareLess ?? af?.share, cam, flDrift, matched: valid ? vs.length / valid : 0, c1 });
+    return { out, pl };
+  };
+  let run = readPairs(grain > GRAIN_BLUR_FLOOR ? F.map(blur3) : F);
+  let ownRule = denoise ? pooledOwnRule(run.out) : null;
+  // Moderate grain (1.2 to 3.5) runs raw first so dish-rim slides stay at 0;
+  // when pooled coherence confirms real flow yet raw matching dropped over 40%
+  // of textured blocks (turned-take alls=12: match 0.47, own 3.75), re-match on
+  // 3×3-blurred copies to recover the lost blocks (match 0.96, own 3.26).
+  if (denoise && grain <= GRAIN_BLUR_FLOOR && ownRule.mode !== 'zero' && (quant(run.out.map(p => p.matched), 0.5) ?? 1) < 0.6) {
+    run = readPairs(F.map(blur3));
+    ownRule = pooledOwnRule(run.out);
   }
+  pairs.push(...run.out);
+  for (const [k, v] of run.pl) places.set(k, v);
+  if (onField) for (const p of pairs) onField(p.k, p.rawVs);
   const speeds = pairs.flatMap(p => p.vs.map(v => Math.hypot(v.u, v.w)));
-  const own = pairs.map(p => p.af?.rmsOwn).filter(x => x != null);
+  const rawOwn = pairs.map(p => p.af?.rmsOwn).filter(x => x != null);
+  const own = !denoise || ownRule.mode === 'uncertain' ? rawOwn
+    : ownRule.mode === 'zero' ? rawOwn.map(() => 0)
+    : rawOwn.map(r => r * Math.sqrt(ownRule.frac));
+  const ownNoiseFloor = !denoise || ownRule.mode === 'uncertain' ? 0
+    : ownRule.mode === 'zero' ? quant(rawOwn, 0.5)
+    : quant(rawOwn.map(r => r * Math.sqrt(1 - ownRule.frac)), 0.5);
+  const ownGrainNote = denoise ? (ownRule.mode === 'uncertain' ? 'uncertain' : 'removed') : null;
   const whole = pairs.map(p => (p.af ? Math.hypot(p.af.u, p.af.v) : null)).filter(x => x != null);
   const share = pairs.map(p => p.af?.share).filter(x => x != null);
   const camSpeeds = pairs.map(p => p.cam?.speed).filter(x => x != null);
@@ -1165,6 +1341,8 @@ export function physicsSummary(acc, { rate, cut, W, scale, mask = null, still = 
   return {
     rows, tooShort: rows != null && rows < MIN_ROWS,
     noiseFloor,
+    ownNoiseFloor,
+    ...(ownGrainNote ? { ownGrainNote } : {}),
     pairs: pairs.length,
     matched: quant(pairs.map(p => p.matched), 0.5),
     speed: { med: quant(speeds, 0.5), p90: quant(speeds, 0.9) },
@@ -1289,7 +1467,7 @@ export function physicsLines(p) {
     '',
     `From ${p.pairs} sample pairs; speeds in % of the frame's width a second (×0.25 for cm/s on an overhead projector's 25 cm stage). Definitions: \`scripts/watchphysics.mjs\`.`,
     '',
-    `- **flow**: the fluid's own speed (whole-field motion taken out) median ${f(own, 1)}${realNote('own', own)}, 90th ${f(p.own.p90, 1)}: ${pace}. Block speeds median ${f(p.speed.med, 1)}, 90th ${f(p.speed.p90, 1)}; ${f((p.matched ?? 0) * 100, 0)}% of textured blocks matched`,
+    `- **flow**: the fluid's own speed (whole-field motion taken out) median ${f(own, 1)}${p.ownNoiseFloor > 0 ? ` (grain, about ${f(p.ownNoiseFloor, 1)}%/s of it, taken out)` : p.ownGrainNote === 'uncertain' ? ' (grain may be part of this)' : ''}${realNote('own', own)}, 90th ${f(p.own.p90, 1)}: ${pace}. Block speeds median ${f(p.speed.med, 1)}, 90th ${f(p.speed.p90, 1)}; ${f((p.matched ?? 0) * 100, 0)}% of textured blocks matched`,
     `- **whole-field motion** (camera, or the dish slid, turned or zoomed): median ${f(p.whole.med, 1)}, and it explains ${f((p.wholeShare ?? 0) * 100, 0)}% of the motion${p.cameraShare != null ? ` (camera pan ${f(p.cameraShare * 100, 0)}%)` : ''}`,
     p.turn
       ? `- **rotation**: ${turnSubject(p)} ${turnWords(p)} (${f(Math.abs(p.turn.degPerSec), 0)}° a second) about ${f(p.turn.x * 100, 0)}% across, ${f(p.turn.y * 100, 0)}% down: ${turnedBy(p)}, not the fluid's flow. The flow, carried, turnover and lifetime here are read with the turn taken out; curl median ${f(curl, 3)}/s (${f(p.curl.p10, 3)} to ${f(p.curl.p90, 3)}) with it`
@@ -1317,8 +1495,8 @@ export function physicsLines(p) {
  * floor: two under it hold, and one over it is that much over the least the
  * read can tell from none. Turnover is a form's size over this speed, so it
  * takes the same floor (`turnoverHeld`). The numbers printed stay as measured.
- * Heavy grain on a smooth dark plate reads higher (0.8, noise of 12 levels):
- * the floor is a clean clip's.
+ * On grainy clips the own-flow read now takes uncorrelated matching noise out
+ * (R-384), so the floor holds clean clips' small residual motion.
  */
 export function ownHeld(own) { return own == null || !Number.isFinite(own) ? own : Math.max(own, physicsWeights().ownFloor); }
 export function turnoverHeld(turnover, own) { return turnover == null || !(own > 0) ? turnover : (turnover * own) / ownHeld(own); }
@@ -1332,9 +1510,12 @@ export function physicsGaps(ref, cur) {
     if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) return;
     let size, say;
     if (kind === 'ratio') {
-      if (a <= 0 || b <= 0) return;
-      size = Math.abs(Math.log(held(b, cur) / held(a, ref))) / Math.log(P.ratioStep);
-      say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? `${f(b / a, 1)}× ${words[0]}` : `${f(a / b, 1)}× ${words[1]}`}`;
+      const ha = held(a, ref), hb = held(b, cur);
+      if (ha <= 0 || hb <= 0) return;
+      size = Math.abs(Math.log(hb / ha)) / Math.log(P.ratioStep);
+      const mul = a > 0 && b > 0 ? `${f(b > a ? b / a : a / b, 1)}× ${b > a ? words[0] : words[1]}`
+        : a === b ? 'both at the floor' : `at least ${f(b > a ? hb / ha : ha / hb, 1)}× ${b > a ? words[0] : words[1]}`;
+      say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${mul}`;
     } else {
       size = Math.abs(b - a) / P.steps[key];
       say = `${label}: cur ${f(b, 2)} against ${f(a, 2)}, ${b > a ? words[0] : words[1]}`;

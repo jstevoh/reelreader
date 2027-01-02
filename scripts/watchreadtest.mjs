@@ -195,6 +195,35 @@ export function readSelftest(check) {
   check('physics: grain alone is not change (no changing pairs to read carried on), and light pulsing in place under grain still reads in place',
     grainStill.carried.n === 0 && grainPulse.carried.n >= 10 && Number.isFinite(grainPulse.carried.med) && grainPulse.carried.med < 0.25,
     `still: ${grainStill.carried.n} changing pairs, floor ${f2(grainStill.noiseFloor)}; pulsing: carried ${f2(grainPulse.carried.med)} over ${grainPulse.carried.n} pairs`);
+  // Grain on smooth dark footage must not raise the own-flow floor (R-384).
+  // The dim slid texture with Gaussian noise of sd 12 grey levels reads own
+  // flow around 0.71%/s before the grain is taken out (clean 0.05%/s), while
+  // dim bands really flowing on their own at 2%/s (amplitude 0.9051 px/sample)
+  // must stay within 10% of 2%/s and of clean, with the noise and without.
+  let gg = 99;
+  const grnG = () => {
+    const u = Math.max(1e-12, (gg = (gg * 48271) % 2147483647) / 2147483647);
+    const v = (gg = (gg * 48271) % 2147483647) / 2147483647;
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  const seqG = (map, gain, sd) => {
+    const acc = physicsAcc();
+    const fr = fn => { const img = Buffer.alloc(DW * DH * 3); for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) img.set(fn(x, y), (y * DW + x) * 3); return img; };
+    for (let k = 0; k < NS; k++) physicsFrame(fr((x, y) => { const [u, v] = map(x, y, k); return grey(Math.max(0, Math.min(255, Math.round(20 + gain * at(u, v) + sd * grnG())))); }), DW, DH, acc, k);
+    return acc;
+  };
+  const dimSlide12 = physicsSummary(seqG(slide, 0.15, 12), { rate: RATE, cut: noCut, W: DW, scale: 2 });
+  const bands2Map = (x, y, k) => [x + 80 - 0.9051 * k * Math.sin((2 * Math.PI * y) / 120), y + 150];
+  const dimFlowClean = physicsSummary(seqG(bands2Map, 0.15, 0), { rate: RATE, cut: noCut, W: DW, scale: 2 });
+  const dimFlow12 = physicsSummary(seqG(bands2Map, 0.15, 12), { rate: RATE, cut: noCut, W: DW, scale: 2 });
+  const slideGap = physicsGaps(dimClean, dimSlide12).rows.filter(r => r.key === 'own');
+  const flowGap = physicsGaps(dimSlide12, dimFlow12).rows.filter(r => r.key === 'own');
+  check('physics: a dim slid texture with 12 levels of grain reads own flow under 0.25% (clean under 0.1%), holds against clean, and still separates from real 2%/s flow',
+    dimClean.own.med < 0.1 && dimSlide12.own.med < 0.25 && slideGap.length === 1 && slideGap[0].size === 0 && flowGap.length === 1 && flowGap[0].size > 1,
+    `clean ${f2(dimClean.own.med)}, sd=12 ${f2(dimSlide12.own.med)}, slideGap ${slideGap[0]?.size ?? 'none'}, flowGap ${f2(flowGap[0]?.size)}`);
+  check('physics: dim bands flowing on their own at 2%/s keep their reading within 10% with 12 levels of grain and without',
+    Math.abs(dimFlowClean.own.med - 2) <= 0.2 && Math.abs(dimFlow12.own.med - 2) <= 0.2 && Math.abs(dimFlow12.own.med - dimFlowClean.own.med) <= 0.1 * dimFlowClean.own.med,
+    `clean ${f2(dimFlowClean.own.med)}%/s, sd=12 ${f2(dimFlow12.own.med)}%/s`);
   // A strip too short to hold two rows of flow blocks (47v-6): the Brooklyn
   // Bowl film cropped to 0.05,0.33,0.9,0.13 decoded to 320×26 and the read
   // printed dashes with no reason. Under 64 rows it says so, in place of the
