@@ -564,23 +564,123 @@ export function cadenceSection(c, from = 0) {
  * Decode every frame of the watched span at CW×CH grey, with its timestamp
  * and key-frame flag from ffmpeg's showinfo, and read it. `seek` is
  * watch.mjs's seekArgs() (the input and its span), `pre` its crop filter.
+ *
+ * When `hits` is given (`{ width, height, maxSec = 0, onFrame }`), the same
+ * decode feeds both reads via a `split` filter (PLAN R-405): scaling once to
+ * the larger size and down again changes cadence's 64×36 bytes (measured up
+ * to 10 levels off on a 1080p clip), so both branches scale straight from the
+ * decoded frame. Stacking both in one `gray16le` rawvideo stream keeps a
+ * single pipe across macOS, Linux and Windows without `pipe:3`; widening 8-bit
+ * `gray` to `gray16le` puts the exact 8-bit value in each high byte for both
+ * TV and PC ranges. Each read stops at its own cap (`maxSec`, `maxFrames`,
+ * `hits.maxSec`), and `onFrame` receives `from + (pts_time - first_pts_time)`.
  */
-export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAMES, maxSec = 0, span = null }, o = cadenceWeights()) {
-  // An output -t, after the input's own span: the decode stops there.
-  const capSec = maxSec > 0 ? ['-t', String(maxSec)] : [];
+export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAMES, maxSec = 0, span = null, hits = null }, o = cadenceWeights()) {
+  if (!hits) {
+    // An output -t, after the input's own span: the decode stops there.
+    const capSec = maxSec > 0 ? ['-t', String(maxSec)] : [];
+    return new Promise((resolve, reject) => {
+      const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
+        '-vf', `${pre}${TIMES},scale=${CW}:${CH}:flags=area,format=gray`,
+        '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), ...capSec, '-f', 'rawvideo', 'pipe:1']);
+      const size = CW * CH;
+      const frames = [], times = [], keys = [];
+      let buf = Buffer.alloc(0), line = '', tail = '';
+      p.stdout.on('data', d => {
+        buf = buf.length ? Buffer.concat([buf, d]) : d;
+        while (buf.length >= size) { frames.push(Uint8Array.from(buf.subarray(0, size))); buf = buf.subarray(size); }
+      });
+      // showinfo writes a line a frame; read them as they come rather than keep
+      // the whole log (an hour at 60 fps is tens of megabytes of it).
+      p.stderr.on('data', d => {
+        line += d;
+        const parts = line.split('\n');
+        line = parts.pop();
+        for (const l of parts) {
+          const m = /pts_time:\s*(-?[\d.e+-]+)/.exec(l);
+          if (m && /\bn:\s*\d+/.test(l)) { times.push(Number(m[1])); keys.push(/iskey:\s*1/.test(l)); }
+          else tail = (tail + l + '\n').slice(-800);
+        }
+      });
+      p.on('error', reject);
+      p.on('close', code => {
+        if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${tail}`));
+        // (Half a second of slack: the span is counted in samples.)
+        const capped = maxSec > 0 && span != null && span > maxSec + 0.5;
+        const truncated = frames.length > maxFrames || capped;
+        const k = Math.min(frames.length, times.length, maxFrames);
+        const c = cadenceFromFrames({ times: times.slice(0, k), frames: frames.slice(0, k), keys: keys.slice(0, k), from, truncated }, o);
+        resolve(capped && c ? { ...c, maxSec } : c);
+      });
+    });
+  }
+  const hw = hits.width, hh = hits.height, pw = Math.max(hw, CW), hMax = hits.maxSec ?? 0;
+  const vf = `${pre}${TIMES},split=2[h][c];[h]scale=${hw}:${hh}:flags=area,format=gray16le${pw > hw ? `,pad=${pw}:${hh}:0:0` : ''}[hs];[c]scale=${CW}:${CH}:flags=area,format=gray,format=gray16le,pad=${pw}:${CH}:0:0[cs];[hs][cs]vstack=inputs=2`;
+  const capSec = maxSec > 0 && hMax > 0 ? ['-t', String(Math.max(maxSec, hMax))] : [];
+  const size = pw * (hh + CH) * 2, hBaseBytes = pw * hh * 2;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
-      '-vf', `${pre}${TIMES},scale=${CW}:${CH}:flags=area,format=gray`,
-      '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), ...capSec, '-f', 'rawvideo', 'pipe:1']);
-    const size = CW * CH;
-    const frames = [], times = [], keys = [];
-    let buf = Buffer.alloc(0), line = '', tail = '';
+      '-vf', vf, '-fps_mode', 'passthrough', ...capSec, '-f', 'rawvideo', 'pipe:1']);
+    const frames = [], cadTimes = [], cadKeys = [], times = [], keys = [], waiting = [];
+    let buf = Buffer.alloc(0), line = '', tail = '', done = 0, cadCount = 0;
+    let cadDone = false, hitsDone = !hits.onFrame, stopped = false;
+    // A frame's pixels can arrive before or after its showinfo line, so wait
+    // until both are in hand before shifting pts_time relative to frame 0 for
+    // hits and enforcing each read's independent time and frame caps.
+    const feed = () => {
+      if (stopped) return;
+      while (waiting.length && done < times.length) {
+        const item = waiting.shift();
+        const t = times[done], isKey = keys[done], rel = t - times[0];
+        done++;
+        if (!hitsDone) {
+          if (hMax > 0 && rel >= hMax - 1e-6) hitsDone = true;
+          else hits.onFrame(item.h, from + rel);
+        }
+        if (!cadDone) {
+          if (maxSec > 0 && rel >= maxSec - 1e-6) cadDone = true;
+          else {
+            if (frames.length < maxFrames) { frames.push(item.c); cadTimes.push(t); cadKeys.push(isKey); }
+            cadCount++;
+            if (cadCount > maxFrames) cadDone = true;
+          }
+        }
+      }
+      if (cadDone && hitsDone && !stopped && p.exitCode === null) { stopped = true; p.kill(); }
+    };
     p.stdout.on('data', d => {
+      if (stopped) return;
       buf = buf.length ? Buffer.concat([buf, d]) : d;
-      while (buf.length >= size) { frames.push(Uint8Array.from(buf.subarray(0, size))); buf = buf.subarray(size); }
+      let off = 0;
+      while (buf.length - off >= size) {
+        let hPx = null;
+        if (!hitsDone) {
+          hPx = new Uint16Array(hw * hh);
+          // Byte by byte, low first: the same on any machine.
+          if (pw === hw) {
+            for (let i = 0, j = off; i < hPx.length; i++, j += 2) hPx[i] = buf[j] | (buf[j + 1] << 8);
+          } else {
+            for (let y = 0; y < hh; y++) {
+              const row = off + y * pw * 2;
+              for (let x = 0; x < hw; x++) hPx[y * hw + x] = buf[row + x * 2] | (buf[row + x * 2 + 1] << 8);
+            }
+          }
+        }
+        let cPx = null;
+        if (!cadDone) {
+          cPx = new Uint8Array(CW * CH);
+          const base = off + hBaseBytes;
+          for (let y = 0; y < CH; y++) {
+            const row = base + y * pw * 2;
+            for (let x = 0; x < CW; x++) cPx[y * CW + x] = buf[row + x * 2 + 1];
+          }
+        }
+        waiting.push({ h: hPx, c: cPx });
+        off += size;
+      }
+      buf = off ? (off < buf.length ? buf.subarray(off) : Buffer.alloc(0)) : buf;
+      feed();
     });
-    // showinfo writes a line a frame; read them as they come rather than keep
-    // the whole log (an hour at 60 fps is tens of megabytes of it).
     p.stderr.on('data', d => {
       line += d;
       const parts = line.split('\n');
@@ -590,15 +690,15 @@ export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAM
         if (m && /\bn:\s*\d+/.test(l)) { times.push(Number(m[1])); keys.push(/iskey:\s*1/.test(l)); }
         else tail = (tail + l + '\n').slice(-800);
       }
+      feed();
     });
     p.on('error', reject);
     p.on('close', code => {
-      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}\n${tail}`));
-      // (Half a second of slack: the span is counted in samples.)
+      if (code !== 0 && !stopped) return reject(new Error(`ffmpeg exited ${code}\n${tail}`));
+      if (!stopped) feed();
       const capped = maxSec > 0 && span != null && span > maxSec + 0.5;
-      const truncated = frames.length > maxFrames || capped;
-      const k = Math.min(frames.length, times.length, maxFrames);
-      const c = cadenceFromFrames({ times: times.slice(0, k), frames: frames.slice(0, k), keys: keys.slice(0, k), from, truncated }, o);
+      const truncated = cadCount > maxFrames || capped;
+      const c = cadenceFromFrames({ times: cadTimes, frames, keys: cadKeys, from, truncated }, o);
       resolve(capped && c ? { ...c, maxSec } : c);
     });
   });

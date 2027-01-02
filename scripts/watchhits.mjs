@@ -616,7 +616,7 @@ function pictureStart(ff, seek) {
   });
 }
 
-async function hitsDecodeAudio({ ff, seek, maxSec = hitsWeights().maxSec, sr = KIND_SR }) {
+export async function hitsDecodeAudio({ ff, seek, maxSec = hitsWeights().maxSec, sr = KIND_SR }) {
   const start = await pictureStart(ff, seek);
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', '-loglevel', 'error', ...seek, '-vn', '-ac', '1',
@@ -637,21 +637,28 @@ async function hitsDecodeAudio({ ff, seek, maxSec = hitsWeights().maxSec, sr = K
   });
 }
 
+/** Whether `pcm` has enough hits in the first `maxSec` to justify decoding video frames. */
+export function hitsNeedsDecode(pcm, from = 0, o = hitsWeights()) {
+  if (!pcm || pcm.length < SR) return false;
+  return soundHits(pcm, { t0: from }, o).filter(h => h.t <= from + o.maxSec).length >= o.least;
+}
+
 /**
  * A file's read: null without sound; without a decode when the sound has too
  * few hits for one to be worth it. `pcm` is the span's sound (mono 8 kHz, its
  * first sample at the picture's first frame), `cuts` the cuts' times on the
- * samples' clock, `span` the span's length in seconds.
+ * samples' clock, `span` the span's length in seconds. Optional `acc` and
+ * `kindPcm` reuse frames and 22 kHz audio decoded elsewhere (PLAN R-405).
  */
-export async function hitsFile({ ff, seek, pre = '', aspect, from = 0, pcm = null, cuts = [], span = null }, o = hitsWeights()) {
+export async function hitsFile({ ff, seek, pre = '', aspect, from = 0, pcm = null, cuts = [], span = null, acc = null, kindPcm = null }, o = hitsWeights()) {
   if (!pcm || pcm.length < SR) return null;
   const hits8 = soundHits(pcm, { t0: from }, o).filter(h => h.t <= from + o.maxSec);
   if (hits8.length < o.least) return { heard: hits8.length, sec: Math.min(pcm.length / SR, o.maxSec), fps: null, of: 0, atCuts: 0, few: true };
-  const [acc, kindPcm] = await Promise.all([
-    hitsDecode({ ff, seek, pre, aspect, from, maxSec: o.maxSec }),
-    hitsDecodeAudio({ ff, seek, maxSec: o.maxSec }),
+  const [gotAcc, gotKind] = await Promise.all([
+    acc ?? hitsDecode({ ff, seek, pre, aspect, from, maxSec: o.maxSec }),
+    kindPcm ?? hitsDecodeAudio({ ff, seek, maxSec: o.maxSec }),
   ]);
-  const hits = soundHits(pcm, { t0: from, kindPcm }, o).filter(h => h.t <= from + o.maxSec);
-  const r = hitsRead(acc, hits, { cuts, soundEnv: onsetEnvelope(pcm), soundHop: HOP, soundFrom: from }, o);
+  const hits = soundHits(pcm, { t0: from, kindPcm: gotKind }, o).filter(h => h.t <= from + o.maxSec);
+  const r = hitsRead(gotAcc, hits, { cuts, soundEnv: onsetEnvelope(pcm), soundHop: HOP, soundFrom: from }, o);
   return span != null && span > o.maxSec + 0.5 ? { ...r, capped: true } : r;
 }
