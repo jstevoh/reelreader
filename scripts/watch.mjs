@@ -4,7 +4,7 @@
  *
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
- *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-blink] [--no-hits] [--no-texture] [--waves | --no-waves] [--probe-arc | --no-probe-arc] [--no-structure] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-blink] [--no-hits] [--no-texture] [--waves | --no-waves] [--probe-arc | --no-probe-arc] [--no-structure] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F] [--advanced]
  *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--no-hwaccel] [--structure] [--work-width PX]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
@@ -15,6 +15,7 @@
  *   reelreader --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat] [--group NAME] [--no-rate-clip] [--jobs N]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *   reelreader fetch LINK|PLAYLIST|LIST.txt [--out DIR] [--wait 20]  |  fetch --check
  *   reelreader install [--agent codex|antigravity|claude|all] [--project [DIR]]  |  update  |  --version
+ *   reelreader advanced --check   (what --advanced can read on this machine: sound, speech)
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
  * the evaluation of both the app better and looking at examples online". Claude
@@ -129,7 +130,7 @@ import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, hwaccel: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, hwaccel: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0, advanced: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -207,6 +208,8 @@ function parseArgs(argv) {
     // read: stats.tsv, shots.csv, design.json and summary.md, with no sheets,
     // timeline, palette, story sheets, report or best moment (R-120).
     else if (a === '--metrics-only') opt.metricsOnly = true;
+    // Advanced mode: every describer connected here, into describe.json (scripts/watchdescribe.mjs, R-62).
+    else if (a === '--advanced') opt.advanced = true;
     // Story and critique (scripts/watchstory.mjs, R-69): the agent's critique.md,
     // checked against the clip and put in the report; with no clip, into the
     // report already in --out. --subs: a transcript for the brief (an .srt or
@@ -634,7 +637,7 @@ async function watch() {
   const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|story-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
+  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|story-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|describe\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
 
   let info = null;
   if (/^https?:\/\//.test(opt.input)) ({ file: opt.file, info } = download(opt.input, out));
@@ -1364,6 +1367,10 @@ async function watch() {
   }
   const mps = motionPerSec(rows, rate);
   const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, hits, texture, range, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  // Advanced mode (R-62): what the describers connected here hear and read, as
+  // evidence with its source, in describe.json and a section of the summary.
+  const adv = opt.advanced ? await (await import('./watchdescribe.mjs')).describe({ file: opt.file, ff: ff(), shots: shots.shots, from: opt.from, end: opt.from + span, out, heard: !!pcm, log: m => { if (!opt.quiet) console.error(`advanced: ${m}`); } }) : null;
+  result.describe = adv?.doc ?? null;
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
   fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, range: range && !range.error ? range : null, blink: blink && !blink.error ? blink : null, hits: hits && !hits.error ? hitsOut(hits) : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
@@ -1427,6 +1434,7 @@ async function watch() {
     '',
     ...words.lines,
     ...(refWords ? ['', `## Reference in words (${refTitle})`, '', ...refWords.lines] : []),
+    ...(adv ? ['', '## Advanced reads (describe.json: evidence from models, each line names its source)', '', ...adv.lines] : []),
     '',
     opt.metricsOnly ? 'Numbers only (--metrics-only): no timeline, sheets or report were drawn.' : 'Read first: the timeline (how it moves over the whole clip), then the sheets.',
     ...(timeline ? [`- ${timeline}`] : []),
@@ -2292,6 +2300,7 @@ if (main) {
         try { await command(verb, own, { ...opt }, watchVideo); } catch (e) { console.error(`${verb}: ${e.message}`); process.exit(2); }
         return;
       }
+      if (verb === 'advanced' && !fs.existsSync(verb)) process.exit(await (await import('./watchdescribe.mjs')).command(process.argv.slice(3)));
       parseArgs(process.argv.slice(2));
       if (opt.selftest) await selftest();
       else if (opt.refs) console.log(listRefs().join('\n'));
