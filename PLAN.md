@@ -1220,8 +1220,21 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 - **R-59a** open, from R-59: wire `watchfilm.mjs` into `watchstructure.mjs` and the report (plus
   `watchweights.mjs` and `docs/weights.md`), and extend beyond one straight affine thickness profile
   so strongly curved gradients (e.g. `d ∝ u^1.3`) or local patches on bubbles can be scored.
-- **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
-  the flow's direction.
+- ~~**R-60**~~ shipped (this PR): vignetting half in `scripts/watchlens.mjs` (`lensAcc`,
+  `lensFrame`, `lensRead`, `lensLines`), wired into Pass 1 of `scripts/watch.mjs` with no extra
+  decode, recorded as `lens.vignette` in `design.json` and one `- vignette:` line in `summary.md`
+  only when a circular radial falloff of 5% or more is found. Linearises RGB24 channels to Rec. 709
+  luminance, tracks raw and frame-normalised cell brightness variance over time so static dark
+  sets and global flicker report not known, fits cosine-fourth `1 / (1 + k r²)^2`, and rejects
+  non-radial, one-corner or banded falloffs via quadrant and axis-slope checks. Before this PR
+  `scripts/watchlens.mjs` did not exist (`ERR_MODULE_NOT_FOUND`). After: `watchlenstest.mjs` 28/28;
+  made clips read 0.5% for 0% (no line), 10.4% for 10%, 25.3% for 25%, 50.1% for 50% (raw frames:
+  0.0%, 9.7%, 24.8%, 49.8%; coloured 50%: 49.8%; 2× exposure swing 25%: 24.8%; 4:3 25%: 24.7%;
+  one masked corner 25%: 24.7%), and a bright subject held in a dark static set reads not known
+  (`falloff=null`, no line).
+- **R-60a** open, from R-60: motion blur's direction against the flow's direction; also calibrate
+  `LENS_DEFAULTS` on real footage (and move them into `defineWeights('lens')` with
+  `docs/weights.md`).
 - ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
   (`watchcontainer.mjs`): bits a channel, colour space or ICC profile, PQ or HLG, a gain map, and
   "nothing is held above white" for an 8-bit file with none of them. Checked on PNG and JPEG files
