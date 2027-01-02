@@ -168,7 +168,9 @@ misreads on liquid footage. In order within each group, groups in order.
 ### HDR video (the owner, 2026-12-27: "lets put this into the plan")
 
 - ~~**R-431**~~ shipped: HDR video (HLG or PQ) is converted to BT.709 before every read and picture
-  (`scripts/watchhdr.mjs`, `docs/hdr.md`, `--no-tone-map` to turn it off). Made clips of known
+  (`scripts/watchhdr.mjs`, `docs/hdr.md`, `--no-tone-map` to turn it off). On
+  a real 4K phone film the picture was 25.4 levels of 255 from macOS's standard copy and is now 2.7,
+  its mean light 136.5 and now 111.5 against 110.6, its saturation 0.173 and now 0.230 against 0.276. Made clips of known
   colours come back within 0.4 levels on average, against 30 to 34 unconverted; `watchhdrtest.mjs`
   logs every ffmpeg call of a run and fails on one that does not convert. Three standard clips: every
   reading unchanged. One made table through `lut3d`, since Homebrew's ffmpeg has no `zscale` or
@@ -176,6 +178,8 @@ misreads on liquid footage. In order within each group, groups in order.
   clips and too bright on a real phone film; converting 4K frames before choosing or shrinking them.
 - **R-432** open: the conversion is checked on one real phone film. An Android phone's HLG, and a PQ
   master beside its own standard version, have not been tried.
+- **R-434** open: the darkest parts of an HLG film come out lighter than macOS makes them (11 levels
+  against 2 at signal 5), with less colour there.
 - **R-433** open: `agree` compares an HDR clip with its reference unconverted.
 
 ### Colour range (the owner, 2026-12-27)
