@@ -1647,6 +1647,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   too few to trust. Checks: a made clip where a red disc crosses a blue ground at known seconds is
   found within half a second, and the same question on a clip with no disc reads no; on the test
   set, ten hand-timed events, the overlap printed; a stand-in describer covers CI. Waits on R-62.
+- ~~**R-7f**~~ shipped (this PR): the load clock's own test went red twice on 2027-01-01 (a pull
+  request and main, Linux both times) with nothing wrong: its made load slowed the work by 1.72 and
+  1.75 times, and (c) needs 1.8 to have a load to take away. On Linux it now runs three busy
+  processes a core, not two: 2.6 to 3.6 times as read, and the same bars.
 - **R-433** open: repotest (d) reads `npm pack --json` from stdout and stderr joined, so when npm
   adds its "new version available" notice (about once a week on a machine) the JSON does not parse
   and two checks fail with "0 files". Seen 2027-01-02: 28 of 30, then 30 of 30 on the same tree
