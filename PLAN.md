@@ -1478,8 +1478,18 @@ In order. Each comes with known-answer checks like R-8's; none claims a video "w
     public clips, since one cut or splash in a window matches any other. Now none false in 3 h.
   - **R-285** a replay cannot be told where light or motion hardly stirs (0 to 42% of three slow
     shows could be compared); the 32x18 thumbnails, turned and flipped, might tell it there.
-  - **R-282** the size of the lit area is not followed: a projected disc shrinking for 45 s in a
-    1968 film was not said. The lit share or its bounding circle as a sixth measure.
+  - ~~**R-282**~~ shipped (this PR): the lit area (`lit`, `1 - r.dark`, the share of unmasked pixels
+    with `Y >= 0.1` already on every `watch.mjs` row) is now the seventh measure in
+    `scripts/watchslow.mjs` (step `0.15`, `chapter.litWeight: 1`, documented in `docs/weights.md`).
+    Omitted when rows lack finite `dark`, so callers without it behave unchanged and outputs stay
+    unworded when `lit` does not move by a step. On a 50 s row series with `lum` held at `0.30`
+    and `dark` rising `0.36 -> 0.93`, `drifts` went from `[]` (1 chapter, no step) to
+    `lit 0.637 to 0.076` (2 chapters, `A B`, `lit area shrinks from 64% to 8% of the frame`); on a
+    made 50 s ffmpeg disc shrinking from 43% to 13% area at flat mean luminance (`0.118..0.122`),
+    `drifts` went from `none` to `lit 0.43 to 0.138` with no `light` drift.
+    - **R-282a** `lit` reads `1 - r.dark` (`Y >= 0.1`), so a lit shape dimmer than `0.1` is not
+      counted, and a shrinking disc's bounding-circle radius (as opposed to lit pixel share) is not
+      measured separately.
   - ~~**R-283**~~ shipped (R-328, this PR): a small colour that comes from nothing and stays
     (`scripts/watcharrive.mjs`): when, what colour, how large, where, and when it left. A blue drop at
     0.9% of the frame from 20 to 43 s of a made film is said at 21.0, gone at 42.5. A dim cut the cut
