@@ -77,6 +77,16 @@
  *     affine shifts too.
  *   - Noise, small breathing under `minRise`, held shots and freezes never
  *     build a sustained, agreed leg over the bars.
+ *   - Soft-edged shots (PLAN R-344) leave little headroom at full resolution:
+ *     the 9-pixel re-blur ratio already sits near saturation (or dips when
+ *     8-bit rounding or mild sensor grain dwarfs the soft pixel-to-pixel
+ *     gradient). For legs not already covered by a full-size event, when full
+ *     size starts at or above `SOFT_FULL_MIN` or half size at or above
+ *     `SOFT_HALF_MIN`, `focusRead` tries the same re-blur, isotropy,
+ *     continuity, zoom, gradient-direction and per-block agreement checks at
+ *     half size (18-pixel effective box) and then quarter size (36-pixel box),
+ *     keeping `b0`/`b1` as the full-size ratios and recording `scale`,
+ *     `scaleB0` and `scaleB1` on the event.
  *   - Low-contrast or dark clean footage can have few blocks above a fixed
  *     texture bar. Each frame estimates its noise floor from the median of
  *     Immerkaer's 3×3 Laplacian (which cancels linear ramps and ignores sparse
@@ -108,6 +118,8 @@ export const FOCUS_ROWS = 6;
 const GRID_N = FOCUS_COLS * FOCUS_ROWS;
 const BOX_R = 4;            // 9-pixel box, matching watchquality.mjs blurRatio()
 const BOX_W = BOX_R * 2 + 1;
+const SOFT_FULL_MIN = 0.8;  // full-size ratio where soft edges approach saturation
+const SOFT_HALF_MIN = 0.6;  // half-size ratio showing a soft scene even under mild grain or codec rounding
 
 /**
  * Bars for focus pulls and racks, adjustable through `weights.focus`
@@ -147,169 +159,26 @@ const r3 = v => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 const f2 = v => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2));
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-/** Whole-frame fast Crete re-blur ratio (no grid overhead), used for the half-size scale check. */
-function wholeCrete(L, w, h, mask = null) {
-  if (!L || w < 12 || h < 12) return { bx: null, by: null, blur: null };
-  const invW = 1 / BOX_W;
-  let sFx = 0, sVx = 0, sFy = 0, sVy = 0;
-
-  const rowB = new Float64Array(w);
-  const rowM = mask ? new Uint8Array(w) : null;
-  for (let y = 0; y < h; y++) {
-    const ro = y * w;
-    let sum = 0, mc = 0;
-    for (let k = -BOX_R; k <= BOX_R; k++) {
-      const idx = ro + clamp(k, 0, w - 1);
-      sum += L[idx];
-      if (mask && mask[idx]) mc++;
-    }
-    rowB[0] = sum * invW;
-    if (rowM) rowM[0] = mc;
-    for (let x = 1; x < w; x++) {
-      const addIdx = ro + (x + BOX_R < w ? x + BOX_R : w - 1);
-      const subIdx = ro + (x - BOX_R - 1 >= 0 ? x - BOX_R - 1 : 0);
-      sum += L[addIdx] - L[subIdx];
-      rowB[x] = sum * invW;
-      if (mask) {
-        if (mask[addIdx]) mc++;
-        if (mask[subIdx]) mc--;
-        rowM[x] = mc;
-        if (mask[ro + x] || mask[ro + x - 1] || rowM[x] || rowM[x - 1]) continue;
-      }
-      const dF = Math.abs(L[ro + x] - L[ro + x - 1]);
-      const dB = Math.abs(rowB[x] - rowB[x - 1]);
-      sFx += dF;
-      if (dF > dB) sVx += dF - dB;
-    }
-  }
-
-  const colSum = new Float64Array(w);
-  const colMc = mask ? new Int16Array(w) : null;
-  const prevB = new Float64Array(w);
-  const prevMc = mask ? new Int16Array(w) : null;
-  for (let k = -BOX_R; k <= BOX_R; k++) {
-    const ry = clamp(k, 0, h - 1) * w;
-    for (let x = 0; x < w; x++) {
-      const idx = ry + x;
-      colSum[x] += L[idx];
-      if (mask && mask[idx]) colMc[x]++;
-    }
-  }
-  for (let x = 0; x < w; x++) {
-    prevB[x] = colSum[x] * invW;
-    if (mask) prevMc[x] = colMc[x];
-  }
-  for (let y = 1; y < h; y++) {
-    const ro = y * w, po = (y - 1) * w;
-    const addRo = (y + BOX_R < h ? y + BOX_R : h - 1) * w;
-    const subRo = (y - BOX_R - 1 >= 0 ? y - BOX_R - 1 : 0) * w;
-    for (let x = 0; x < w; x++) {
-      const addIdx = addRo + x, subIdx = subRo + x;
-      colSum[x] += L[addIdx] - L[subIdx];
-      const bNow = colSum[x] * invW;
-      const bPrev = prevB[x];
-      prevB[x] = bNow;
-      let skip = false;
-      if (mask) {
-        const mcPrev = prevMc[x];
-        if (mask[addIdx]) colMc[x]++;
-        if (mask[subIdx]) colMc[x]--;
-        const mcNow = colMc[x];
-        prevMc[x] = mcNow;
-        if (mask[ro + x] || mask[po + x] || mcNow || mcPrev) skip = true;
-      }
-      if (skip) continue;
-      const dF = Math.abs(L[ro + x] - L[po + x]);
-      const dB = Math.abs(bNow - bPrev);
-      sFy += dF;
-      if (dF > dB) sVy += dF - dB;
-    }
-  }
-  const bx = sFx > 1e-9 ? (sFx - sVx) / sFx : null;
-  const by = sFy > 1e-9 ? (sFy - sVy) / sFy : null;
-  const blur = bx == null && by == null ? null : Math.max(bx ?? 0, by ?? 0);
-  return { bx, by, blur };
-}
-
-/** 2×2 area downsample with conservative masking (masked if any of the 4 pixels is masked). */
-function downsample2(L, w, h, mask = null) {
-  const hw = w >> 1, hh = h >> 1;
-  const hL = new Float32Array(hw * hh);
-  const hM = mask ? new Uint8Array(hw * hh) : null;
-  for (let y = 0; y < hh; y++) {
-    const r0 = y * 2 * w, r1 = r0 + w, ho = y * hw;
-    for (let x = 0; x < hw; x++) {
-      const x0 = x * 2, p0 = r0 + x0, p1 = r1 + x0;
-      hL[ho + x] = 0.25 * (L[p0] + L[p0 + 1] + L[p1] + L[p1 + 1]);
-      if (hM && (mask[p0] || mask[p0 + 1] || mask[p1] || mask[p1 + 1])) hM[ho + x] = 1;
-    }
-  }
-  return { L: hL, w: hw, h: hh, mask: hM };
-}
-
-/**
- * Robust per-frame noise estimate from the median of Immerkaer's 3×3 Laplacian
- * `[1 -2 1; -2 4 -2; 1 -2 1] / 6` over unmasked interior pixels (stride 4).
- * The kernel cancels constant regions and linear ramps, and the median ignores
- * sparse sharp edges (clean sharp synthetic frames read ~0, while grainy ones
- * track the true noise sigma).
- */
-function frameNoise(L, w, h, mask = null) {
-  if (w < 6 || h < 6) return 0;
-  const stride = 4;
-  const maxN = Math.ceil((h - 2) / stride) * Math.ceil((w - 2) / stride);
-  const vals = new Float32Array(maxN);
-  let k = 0;
-  for (let y = 1; y < h - 1; y += stride) {
-    const uo = (y - 1) * w, ro = y * w, do_ = (y + 1) * w;
-    for (let x = 1; x < w - 1; x += stride) {
-      if (mask && (
-        mask[uo + x - 1] || mask[uo + x] || mask[uo + x + 1]
-        || mask[ro + x - 1] || mask[ro + x] || mask[ro + x + 1]
-        || mask[do_ + x - 1] || mask[do_ + x] || mask[do_ + x + 1]
-      )) continue;
-      vals[k++] = Math.abs(
-        L[uo + x - 1] - 2 * L[uo + x] + L[uo + x + 1]
-        - 2 * L[ro + x - 1] + 4 * L[ro + x] - 2 * L[ro + x + 1]
-        + L[do_ + x - 1] - 2 * L[do_ + x] + L[do_ + x + 1]
-      );
-    }
-  }
-  if (!k) return 0;
-  const sub = vals.subarray(0, k);
-  sub.sort();
-  // Median of |N(0, sigma)| is 0.6745 * sigma; Immerkaer scaling factor is 6.
-  return sub[k >> 1] / (6 * 0.6745);
-}
-
-/**
- * Per-sample fast Crete re-blur measure on a luminance plane `L` (0 to 1
- * floats, `w` × `h`), whole frame and on an 8×6 grid, keeping horizontal and
- * vertical ratios apart and storing the coarse block luminance means, the
- * half-size whole-frame ratio (for telling enlargement apart from defocus),
- * and the frame's noise floor (for low-contrast texture thresholding).
- * Pixels where `mask[p]` is truthy are excluded with no edge bleed across
- * the 9-pixel box window.
- */
-export function focusFrame(L, w, h, mask = null) {
+/** Fast Crete re-blur measure on an 8×6 grid (optionally skipping coarse luminance means on downsampled scales). */
+function creteGrid(L, w, h, mask = null, { wantLum = true } = {}) {
   if (!L || w < 12 || h < 12) return null;
   const cols = FOCUS_COLS, rows = FOCUS_ROWS;
   const gN = new Uint32Array(GRID_N);
-  const gLum = new Float64Array(GRID_N);
+  const gLum = wantLum ? new Float64Array(GRID_N) : null;
   const gSFx = new Float64Array(GRID_N), gSVx = new Float64Array(GRID_N), gPx = new Uint32Array(GRID_N);
   const gSFy = new Float64Array(GRID_N), gSVy = new Float64Array(GRID_N), gPy = new Uint32Array(GRID_N);
   const bxOf = new Uint8Array(w), byOf = new Uint8Array(h);
   for (let x = 0; x < w; x++) bxOf[x] = Math.min(cols - 1, Math.floor((x * cols) / w));
   for (let y = 0; y < h; y++) byOf[y] = Math.min(rows - 1, Math.floor((y * rows) / h));
 
-  // Coarse luminance means and unmasked pixel counts.
+  // Unmasked pixel counts (and coarse luminance means for the full-size grid).
   for (let y = 0; y < h; y++) {
     const ro = y * w, gb = byOf[y] * cols;
     for (let x = 0; x < w; x++) {
       const p = ro + x;
       if (mask && mask[p]) continue;
       const gi = gb + bxOf[x];
-      gLum[gi] += L[p];
+      if (gLum) gLum[gi] += L[p];
       gN[gi]++;
     }
   }
@@ -403,9 +272,9 @@ export function focusFrame(L, w, h, mask = null) {
   const gridBy = new Float32Array(GRID_N).fill(NaN);
   const gridSFx = new Float32Array(GRID_N);
   const gridSFy = new Float32Array(GRID_N);
-  const gridLum = new Float32Array(GRID_N).fill(NaN);
+  const gridLum = wantLum ? new Float32Array(GRID_N).fill(NaN) : null;
   for (let i = 0; i < GRID_N; i++) {
-    if (gN[i] > 0) gridLum[i] = gLum[i] / gN[i];
+    if (gridLum && gN[i] > 0) gridLum[i] = gLum[i] / gN[i];
     if (gPx[i] > 0) {
       gridSFx[i] = gSFx[i] / gPx[i];
       if (gSFx[i] > 1e-9) gridBx[i] = (gSFx[i] - gSVx[i]) / gSFx[i];
@@ -418,17 +287,93 @@ export function focusFrame(L, w, h, mask = null) {
   const bx = sFx > 1e-9 ? (sFx - sVx) / sFx : null;
   const by = sFy > 1e-9 ? (sFy - sVy) / sFy : null;
   const blur = bx == null && by == null ? null : Math.max(bx ?? 0, by ?? 0);
-  const half = downsample2(L, w, h, mask);
-  const hc = wholeCrete(half.L, half.w, half.h, half.mask);
   const noise = frameNoise(L, w, h, mask);
-  return {
+  const out = {
     bx, by, blur,
-    halfBx: hc.bx, halfBy: hc.by, halfBlur: hc.blur,
     noise,
     sFx: nPx ? sFx / nPx : 0,
     sFy: nPy ? sFy / nPy : 0,
     cols, rows,
-    gridBx, gridBy, gridSFx, gridSFy, gridLum, gridN: gN,
+    gridBx, gridBy, gridSFx, gridSFy, gridN: gN,
+  };
+  if (gridLum) out.gridLum = gridLum;
+  return out;
+}
+
+/** 2×2 area downsample with conservative masking (masked if any of the 4 pixels is masked). */
+function downsample2(L, w, h, mask = null) {
+  const hw = w >> 1, hh = h >> 1;
+  const hL = new Float32Array(hw * hh);
+  const hM = mask ? new Uint8Array(hw * hh) : null;
+  for (let y = 0; y < hh; y++) {
+    const r0 = y * 2 * w, r1 = r0 + w, ho = y * hw;
+    for (let x = 0; x < hw; x++) {
+      const x0 = x * 2, p0 = r0 + x0, p1 = r1 + x0;
+      hL[ho + x] = 0.25 * (L[p0] + L[p0 + 1] + L[p1] + L[p1 + 1]);
+      if (hM && (mask[p0] || mask[p0 + 1] || mask[p1] || mask[p1 + 1])) hM[ho + x] = 1;
+    }
+  }
+  return { L: hL, w: hw, h: hh, mask: hM };
+}
+
+/**
+ * Robust per-frame noise estimate from the median of Immerkaer's 3×3 Laplacian
+ * `[1 -2 1; -2 4 -2; 1 -2 1] / 6` over unmasked interior pixels (stride 4).
+ * The kernel cancels constant regions and linear ramps, and the median ignores
+ * sparse sharp edges (clean sharp synthetic frames read ~0, while grainy ones
+ * track the true noise sigma).
+ */
+function frameNoise(L, w, h, mask = null) {
+  if (w < 6 || h < 6) return 0;
+  const stride = 4;
+  const maxN = Math.ceil((h - 2) / stride) * Math.ceil((w - 2) / stride);
+  const vals = new Float32Array(maxN);
+  let k = 0;
+  for (let y = 1; y < h - 1; y += stride) {
+    const uo = (y - 1) * w, ro = y * w, do_ = (y + 1) * w;
+    for (let x = 1; x < w - 1; x += stride) {
+      if (mask && (
+        mask[uo + x - 1] || mask[uo + x] || mask[uo + x + 1]
+        || mask[ro + x - 1] || mask[ro + x] || mask[ro + x + 1]
+        || mask[do_ + x - 1] || mask[do_ + x] || mask[do_ + x + 1]
+      )) continue;
+      vals[k++] = Math.abs(
+        L[uo + x - 1] - 2 * L[uo + x] + L[uo + x + 1]
+        - 2 * L[ro + x - 1] + 4 * L[ro + x] - 2 * L[ro + x + 1]
+        + L[do_ + x - 1] - 2 * L[do_ + x] + L[do_ + x + 1]
+      );
+    }
+  }
+  if (!k) return 0;
+  const sub = vals.subarray(0, k);
+  sub.sort();
+  // Median of |N(0, sigma)| is 0.6745 * sigma; Immerkaer scaling factor is 6.
+  return sub[k >> 1] / (6 * 0.6745);
+}
+
+/**
+ * Per-sample fast Crete re-blur measure on a luminance plane `L` (0 to 1
+ * floats, `w` × `h`), whole frame and on an 8×6 grid, keeping horizontal and
+ * vertical ratios apart and storing the coarse block luminance means, the
+ * half-size whole-frame ratio (for telling enlargement apart from defocus),
+ * and the frame's noise floor (for low-contrast texture thresholding).
+ * Pixels where `mask[p]` is truthy are excluded with no edge bleed across
+ * the 9-pixel box window.
+ */
+export function focusFrame(L, w, h, mask = null) {
+  const full = creteGrid(L, w, h, mask, { wantLum: true });
+  if (!full) return null;
+  const half = downsample2(L, w, h, mask);
+  const hc = creteGrid(half.L, half.w, half.h, half.mask, { wantLum: false });
+  const quarter = downsample2(half.L, half.w, half.h, half.mask);
+  const qc = creteGrid(quarter.L, quarter.w, quarter.h, quarter.mask, { wantLum: false });
+  return {
+    ...full,
+    halfBx: hc?.bx ?? null,
+    halfBy: hc?.by ?? null,
+    halfBlur: hc?.blur ?? null,
+    half: hc,
+    quarter: qc,
   };
 }
 
@@ -969,16 +914,98 @@ export function focusRead({ frames, rows, rate, camera = null }, o = focusWeight
         coarseR: r3(cont.minR),
       });
     }
+
+    // 3. Coarser-scale fallback (PLAN R-344): when edges start soft, the
+    // 9-pixel full-size ratio sits near saturation (or dips under 8-bit
+    // rounding and mild sensor grain), leaving too little headroom for
+    // `minRise`. Try half size (effective 18-pixel box), then quarter size
+    // (36-pixel box), on legs not already covered by a full-size event.
+    const sQuarter = raw.every(f => f.quarter)
+      ? smoothSeries(raw.map(f => (f.quarter.blur == null ? NaN : f.quarter.blur)), smoothWin)
+      : null;
+    for (const { key, scale } of [{ key: 'half', scale: 0.5 }, { key: 'quarter', scale: 0.25 }]) {
+      if (!raw.every(f => f[key])) continue;
+      const cRaw = raw.map(f => f[key]);
+      const cBx = smoothSeries(cRaw.map(f => (f.bx == null ? NaN : f.bx)), smoothWin);
+      const cBy = smoothSeries(cRaw.map(f => (f.by == null ? NaN : f.by)), smoothWin);
+      const cBlur = smoothSeries(cRaw.map(f => (f.blur == null ? NaN : f.blur)), smoothWin);
+      const cGrad = smoothSeries(cRaw.map(f => 0.5 * (f.sFx + f.sFy)), smoothWin);
+      const cIso = Float64Array.from(cBx, (v, i) => (Number.isFinite(v) && Number.isFinite(cBy[i]) ? (v + cBy[i]) / 2 : NaN));
+      let cgBx = null, cgBy = null;
+      const scaleOpt = {
+        ...o,
+        minBlockPx: Math.max(scale === 0.5 ? 16 : 8, Math.round(o.minBlockPx * scale * scale)),
+      };
+
+      for (const leg of findLegs(cIso, o.reversal)) {
+        const [a, b] = trimLeg(cIso, leg.a, leg.b);
+        if (b <= a || times[b] - times[a] < o.minSec) continue;
+        const span = { from: times[a], to: times[b] };
+        if (shotEvents.some(e => overlaps(e, span))) continue;
+        const fullSoft = Number.isFinite(sBlur[a]) && Number.isFinite(sBlur[b]) && Math.min(sBlur[a], sBlur[b]) >= SOFT_FULL_MIN;
+        const halfSoft = Number.isFinite(sHalf[a]) && Number.isFinite(sHalf[b]) && Math.min(sHalf[a], sHalf[b]) >= SOFT_HALF_MIN;
+        if (!fullSoft && !halfSoft) continue;
+
+        const cb0 = cBlur[a], cb1 = cBlur[b];
+        const delta = cb1 - cb0;
+        if (!(Math.abs(delta) >= o.minRise) || !Number.isFinite(delta)) continue;
+        const sign = Math.sign(delta);
+        if (!isIsotropic(cBx[b] - cBx[a], cBy[b] - cBy[a], sign, o)) continue;
+
+        const cont = checkContinuity(raw, a, b, rate, o);
+        if (!cont.ok) continue;
+        if (hasGridZoom(raw[a], raw[b], o)) continue;
+        const logZ = legLogZoom(camera, times[a], times[b]);
+        if (logZ != null && Math.abs(logZ) >= o.maxLogZoom) continue;
+
+        // Cross-scale check: half scale must be echoed at quarter scale, and
+        // quarter scale must not be contradicted by half scale.
+        if (scale === 0.5 && sQuarter && Number.isFinite(sQuarter[a]) && Number.isFinite(sQuarter[b])) {
+          if (sign * (sQuarter[b] - sQuarter[a]) < o.minHalfRatio * Math.abs(delta)) continue;
+        } else if (scale === 0.25 && Number.isFinite(sHalf[a]) && Number.isFinite(sHalf[b])) {
+          if (sign * (sHalf[b] - sHalf[a]) < 0) continue;
+        }
+
+        const cgA = cGrad[a], cgB = cGrad[b];
+        if (cgA > 1e-9 && cgB > 1e-9 && sign * Math.log(cgB / cgA) > o.maxWrongGradLog) continue;
+
+        // Lazily smooth per-block series only when a soft candidate survives every whole-frame guard.
+        if (!cgBx) {
+          cgBx = Array.from({ length: GRID_N }, (_, i) => smoothSeries(cRaw.map(f => f.gridBx[i]), smoothWin));
+          cgBy = Array.from({ length: GRID_N }, (_, i) => smoothSeries(cRaw.map(f => f.gridBy[i]), smoothWin));
+        }
+        const votes = blockVotes(cgBx, cgBy, cRaw, a, b, scaleOpt, o.blockMinRise);
+        if (votes.textured < 2) continue;
+        const agree = sign > 0 ? votes.soft : votes.sharp;
+        const oppose = sign > 0 ? votes.sharp : votes.soft;
+        if (oppose.length >= o.minRackBlocks && oppose.length / votes.textured >= o.minRackShare) continue;
+        if (agree.length / votes.textured < o.minAgreeShare) continue;
+        shotEvents.push({
+          kind: sign > 0 ? 'pulled off' : 'pulled in',
+          from: r2(times[a]),
+          to: r2(times[b]),
+          b0: r3(sBlur[a]),
+          b1: r3(sBlur[b]),
+          scale,
+          scaleB0: r3(cb0),
+          scaleB1: r3(cb1),
+          agreeShare: r3(agree.length / votes.textured),
+          coarseR: r3(cont.minR),
+        });
+      }
+    }
     shotEvents.sort((x, y) => x.from - y.from);
     events.push(...shotEvents);
   }
 
   // Largest whole-frame leg for design.quality.blurTrend (gradeKnown reads blurTrend.rise > 0).
+  const trendDelta = e => (e.scale != null ? e.scaleB1 - e.scaleB0 : e.b1 - e.b0);
   const pulls = events.filter(e => e.kind === 'pulled off' || e.kind === 'pulled in');
   let blurTrend = null;
   if (pulls.length) {
-    const best = pulls.reduce((a, b) => (Math.abs(b.b1 - b.b0) > Math.abs(a.b1 - a.b0) ? b : a));
-    blurTrend = { rise: r3(best.b1 - best.b0), from: best.from, to: best.to };
+    const best = pulls.reduce((a, b) => (Math.abs(trendDelta(b)) > Math.abs(trendDelta(a)) ? b : a));
+    blurTrend = { rise: r3(trendDelta(best)), from: best.from, to: best.to };
+    if (best.scale != null) blurTrend.scale = best.scale;
   }
   return { events, blurTrend, samples, shotsRead, grid };
 }
@@ -989,7 +1016,9 @@ export function focusLines(focus, stamp = s => `${s.toFixed(1)} s`) {
   if (!focus.events?.length) return ['- **focus** no pull or rack found'];
   const out = focus.events.slice(0, 6).map(e => (e.kind === 'racked'
     ? `- **focus** racked (${e.soft} softened ${f2(e.softFrom)} → ${f2(e.softTo)}, ${e.sharp} sharpened ${f2(e.sharpFrom)} → ${f2(e.sharpTo)}) ${stamp(e.from)} to ${stamp(e.to)}`
-    : `- **focus** ${e.kind} (blur ${f2(e.b0)} → ${f2(e.b1)}) ${stamp(e.from)} to ${stamp(e.to)}`));
+    : e.scale != null
+      ? `- **focus** ${e.kind} (blur ${f2(e.b0)} → ${f2(e.b1)}, 1/${Math.round(1 / e.scale)} scale ${f2(e.scaleB0)} → ${f2(e.scaleB1)}) ${stamp(e.from)} to ${stamp(e.to)}`
+      : `- **focus** ${e.kind} (blur ${f2(e.b0)} → ${f2(e.b1)}) ${stamp(e.from)} to ${stamp(e.to)}`));
   if (focus.events.length > 6) out.push(`- **focus** and ${focus.events.length - 6} more events`);
   return out;
 }

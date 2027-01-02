@@ -525,5 +525,89 @@ checkNone('small breathing under the bar', Array.from({ length: 60 }, (_, k) => 
   }
 }
 
+// ─── 5. soft-edged focus pulls and look-alikes (PLAN R-344) ─────────────────
+{
+  const SRATE = 4;
+  const makeSoftBlobs = (seed = 19, w = W, h = H) => {
+    const r = rng(seed);
+    const L = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) L[y * w + x] = 0.28 + 0.24 * (x / w) + 0.16 * (y / h);
+    const count = Math.round(35 * (w * h) / (W * H));
+    for (let i = 0; i < count; i++) {
+      const cx = r() * w, cy = r() * h, rad = 12 + r() * 30, a = (r() - 0.5) * 0.6;
+      const hard = i % 3 === 0;
+      for (let y = Math.max(0, Math.floor(cy - rad)); y < Math.min(h, cy + rad); y++) {
+        for (let x = Math.max(0, Math.floor(cx - rad)); x < Math.min(w, cx + rad); x++) {
+          const d2 = ((x - cx) / rad) ** 2 + ((y - cy) / rad) ** 2;
+          if (d2 < 1) L[y * w + x] += hard ? a : a * (1 - d2);
+        }
+      }
+    }
+    for (let i = 0; i < L.length; i++) L[i] = Math.max(0.02, Math.min(0.98, L[i]));
+    return L;
+  };
+  const softScene = makeSoftBlobs(19);
+  const softBig = makeSoftBlobs(23, W * 2, H * 2);
+  const softRows = makeRows(24, SRATE);
+  const softRamp = (base, delta, reverse = false, grain = 0) => Array.from({ length: 24 }, (_, k) => {
+    const u0 = Math.max(0, Math.min(1, (k / SRATE - 1) / 4));
+    const u = reverse ? 1 - u0 : u0;
+    const L = blurL(softScene, base + delta * u);
+    return focusFrame(grain ? addGrain(L, grain, 1100 + k) : L, W, H);
+  });
+  const checkSoftPull = (label, frames, kind) => {
+    const r = focusRead({ frames, rows: softRows, rate: SRATE });
+    const e = r.events[0];
+    const covers = e && e.from <= 1.5 && e.to >= 4.25;
+    const signOk = kind === 'pulled off' ? r.blurTrend?.rise > 0 : r.blurTrend?.rise < 0;
+    ok(r.events.length === 1 && e.kind === kind && covers && signOk,
+      `${label} (${JSON.stringify(r.events)} trend=${JSON.stringify(r.blurTrend)})`);
+  };
+
+  // Sharp and slightly soft baselines remain on the full-size path.
+  const r0 = focusRead({ frames: softRamp(0, 4), rows: softRows, rate: SRATE });
+  ok(r0.events.length === 1 && r0.events[0].kind === 'pulled off' && r0.events[0].scale == null && r0.events[0].b0 === 0.532 && r0.events[0].b1 === 0.922 && r0.events[0].from === 1.25 && r0.events[0].to === 4.5,
+    `soft blobs base=0 → +4 keeps full-size event (${JSON.stringify(r0.events[0])})`);
+  const r15 = focusRead({ frames: softRamp(1.5, 4), rows: softRows, rate: SRATE });
+  ok(r15.events.length === 1 && r15.events[0].kind === 'pulled off' && r15.events[0].scale == null && r15.events[0].b0 === 0.793 && r15.events[0].b1 === 0.951 && r15.events[0].from === 0.75 && r15.events[0].to === 4.5,
+    `soft blobs base=1.5 → +4 keeps full-size event (${JSON.stringify(r15.events[0])})`);
+
+  // Soft scenes where full-size Crete saturates (or dips under mild grain).
+  checkSoftPull('soft blobs base=2.5 → +4 pulled off', softRamp(2.5, 4), 'pulled off');
+  checkSoftPull('soft blobs base=2.5 +4 → 2.5 pulled in', softRamp(2.5, 4, true), 'pulled in');
+  checkSoftPull('soft blobs base=3.5 → +4 pulled off', softRamp(3.5, 4), 'pulled off');
+  checkSoftPull('soft blobs base=3.5 +4 → 3.5 pulled in', softRamp(3.5, 4, true), 'pulled in');
+  checkSoftPull('soft blobs base=3.5 → +4 with grain=1.5 pulled off', softRamp(3.5, 4, false, 1.5), 'pulled off');
+  checkSoftPull('soft blobs base=5 → +4 pulled off', softRamp(5, 4), 'pulled off');
+
+  // Look-alikes on the 3.5 px soft scene must all report zero events.
+  const checkSoftNone = (name, frames) => {
+    const r = focusRead({ frames, rows: softRows, rate: SRATE });
+    ok(r.events.length === 0 && r.blurTrend === null,
+      `not a soft focus event: ${name} (events ${r.events.length})`,
+      r.events.length ? JSON.stringify(r.events) : '');
+  };
+  const soft35 = blurL(softScene, 3.5);
+  const softBig35 = blurL(softBig, 3.5, W * 2, H * 2);
+  checkSoftNone('3.5 px held soft', Array.from({ length: 24 }, (_, k) => focusFrame(addGrain(soft35, 2, 1200 + k), W, H)));
+  checkSoftNone('3.5 px dimming ramp', Array.from({ length: 24 }, (_, k) => {
+    const g = 1 - 0.75 * (k / 23);
+    return focusFrame(Float32Array.from(soft35, v => v * g), W, H);
+  }));
+  checkSoftNone('3.5 px horizontal pan with motion blur', Array.from({ length: 24 }, (_, k) => {
+    const u = k / 23;
+    const p = warp(softBig35, { cx: W * 0.6 + u * 180, cy: H });
+    return focusFrame(motionBlur(p, 1, 0, 4 * u), W, H);
+  }));
+  checkSoftNone('3.5 px push-in zoom without defocus', Array.from({ length: 24 }, (_, k) => {
+    const p = warp(softBig35, { cx: W, cy: H, zoom: Math.exp(Math.log(1.65) * (k / 23)) });
+    return focusFrame(p, W, H);
+  }));
+  checkSoftNone('3.5 px small breathing', Array.from({ length: 24 }, (_, k) => {
+    const s = 3.5 + 0.35 * (0.5 + 0.5 * Math.sin((2 * Math.PI * k) / 8));
+    return focusFrame(blurL(softScene, s), W, H);
+  }));
+}
+
 console.log(`\n${oks} ok, ${fails} failed`);
 process.exit(fails ? 1 : 0);
