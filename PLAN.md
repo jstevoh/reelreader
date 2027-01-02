@@ -1437,7 +1437,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   beyond YAMNet's 521 fixed classes, and so a shot's sound and picture can be compared. Weights
   only under Apache-2.0, MIT or CC0. Checks: R-63's made tone, noise, music and silence clip
   reads right through CLAP's zero-shot labels; a text-to-speech clip from a known script reads at
-  under 15% word error (R-63's bar).
+  under 15% word error (R-63's bar). Model watch 2027-01: a 0.45B speech model (Apache-2.0,
+  14 languages, word times from its own alignment head, a Core ML build of about 0.5 GB) came out
+  2026-12-07 and publishes 5.2% word error in English; it is a second `speech` candidate beside
+  Whisper, for the bench (R-68) to choose between. None of this has been run here.
 - **R-64 on-screen text and looks**: `ocr` (Apple Vision on macOS, Tesseract elsewhere) and
   `look`, a local vision-language model through Ollama or LM Studio on a few frames a shot
   (place, people, objects, the action), plus an `agent` describer that keeps the agent's own
@@ -1477,7 +1480,11 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   a made clip of one picture still and then panned reads as two different shots under the video
   embedding and one under the frame embedding; a text query for a made motion finds its shot.
   Licence first (not stated on the release notes read; Apache-2.0 or MIT only), and the bench
-  (R-68) decides which embedding stays.
+  (R-68) decides which embedding stays. Model watch 2027-01: the licence is settled, Apache-2.0
+  (1.2B, about 2.5 GB), but that model hears nothing. A 0.9B one released 2026-12 (Apache-2.0,
+  about 2 GB, a community build runs on Apple Silicon) puts text, pictures, video and sound in one
+  space, so one model might do R-65's, R-92's and this item's work: try it first. Its makers'
+  sound scores are the weaker half, so R-92's made sound clip is the check that could rule it out.
 - **R-93 SigLIP-style captions and similarity** (folds into R-64 and R-65). A SigLIP-class image
   embedding per shot (SigLIP is Apache-2.0) for shots alike within and across clips, scenes and
   loops (R-65's checks: an A B A B clip groups into two scenes, a clip ending on its first shot is
@@ -1495,6 +1502,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   own sample-code terms). Checks: a made clip of two flat planes at known depths, one scaled
   (zoom) and one moved with parallax (dolly), reads the right move and the planes' depth order;
   on the test set, hand-labelled deep or shallow shots, the agreement printed.
+  Model watch 2027-01: that 2026-11 release is ruled out. Its weights are for research only, so they
+  cannot be shipped or recommended here. Use an open multi-view depth family instead, in its small
+  or base size (Apache-2.0; its largest sizes are non-commercial): it also gives the camera's own
+  pose per frame, which answers dolly against zoom directly rather than from parallax.
 - **R-66 one cloud describer, opt-in**: a hosted video-language API (Google's is the one that
   takes a whole clip with its sound, about one to four cents a minute) for long videos. Off unless
   `--cloud` and `--max-usd` are given (default 0); estimated before upload and refused over the
@@ -1506,6 +1517,31 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   tokens, well above the older per-minute figure above) and can read only a time slice of an
   upload, so the estimate reads each model's own rate from the config, never a fixed per-minute
   number, and a describer asks only for the shots that need a look.
+  Model watch 2027-01: a second provider can now read a clip with its sound (in time ranges it asks for), so this describer
+  should not be written around one. List prices worked out per minute at one frame a second, input
+  only: about 0.2 to 2.4 cents at the first provider, about 20 cents at the second. The first also
+  has a mode that looks only where it needs to (1,500 to 3,000 tokens a minute against about
+  6,000), whose cost cannot be known before the run, so the estimate must use the full rate as its
+  ceiling.
+- **R-432 find a moment from words, and answer a yes or no about a clip** (model watch 2027-01).
+  reelreader times what it measures (cuts, hits, text, speech), and cannot answer "when does the
+  singer turn round" or "does the glass ever spill": nothing here ties a described event to
+  seconds, and a caption per shot (R-64) says what a shot holds, not when in it. A 4B model
+  released 2026-12 (Apache-2.0, 3 to 5 GB at 4 or 8 bits, runs on Apple Silicon or the processor)
+  takes one clip and a question and returns start and end seconds, or a probability for yes, with
+  no prose to parse. A `moment` describer (R-62's layer): `reelreader --advanced <clip> --find
+  "<words>"` writes the span, its confidence and a strip of frames from it, marked "the model
+  says". A critique's claims could be put to it the same way, as a second opinion and never as a
+  measurement. Known limit: it looks at no more than 64 frames of a clip up to three minutes, so an
+  event shorter than about three seconds in such a clip can fall between them; feed it one shot at
+  a time. Its makers' own timing score is 69% of spans at half overlap, on 42 questions, which is
+  too few to trust. Checks: a made clip where a red disc crosses a blue ground at known seconds is
+  found within half a second, and the same question on a clip with no disc reads no; on the test
+  set, ten hand-timed events, the overlap printed; a stand-in describer covers CI. Waits on R-62.
+- **R-433** open: repotest (d) reads `npm pack --json` from stdout and stderr joined, so when npm
+  adds its "new version available" notice (about once a week on a machine) the JSON does not parse
+  and two checks fail with "0 files". Seen 2027-01-02: 28 of 30, then 30 of 30 on the same tree
+  minutes later, the notifier's file stamped by the failing run. Parse stdout alone.
 - **R-67 jobs on the Mac**: `reelreader --advanced <clip or folder>` runs one model at a time (a
   vision model and Whisper together fight for memory); a watch folder on the NAS (`inbox/` to
   `done/`) run by launchd, so a cloud session drops a clip and reads `describe.json` back.
