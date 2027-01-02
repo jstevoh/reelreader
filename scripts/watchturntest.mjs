@@ -120,6 +120,25 @@ try {
   const md = fs.readFileSync(path.join(dir, 'o', 'summary.md'), 'utf8');
   check('(d) the summary\'s line and the Overall both say it', /- turning: the whole picture turns as one body, clockwise from 0:00\.0 to/.test(md) && /The whole picture turns as one body, clockwise/.test(md) && /then turns back; anticlockwise/.test(md), md.split('\n').find(l => /- turning/.test(l)) ?? 'no line');
   check('(d) and it reads liquid by itself: the turn is not held against its own motion', r.mode.liquid && r.mode.how === 'footage', r.mode.line.slice(0, 160));
+
+  // ─── (e) real liquid with grain (R-384) ───────────────────────────────────
+  // On real liquid footage with added temporal grain, per-pair coherence read
+  // 0.00 where the liquid kept flowing. Clip-pooled coherence must keep both
+  // within 30% of the clean reading of the same 6 s clip.
+  const turnedClip = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'reelreader', 'testset', 'turned-take.mp4');
+  const makeNoisy = (src, n, outFile) => spawnSync(findFfmpeg(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-t', '6', '-an', '-vf', `noise=alls=${n}:allf=t`, '-c:v', 'libx264', '-crf', '16', outFile]);
+  const good20File = path.join(dir, 'good-20.mp4'), turned12File = path.join(dir, 'turned-12.mp4');
+  makeNoisy(good, 20, good20File);
+  makeNoisy(turnedClip, 12, turned12File);
+  const gOpts = { ...opts, to: 6 };
+  const gClean = (await watchVideo(good, { ...gOpts, out: path.join(dir, 'gc') })).design.physics.own.med;
+  const g20 = (await watchVideo(good20File, { ...gOpts, out: path.join(dir, 'g20') })).design.physics.own.med;
+  const tClean = (await watchVideo(turnedClip, { ...gOpts, out: path.join(dir, 'tc') })).design.physics.own.med;
+  const t12 = (await watchVideo(turned12File, { ...gOpts, out: path.join(dir, 't12') })).design.physics.own.med;
+  check('(e) good-take with noise=alls=20 keeps its own flow within 30% of clean',
+    gClean > 0 && Math.abs(g20 - gClean) <= 0.3 * gClean, `clean ${gClean?.toFixed(2)}, alls=20 ${g20?.toFixed(2)}`);
+  check('(e) turned-take with noise=alls=12 keeps its own flow within 30% of clean',
+    tClean > 0 && Math.abs(t12 - tClean) <= 0.3 * tClean, `clean ${tClean?.toFixed(2)}, alls=12 ${t12?.toFixed(2)}`);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 console.log(failed ? `\n${failed} of ${total} FAIL` : `\nall ${total} ok`);
