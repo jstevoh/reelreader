@@ -3,6 +3,12 @@
  * Is the owner's Mac awake to take this run's Mac parts? (A repository tool,
  * never packed; docs/mac-runner.md.)
  *
+ * Asked only while the repository variable MAC_RUNNER_ON is 1. Since 2026-12-26
+ * macOS is tested on GitHub's own machines (test.yml's `test-macos`) and the
+ * owner's Mac is set aside unless it is switched on: it was a switch to turn it
+ * off before, so forgetting it sent the tests to a Mac with other work to do,
+ * and now forgetting it sends them to GitHub.
+ *
  * test.yml's `mac` job runs this on GitHub's Linux before anything is sent to
  * the Mac, and writes `mac=true` or `mac=false` to $GITHUB_OUTPUT. Only `true`
  * starts the Mac parts; `false` leaves the run as it was before the Mac, on
@@ -35,7 +41,7 @@
  * moves on, and which the runs API gives to the workflow's own token), and only
  * when that cannot be read, against now.
  *
- *   MAC_RUNNER_SEEN=<epoch s> GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs   (by hand)
+ *   MAC_RUNNER_ON=1 MAC_RUNNER_SEEN=<epoch s> GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs   (by hand)
  */
 import { appendFileSync } from 'node:fs';
 import { isMainModule } from './watchtools.mjs';
@@ -92,7 +98,7 @@ const queue = async () => {
 };
 
 async function main() {
-  if (process.env.MAC_RUNNER_OFF === '1') answer(false, 'the repository variable MAC_RUNNER_OFF is 1: the Mac is set aside, every part runs on GitHub');
+  if (process.env.MAC_RUNNER_ON !== '1') answer(false, 'the repository variable MAC_RUNNER_ON is not 1: the owner\'s Mac is set aside, every part runs on GitHub');
   const raw = (process.env.MAC_RUNNER_SEEN || '').trim();
   if (!raw) answer(false, 'no MAC_RUNNER_SEEN heartbeat: the Mac has never said it is awake (docs/mac-runner.md); every part runs on GitHub');
   const seen = Number(raw);

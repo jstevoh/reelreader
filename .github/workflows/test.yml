@@ -1,13 +1,17 @@
-# npm test, in four parts side by side on each platform (scripts/testparts.mjs
-# deals the files of `npm test` to the parts and says why), and on the owner's
-# Mac when it is awake (docs/mac-runner.md).
+# npm test, in parts side by side on each platform (scripts/testparts.mjs deals
+# the files of `npm test` to the parts and says why): Linux, Windows and macOS,
+# every one on GitHub's own machines (docs/mac-runner.md).
 #
 # By 2026-12-05 `npm test` ran one file after another in 21 to 32 minutes on
 # each of GitHub's runners, and a run took 35 to 55 minutes from push to green.
 # The owner chose (2026-12-05) to keep every platform before a merge and run it
-# in parts, with the Mac as a fourth platform, over gating on the Mac alone.
-# Every part runs on Linux (Node 22) and Windows whether or not the Mac takes
-# its share, and on Node 20 either on the Mac (when awake) or on Linux.
+# in parts, with the owner's Mac as a fourth platform, over gating on it alone.
+#
+# Since 2026-12-26 macOS is GitHub's too (`test-macos`), and the owner's Mac is
+# set aside: 9 of the last 19 green runs had found it asleep or full and tested
+# no macOS at all, and where it ran its parts ended last. The repository variable
+# MAC_RUNNER_ON=1 brings it back, and then it takes Node 20 from Linux while it
+# is awake, as before.
 #
 # The Mac is a self-hosted runner, and this repository is public, so three
 # fences keep anyone else's code off it: a fork's pull request never reaches
@@ -46,9 +50,10 @@ jobs:
       # Linux went untested on most pull requests.
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
       - run: node scripts/testparts.mjs ${{ matrix.part }}/4
-  # Node 20 runs on the owner's Mac when it is awake (test-mac below), and here
-  # only when it is not, or for a fork's pull request (whose `mac` job is
-  # skipped). The owner's choice, 2026-12-05: every Node version and every
+  # Node 20 runs here, unless the owner's Mac is switched on (MAC_RUNNER_ON) and
+  # awake, when it runs there (test-mac below). A skipped `mac` job, which is
+  # what every run has while the Mac is set aside, means here.
+  # The owner's choice, 2026-12-05: every Node version and every
   # system is still tested before a merge, and a run with the Mac awake asks
   # GitHub for 8 jobs, not 12. GitHub's free plan runs 20 at once, and with
   # eight pull requests pushing at once runs had queued 20 minutes and more.
@@ -92,11 +97,41 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: ffmpeg -hide_banner -version
       - run: node scripts/testparts.mjs ${{ matrix.part }}/4
-  # Is the owner's Mac awake? Only for main and this repository's own branches:
-  # a fork's pull request skips this job, and with it every Mac part.
+  # macOS, on GitHub's machines, for every run and a fork's pull request too: it
+  # waits for nothing and asks nobody's Mac. Three parts, not four, and one Node
+  # version: GitHub runs five Mac jobs at once for the whole account, on the free
+  # plan and on Pro alike, and the owner's other repositories share those five.
+  # The limit is here because a job that hangs would hold one of the five for
+  # GitHub's own six hours. ffmpeg is Homebrew's, what a Mac's owner would have;
+  # the words are read by macOS Vision, so no Tesseract. The guard's self-test
+  # runs here since a set-aside Mac's own job does not.
+  test-macos:
+    name: test-macos (${{ matrix.node }}, part ${{ matrix.part }}/3)
+    runs-on: macos-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22]
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bash scripts/macrunner-hook.sh --selftest
+      - run: brew install ffmpeg
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+      - run: ffmpeg -hide_banner -version
+      - run: node scripts/testparts.mjs ${{ matrix.part }}/3
+  # Is the owner's Mac awake? Asked only when it is switched on (MAC_RUNNER_ON=1),
+  # and only for main and this repository's own branches: otherwise this job is
+  # skipped, and with it every part on that Mac.
   mac:
     name: Is the owner's Mac awake
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: vars.MAC_RUNNER_ON == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -112,7 +147,7 @@ jobs:
         env:
           MAC_RUNNER_SEEN: ${{ vars.MAC_RUNNER_SEEN }}
           GH_TOKEN: ${{ github.token }}
-          MAC_RUNNER_OFF: ${{ vars.MAC_RUNNER_OFF }}
+          MAC_RUNNER_ON: ${{ vars.MAC_RUNNER_ON }}
         run: node scripts/macrunner.mjs
   test-mac:
     name: test-mac (${{ matrix.node }}, part ${{ matrix.part }}/4)

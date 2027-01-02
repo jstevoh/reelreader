@@ -24,8 +24,8 @@ colour: a bubble, a drop of oil or dye, a round hole between drops.
 
 | In `bubbles.json` | |
 |---|---|
-| `count`, `cover` | bodies at a moment, and the share of the dish they cover |
-| `small`, `middle`, `large`, `largest` | widths as shares of the dish's width (a tenth are smaller, half are, nine tenths are, the largest of a moment) |
+| `count`, `cut`, `cover` | whole bodies at a moment, bodies cut by the frame, and the share of the dish both cover |
+| `small`, `middle`, `large`, `largest` | widths as shares of the dish's width (a tenth are smaller, half are, nine tenths are, the largest of a moment including cut bodies whose visible arc spans 120° or more with a tight circle fit) |
 | `rimmed`, `rimWidth`, `rimLight` | the share with a dark rim, its width in shares of the radius, its light over the light round the body |
 | `centre`, `rimmedCentre` | the light of the middle over the light round the body, for all and for those with a dark rim |
 | `whiteDiscs`, `blownIn` | the share holding a flat white disc at the centre, and how much of all the picture's blown white is in bodies |
@@ -36,7 +36,10 @@ colour: a bubble, a drop of oil or dye, a round hole between drops.
 | `appear`, `merge` (a join), `pop`, `unsure`, `seconds` | what came and went, what could not be told, and in how long |
 
 `clip.at` holds every body of every moment (place, width, rim, middle, white, `whiteOff`: how far
-off centre its white sits), `clip.runs` every body followed and every event with its time and place.
+off centre its white sits), plus `cutBodies` (bodies cut by the frame, kept out of rims, middles,
+white discs, width percentiles, pull and tracking; `width` is `null` when too little of the arc shows
+to trust a circle fit, calibrated at 120° / a third of a circle with radial residual under 1.5% of
+the radius), `clip.runs` every body followed and every event with its time and place.
 Sizes are shares of the dish when a round dish stands in a dark frame, else of the frame (`across`
 says which). With shows, a measure is named when it is one and a half times theirs or more and
 outside all of theirs.
@@ -104,3 +107,7 @@ was sure.** Look at a pop's time and place in `bubbles.json` before quoting it.
 - **Small rims.** Under 16 pixels across a rim is not read, and blur widens and lightens the rest: a
   rim in a soft old film was darker than it reads.
 - **Pull is a contrast, not where eyes went.** A plain ground gives any body more of it.
+- **Cut bodies with steep ovals or short slivers.** A body cut by the frame is found by fitting a
+  circle to its visible outer arc (at least 60° and residual within 2.5% of the radius, rejecting
+  rectangles, stripes and wavy backgrounds); strongly oval cut drops are missed, and arcs under 120°
+  count in `cut` and `cover` but not `largest`. `blownIn` and `pull` still read whole bodies only.

@@ -5,7 +5,7 @@
  *   reelreader <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
  *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
  *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report] [--no-faces] [--expressions] [--no-text] [--no-cadence] [--no-blink] [--no-hits] [--no-texture] [--waves | --no-waves] [--probe-arc | --no-probe-arc] [--no-structure] [--no-frame-exact] [--metrics-only] [--cuts transnet] [--subs F] [--critique F]
- *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--structure] [--work-width PX]
+ *                                  [--cadence-max-sec S] [--ffmpeg-threads N] [--no-hwaccel] [--structure] [--work-width PX]
  *   reelreader --before A --after B [--out DIR]  |  --refs  |  --selftest  |  --critique critique.md --out DIR
  *   reelreader benchmark FOLDER|batch.json [--name NAME]  |  compare VIDEO --against benchmark.json|FOLDER
  *   reelreader duel FOLDER [--bar FOLDER] [--champion ENTRY] [--judge claude]  |  duel --score picks.json
@@ -86,7 +86,7 @@ import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, co
 import { plateAcc, plateFrame, plateRead, plateOut, plateLines } from './watchplate.mjs';
 import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
 import { readSelftest, dissolveClips } from './watchreadtest.mjs';
-import { clipAudio, ffmpegVersion, anyOf, threadArgs } from './watchffmpeg.mjs';
+import { clipAudio, ffmpegVersion, anyOf, threadArgs, chipArgs } from './watchffmpeg.mjs';
 import { thumb, findDissolves, hardCuts, motionPerSec } from './watchcuts.mjs';
 import { repetitionRead } from './watchrepeat.mjs';
 import { hookRead, hookLines, hookOut, hookSection, hookWeights, hookTelemetry } from './watchhook.mjs';
@@ -95,6 +95,7 @@ import { detailAcc, detailFrame, measureLoudness, platformRead, platformLines, p
 import { endingRead } from './watchending.mjs';
 import { cadenceRead, cadenceLines, cadenceSection } from './watchcadence.mjs';
 import { textureRead, textureLines } from './watchtexture.mjs';
+import { rangeRead, rangeLines } from './watchrange.mjs';
 import { wavesFile, wavesLines } from './watchwaves.mjs';
 import { blinkRead, blinkLines, blinkSection } from './watchblink.mjs';
 import { hitsFile, hitsLines, hitsSection, hitsOut } from './watchhits.mjs';
@@ -128,7 +129,7 @@ import { defineWeights, useWeights, checkWeights } from './watchweights.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, faces: true, expressions: false, text: true, cadence: true, blink: true, hits: true, hwaccel: true, texture: true, waves: null, probeArc: null, report: true, batch: '', rank: '', group: '', refit: false, notes: false, critique: '', subs: '', rateClip: true, frameExact: true, metricsOnly: false, cuts: '', jobs: 0, weights: null, structure: null, cadenceMaxSec: 0, ffmpegThreads: 0 };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -180,6 +181,8 @@ function parseArgs(argv) {
     else if (a === '--no-cadence') opt.cadence = false;
     else if (a === '--no-blink') opt.blink = false;
     else if (a === '--no-hits') opt.hits = false;
+    // The Mac's video chip, on by itself only for 4K 10-bit HEVC (watchffmpeg.mjs chipArgs).
+    else if (a === '--no-hwaccel') opt.hwaccel = false;
     else if (a === '--no-texture') opt.texture = false;
     else if (a === '--waves') opt.waves = true;
     else if (a === '--no-waves') opt.waves = false;
@@ -460,10 +463,13 @@ function probe(file) {
   };
 }
 
+/** What goes before every full decode's -i: the thread bound, and the Mac's video chip where it pays (R-423). */
+const inputOpts = () => [...threadArgs(opt.ffmpegThreads), ...(opt.chip ?? [])];
+
 function seekArgs() {
   // --ffmpeg-threads goes before the input, so every decode that seeks
   // through here (samples, stills, shots, text, cadence, sound) is bounded.
-  const a = [...threadArgs(opt.ffmpegThreads)];
+  const a = [...inputOpts()];
   if (opt.from > 0) a.push('-ss', String(opt.from));
   a.push('-i', opt.file);
   if (opt.to > opt.from) a.push('-t', String(opt.to - opt.from));
@@ -639,6 +645,7 @@ async function watch() {
   }
   try { sidecarMode(info); } catch (e) { fail(e.message, 2); } // before the work, as a config's typo is
   const pr = probe(opt.file);
+  opt.chip = opt.hwaccel ? chipArgs(ff(), pr.raw) : [];
   const known = pr.duration != null ? Math.max(0, (opt.to > opt.from ? Math.min(opt.to, pr.duration) : pr.duration) - opt.from) : null;
   // About a thousand samples whatever the length, never more than the clip has
   // and never under 2 a second (motion between samples further apart than
@@ -873,7 +880,7 @@ async function watch() {
   const cutAt = new Map();
   if (opt.cuts === 'transnet') {
     try {
-      const tn = await transnetRead({ file: opt.file, ff: ff(), from: opt.from, to: opt.to > opt.from ? opt.to : 0, ffThreads: opt.ffmpegThreads });
+      const tn = await transnetRead({ file: opt.file, ff: ff(), from: opt.from, to: opt.to > opt.from ? opt.to : 0, ffThreads: opt.ffmpegThreads, chip: opt.chip });
       const own = { cuts: cuts.length - dissolves.length, dissolves: dissolves.length };
       for (const r of rows) r.cut = r.dissolve = r.fade = false;
       cuts.length = 0; dissolves.length = 0;
@@ -1147,10 +1154,16 @@ async function watch() {
   // since the samples above are 320 and the finest detail is gone by then.
   let texture = null;
   if (opt.texture) {
-    try { texture = await textureRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
+    try { texture = await textureRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, aspect: h / w, threads: inputOpts() }); }
     catch (e) { texture = { error: String(e.message ?? e).split('\n')[0] }; }
   }
-  const designOut = [...designLines(ds, { liquid }), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  // Whether the file's range label agrees with its picture (R-425,
+  // scripts/watchrange.mjs): a dozen stills' brightness as stored, before the
+  // conversion every other read is made after. A failure costs its line.
+  let range = null;
+  try { range = await rangeRead({ ff: ff(), input: opt.file, probeText: pr.raw, pre, from: opt.from, end: opt.from + span, threads: inputOpts() }); }
+  catch (e) { range = { error: String(e.message ?? e).split('\n')[0] }; }
+  const designOut = [...designLines(ds, { liquid }), ...rangeLines(range), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
@@ -1207,7 +1220,7 @@ async function watch() {
   const cardOut = card ? { canons: card.canons, verdict: card.verdict, agreement: card.agreement, lines: card.lines } : null;
   // The strongest 10-15 s and frame, saved beside the report (47p-4).
   const moment = opt.report ? bestMoment(rows, { rate }) : null;
-  const bestFiles = moment ? exportBest({ ff: ff(), file: opt.file, out, best: moment, crop: c, hasAudio: !!pr.audio }) : {};
+  const bestFiles = moment ? exportBest({ ff: ff(), file: opt.file, out, best: moment, crop: c, hasAudio: !!pr.audio, chip: opt.chip }) : {};
   // Cuts to the frame, each shot's length and palette, cuts on a beat (47p-5).
   // A long clip with a duration in its header refines its cuts in windows
   // (R-120); pictureStart puts those windows on the samples' clock.
@@ -1257,7 +1270,7 @@ async function watch() {
   // each inside one shot. A failure costs its line, never the watch.
   let blink = null;
   if (opt.blink) {
-    try { blink = await blinkRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, cuts: cuts.map(k => rows[k].t), aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
+    try { blink = await blinkRead({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, cuts: cuts.map(k => rows[k].t), aspect: h / w, threads: inputOpts() }); }
     catch (e) { blink = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The sound's hits, and whether the picture answers them (R-400,
@@ -1275,7 +1288,7 @@ async function watch() {
   // liquid footage unless asked.
   let waves = null;
   if (opt.waves ?? liquid) {
-    try { waves = await wavesFile({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, cuts: cuts.map(k => rows[k].t), aspect: h / w, threads: threadArgs(opt.ffmpegThreads) }); }
+    try { waves = await wavesFile({ ff: ff(), input: opt.file, pre, from: opt.from, end: opt.from + span, cuts: cuts.map(k => rows[k].t), aspect: h / w, threads: inputOpts() }); }
     catch (e) { waves = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The arc: three short windows across the whole file, so a watch cut short
@@ -1284,7 +1297,7 @@ async function watch() {
   // this line and never the watch.
   let arc = null;
   if (shouldProbe({ duration: pr.duration, from: opt.from, end: opt.from + span, flag: opt.probeArc })) {
-    try { arc = await arcProbe({ ff: ff(), file: opt.file, duration: pr.duration, hasAudio: !!pr.audio, pre }); }
+    try { arc = await arcProbe({ ff: ff(), file: opt.file, duration: pr.duration, hasAudio: !!pr.audio, pre, chip: opt.chip }); }
     catch (e) { arc = { error: String(e.message ?? e).split('\n')[0] }; }
   }
   // The hook: one number for the first three seconds, from the face, motion,
@@ -1350,9 +1363,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, hits, texture, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, hits, texture, range, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, blink: blink && !blink.error ? blink : null, hits: hits && !hits.error ? hitsOut(hits) : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, range: range && !range.error ? range : null, blink: blink && !blink.error ? blink : null, hits: hits && !hits.error ? hitsOut(hits) : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 

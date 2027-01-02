@@ -200,25 +200,47 @@ export function bestMoment(rows, { rate, seconds = BEST_SECONDS } = {}) {
 }
 
 /**
+ * ffmpeg's arguments for the best moment's clip and still.
+ *
+ * -ss stays after -i, exact to the sample: the clip must begin where the
+ * window does. Before -i, where ffmpeg jumps to the nearest key frame, is
+ * far quicker and gives another frame: of six times in each of seven made
+ * files (MP4, MKV, MOV, two WebMs, TS, AVI) only 14 of 42 stills matched.
+ *
+ * But an output's -ss is applied after its filters, so every frame before
+ * the moment was scaled for the clip, or turned to RGB for the PNG at the
+ * source's full size, and then thrown away (PLAN R-422). The trim drops
+ * those frames as they leave the decoder. It keeps the timestamps, so -ss
+ * picks what it always did: all 42 stills and the seven clips, picture and
+ * sound, came out the same to the byte. The still 3.4 s into a 4K 10-bit
+ * HEVC clip went from 11.6 s to 5.8 s on four cloud cores.
+ */
+export function bestArgs({ file, best, cropF = null, video, hasAudio, clip, still, chip = [] }) {
+  const q = ['-hide_banner', '-loglevel', 'error', '-y', ...chip, '-i', file];
+  const vf = (at, ...rest) => { const f = [at > 0 ? `trim=start=${at}` : null, ...rest].filter(Boolean).join(','); return f ? ['-vf', f] : []; };
+  return {
+    clip: [...q, '-ss', String(best.from), '-t', String(best.to - best.from),
+      ...vf(best.from, cropF, "scale='min(1280,iw)':-2:flags=lanczos"), ...video,
+      ...(hasAudio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', clip],
+    still: [...q, '-ss', String(best.at), '-frames:v', '1', ...vf(best.at, cropF), still],
+  };
+}
+
+/**
  * The best moment's clip and still, beside the report. `crop` is the run's
  * crop (fractions), so a film of a room gives the projection, as every other
  * picture of the run does. Returns { clip, still } (paths, null when ffmpeg
  * could not write one). H.264 when the build has libx264 (every common one
  * does), MPEG-4 part 2 when not, which plays in fewer places but plays.
  */
-export function exportBest({ ff, file, out, best, crop, hasAudio }) {
+export function exportBest({ ff, file, out, best, crop, hasAudio, chip = [] }) {
   if (!best) return { clip: null, still: null };
   const cropF = crop ? `crop=trunc(iw*${crop.w}/2)*2:trunc(ih*${crop.h}/2)*2:trunc(iw*${crop.x}):trunc(ih*${crop.y})` : null;
   const encoders = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
   const video = /^\s*V\S*\s+libx264\s/m.test(encoders) ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p'] : ['-c:v', 'mpeg4', '-q:v', '3'];
   const clip = path.join(out, 'best.mp4'), still = path.join(out, 'best.png');
-  const q = ['-hide_banner', '-loglevel', 'error', '-y'];
-  // -ss after -i: exact to the sample (the clip must begin where the window
-  // does, which the check measures), and a 12 s seek decode costs little.
-  const r1 = spawnSync(ff, [...q, '-i', file, '-ss', String(best.from), '-t', String(best.to - best.from),
-    '-vf', [cropF, "scale='min(1280,iw)':-2:flags=lanczos"].filter(Boolean).join(','), ...video,
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', clip]);
-  const r2 = spawnSync(ff, [...q, '-i', file, '-ss', String(best.at), '-frames:v', '1', ...(cropF ? ['-vf', cropF] : []), still]);
+  const args = bestArgs({ file, best, cropF, video, hasAudio, clip, still, chip });
+  const r1 = spawnSync(ff, args.clip), r2 = spawnSync(ff, args.still);
   return { clip: r1.status === 0 && fs.existsSync(clip) ? clip : null, still: r2.status === 0 && fs.existsSync(still) ? still : null };
 }
 

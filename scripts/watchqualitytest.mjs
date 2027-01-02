@@ -232,5 +232,193 @@ ok(Math.abs(nTex5 - 5) <= 2, `noise of 5 on the texture reads ${f2(nTex5)} (with
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ─── noise kind (R-55) ───────────────────────────────────────────────────────
+{
+  const ff = process.env.FFMPEG || 'ffmpeg';
+  if (spawnSync(ff, ['-version'], { stdio: 'ignore' }).status !== 0) ok(false, 'ffmpeg is needed for the noise-kind run');
+  else {
+    const { watchVideo } = await import('./watch.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-r55-'));
+    const mkBase = (seed = 9) => {
+      const r = rng(seed), out = new Float32Array(W * H);
+      for (const [sig, amp] of [[1.5, 0.5], [4, 0.8], [12, 1]]) {
+        const n = Float32Array.from({ length: W * H }, () => r() - 0.5), b = blur(n, W, H, sig);
+        let sd = 0; for (const v of b) sd += v * v; sd = Math.sqrt(sd / b.length);
+        for (let i = 0; i < out.length; i++) out[i] += amp * b[i] / sd;
+      }
+      let lo = Infinity, hi = -Infinity; for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      for (let i = 0; i < out.length; i++) out[i] = 0.08 + 0.82 * (out[i] - lo) / (hi - lo);
+      for (let k = 0; k < 60; k++) {
+        const x0 = Math.floor(r() * W), y0 = Math.floor(r() * H), w = 8 + Math.floor(r() * 60), h = 8 + Math.floor(r() * 60), v = 0.08 + 0.84 * r();
+        for (let y = y0; y < Math.min(H, y0 + h); y++) for (let x = x0; x < Math.min(W, x0 + w); x++) out[y * W + x] = 0.5 * out[y * W + x] + 0.5 * v;
+      }
+      return out;
+    };
+    // Fine real-like detail (overlapping small leaves/pebbles) so noiseSigma
+    // reads high on a clean moving picture with no added noise.
+    const mkFoliage = (seed = 17) => {
+      const r = rng(seed), o = new Float32Array(W * H).fill(0.25);
+      for (let k = 0; k < 6000; k++) {
+        const cx = Math.floor(r() * W), cy = Math.floor(r() * H), rw = 1 + Math.floor(r() * 4), rh = 1 + Math.floor(r() * 3), v = 0.08 + 0.84 * r();
+        for (let y = Math.max(0, cy - rh); y <= Math.min(H - 1, cy + rh); y++)
+          for (let x = Math.max(0, cx - rw); x <= Math.min(W - 1, cx + rw); x++)
+            if (((x - cx) / (rw + 0.5)) ** 2 + ((y - cy) / (rh + 0.5)) ** 2 <= 1) o[y * W + x] = v;
+      }
+      return o;
+    };
+    const mkFine = (seed = 11) => {
+      const r = rng(seed), out = new Float32Array(W * H);
+      for (const [sig, amp] of [[0.6, 0.35], [1.5, 0.6], [4, 0.8], [12, 1]]) {
+        const n = Float32Array.from({ length: W * H }, () => r() - 0.5), b = blur(n, W, H, sig);
+        let sd = 0; for (const v of b) sd += v * v; sd = Math.sqrt(sd / b.length);
+        for (let i = 0; i < out.length; i++) out[i] += amp * b[i] / sd;
+      }
+      let lo = Infinity, hi = -Infinity; for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      for (let i = 0; i < out.length; i++) out[i] = 0.08 + 0.82 * (out[i] - lo) / (hi - lo);
+      return out;
+    };
+    const mkLitCrisp = (seed = 13) => {
+      const r = rng(seed), b = mkBase(seed), o = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = Math.max(0, Math.min(1, (0.15 + 0.85 * (x / W)) * (b[y * W + x] + (r() - 0.5) * 0.08)));
+      return o;
+    };
+    const shiftFrame = (L, dx, dy) => {
+      const o = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = L[((y + dy) % H) * W + ((x + dx) % W)];
+      return o;
+    };
+    const toRgb = L => {
+      const px = Buffer.alloc(W * H * 3);
+      for (let i = 0; i < L.length; i++) { const v = Math.round(Math.max(0, Math.min(1, L[i])) * 255); px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = v; }
+      return px;
+    };
+    // All made clips are encoded losslessly with ffv1 (bgr0) except the real
+    // lossy block-compression clips (mpeg4).
+    const writeClip = (name, seq, codecArgs = ['-c:v', 'ffv1', '-pix_fmt', 'bgr0'], ext = 'mkv') => {
+      const file = path.join(dir, `${name}.${ext}`);
+      const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', '10', '-i', 'pipe:0', ...codecArgs, file], { input: Buffer.concat(seq.map(toRgb)) });
+      if (r.status !== 0) throw new Error(`encode ${name} failed: ${r.stderr?.toString()}`);
+      return file;
+    };
+    const decodeStills = (file, count = 6) => {
+      const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 });
+      if (r.status !== 0) throw new Error(`decode ${file} failed`);
+      const sz = W * H * 3, total = Math.floor(r.stdout.length / sz), out = [];
+      for (let i = 0; i < count; i++) {
+        const k = Math.min(total - 1, Math.round((i * (total - 1)) / Math.max(1, count - 1)));
+        out.push({ px: r.stdout.subarray(k * sz, (k + 1) * sz), W, H });
+      }
+      return out;
+    };
+    const gaussSafe = r => () => Math.sqrt(-2 * Math.log(1 - Math.max(1e-12, r()))) * Math.cos(2 * Math.PI * r());
+    const baseSrc = mkBase(9), fineSrc = mkFine(11), folSrc = mkFoliage(17), litCrispSrc = mkLitCrisp(13);
+    const moving = (src, fn = L => L, frames = 20) => Array.from({ length: frames }, (_, k) => fn(shiftFrame(src, k * 7, k * 5), k));
+    const shotFn = (s, seed = 100) => (L, k) => {
+      let meanL = 0; for (let i = 0; i < L.length; i++) meanL += L[i]; meanL /= L.length;
+      const g = gaussSafe(rng(seed + k)), o = new Float32Array(L.length);
+      for (let i = 0; i < L.length; i++) o[i] = L[i] + ((s / 255) * Math.sqrt(Math.max(0, L[i]) / Math.max(1e-6, meanL))) * g();
+      return o;
+    };
+    const fixedGrainFn = (s, seed = 200, soft = 0) => {
+      const g = gaussSafe(rng(seed));
+      let pat = Float32Array.from({ length: W * H }, () => g());
+      if (soft > 0) pat = blur(pat, W, H, soft);
+      let sd = 0; for (const v of pat) sd += v * v; sd = Math.sqrt(sd / pat.length);
+      pat = pat.map(v => (v / sd) * (s / 255));
+      return L => Float32Array.from(L, (v, i) => v + pat[i]);
+    };
+    const blockNoiseFn = (s, seed = 300) => (L, k) => {
+      const g = gaussSafe(rng(seed + k)), bw = Math.ceil(W / 8), bh = Math.ceil(H / 8);
+      const offs = Float32Array.from({ length: bw * bh }, () => g() * (s / 255));
+      const o = new Float32Array(L.length);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = L[y * W + x] + offs[(y >> 3) * bw + (x >> 3)];
+      return o;
+    };
+    const whiteConstFn = (s, seed = 400) => (L, k) => {
+      const g = gaussSafe(rng(seed + k));
+      return Float32Array.from(L, v => v + (s / 255) * g());
+    };
+    const readClip = (name, seq, codecArgs, ext) => {
+      const file = writeClip(name, seq, codecArgs, ext);
+      return { file, q: qualityRead(decodeStills(file)) };
+    };
+    const sayK = q => {
+      const nk = q.noiseKind;
+      return `noise ${f2(q.noise?.med)}, kind ${nk?.kind ?? 'missing'} (slope ${f2(nk?.shotSlope)}, r2 ${f2(nk?.shotR2)}, varR2 ${f2(nk?.shotVarR2)}, fixed ${f2(nk?.fixedCorr)}, fixSig ${f2(nk?.fixedSigma)}, blk8 ${f2(nk?.blockiness)})`;
+    };
+
+    // Clean moving picture with fine real detail: reads as heavy noise sigma
+    // today, and must name none of the three kinds (lossless ffv1).
+    const cleanFol = readClip('clean_foliage', moving(folSrc));
+    ok(cleanFol.q.noise.med > 5 && cleanFol.q.noiseKind?.kind === 'none', `clean moving foliage (lossless ffv1) names none: ${sayK(cleanFol.q)}`);
+    // Multiplicatively lit crisp detail (slope ~0.8-1.0) and a static clean
+    // picture and flat white constant noise must each name none.
+    const cleanLit = readClip('clean_lit_crisp', moving(litCrispSrc));
+    ok(cleanLit.q.noiseKind?.kind === 'none', `clean moving lit crisp detail (lossless ffv1) names none: ${sayK(cleanLit.q)}`);
+    const cleanStill = readClip('clean_still', Array.from({ length: 12 }, () => folSrc));
+    ok(cleanStill.q.noiseKind?.kind === 'none', `clean static foliage (lossless ffv1) names none: ${sayK(cleanStill.q)}`);
+    const whiteConst = readClip('white_8', moving(baseSrc, whiteConstFn(8)));
+    ok(whiteConst.q.noiseKind?.kind === 'none', `constant white noise sigma 8 (lossless ffv1) names none: ${sayK(whiteConst.q)}`);
+
+    // Shot noise (sigma(L) proportional to sqrt(L)), lossless ffv1, sigma 4, 8 and 12.
+    const shotFiles = {};
+    for (const s of [4, 8, 12]) {
+      const r = readClip(`shot_${s}`, moving(baseSrc, shotFn(s, 100 + s * 10)));
+      shotFiles[s] = r.file;
+      ok(r.q.noiseKind?.kind === 'shot', `shot noise sigma ${s} (lossless ffv1): ${sayK(r.q)}`);
+    }
+    const shotFine4 = readClip('shot_4_fine', moving(fineSrc, shotFn(4, 150)));
+    ok(shotFine4.q.noiseKind?.kind === 'shot', `shot noise sigma 4 on fine detail (lossless ffv1): ${sayK(shotFine4.q)}`);
+
+    // Fixed-to-frame grain, lossless ffv1, sigma 4, 8 and 12 (plus 0.8 px soft grain).
+    const grainFiles = {};
+    for (const s of [4, 8, 12]) {
+      const r = readClip(`grain_${s}`, moving(baseSrc, fixedGrainFn(s, 200 + s * 10)));
+      grainFiles[s] = r.file;
+      ok(r.q.noiseKind?.kind === 'grain', `fixed grain sigma ${s} (lossless ffv1): ${sayK(r.q)}`);
+    }
+    const grainSoft4 = readClip('grain_soft_4', moving(baseSrc, fixedGrainFn(4, 290, 0.8)));
+    ok(grainSoft4.q.noiseKind?.kind === 'grain', `soft 0.8 px fixed grain sigma 4 (lossless ffv1): ${sayK(grainSoft4.q)}`);
+
+    // Compression blocks: synthetic 8x8 block offsets at sigma 4, 8 and 12 (lossless ffv1)
+    // and real lossy mpeg4 encodes (q=8, 15, 25; RMSE against clean printed).
+    const cleanSeq = moving(baseSrc);
+    for (const s of [4, 8, 12]) {
+      const r = readClip(`block_syn_${s}`, moving(baseSrc, blockNoiseFn(s, 300 + s * 10)));
+      ok(r.q.noiseKind?.kind === 'blocks', `8x8 block offsets sigma ${s} (lossless ffv1): ${sayK(r.q)}`);
+    }
+    let mpegFile = null;
+    for (const qv of [8, 15, 25]) {
+      const r = readClip(`mpeg4_q${qv}`, cleanSeq, ['-c:v', 'mpeg4', '-q:v', String(qv), '-pix_fmt', 'yuv420p'], 'mp4');
+      if (qv === 15) mpegFile = r.file;
+      const dec = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-i', r.file, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 }).stdout;
+      let se = 0, cnt = 0;
+      for (let k = 0; k < cleanSeq.length; k++) for (let i = 0; i < W * H; i++) { const d = dec[k * W * H + i] - cleanSeq[k][i] * 255; se += d * d; cnt++; }
+      ok(r.q.noiseKind?.kind === 'blocks', `lossy mpeg4 -q:v ${qv} (RMSE ${f2(Math.sqrt(se / cnt))}): ${sayK(r.q)}`);
+    }
+
+    // End-to-end watchVideo: design.json and summary.md carry the noise kind.
+    const watchKind = async (file, name) => {
+      const out = path.join(dir, `w_${name}`);
+      await watchVideo(file, { out, rate: 10, quiet: true, metricsOnly: true, report: false, faces: false, text: false, liquid: false });
+      const dj = JSON.parse(fs.readFileSync(path.join(out, 'design.json'), 'utf8'));
+      const noiseLine = fs.readFileSync(path.join(out, 'summary.md'), 'utf8').split('\n').find(l => l.startsWith('- **noise**')) ?? '';
+      return { kind: dj.quality?.noiseKind?.kind, noise: dj.quality?.noise?.med, noiseLine };
+    };
+    const [wf, ws, wg, wb] = [
+      await watchKind(cleanFol.file, 'fol'),
+      await watchKind(shotFiles[8], 'shot8'),
+      await watchKind(grainFiles[8], 'grain8'),
+      await watchKind(mpegFile, 'mpeg15'),
+    ];
+    ok(wf.kind === 'none' && /no shot noise, fixed grain or block error seen/.test(wf.noiseLine), `watchVideo clean foliage: ${wf.noiseLine}`);
+    ok(ws.kind === 'shot' && /shot noise/.test(ws.noiseLine), `watchVideo shot 8: ${ws.noiseLine}`);
+    ok(wg.kind === 'grain' && /fixed grain/.test(wg.noiseLine), `watchVideo grain 8: ${wg.noiseLine}`);
+    ok(wb.kind === 'blocks' && /compression blocks/.test(wb.noiseLine), `watchVideo mpeg4 blocks: ${wb.noiseLine}`);
+
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(`\n${oks} ok, ${fails} failed`);
 process.exit(fails ? 1 : 0);

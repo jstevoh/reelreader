@@ -115,9 +115,9 @@ export function shouldProbe({ duration, from = 0, end, flag = null }, o = arcWei
 }
 
 /** One window's ffmpeg arguments (after the ffmpeg path). `pre` is a crop already in the watch, ending in a comma, or ''. */
-export function arcArgs({ file, from, len, hasAudio = true, pre = '', threads = 0 }, o = arcWeights()) {
+export function arcArgs({ file, from, len, hasAudio = true, pre = '', threads = 0, chip = [] }, o = arcWeights()) {
   const vf = `${pre}fps=${ARC.fps},scale=${ARC.width}:-2,format=yuv420p,scdet=t=${o.cutScore},signalstats,metadata=mode=print:file=-`;
-  return ['-hide_banner', '-nostats', ...(threads > 0 ? ['-threads', String(threads)] : []), '-ss', String(from), '-t', String(len), '-i', file,
+  return ['-hide_banner', '-nostats', ...(threads > 0 ? ['-threads', String(threads)] : []), ...chip, '-ss', String(from), '-t', String(len), '-i', file,
     '-vf', vf, ...(hasAudio ? ['-af', `ebur128=peak=true,silencedetect=noise=${o.silenceDb}dB:d=${o.silenceSec}`] : ['-an']),
     '-sn', '-dn', '-f', 'null', '-'];
 }
@@ -297,11 +297,11 @@ export async function findRoll({ ff, file, from, len, after = 0, pre = '' }, o =
  * keeps as `arcProbe`: { duration, seconds (the probe's wall time), windows:
  * { open, mid, late } each with its from, len and numbers, drift, flags }.
  */
-export async function arcProbe({ ff, file, duration, hasAudio = true, pre = '', threads = 0 }, o = arcWeights()) {
+export async function arcProbe({ ff, file, duration, hasAudio = true, pre = '', threads = 0, chip = [] }, o = arcWeights()) {
   const t0 = Date.now();
   const wins = arcWindows(duration);
   if (!wins.length) return null;
-  const read = w => runWindow(ff, arcArgs({ file, from: w.from, len: w.len, hasAudio, pre, threads }, o))
+  const read = w => runWindow(ff, arcArgs({ file, from: w.from, len: w.len, hasAudio, pre, threads, chip }, o))
     .then(({ out, err }) => ({ from: w.from, len: w.len, ...parseArcWindow(out, err, w.len, o) }));
   const res = await Promise.all(wins.map(read));
   const windows = Object.fromEntries(wins.map((w, i) => [w.name, res[i]]));

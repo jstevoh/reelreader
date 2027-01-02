@@ -47,15 +47,23 @@
  *       ffmpegThreads 2 still find the dup clip's stutter at 2.00 s, and
  *       structure: false (and a --general --metrics-only run, unless
  *       structure: true) leaves the structure read out, saying why.
+ *   (g) the frame times are asked for without showinfo's sums (R-422): the
+ *       same times, key frames and pictures, and no read has them worked out
+ *       on full-size frames.
+ *   (h) the Mac's video chip (R-423) is asked for on 4K 10-bit HEVC and on
+ *       nothing else: not H.264, AV1, 8 bits, a smaller or a lighter film, another system
+ *       or an ffmpeg without it. On a Mac, a made film of that kind decodes
+ *       to the same pictures and times with it as without.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cadenceFromFrames, cadenceRead, cadenceLines, cadenceWeights, CW, CH } from './watchcadence.mjs';
 import { useWeights } from './watchweights.mjs';
 import { watchVideo, findFfmpeg } from './watch.mjs';
-import { threadArgs } from './watchffmpeg.mjs';
+import { threadArgs, chipArgs, TIMES } from './watchffmpeg.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -220,6 +228,122 @@ await watchVideo(dupFile, { out: out4, quiet: true, faces: false, text: false, c
 await watchVideo(dupFile, { out: out5, quiet: true, faces: false, text: false, cadence: false, metricsOnly: true, liquid: false, structure: true });
 const dj4 = JSON.parse(fs.readFileSync(path.join(out4, 'design.json'), 'utf8')), dj5 = JSON.parse(fs.readFileSync(path.join(out5, 'design.json'), 'utf8'));
 check('(e) --general --metrics-only skips the structure read; --structure reads it again', !!dj4.structure?.skipped && dj5.structure && !dj5.structure.skipped, `${JSON.stringify(dj4.structure?.skipped ?? null)} / ${JSON.stringify(dj5.structure?.skipped ?? null)}`);
+
+// ─── (f) uneven frame-rate conversions (R-393) ──────────────────────────────
+// A constant-speed panning texture (distinct from the oscillating blob above,
+// whose speed varies with sin t) at 60 fps, then cut down by dropping frames.
+function panRgb(t) {
+  const b = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = 0.5 + 0.3 * Math.sin((x + 80 * t) / 18) + 0.15 * Math.cos((y + 40 * t) / 24);
+    const g = Math.max(0, Math.min(255, Math.round(v * 200))), i = (y * W + x) * 3;
+    b[i] = g; b[i + 1] = (g * 0.7) | 0; b[i + 2] = 255 - g;
+  }
+  return b;
+}
+function makeAt(name, fps, secs, fn, vf = null) {
+  const file = path.join(dir, name);
+  const raw = Buffer.concat(Array.from({ length: Math.round(fps * secs) }, (_, i) => fn(i / fps, i)));
+  const r = spawnSync(ff, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
+    ...(vf ? ['-vf', vf] : []), ...X264, file], { input: raw, maxBuffer: 1 << 30 });
+  if (r.status) throw new Error(`could not make ${name}: ${r.stderr}`);
+  return file;
+}
+const showConv = x => (x ? `stepRatio ${x.stepRatio}, conv ${x.conversion ? `${x.conversion.sourceFps}->${x.fps} [${x.conversion.steps.join(' ')}] p=${x.conversion.period} r=${x.conversion.ratio} ag=${x.conversion.agreement}` : 'none'}, hitches ${x.hitchCount}, smooth ${x.smooth}` : 'null');
+
+// On frames made directly: 60->24, 60->25, 60->30, native 24, still, jumps.
+const n24 = 144, t24 = Array.from({ length: n24 }, (_, k) => k / 24);
+const n25 = 150, t25 = Array.from({ length: n25 }, (_, k) => k / 25);
+const n30 = 180, t30 = Array.from({ length: n30 }, (_, k) => k / 30);
+const f60 = i => small(i);
+c = cadenceFromFrames({ times: t24, frames: t24.map((_, k) => f60(Math.floor(k * 2.5))) });
+check('(f) frames 60->24: ratio >= 1.4, named as 2 3 from 60 fps, no hitch, not smooth', c.stepRatio >= 1.4 && c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth, showConv(c));
+c = cadenceFromFrames({ times: t25, frames: t25.map((_, k) => f60(Math.floor(k * 2.4))) });
+check('(f) frames 60->25: ratio >= 1.4, named as 2 2 3 2 3 from 60 fps, no hitch, not smooth', c.stepRatio >= 1.4 && c.conversion?.period === 5 && c.conversion?.steps.join(' ') === '2 2 3 2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth, showConv(c));
+c = cadenceFromFrames({ times: t30, frames: t30.map((_, k) => f60(k * 2)) });
+check('(f) frames 60->30: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = cadenceFromFrames({ times: t24, frames: t24.map(t => small(t * FPS)) });
+check('(f) frames native 24: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = cadenceFromFrames({ times: t24, frames: t24.map(() => small(0)) });
+check('(f) frames still: ratio null, not named', c.stepRatio === null && c.conversion === null, showConv(c));
+{
+  let seed = 1234567, acc = 0;
+  const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const randFrames = t24.map(() => { acc += 0.3 + 2.5 * nextRand(); return small(acc * 2.5); });
+  c = cadenceFromFrames({ times: t24, frames: randFrames });
+  check('(f) frames random jumps: not named', c.conversion === null, showConv(c));
+  let jump = 0;
+  const alt13Frames = t24.map((_, k) => { jump += k % 2 ? 3 : 1; return small(jump * 1.5); });
+  c = cadenceFromFrames({ times: t24, frames: alt13Frames });
+  check('(f) frames alternating 1:3 jumps: not named', c.conversion === null, showConv(c));
+}
+
+// Through x264 with ffmpeg's fps filter.
+c = await readFile(makeAt('pan60_24.mp4', 60, 6, panRgb, 'fps=24'));
+check('(f) x264 60->24 (fps=24): ratio >= 1.4, named as 2 3 from about 60 fps, no hitch, not smooth',
+  c.stepRatio >= 1.4 && c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth && /converted unevenly from about 60 fps to 24 fps/.test(cadenceLines(c)[0] ?? ''),
+  `${showConv(c)}; ${cadenceLines(c)[0]}`);
+c = await readFile(makeAt('pan60_25.mp4', 60, 6, panRgb, 'fps=25'));
+check('(f) x264 60->25 (fps=25): ratio >= 1.4, named as 2 2 3 2 3 from about 60 fps, no hitch, not smooth',
+  c.stepRatio >= 1.4 && c.conversion?.period === 5 && c.conversion?.steps.join(' ') === '2 2 3 2 3' && Math.abs((c.conversion?.sourceFps ?? 0) - 60) < 1 && c.hitchCount === 0 && !c.smooth && /converted unevenly from about 60 fps to 25 fps/.test(cadenceLines(c)[0] ?? ''),
+  `${showConv(c)}; ${cadenceLines(c)[0]}`);
+c = await readFile(makeAt('pan60_30.mp4', 60, 6, panRgb, 'fps=30'));
+check('(f) x264 60->30 (fps=30): ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = await readFile(makeAt('pan24.mp4', 24, 6, panRgb));
+check('(f) x264 native 24: ratio < 1.1, not named', c.stepRatio < 1.1 && c.conversion === null, showConv(c));
+c = await readFile(makeAt('pan30_24.mp4', 30, 6, panRgb, 'fps=24'));
+check('(f) x264 30->24 (fps=24): named as 1 1 1 2 from about 30 fps, its own long steps not counted as hitches',
+  c.conversion?.period === 4 && c.conversion?.steps.join(' ') === '1 1 1 2' && Math.abs((c.conversion?.sourceFps ?? 0) - 30) < 1 && c.hitchCount === 0 && !c.smooth,
+  showConv(c));
+c = await readFile(makeAt('pan60_24_skip.mp4', 60, 6, (_, i) => panRgb((i >= 180 ? i + 2 : i) / 60), 'fps=24'));
+check('(f) x264 60->24 with one real extra skip: conversion still named and the skip still counted',
+  c.conversion?.period === 2 && c.conversion?.steps.join(' ') === '2 3' && c.skips === 1,
+  showConv(c));
+{
+  let seed = 1234567, acc = 0;
+  const nextRand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  c = await readFile(makeAt('pan_jumps.mp4', 24, 6, () => { acc += 0.3 + 2.5 * nextRand(); return panRgb(acc / 24); }));
+  check('(f) x264 random jumps: not named', c.conversion === null, showConv(c));
+}
+
+// (g) the times are asked for without showinfo's sums (R-422): the same times,
+// key frames and pictures, and no read asks for the sums before its scale.
+{
+  const f = makeAt('times.mp4', 60, 2, (_, i) => panRgb(i / 60));
+  const told = by => {
+    const r = spawnSync(ff, ['-hide_banner', '-nostats', '-i', f, '-an', '-vf', `${by},scale=64:36:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1'], { maxBuffer: 1 << 26 });
+    const log = String(r.stderr);
+    return { px: r.stdout, at: log.match(/pts_time:\s*[\d.e+-]+|iskey:\s*\d/g) ?? [], sums: /checksum:\w/.test(log) };
+  };
+  const a = told('showinfo'), b = told(TIMES);
+  check('(g) the times and key frames without the sums are the same, and so is every picture',
+    a.at.length === 240 && a.at.join() === b.at.join() && a.px.length === 120 * 64 * 36 && a.px.equals(b.px) && a.sums && !b.sums,
+    `${b.at.length} readings, sums ${a.sums} before, ${b.sums} now`);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const early = fs.readdirSync(here).filter(n => /^watch.*(?<!test)\.mjs$/.test(n))
+    .filter(n => /showinfo,[^`'\n]*(scale|fps)=/.test(fs.readFileSync(path.join(here, n), 'utf8')));
+  check('(g) no read works the sums out on full-size frames', early.length === 0, early.join(', ') || 'none');
+}
+
+// (h) the video chip: which films, and the same pictures.
+{
+  const said = (codec, pix, size, kbps = 98271) => `  Stream #0:0[0x1](und): Video: ${codec} (x) (y / 0x1), ${pix}(tv, bt2020nc/bt2020/arib-std-b67, progressive), ${size} [SAR 1:1 DAR 16:9], ${kbps} kb/s, 59.97 fps`;
+  const all = 'Hardware acceleration methods:\nvideotoolbox\n', on = (t, sys = 'darwin', has = all) => chipArgs(ff, t, sys, has).join(' ') === '-hwaccel videotoolbox';
+  const phone = said('hevc', 'yuv420p10le', '3840x2160');
+  const wrong = [['H.264', said('h264', 'yuv420p', '3840x2160')], ['AV1', said('av1', 'yuv420p10le', '3840x2160')], ['8 bits', said('hevc', 'yuv420p', '3840x2160')], ['a light 4K', said('hevc', 'yuv420p10le', '3840x2160', 39000)], ['1080p', said('hevc', 'yuv420p10le', '1920x1080')], ['no file', undefined]]
+    .filter(([, t]) => on(t)).map(([n]) => n);
+  if (on(phone, 'linux')) wrong.push('Linux');
+  if (on(phone, 'darwin', 'Hardware acceleration methods:\nvdpau\n')) wrong.push('an ffmpeg without it');
+  check('(h) the video chip is asked for on a phone\'s 4K 10-bit HEVC, either way up, and nothing else', on(phone) && on(said('hevc', 'yuv420p10le', '2160x3840')) && !wrong.length, wrong.join(', ') || 'none wrong');
+  const big = path.join(dir, 'phone.mov');
+  const made = process.platform === 'darwin' && spawnSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=3840x2160:r=30,noise=alls=40:allf=t', '-t', '0.5', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-b:v', '80M', '-pix_fmt', 'yuv420p10le', big]).status === 0;
+  if (made) {
+    const chip = chipArgs(ff, String(spawnSync(ff, ['-hide_banner', '-i', big]).stderr));
+    const sums = pre => String(spawnSync(ff, ['-loglevel', 'error', ...pre, '-i', big, '-an', '-pix_fmt', 'yuv420p10le', '-f', 'framemd5', '-']).stdout).split('\n').filter(l => l && !l.startsWith('#'));
+    const a = sums([]), b = sums(chip);
+    check('(h) a made 4K 10-bit HEVC decodes to the same pictures and times on the chip', a.length === 15 && a.join() === b.join(), `${b.length} frames, asked for: ${chip.join(' ') || 'nothing'}`);
+  } else console.log('     (h) not a Mac, or no libx265 here: the decode on the chip is not compared');
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${total - failed}/${total} passed`);

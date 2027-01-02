@@ -52,6 +52,7 @@
  */
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
+import { TIMES } from './watchffmpeg.mjs';
 
 /** The decode's size and rate, and the tiles: how it is read, not a judgement, so not weights. */
 export const BLINK_W = 480, BLINK_FPS = 30;
@@ -238,7 +239,7 @@ export function blinkDecode({ ff, input, at, sec, pre = '', aspect, threads = []
   const W = BLINK_W, H = Math.max(16, 2 * Math.round((W * aspect) / 2)), N = W * H, r = o.size >> 1;
   // The frame, its closing and its opening, one under the other: ffmpeg's 3 by 3 steps, r times each way.
   const up = Array(r).fill('dilation'), down = Array(r).fill('erosion');
-  const vf = `showinfo,${pre}fps=${BLINK_FPS},scale=${W}:${H}:flags=area,format=gray,split=3[p][c][o];[c]${[...up, ...down].join()}[c1];[o]${[...down, ...up].join()}[o1];[p][c1][o1]vstack=3`;
+  const vf = `${TIMES},${pre}fps=${BLINK_FPS},scale=${W}:${H}:flags=area,format=gray,split=3[p][c][o];[c]${[...up, ...down].join()}[c1];[o]${[...down, ...up].join()}[o1];[p][c1][o1]vstack=3`;
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...threads, '-ss', at.toFixed(3), '-t', sec.toFixed(3), '-i', input, '-an', '-sn', '-dn', '-vf', vf, '-f', 'rawvideo', 'pipe:1']);
     const F = [], keys = []; let buf = Buffer.alloc(0), err = '', line = '';

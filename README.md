@@ -124,7 +124,9 @@ From one clip, in its out folder (`--out DIR`, else a temp folder):
   how long a view holds); a movement read (how the liquid flows, how many kinds of movement run at once, whether it moves in waves, whether it or the camera is
   moving, and how often something new appears); rims and spots that blink in step, and how fast; a slow-change read (what drifts, what swings round at an even period
   like an LFO, and the chapters where the look changes and comes back, [docs/slow.md](docs/slow.md)); how motion follows the sound, and whether the picture answers the sound's hits (the drum, the clap) within a tenth of a second ([docs/hits.md](docs/hits.md)); the overall arc in words, each word
-  with the number that chose it and its source in film, design or colour theory.
+  with the number that chose it and its source in film, design or colour theory; and, when a file's
+  colour range label disagrees with its picture, that its contrast and colour are off and how to
+  correct it ([docs/colour-range.md](docs/colour-range.md)).
 - `shots.csv`: every hard cut found again to the frame, each shot's start, length and
   palette, and whether the cut landed on a beat of the music (the beat tracked from the sound
   itself), with how many did against what chance would give; and each shot's scale (close-up,
@@ -155,6 +157,7 @@ reelreader <file> --no-structure            # no cells/edges/specks read (off by
 reelreader <file> --work-width 1920         # read cells, edges and specks at this width, not 640 (fine detail; slower)
 reelreader <file> --cadence-max-sec 60      # the frame cadence read on the first 60 s only
 reelreader <file> --ffmpeg-threads 2        # each ffmpeg to 2 threads (for batches side by side)
+reelreader <file> --no-hwaccel               # heavy 4K 10-bit HEVC (a phone's) not decoded on the Mac's video chip
 reelreader <file> --metrics-only            # the numbers only: stats.tsv, shots.csv, design.json, summary.md
 reelreader <file> --no-frame-exact          # cut times to the sample (no second decode for them)
 reelreader --critique critique.md --out DIR # check a written critique against that run, put it in its report

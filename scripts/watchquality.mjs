@@ -36,6 +36,13 @@
  *   gradient is in the lowest 80% are used (the adaptive form most later
  *   papers use); a picture that is all edges says less than it should,
  *   which the test set shows.
+ * - noiseKind (PLAN R-55): beside that single sigma, whether what the
+ *   residual sees rises with brightness as the square root of the signal
+ *   (sensor shot noise), stays fixed to the frame while the picture moves
+ *   (film grain or fixed-pattern texture), or sits on 8 px compression block
+ *   boundaries; otherwise 'none' (including a clean moving picture with fine
+ *   real detail, which drives noiseSigma high without matching any of the
+ *   three). See noiseKind() below for its limits.
  * - clipHigh, clipLow: the share of pixels at 250 or more and 5 or less of
  *   255 in luminance. Blown highlights and crushed shadows are the exposure
  *   faults people name; a share, not a mean, because a well-exposed night
@@ -119,6 +126,220 @@ export function noiseSigma(L, w, h) {
   return n ? (s / n) * Math.sqrt(Math.PI / 2) / 6 * 255 : null;
 }
 
+/**
+ * Constants for classifying what noiseSigma() sees (PLAN R-55). They define
+ * how the evidence is measured rather than a word bar a caller tunes, so like
+ * QUALITY_WIDTH and the flattest-80% share they stay constants here.
+ */
+const KIND_BINS = 12;          // luminance bins across [KIND_LO, KIND_HI]
+const KIND_LO = 16;            // skip crushed shadows where clipping flattens spread
+const KIND_HI = 235;           // skip blown highlights where clipping flattens spread
+const KIND_BIN_MIN = 300;      // minimum flat pixels in a brightness bin
+const KIND_BINS_MIN = 4;       // minimum populated bins for a shot-noise fit
+const KIND_SPAN_MIN = 50;      // minimum grey-level span across bin centres
+const KIND_RATIO_MIN = 2.0;    // minimum bright/dark bin-centre ratio
+const KIND_SHOT_SIGMA = 1.5;   // minimum median bin residual sigma (8-bit levels)
+const KIND_SHOT_SLOPE_LO = 0.30;
+const KIND_SHOT_SLOPE_HI = 0.72;
+const KIND_SHOT_R2 = 0.80;
+const KIND_MOVE_LEVEL = 4;     // 8-bit local-mean shift saying the scene moved
+const KIND_MOVE_MIN = 500;     // minimum moved flat pixels shared by two stills
+const KIND_MOVE_SHARE = 0.10;  // minimum share of shared flat pixels that moved
+const KIND_FIXED_CORR = 0.40;  // cross-still residual correlation for fixed grain
+const KIND_FIXED_SIGMA = 0.5;  // minimum fixed residual sigma (8-bit levels)
+const KIND_BLOCKY = 1.25;      // 8 px boundary/interior step ratio (same bar as summary.md)
+const KIND_GRAD_BINS = 2048;   // Sobel gradient histogram (0..2040 in 8-bit units)
+const KIND_ABS_BINS = 1000;    // |residual| histogram in 0.1-level steps (0..100)
+
+/**
+ * Which kind of disturbance accounts for noiseSigma()'s reading across one or
+ * more working frames (`[{ L, w, h }]`, luminance floats 0 to 1): 'blocks',
+ * 'grain', 'shot' or 'none'.
+ *
+ * Why each test is built this way:
+ * - Compression blocks ('blocks'): Immerkaer's mask cancels a straight edge,
+ *   so 8x8 block offsets or coarse MPEG/JPEG quantization can read under 0.5
+ *   grey levels in noiseSigma while the 8 px grid jumps loudly. Blockiness is
+ *   measured across all 8 phases of the 8 px grid using each column's and
+ *   row's mean step and taking the median per phase, then max of phase 0 and
+ *   the mean of both axes' strongest phase over the other seven (>= 1.25,
+ *   skipping near-flat frames where median step < 0.35). Measuring all 8
+ *   phases catches motion-compensated P-frames whose old block boundaries
+ *   drifted off (0, 0) mod 8 (e.g. mpeg4 -q:v 8 reads 0.94 at phase 0 and
+ *   2.77 across phases), and per-phase medians ignore a single seam or edge.
+ *   Because qualityRead runs at QUALITY_WIDTH (1280), clips wider than 1280
+ *   shift the 8 px grid on downscale; and H.264's in-loop deblocking softens
+ *   block steps into blur rather than leaving sharp boundaries.
+ * - Fixed-to-frame grain ('grain'): consecutive stills of equal size compare
+ *   their Immerkaer residuals only on unclipped flattest-80% pixels where the
+ *   3x3 mean shifted by more than 4 grey levels. Moving scene detail moves
+ *   off the pixel so its correlation stays near 0, and a static clean picture
+ *   leaves no moved pixels so it is not mistaken for grain; texture fixed to
+ *   the frame stays correlated (>= 0.40) with fixed component sigma >= 0.5.
+ * - Sensor shot noise ('shot'): residual spread is binned by the 3x3 local
+ *   mean rather than raw pixel value. Because Immerkaer's weights sum to 0,
+ *   the 3x3 mean has zero inner product with the residual, avoiding the
+ *   self-correlation that makes even flat additive noise look signal-dependent.
+ *   Each bin uses 1.4826 * median(|residual|) from a histogram so stray edges
+ *   and mild tail clipping do not pull the fit. Shot noise has log-log slope
+ *   near 0.5 (0.30 to 0.72 allows for mild underlying scene detail without
+ *   accepting flat noise near 0 or multiplicatively lit detail near 0.8 to 1.0)
+ *   with R^2 >= 0.80 in both log(sigma) vs log(L) and sigma^2 vs L, across
+ *   at least 4 bins spanning 50 levels and a 2x luminance ratio, and median
+ *   bin sigma >= 1.5. This tests sqrt(L) directly in the frame's signal; gamma
+ *   encoding flattens linear-light shot noise, and constant white noise that
+ *   neither rises with brightness, stays fixed, nor sits on blocks reads 'none'.
+ *
+ * Returns { kind, shotSlope, shotR2, shotVarR2, shotBins, fixedCorr, fixedSigma,
+ * movedShare, blockiness }.
+ */
+export function noiseKind(frames) {
+  const r3 = x => (x == null || !Number.isFinite(x) ? null : Math.round(x * 1000) / 1000);
+  const empty = { kind: 'none', shotSlope: null, shotR2: null, shotVarR2: null, shotBins: 0, fixedCorr: null, fixedSigma: null, movedShare: null, blockiness: null };
+  if (!frames?.length) return empty;
+  const sumL = new Float64Array(KIND_BINS), binCnt = new Uint32Array(KIND_BINS);
+  const absHist = new Uint32Array(KIND_BINS * KIND_ABS_BINS);
+  const gHist = new Uint32Array(KIND_GRAD_BINS);
+  const blk = [], corrs = [], fixedSigs = [], movedShares = [];
+  let prev = null;
+
+  for (const fr of frames) {
+    const { L, w, h } = fr ?? {};
+    if (!L || w < 16 || h < 16) { prev = null; continue; }
+    if (w >= 24 && h >= 24) {
+      const cx = new Float64Array(w - 1), cy = new Float64Array(h - 1);
+      for (let x = 1; x < w; x++) {
+        let s = 0;
+        for (let y = 0; y < h; y++) s += Math.abs(L[y * w + x] - L[y * w + x - 1]) * 255;
+        cx[x - 1] = s / h;
+      }
+      for (let y = 1; y < h; y++) {
+        let s = 0;
+        for (let x = 0; x < w; x++) s += Math.abs(L[y * w + x] - L[(y - 1) * w + x]) * 255;
+        cy[y - 1] = s / w;
+      }
+      const im = median(cx) + median(cy);
+      if (im >= 0.35) {
+        const ph = Array.from({ length: 8 }, () => []), pv = Array.from({ length: 8 }, () => []);
+        for (let x = 1; x < w; x++) ph[x & 7].push(cx[x - 1]);
+        for (let y = 1; y < h; y++) pv[y & 7].push(cy[y - 1]);
+        const mh = ph.map(median), mv = pv.map(median);
+        const sumH = mh.reduce((a, b) => a + b, 0), sumV = mv.reduce((a, b) => a + b, 0);
+        const rest0 = ((sumH - mh[0]) + (sumV - mv[0])) / 7;
+        const b0 = rest0 > 1e-6 ? (mh[0] + mv[0]) / rest0 : 1;
+        const peak = (a, sum) => {
+          let mx = a[0];
+          for (let k = 1; k < 8; k++) if (a[k] > mx) mx = a[k];
+          const rest = (sum - mx) / 7;
+          return rest > 1e-6 ? mx / rest : 1;
+        };
+        blk.push(Math.max(b0, 0.5 * (peak(mh, sumH) + peak(mv, sumV))));
+      }
+    }
+
+    const n = w * h, interior = (w - 2) * (h - 2);
+    const R = new Float32Array(n), M = new Float32Array(n), G = new Uint16Array(n);
+    gHist.fill(0);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      const a = L[p - w - 1], b = L[p - w], c = L[p - w + 1], d = L[p - 1], e = L[p], f = L[p + 1], g = L[p + w - 1], hh = L[p + w], i = L[p + w + 1];
+      R[p] = ((a - 2 * b + c - 2 * d + 4 * e - 2 * f + g - 2 * hh + i) / 6) * 255;
+      M[p] = ((a + b + c + d + e + f + g + hh + i) / 9) * 255;
+      const gx = (c + 2 * f + i) - (a + 2 * d + g), gy = (g + 2 * hh + i) - (a + 2 * b + c);
+      const gb = Math.min(KIND_GRAD_BINS - 1, Math.floor((Math.abs(gx) + Math.abs(gy)) * 255));
+      G[p] = gb; gHist[gb]++;
+    }
+    const target = Math.floor(0.8 * (interior - 1));
+    let bar = KIND_GRAD_BINS - 1, acc = 0;
+    for (let b = 0; b < KIND_GRAD_BINS; b++) { acc += gHist[b]; if (acc > target) { bar = b; break; } }
+
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (G[p] > bar) continue;
+      const m = M[p];
+      if (m < KIND_LO || m > KIND_HI) continue;
+      const b = Math.min(KIND_BINS - 1, Math.floor(((m - KIND_LO) / (KIND_HI - KIND_LO)) * KIND_BINS));
+      sumL[b] += m; binCnt[b]++;
+      const rb = Math.min(KIND_ABS_BINS - 1, Math.floor(Math.abs(R[p]) * 10));
+      absHist[b * KIND_ABS_BINS + rb]++;
+    }
+
+    if (prev && prev.w === w && prev.h === h) {
+      let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, cnt = 0, tot = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const p = y * w + x;
+        if (prev.G[p] > prev.bar || G[p] > bar) continue;
+        const ma0 = prev.M[p], mb0 = M[p];
+        if (ma0 < 4 || ma0 > 251 || mb0 < 4 || mb0 > 251) continue;
+        tot++;
+        if (Math.abs(ma0 - mb0) <= KIND_MOVE_LEVEL) continue;
+        const ra = prev.R[p], rb = R[p];
+        sa += ra; sb += rb; saa += ra * ra; sbb += rb * rb; sab += ra * rb; cnt++;
+      }
+      const share = tot ? cnt / tot : 0;
+      if (tot) movedShares.push(share);
+      if (cnt >= KIND_MOVE_MIN && share >= KIND_MOVE_SHARE) {
+        const ma = sa / cnt, mb = sb / cnt;
+        const va = saa / cnt - ma * ma, vb = sbb / cnt - mb * mb, cov = sab / cnt - ma * mb;
+        corrs.push(va > 1e-6 && vb > 1e-6 ? cov / Math.sqrt(va * vb) : 0);
+        fixedSigs.push(Math.sqrt(Math.max(0, cov)));
+      }
+    }
+    prev = { w, h, R, M, G, bar };
+  }
+
+  const pts = [];
+  for (let b = 0; b < KIND_BINS; b++) {
+    const cnt = binCnt[b];
+    if (cnt < KIND_BIN_MIN) continue;
+    const half = cnt >> 1, off = b * KIND_ABS_BINS;
+    let acc = 0, medAbs = 0;
+    for (let j = 0; j < KIND_ABS_BINS; j++) { acc += absHist[off + j]; if (acc > half) { medAbs = j * 0.1 + 0.05; break; } }
+    const sig = 1.4826 * medAbs;
+    if (sig > 0.1) pts.push({ L: sumL[b] / cnt, sig });
+  }
+  let shotSlope = null, shotR2 = null, shotVarR2 = null;
+  if (pts.length >= KIND_BINS_MIN) {
+    const xs = pts.map(p => Math.log(p.L)), ys = pts.map(p => Math.log(p.sig));
+    const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let i = 0; i < xs.length; i++) { sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); }
+    shotSlope = sxx > 0 ? sxy / sxx : 0;
+    shotR2 = syy > 1e-9 && sxx > 0 ? (sxy * sxy) / (sxx * syy) : 0;
+    const lx = pts.map(p => p.L), ly = pts.map(p => p.sig * p.sig);
+    const mlx = lx.reduce((a, b) => a + b) / lx.length, mly = ly.reduce((a, b) => a + b) / ly.length;
+    let vxx = 0, vyy = 0, vxy = 0;
+    for (let i = 0; i < lx.length; i++) { vxx += (lx[i] - mlx) ** 2; vyy += (ly[i] - mly) ** 2; vxy += (lx[i] - mlx) * (ly[i] - mly); }
+    shotVarR2 = vyy > 1e-9 && vxx > 0 && vxy > 0 ? (vxy * vxy) / (vxx * vyy) : 0;
+  }
+  const blockiness = median(blk);
+  const fixedCorr = median(corrs);
+  const fixedSigma = median(fixedSigs);
+  const movedShare = median(movedShares);
+  const medSig = median(pts.map(p => p.sig));
+  const span = pts.length >= 2 ? pts[pts.length - 1].L - pts[0].L : 0;
+  const ratio = pts.length >= 2 && pts[0].L > 0 ? pts[pts.length - 1].L / pts[0].L : 0;
+  const isBlocks = blockiness != null && blockiness >= KIND_BLOCKY;
+  const isGrain = fixedCorr != null && fixedCorr >= KIND_FIXED_CORR && fixedSigma != null && fixedSigma >= KIND_FIXED_SIGMA;
+  const isShot = pts.length >= KIND_BINS_MIN && span >= KIND_SPAN_MIN && ratio >= KIND_RATIO_MIN
+    && medSig != null && medSig >= KIND_SHOT_SIGMA
+    && shotSlope != null && shotSlope >= KIND_SHOT_SLOPE_LO && shotSlope <= KIND_SHOT_SLOPE_HI
+    && shotR2 != null && shotR2 >= KIND_SHOT_R2
+    && shotVarR2 != null && shotVarR2 >= KIND_SHOT_R2;
+  const kind = isBlocks ? 'blocks' : isGrain ? 'grain' : isShot ? 'shot' : 'none';
+  return {
+    kind,
+    shotSlope: r3(shotSlope),
+    shotR2: r3(shotR2),
+    shotVarR2: r3(shotVarR2),
+    shotBins: pts.length,
+    fixedCorr: r3(fixedCorr),
+    fixedSigma: r3(fixedSigma),
+    movedShare: r3(movedShare),
+    blockiness: r3(blockiness),
+  };
+}
+
 /** The measures of one still (a working image from toWork). */
 export function qualityFrame(img) {
   const { L, w, h } = img, { clipHigh, clipLow } = qualityWeights();
@@ -148,14 +369,15 @@ export function flicker(lum, skip = null) {
  * percentiles over the stills, the flicker and how many stills were read.
  */
 export function qualityRead(stills, { lum = null, skip = null } = {}) {
-  const fr = (stills ?? []).map(s => qualityFrame(toWork(s.px, s.W, s.H, QUALITY_WIDTH)));
+  const imgs = (stills ?? []).map(s => toWork(s.px, s.W, s.H, QUALITY_WIDTH));
+  const fr = imgs.map(qualityFrame);
   const band = k => {
     const v = fr.map(f => f[k]).filter(Number.isFinite).sort((a, b) => a - b);
     return v.length ? { med: median(v), p10: v[Math.floor(0.1 * (v.length - 1))], p90: v[Math.ceil(0.9 * (v.length - 1))] } : null;
   };
   return {
     stills: fr.length,
-    blur: band('blur'), noise: band('noise'), clipHigh: band('clipHigh'), clipLow: band('clipLow'),
+    blur: band('blur'), noise: band('noise'), noiseKind: noiseKind(imgs), clipHigh: band('clipHigh'), clipLow: band('clipLow'),
     flicker: lum ? flicker(lum, skip) : null,
   };
 }
@@ -164,16 +386,24 @@ const f2 = x => (x == null ? '–' : x.toFixed(2));
 const f1 = x => (x == null ? '–' : x.toFixed(1));
 const pc = x => (x == null ? '–' : `${(100 * x).toFixed(1)}%`);
 
+const noiseKindWords = {
+  shot: 'shot noise (rises with brightness as the square root of the signal)',
+  grain: 'fixed grain (texture fixed to the frame)',
+  blocks: 'compression blocks (8 px grid)',
+  none: 'no shot noise, fixed grain or block error seen',
+};
+
 /** Lines for summary.md, with the footage check's compression figures beside them. */
 export function qualityLines(q, footage = null) {
   if (!q || !q.stills) return [];
   const { blurSharp, blurSoft } = qualityWeights();
   const blurWord = b => (b == null ? '' : b < blurSharp ? ' (sharp)' : b < blurSoft ? ' (a little soft)' : ' (soft)');
+  const kindWord = q.noiseKind?.kind && noiseKindWords[q.noiseKind.kind] ? `; kind: ${noiseKindWords[q.noiseKind.kind]}` : '';
   return [
     '## Picture quality',
     '',
     `- **blur** ${f2(q.blur?.med)}${blurWord(q.blur?.med)} on the re-blur ratio (about 0.3 sharp, over 0.6 soft); 10th to 90th percentile ${f2(q.blur?.p10)} to ${f2(q.blur?.p90)} over ${q.stills} stills`,
-    `- **noise** ${f1(q.noise?.med)} grey levels (sigma, in the flattest 80% of each still)`,
+    `- **noise** ${f1(q.noise?.med)} grey levels (sigma, in the flattest 80% of each still)${kindWord}`,
     `- **clipped** ${pc(q.clipHigh?.med)} blown, ${pc(q.clipLow?.med)} crushed`,
     `- **flicker** ${f1(q.flicker)} grey levels (RMS of the mean's second difference, cuts and fades left out)`,
     ...(q.tapeLines ? [`- **thin lines** ${q.tapeLines.perMpx} a megapixel across and ${q.tapeLines.down} down, there for one frame and gone (a tape's dropouts lie across, ${qualityWeights().tapeLines} or more)`] : []),

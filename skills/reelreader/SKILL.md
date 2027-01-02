@@ -252,6 +252,10 @@ The texture line says how much of the lit picture has fine detail that stays fro
 the next (so not noise), whether that is lines (rims, threads, combed streaks) or grain (beads,
 foam, glitter, pigment), and how fine it is for its size. A smooth render reads as lines, soft for
 its size; close footage of real paint as grain, or fine. Whether it suits the piece is yours to say.
+A colour range line appears only when the file's range label and its picture disagree, or picture
+is cut below black or above white (`range` in design.json). When it says the label looks wrong,
+tell the person first: contrast, colour and crushed blacks are off by it, so do not judge the
+grade until the label is corrected and the clip read again. No line does not prove the label right.
 The blinking detail line (summary, design.json `blink`; a report section when something blinks)
 says whether rims, thin lines or small spots go light and dark in step at an even rate while the
 picture's own light holds. In a render it is nearly always a fault, a setting driven by the beat,

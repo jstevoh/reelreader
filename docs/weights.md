@@ -701,6 +701,17 @@ means and stay in the code.
 | `texture.words.cover` | 0.25, 0.6, 0.85 | mostly smooth, some texture, textured in most places, all over. |
 | `texture.words.fine` | 0.34, 0.45 | soft for its size, fairly fine, very fine. |
 
+### `range`: the range label against the picture (`watchrange.mjs`)
+
+| Key | Default | What it does |
+|---|---|---|
+| `range.stills` | 12 | Moments looked at (at most two a second). |
+| `range.below` | 0.006 | Over this share of the picture at levels 4 to 12, a clip labelled limited (or not labelled) has picture under its black level. |
+| `range.floor` | 10 | When levels 16 to 19 hold this many times what 9 to 12 do, black is at 16 after all and the label is probably right. |
+| `range.above` | 0.02 | Over this share past level 239, the cut highlights are named. |
+| `range.tail` | 0.001 | How far in from each end the darkest and brightest levels are taken. |
+| `range.black`, `range.white` | 14 to 18, 232 to 238 | A clip labelled full whose darkest and brightest both fall here is limited. |
+
 ### `beside`: a clip's colour and detail beside a show's (`watchbeside.mjs`)
 
 | Key | Default | What it does |
@@ -883,6 +894,7 @@ in the code. Each key here is also a key of `TEXT` and of `textOptions()`.
 | `text.coarse` | true | Look for lines again at half the size, for big letters: a line found there is kept where none was found, or where it holds the full-size lines it touches and is wider. |
 | `text.calm`, `text.calmEdge`, `text.calmContrast`, `text.calmRatio`, `text.calmRingBusy`, `text.outlineMaxH` | true, 30, 55, 3, 0.08, 0.26 | On non-busy frames, look again at the lower calm bars (and reach 2 for doubled 180-line sources) and for tall outlined/3D lines up to `outlineMaxH` tall; keep a box only when its median contrast is `calmRatio` times its calm surrounding ring's (`calmRingBusy` or fewer active ring cells). |
 | `text.minRowPairs`, `text.shortRowPairs`, `text.shortMaxW`, `text.shortPairBal`, `text.minStrokeInlier` | 8, 4, 24, 0.5, 0.65 | Opposite-edge pairs along a row (75th percentile) and share of the stronger polarity's stroke widths near the median width (drops bubble rings and fractal wisps); a crisp short word at most `shortMaxW` cells wide and 4 cells tall between `shortRowPairs` and `minRowPairs` passes when its weaker-to-stronger polarity pair count ratio reaches `shortPairBal`. |
+| `text.uprunRows`, `text.minUprun`, `text.minGround` | 3, 0.52, 0.4 | A line's upright edges run on down: at least `minUprun` of its box's upright edge pixels are in runs of `uprunRows` rows or more, or at least `minGround` of the box is one even ground (small print, too short to have stems). Drops strips of pixel noise, such as a zooming fractal's edge (R-418). |
 | `text.same` | 0.9 | Signatures this alike (Pearson's r) are the same words. |
 | `text.sameCell`, `text.sameInk`, `text.sameOverlap`, `text.sameCellW` | 0.7, 0.7, 0.5, 20 | Or, where two boxes overlap by `sameOverlap` and both are `sameCellW` cells wide, signatures counted per cell column (`sameCell`) or trimmed to the ink's extent and resampled (`sameInk`, R-194) this alike: the same words grown or faded a little (R-173). |
 | `text.minSeen`, `text.miss` | 2, 1 | A piece needs `minSeen` samples (or the run of pieces in its place, each following the last, does), and may be missed for `miss` and go on. |

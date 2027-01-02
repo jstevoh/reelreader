@@ -101,6 +101,24 @@
  * hitches only the runs of repeats longer than the pattern's own (its 90th
  * percentile run: 1 for 2:1, 2 for 3:2 pulldown).
  *
+ * Uneven frame-rate conversions (R-393). The opposite conversion cuts a faster
+ * film down by dropping frames: 60 to 24 keeps two source frames, then three,
+ * the whole way (period 2, step ratio 1.5), and 60 to 25 repeats 2 2 3 2 3
+ * (period 5, four of every five adjacent pairs at 1.5). Every output frame is
+ * distinct, so the repeat pattern above sees nothing, and the skip rule only
+ * catches the few long steps that pass `skipRatio`. `stepRatio` is the median
+ * ratio of each distinct-picture step to the one beside it (the larger over
+ * the smaller) over judged non-cut pairs. When it reaches `CONVERSION_RATIO`
+ * (1.35, midway between the highest native 24 to 30 fps show read in R-393 at
+ * 1.28 and the lowest 60 fps take cut to 24 or 25 fps at 1.41) and a short
+ * low/high cycle of period 2 to 5 repeats across contiguous motion with a
+ * long-to-short ratio matching consecutive integers `k` and `k + 1` (1 and 2,
+ * or 2 and 3), the read names the conversion (`conversion`: period, steps,
+ * ratio, idealRatio, sourceFps, agreement), sets `smooth` false, and keeps the
+ * conversion's own long steps apart from renderer hitches. Still clips, random
+ * jumps (no repeating period) and jumps steeper than 1:2 (past sqrt(6)) are
+ * not named.
+ *
  * Each hitch has a time (seconds on the clip's clock), a kind and a size in
  * milliseconds: how much longer a picture stayed up than it should have
  * (a repeat run of L frames, L periods; L less the pattern's run under a
@@ -126,6 +144,7 @@
 import { spawn } from 'node:child_process';
 import { defineWeights } from './watchweights.mjs';
 import { esc } from './watchreport.mjs';
+import { TIMES } from './watchffmpeg.mjs';
 
 export const CW = 64, CH = 36;
 /** Frames read at most: 10 minutes at 60 fps. How the read is bounded, not a judgement, so not a weight. */
@@ -143,6 +162,24 @@ export const cadenceWeights = defineWeights('cadence', {
   holdSec: 0.2, holdLow: 0.25, holdSteady: 0.5, holdMaxSec: 1,
 }, 'repeated, skipped and missing frames at the full frame rate (watchcadence.mjs)');
 export const CADENCE = cadenceWeights.defaults;
+
+// Thresholds for uneven frame-rate conversions (PLAN R-393). CONVERSION_RATIO
+// sits at 1.35, halfway between the highest native 24 to 30 fps show measured
+// in R-393 (1.28) and the lowest 60 fps take cut to 24 or 25 fps (1.41; the
+// four read back ran 1.41 to 1.46, while the same takes halved to 30 read 1.05
+// and native shows 1.02 to 1.28). A frame-dropping conversion only ever mixes
+// k and k + 1 source frames, so the long-to-short step ratio lands near 1.5
+// (2 and 3) or 2.0 (1 and 2); sqrt(3) and sqrt(6) are the geometric midpoints
+// separating 1.5 from 2.0 and 2.0 from 3.0 (non-conversion alternating jumps).
+// Kept outside cadenceWeights so this change stays inside its brief's files;
+// move into cadenceWeights and docs/weights.md if a caller needs to tune them.
+const CONVERSION_RATIO = 1.35;
+const CONVERSION_MIN_PAIRS = 20;
+const CONVERSION_PERIOD_MAX = 5;
+const CONVERSION_PERIOD_MATCH = 0.85;
+const CONVERSION_PERIOD_MARGIN = 0.15;
+const K1_MIN_RATIO = Math.sqrt(3);
+const K1_MAX_RATIO = Math.sqrt(6);
 
 const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN);
 const quant = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
@@ -249,6 +286,23 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
   }
   const fpp = m > 1 ? median(Array.from({ length: m - 1 }, (_, i) => U[i + 1] - U[i])) : 1;
 
+  // Uneven frame-rate conversion (R-393): median ratio of adjacent
+  // distinct-picture steps, and the repeating k/(k+1) cycle when one holds.
+  // Any skip that is only the conversion's own long step is kept apart from
+  // renderer hitches, while a larger jump (an extra dropped frame) stays.
+  const adj = [];
+  for (let i = 2; i < m; i++) {
+    if (judgedU(i) && judgedU(i - 1) && !isCut(i) && !isCut(i - 1) && sU[i] > 0 && sU[i - 1] > 0) {
+      adj.push(Math.max(sU[i], sU[i - 1]) / Math.min(sU[i], sU[i - 1]));
+    }
+  }
+  const stepRatio = r3(median(adj));
+  const convInfo = conversionOf({ sU, m, judgedU, isCut, W, outFps: 1 / period, stepRatio, pairCount: adj.length });
+  const conversion = convInfo?.conversion ?? null;
+  if (convInfo) {
+    for (let i = 1; i < m; i++) if (skipU[i] && convInfo.rel[i] < convInfo.skipCap) skipU[i] = 0;
+  }
+
   // Runs of repeats, and the pattern if held pictures are the film's own rhythm.
   const runs = [];
   for (let k = 1; k < n; k++) if (rep[k] && !rep[k - 1]) { let L = 0; while (k + L < n && rep[k + L]) L++; runs.push({ k, L }); }
@@ -300,6 +354,8 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
     unevenIntervals: uneven,
     movingShare: r3(movingN / (n - 1)),
     pattern,
+    stepRatio,
+    conversion,
     hitchCount: hitches.length,
     hitchesPerMin: r1((hitches.length / seconds) * 60),
     repeats, skips, stutters, gaps, holds: slowHolds.length,
@@ -308,7 +364,118 @@ export function cadenceFromFrames({ times, frames, keys = [], from = 0, truncate
     hitches: hitches.slice(0, 50),
     secondDiff: r3(median(sd2)),
     secondDiffP99: r3(quant(sd2, 0.99)),
-    smooth: hitches.length === 0 && (intervalCV ?? 0) < o.unevenCV,
+    smooth: hitches.length === 0 && !conversion && (intervalCV ?? 0) < o.unevenCV,
+  };
+}
+
+/**
+ * Find a repeating uneven frame-rate conversion (R-393) on the distinct
+ * pictures' step series. Each judged non-cut step is classed low (0) or high
+ * (1) against the mean of its contiguous judged segment (within W steps either
+ * side, so cuts and speed drifts do not skew it). The shortest period p in
+ * 2..CONVERSION_PERIOD_MAX whose contiguous lag-p agreement beats 0.85 and
+ * every shorter lag by at least 0.15 wins, provided its long/short step ratio
+ * fits consecutive integers (k and k + 1, k = 1 or 2).
+ */
+function conversionOf({ sU, m, judgedU, isCut, W, outFps, stepRatio, pairCount }) {
+  if (!(stepRatio >= CONVERSION_RATIO) || pairCount < CONVERSION_MIN_PAIRS) return null;
+  const ok = Uint8Array.from({ length: m }, (_, i) => (i > 0 && judgedU(i) && !isCut(i) && sU[i] > 0 ? 1 : 0));
+  const hi = new Int8Array(m).fill(-1);
+  const rel = new Float64Array(m).fill(NaN);
+  for (let i = 1; i < m; i++) {
+    if (!ok[i]) continue;
+    let lo = i, rt = i;
+    while (lo > 1 && i - lo < W && ok[lo - 1]) lo--;
+    while (rt < m - 1 && rt - i < W && ok[rt + 1]) rt++;
+    if (rt - lo + 1 < 5) continue;
+    let sum = 0;
+    for (let j = lo; j <= rt; j++) sum += sU[j];
+    const mean = sum / (rt - lo + 1);
+    if (mean > 0) {
+      rel[i] = sU[i] / mean;
+      hi[i] = sU[i] > mean ? 1 : 0;
+    }
+  }
+  const match = new Float64Array(CONVERSION_PERIOD_MAX + 1);
+  const tot = new Int32Array(CONVERSION_PERIOD_MAX + 1);
+  for (let p = 1; p <= CONVERSION_PERIOD_MAX; p++) {
+    let run = 0, same = 0, count = 0;
+    for (let i = 1; i < m; i++) {
+      if (hi[i] < 0) { run = 0; continue; }
+      run++;
+      if (run > p) { count++; if (hi[i] === hi[i - p]) same++; }
+    }
+    tot[p] = count;
+    match[p] = count ? same / count : 0;
+  }
+  let p = 0;
+  for (let candP = 2; candP <= CONVERSION_PERIOD_MAX; candP++) {
+    if (tot[candP] < CONVERSION_MIN_PAIRS || match[candP] < CONVERSION_PERIOD_MATCH) continue;
+    let beatsShorter = true;
+    for (let q = 1; q < candP; q++) if (match[candP] - match[q] < CONVERSION_PERIOD_MARGIN) { beatsShorter = false; break; }
+    if (beatsShorter) { p = candP; break; }
+  }
+  if (!p) return null;
+  const los = [], his = [];
+  for (let i = 1; i < m; i++) {
+    if (hi[i] === 0) los.push(rel[i]);
+    else if (hi[i] === 1) his.push(rel[i]);
+  }
+  if (!los.length || !his.length) return null;
+  const longOverShort = median(his) / median(los);
+  if (!(longOverShort >= CONVERSION_RATIO && longOverShort <= K1_MAX_RATIO)) return null;
+  const k = longOverShort >= K1_MIN_RATIO ? 1 : 2;
+  // Canonicalise each contiguous p-step window to its smallest rotation so
+  // the reported cycle does not depend on where the clip began (e.g. 2 2 3 2 3
+  // rather than 3 2 3 2 2). Prefer windows that repeat into the next cycle.
+  const smallestRot = s => {
+    let best = s;
+    for (let r = 1; r < s.length; r++) {
+      const rot = s.slice(r) + s.slice(0, r);
+      if (rot < best) best = rot;
+    }
+    return best;
+  };
+  const tally = (requireRepeat) => {
+    const counts = new Map();
+    for (let i = 1; i + p <= m; i++) {
+      let valid = true;
+      for (let j = i; j < i + p; j++) if (hi[j] < 0) { valid = false; break; }
+      if (!valid) continue;
+      if (requireRepeat) {
+        if (i + 2 * p > m) continue;
+        let repOk = true;
+        for (let j = 0; j < p; j++) if (hi[i + p + j] !== hi[i + j]) { repOk = false; break; }
+        if (!repOk) continue;
+      }
+      let bits = '';
+      for (let j = i; j < i + p; j++) bits += hi[j];
+      const key = smallestRot(bits);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  };
+  let counts = tally(true);
+  if (!counts.size) counts = tally(false);
+  let bestBits = '', bestCount = 0;
+  for (const [bits, cnt] of counts) if (cnt > bestCount) { bestBits = bits; bestCount = cnt; }
+  if (!bestBits.includes('0') || !bestBits.includes('1')) return null;
+  const steps = [...bestBits].map(ch => k + Number(ch));
+  const avg = steps.reduce((acc, v) => acc + v, 0) / p;
+  // Halfway between a conversion's long step (k + 1) and one extra skipped
+  // source frame (k + 2), expressed relative to the local mean step.
+  const skipCap = (k + 1.5) / avg;
+  return {
+    conversion: {
+      period: p,
+      steps,
+      ratio: r3(longOverShort),
+      idealRatio: r3((k + 1) / k),
+      sourceFps: r1(outFps * avg),
+      agreement: r3(match[p]),
+    },
+    rel,
+    skipCap,
   };
 }
 
@@ -364,12 +531,13 @@ export function cadenceLines(c, stamp = v => `${v.toFixed(2)} s`) {
   const head = `${c.fps} fps, ${c.frames} frames${c.truncated ? ' (the first, to the read\'s cap)' : ''}`;
   const timing = c.intervalCV < CADENCE.unevenCV ? `intervals even (jitter ${c.intervalJitterMs} ms)` : `intervals uneven (jitter ${c.intervalJitterMs} ms, ${c.unevenIntervals} off by over a quarter)`;
   const pat = c.pattern ? `; each picture held about ${c.pattern.framesPerPicture} frames (${c.pattern.picturesPerSec} pictures/s), counted as the film's rhythm` : '';
+  const conv = c.conversion ? `; converted unevenly from about ${c.conversion.sourceFps} fps to ${c.fps} fps (steps ${c.conversion.steps.join(' ')}, period ${c.conversion.period}, step ratio ${c.stepRatio})` : '';
   const still = c.movingShare < 0.2 ? `; the picture barely moves frame to frame (${Math.round(c.movingShare * 100)}% of frames), so a repeat of a frame or two there cannot be told from stillness` : '';
   const start = c.startGapMs ? `; the second frame came ${c.startGapMs} ms late, the recorder starting, not counted` : '';
-  if (!c.hitchCount) return [`- frame cadence: ${head}: no hitch, ${timing}${start}${pat}${still}`];
+  if (!c.hitchCount) return [`- frame cadence: ${head}: no hitch, ${timing}${start}${pat}${conv}${still}`];
   const parts = [['repeated', c.repeats], ['skipped', c.skips], ['stutter', c.stutters], ['gap', c.gaps], ['hold', c.holds]].filter(([, v]) => v).map(([k, v]) => `${v} ${k}${v > 1 && k !== 'repeated' && k !== 'skipped' ? 's' : ''}`).join(', ');
   const w = c.worst;
-  return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${start}${pat}${still}`];
+  return [`- frame cadence: ${head}: ${c.hitchCount} hitch${c.hitchCount > 1 ? 'es' : ''} (${parts}; ${c.hitchesPerMin}/min), worst ${w.ms} ms at ${stamp(w.t)} (${KIND[w.kind]}); ${timing}${start}${pat}${conv}${still}`];
 }
 
 /**
@@ -402,7 +570,7 @@ export function cadenceRead({ ff, seek, pre = '', from = 0, maxFrames = MAX_FRAM
   const capSec = maxSec > 0 ? ['-t', String(maxSec)] : [];
   return new Promise((resolve, reject) => {
     const p = spawn(ff, ['-hide_banner', '-nostats', ...seek, '-an', '-sn', '-dn',
-      '-vf', `${pre}showinfo,scale=${CW}:${CH}:flags=area,format=gray`,
+      '-vf', `${pre}${TIMES},scale=${CW}:${CH}:flags=area,format=gray`,
       '-fps_mode', 'passthrough', '-frames:v', String(maxFrames + 1), ...capSec, '-f', 'rawvideo', 'pipe:1']);
     const size = CW * CH;
     const frames = [], times = [], keys = [];

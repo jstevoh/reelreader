@@ -14,7 +14,8 @@ items R-24 and R-25; 2026-11-29, the story items #27 numbered R-58 to R-61 becam
 2. **Tier 2, helps others**: what other users need (claim sources, narrative reads, advanced mode, languages, platforms).
 3. **Tier 3, shared outward**: what we publish (Hugging Face dataset, Space and benchmark, listings, the site).
 
-The top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
+First of all, since 2026-12-27: **R-431**, HDR video read without converting it. Then
+the top five, in order (R-86 shipped 2026-12-22): ~~R-85 a focus pull~~ (shipped), 47p-5f the refit
 from the owner's ratings, R-97 Physics-IQ's real liquids to calibrate the physics read (from
 Dec 4), and R-124 TransNet V2 by config and timed on the Mac (R-89 shipped 2026-12-05).
 
@@ -164,6 +165,41 @@ misreads on liquid footage. In order within each group, groups in order.
   everyday clips none is named. The steady turn's answer is unchanged. `watchturntest.mjs`. Open: under about 10 degrees a second
   with liquid moving in it, a turn is still not found (6 degrees a second: none, as before).
 
+### HDR video (the owner, 2026-12-27: "lets put this into the plan"; first of the open reelreader work)
+
+- **R-431** open, first in the order: HDR video (HLG or PQ) is read as if it were standard. Phones
+  film HDR by default, so this is most phone originals.
+  - **What goes wrong:** the container read names HLG and PQ (`watchcontainer.mjs`), but no decode
+    converts them, so the picture comes out pale and every colour, light and contrast number on
+    such a film is suspect, with whatever is judged from the frames.
+  - **Measured** on one phone's 4K HLG original: saturation 0.20, against 0.30 on standard copies
+    of the same take; a face found in 14% of it, against 21% and 29%. The copies were 720p, so
+    size may account for part of the face difference; it was not measured apart.
+  - **The fix:** one tone map to BT.709, put before the reads in every decode (the reads', the
+    stills', TransNet's, the arc's, the bubbles'), only where the label says HLG or PQ.
+  - **The trap:** `zscale` with `tonemap` does it, but the ffmpeg 9.0.2 on the owner's 10-core Mac
+    has no `zscale` or `libplacebo`. It needs a way that works without them (a made lookup table
+    through `lut3d` is the first to try), or a line in the report saying the colours were not converted.
+  - **How it is checked:** a made clip of known colours, written once as BT.709 and once each as
+    HLG and PQ: the HDR ones must read like the standard one, and must fail with the conversion
+    taken out. A standard clip's `design.json` must not change at all. Then a real phone original
+    beside its standard copy at the same size, and the time it adds to a 4K run.
+
+### Colour range (the owner, 2026-12-27)
+
+- ~~**R-425**~~ shipped: a clip whose range label is wrong or lost is named
+  (`scripts/watchrange.mjs`, `docs/colour-range.md`). Nothing read the label before. On three
+  clips given the wrong one, contrast and colour moved 7 to 16%, and crushed blacks went from
+  under 2% to 19% in a dark one. Of 327 public clips whose label a re-encode had dropped, 19 (6%) are
+  called full: 7 of the 12 whose original says full, 3 of the 129 whose original says limited
+  (all three look mislabelled at the source). Failed on the way: ffmpeg 8's `colordetect` and the bare
+  minimum and maximum, which one ringing pixel sets off (318 of the 327 would be full).
+- **R-426** open: `beside`, `duel`, `bubbles` and the batch table do not say when a clip's label
+  looks wrong, so a comparison can turn on it. Needs `range` beside each clip's reads.
+- **R-427** open: reading a clip as the other range without rewriting it (`--range full`). Every
+  decode would have to say it, TransNet's and the bubbles' included; today the label is corrected
+  with one ffmpeg command first.
+
 ### Ratings, refit and calibration
 
 - ~~**R-394**~~ shipped (0.10.0): `reelreader beside <clip> <show>` (`scripts/watchbeside.mjs`,
@@ -206,8 +242,20 @@ misreads on liquid footage. In order within each group, groups in order.
 - **R-398** open, from R-394: the eight measures are only in `beside`. Put them in design.json and in
   `benchmark` / `compare --against`, so a look can be set beside a whole folder of shows of its kind
   as percentiles, not one show at a time; and in `duel --reads`, so a loss lists them.
-- **R-399** open, from R-394: hues are pooled over the clip, so an edited show counts more than a
-  single take. Give the count per moment beside the pooled one, and compare like with like.
+- ~~**R-399**~~ shipped (this PR), from R-394: `besideOf` now reports the median hue count per
+  moment (`huesMoment`, over moments with at least `palette` strongly coloured) beside the pooled
+  count (`hues`, kept under its name). `besideCompare` compares `huesMoment` whenever more than one
+  moment was read and both sides supply it, falling back to `hues` when each clip has only one
+  moment or per-moment counts were omitted; the `- colour` line and `colour.hues` say which count
+  was used and why, keeping the pooled counts beside it. On made 4 s clips (`watchbesidetest.mjs`,
+  36 of 42 to 42 of 42): four single-hue shots read `4.000` pooled / `1.000` a moment (was `none`),
+  a four-hue single take reads `4.000` / `4.000` (was `none`), the four-shot clip now reads
+  `Fewer hues per moment: 1.00 against 4.00` (was not called), and a one-hue take beside the
+  four-shot clip now holds on colour (`1.00 against 1.00; pooled 1.00 against 4.00`, was
+  `Fewer hues: 1.00 against 4.00`).
+- **R-399a** open, from R-399: the six real judged pairs in `docs/beside.md` still show the pooled
+  hue counts from R-394 (the real clips are not in this repository); re-run `reelreader beside` on
+  them to record their per-moment hue counts and note whether any verdict changes.
 
 - ~~**R-270**~~ shipped (this PR): blind side-by-side duels, `reelreader duel` (`scripts/watchduel.mjs`,
   `docs/duels.md`). Asked by the owner (2026-12-22): ChromaGlass's checks say a look is not broken;
@@ -338,15 +386,46 @@ misreads on liquid footage. In order within each group, groups in order.
   of 3 counted pops is one (haze at the dish's edge, bits of a swirl). The ones missed were not
   counted by anyone. Needs a minute of real footage with its pops marked by hand; the seven clips
   are 1 to 10 s.
-- **R-415** open, from R-410: bodies cut by the frame are left out, so a crowded dish that fills the
-  frame reads a little less covered than it is, and its largest a little smaller.
+- ~~**R-415**~~ shipped (this PR): bodies cut by the frame are detected separately by sub-pixel
+  circle fit to the convex outer boundary chain (60°+, radial RMS <= 2.5% of radius or 0.5 px,
+  outside-circle pixels < 5%, edge >= `o.edge`), counted in `cut` and `cover` (with hollow cut rings
+  filled inside the fitted circle), and kept out of `bodies`, roundness, rim, white discs, width
+  percentiles, `pull`, `blownIn` and tracking. `largest` uses the fitted circle diameter only when at
+  least 120° of the arc (20+ points, RMS <= 1.5% of radius) shows, calibrated across synthetic jitter,
+  wobble and blurred H.264 discs. On a made dish of 18 discs (6 cut, largest showing a third of its
+  width): cover went from 10.43% (-8.40 pts off 18.83%) to 18.96% (+0.13 pts), largest from 10.56%
+  to 25.01% (true 25.00%); with a third cut off: cover 22.23% (true 22.10%), largest 25.00%. A dish
+  with no cut body reads identically on every existing measure (`cut: 0` added).
+- **R-415a** open, from R-415: strongly oval cut bodies (`long >= 1.5`, circle RMS >= 5.9% vs 3.3%
+  on wavy swirl lobes) are still skipped, and `blownIn` / `pull` still read whole bodies only.
 - **R-401** open, from R-400: fit on a song without drums. The one pair of the seven it had the
   wrong way round is to a quiet song with 20 to 29 soft hits, where the owner picked a look as
   fitting the music and it answers none of them. What fits there is not an answer to a hit: pace
   against the song's, or change with its phrases. Needs judged pairs to quiet songs first.
-- **R-402** open, from R-400: a slow answer. A swell that builds for half a second after a bass
-  note falls in neither window. Time the picture's rise to the note (cross-correlate the two
-  envelopes over 0 to 1 s, per hit) and say how long it takes.
+- ~~**R-402**~~ shipped (this PR): `hitsAcc` / `hitsFrame` now record each frame's mean brightness
+  (`lum`), and `hitsRead` cross-correlates the sound's onset envelope (`onsetEnvelope(pcm)`, passed
+  from `hitsFile`, or a pulse envelope built from `hits` when called directly) with the linearly
+  detrended brightness envelope over 0 to 1 s per hit, on the 10 ms hop grid. Using mean brightness
+  keeps the peak at the swell's top (the absolute step size vanishes there). A delay is reported
+  beside the existing counts (without changing how hits are counted as answered) only when the mean
+  curve clears `0.85` of each hit's own 1 s brightness spread and per-hit peak lags agree within
+  100 ms past chance (`p < 0.001`), taking the earliest local peak within 90% of the maximum both
+  per hit and on the mean curve so hits closer than 1 s do not split votes onto the next hit's echo
+  (a 120 bpm flash read 540 ms on the first draft, `none` on Linux/Windows CI when rounding flipped
+  the raw `argmax` per hit to the echo, and 40 ms across all hits after). When `all` hits disagree
+  (below 70% within 100 ms), a single hit kind (`bright` or `bass`) with at least 80% agreement and
+  tighter `p` is reported instead. On made 16 s clips with bass notes every 1 s and Gaussian
+  brightness swells peaking at 0.1, 0.3, 0.5 and 0.8 s: before, no swell delay on any of the four
+  (`0.1s` `light`, `0.3s` `none`, `0.5s` `none`, `0.8s` `late`); after, `100`, `300`, `500` and
+  `800 ms` with the same verdicts (`0.5s` was `11 of 16`, `lift 1.054`, `none` locally and `faint`
+  on Linux/Windows CI from drifting-shape rounding, unchanged from `origin/main`). A clip swelling
+  every 1.37 s reads `null`, as do flat-brightness clips, a 5 s wave, a linear drift and random
+  noise. `node scripts/watchhitstest.mjs`: `all 35 ok` baseline, `8 of 43 FAILED` on unmodified
+  `watchhits.mjs` with the new checks, `all 44 ok` after.
+  - **R-402a** open, from R-402: `swell` tracks the whole picture's mean brightness (`lum`), not
+    slow `form` motion swells with flat brightness; `docs/hits.md` still lists slow answers as
+    unmeasured, and the swell thresholds are module constants rather than `hitsWeights` keys (to
+    keep `docs/weights.md` untouched).
 - ~~**R-403**~~ shipped (this PR): `hitsFile` decodes a second mono copy of the sound at 22.05 kHz
   (in parallel with the frame decode, aligned to the same first frame) for hit kinds alone, keeping
   hit timing and strength from the 8 kHz onset envelope. When a hit has a low rise, its kind comes
@@ -370,7 +449,11 @@ misreads on liquid footage. In order within each group, groups in order.
   Wants a size in what the eye sees (how much of the frame moved, and how far), and a bar from
   judged takes of one look at several strengths.
 - **R-405** open, from R-400: the hits read and the cadence read each decode every frame; one
-  decode at the larger of the two sizes could feed both.
+  decode at the larger of the two sizes could feed both. Measured 2026-12-27 on two Macs, first
+  20 s (HD) or 10 s (4K): two decodes against one, 3.6 s and 3.0 s at 1080p60 in a run of about
+  50 s, 8.3 and 7.6 at 3024 wide VP9 in a run of about 100. At 4K60 it read 21.4 and 9.0 (HEVC)
+  and 15.7 and 6.9 (H.264) in runs of 100 to 170 s, but part of that was the sums R-422 has since
+  taken out. Worth it for 4K at most; measure again first.
 - ~~**R-318**~~ shipped (0.8.0): blinking detail (`scripts/watchblink.mjs`). Three notes in round two
   said bubble rims "go light and dark constantly" and that it distracts, and no read could see it:
   the picture's light stood still (0.2 to 0.3%) and samples are 4 to 10 a second. On the round's 28
@@ -412,9 +495,31 @@ misreads on liquid footage. In order within each group, groups in order.
 - ~~**R-273**~~ shipped (2026-12-22) with R-25: watchpagetest.mjs drives duels.html in Chrome at
   phone width by touch (a pick locked until both clips played, a dragged bar not counted, kept over
   a reload, the saved file's shape). Landscape is still by hand only.
-- **R-274** the bar win rate's range is a Laplace approximation, a little narrow (51 of 60 at a
-  nominal 54) and rough when every pick goes one way; draws by MCMC would fix both, if a round
-  ever turns on it.
+- ~~**R-274**~~ shipped (this PR): `fitStrengths`'s `draws` now runs seeded preconditioned
+  Hamiltonian Monte Carlo in whitened coordinates `u = L' (x - s)` from the mode's Cholesky factor
+  instead of Laplace's symmetric Gaussian draws, leaving the MAP `strength`, `priorSd` and
+  `LEVEL_SD` untouched (`scripts/watchduel.mjs`, +7 ms per round: 71.99 ms to 79.05 ms). On 600
+  rounds drawn from the model's exact prior (`N(l_g, 1.5^2)`, `l_g ~ N(0, 2^2)`), 90% coverage
+  rises from 515 of 600 (85.8%) to 544 of 600 (90.7%); on 60 extreme one-sided rounds
+  (`ours = -2.5`, `bars = 1.5`, `watchdueltest.mjs` (i)), from 39 of 60 (all misses low) to 56
+  of 60 (max `|mid - MAP|` 0.0377 to 0.0057); on one-group 9-0, from 0.691/0.933/0.990 to
+  0.783/0.946/0.994 against exact 1D quadrature 0.777/0.948/0.995; on `(e)`'s all-bar-wins round,
+  from 3% (to 23%) to 2% (to 10%); on 0 of 5, from 7% (0% to 46%) to 4% (0% to 29%). On
+  `watchdueltest.mjs` (b)'s 60 rounds, coverage went from 51 of 60 (9 low, 0 high) to 48 of 60
+  (6 low, 6 high; over 600 rounds of the same generator, 494/600 = 82.3% with 106 low and 0 high
+  and bias +0.0427, to 510/600 = 85.0% with 50 low and 40 high and bias +0.0116).
+- **R-274a** the remaining 5% gap on `watchdueltest.mjs` (b)'s generator (`510/600 = 85.0%`,
+  `48/60` on its seeds, against the R-274 brief's target of `52 to 57 of 60`) is not Laplace:
+  three independent exact samplers (HMC, RWMH, Student-t importance sampling) agree on `48–50/60`
+  because `(b)` draws `ours ~ U(-2.5, 0.5)` (`sd = 0.87`) and `bars ~ U(0.3, 1.3)` (`sd = 0.29`),
+  narrower than the model's fixed `priorSd = 1.5`, so posterior draws of `o_i - b_j` spread wider
+  and compress `mean(sigmoid(o_i - b_j))` at 40 pairs (reaching 88.3% at 400 pairs). Lowering
+  `priorSd` to 0.5 raises (b) to 52/60 but drops per-entry coverage from 91.0% to 79.3%; a
+  hierarchical shared `sigma` stays at 84.5% (169/200). Also note: `bar.rate.mid` stays within
+  0.0019 mean / 0.0049 max of the MAP, but shifts 0.030–0.031 mean / 0.043–0.044 max below
+  Laplace's upward-biased median (because symmetric Gaussian logit draws inflate
+  `mean(sigmoid(o_i - b_j))` through Jensen's inequality). Decide whether real rounds need a
+  tighter entry prior or a MAP-centered bar rate.
 - ~~**R-392**~~ shipped (this PR): `duel --match` fits each pair inside the smaller clip's box
   without scaling up, divides a faster clip's frame rate by a whole number where that lands
   within 20% of the other clip's (leaving it alone and noting why otherwise, R-393), matches
@@ -532,10 +637,25 @@ misreads on liquid footage. In order within each group, groups in order.
   to evaluate and tune measures, but their videos, ratings and feature rows never enter this
   repository, and the prior that ships is fitted only on YouTube-UGC and the LIVE sets. Full
   reads run on the owner's Mac.
-- **R-55** (R-78 found the need on real footage: the noise read follows DOVER's technical score at
-  rho +0.50 over 36 YouTube-UGC clips, so it reads fine detail as noise) noise against grain: whether noise rises with brightness (sensor shot noise, as the
-  square root of the signal), is texture fixed to the frame (film grain), or sits in compression
-  blocks. R-40's noise sigma is one number for all three.
+- ~~**R-55**~~ shipped (this PR): `noiseKind(frames)` in `scripts/watchquality.mjs` (called from
+  `qualityRead()`, printed beside `noise` sigma in `summary.md` and stored in `design.json` as
+  `quality.noiseKind`, keeping `noiseSigma()` unchanged) tells `'shot'` (residual spread rising as
+  the square root of the 3x3 local mean across brightness bins, log-log slope 0.30 to 0.72 and
+  R^2 >= 0.80 in both log-log and variance-linear fits), `'grain'` (cross-still residual
+  correlation >= 0.40 with fixed sigma >= 0.5 on unclipped flat pixels where the local mean moved
+  by more than 4 grey levels), and `'blocks'` (phase-invariant column/row-median 8 px grid step
+  ratio >= 1.25, catching motion-compensated P-frames whose old block boundaries drifted off
+  `(0, 0) mod 8`), or `'none'`. In `watchqualitytest.mjs` (22 new checks, 36 ok / 22 failed before,
+  58 ok / 0 failed after), lossless `ffv1` clips at sigma 4, 8 and 12 name `'shot'` (slopes 0.46,
+  0.52, 0.49), `'grain'` (correlations 0.99, 1.00, 1.00) and synthetic 8x8 `'blocks'` (ratios 3.40,
+  6.51, 9.56); lossy `mpeg4` (`-q:v` 8, 15, 25; RMSE 3.25, 4.75, 6.13) names `'blocks'` (ratios
+  2.68, 2.43, 1.91); clean moving foliage (`noise` 10.85), multiplicatively lit crisp detail
+  (`noise` 3.24, slope 0.83), static foliage (`noise` 10.85) and constant white noise (`noise`
+  7.99) each name `'none'`.
+  - **R-55a** check `noiseKind` on the 36 YouTube-UGC clips against DOVER's technical score and
+    Maxwell's noise mark, and decide whether to add a linear-light (gamma-undone) shot-noise check,
+    H.264 deblocked-block detection, and a native-resolution read when clip width exceeds
+    `QUALITY_WIDTH` (1280). Also `watchquality.mjs` still keeps `noiseSigma` itself unchanged.
 - **R-40** a technical-quality read for the card: ~~blur, noise, clipping and flicker~~ shipped
   (this PR, `scripts/watchquality.mjs`: Crete's re-blur ratio, Immerkaer's noise sigma over the
   flattest 80%, blown and crushed shares, RMS second difference of the mean; 18 made-picture
@@ -735,10 +855,17 @@ platform fit for vertical and letterboxed frames, lyric-sheet words, black-and-w
   down, which the lean tells apart, and the rest 165 at most. Tried and
   failed: the same lines counted in single stills (the tape 2,715, clean clips up to 11,314).
   Costs about one more decode of a short clip.
-- **R-360** a title card held over 2 s after a raised black is a freeze (found on R-176's made clip: white letters on
-  video level 24, up from 2.8 to 5.4 s, no title span, "freezes 2.9 to 5.5"): the title read does
-  not take a card that comes up out of its own black, and on true black the card is missed by the
-  freeze read only because its mean is under `blackBelow`.
+- ~~**R-360**~~ shipped (this PR): `detectTitleSpans()` skips blank black frames (true or raised,
+  at least 99.99% of pixels under `Y = 0.1`, matching `watch.mjs`'s `blackShare`) when measuring
+  footage pace and checking `apart`/`nearest`, treats a black neighbour as leaving or entering the
+  card, and accepts a card sitting strictly between black and black. Made checks in
+  `watchfaulttest.mjs` (i), white letters (`hello.png`) up 2.8 to 5.4 s: on raised black (level 24)
+  before no title span and freeze 2.9 to 5.4 s, after 2.8–5.4 and no freeze; on true black before
+  no title span (no freeze), after 2.8–5.4 and no freeze; between raised black and raised black
+  before no title span and freeze 2.9 to 5.4 s, after 2.8–5.4 and no freeze; a dark box with no
+  letters held after raised black stays a freeze (2.8–5.4 s, no title span). (Found on R-176's made
+  clip: white letters on video level 24, up from 2.8 to 5.4 s, no title span, "freezes 2.9 to
+  5.5".)
 - **R-361** a locked camera's still background reads as still overlays: Lecture_720P-07e0's board
   (0.14, 0, 0.86, 0.61) and the coloured panels behind TelevisionClip_480P-3c64's presenter. Groups
   of the clip in which the edge holds do not tell them from a game's HUD (at least 5 of 8 groups:
@@ -856,22 +983,30 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   hero films' one skip at 2.63 s (a step of 1.1 between 0.4 and 0.55) is unverified by eye.
   Needs that film and a person looking at its frames 2.5 to 2.8 s.
   ~~(d)~~ shipped (2026-12-22): a "Frame cadence" section on report.html, each hitch drawn and listed.
-- **R-393** an uneven conversion is not named. A 60 fps film cut to 24 or 25 a second by
-  dropping frames keeps two source frames, then three, the whole way, so every other step is
-  half as long again. Seven of our takes were cut that way for pairs against real shows
-  (2026-12-24). On the four read back, the median ratio of a step to the step beside it is 1.41
-  to 1.46 from the first frame to the last (the same takes halved to 30: 1.05; the six real
-  shows in those pairs, filmed at 24 to 30: 1.02 to 1.28). The cadence read, run on two of
-  them, said "8 hitches (8 skipped; 24/min)" at 24 a second and "4 hitches (4 skipped; 12/min)"
-  at 25, on the halved take 1, and on a real show at 24 "no hitch": it counts the few steps
-  that pass its 1.6 and does not see that the steps alternate. Wanted: the pattern's period
-  and ratio (2 at 1.5 for 60 to 24; the five steps 2 2 3 2 3 for 60 to 25), named as a
-  conversion and kept apart from a renderer's hitches (R-167 (a) is the other half, a
-  conversion's own repeats). Known-answer clips are cheap: one moving pattern made at 60 and cut
-  with `fps=24`, against the same made at 24. Until then a pair against a 24 or 25 fps show is
-  cut with frames blended over the output frame, or its unevenness measured: at the size a
-  rating page shows a clip (about 400 px wide) it came to under a pixel here, so those went out
-  as cut.
+- ~~**R-393**~~ shipped (this PR): `watchcadence.mjs` now reports `stepRatio` (the median ratio of
+  each distinct-picture step to the one beside it, larger over smaller, over judged non-cut pairs)
+  and detects uneven frame-rate conversions (`conversion`: `period`, canonical `steps`, `ratio`,
+  `idealRatio`, `sourceFps`, `agreement`) when `stepRatio >= 1.35` (midway between the highest
+  native 24 to 30 fps show at 1.28 and the lowest 60 fps take cut to 24 or 25 fps at 1.41) and a
+  repeating low/high cycle of period 2 to 5 holds across contiguous motion with a long/short ratio
+  fitting consecutive integers (`1` and `2`, or `2` and `3`), marking `smooth` false, naming the
+  conversion and implied rates in `cadenceLines` (and `report.html`'s cadence section), and
+  keeping the conversion's own long steps apart from renderer hitches while leaving larger skips
+  counted. Before, on made constant-speed clips (`watchcadencetest.mjs` (f)): 60 to 24 and 60 to
+  25 reported `no hitch, intervals even (jitter 0 ms)` and `smooth true`, and 30 to 24 reported
+  `hitches 36`. After: 60 to 24 `stepRatio 1.488`, `60->24 [2 3] p=2 r=1.519 ag=1`, `hitches 0`,
+  `smooth false`; 60 to 25 `stepRatio 1.466`, `60->25 [2 2 3 2 3] p=5 r=1.481 ag=1`, `hitches 0`,
+  `smooth false`; 30 to 24 `stepRatio 1.848`, `30->24 [1 1 1 2] p=4 r=2.098 ag=1`, `hitches 0`,
+  `smooth false`; 60 to 24 with one real extra skip still counts `hitches 1`; halved 60 to 30
+  `stepRatio 1.023`, native 24 `stepRatio 1.034`, still `stepRatio null`, and random/1:3 jumps
+  are not named. (Previously, seven takes were cut that way for pairs against real shows on
+  2026-12-24; the four read back read 1.41 to 1.46, halved to 30 read 1.05, six real shows read
+  1.02 to 1.28, and two takes reported 8 and 4 skipped hitches at 24 and 25 fps.)
+- **R-393a** uneven conversions whose long steps are too rare to move the median adjacent ratio
+  (such as 50 to 24, where 10 of 12 pairs are 1.0), whose period exceeds 5, or whose slow motion
+  lets codec quantization pull a 1.5 ratio under 1.35 remain unnamed; the conversion thresholds
+  also sit as constants outside `cadenceWeights` (so `docs/weights.md` stays unchanged here) and
+  can move into `cadenceWeights` if callers need to tune them.
 
 - ~~**R-195**~~ shipped (2026-12-22): a missed frame on a variable-rate take was counted twice, as a gap
   and as a skip on the frame that closes it (found by ChromaGlass adopting 0.3.7). A step is now
@@ -1040,8 +1175,20 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   rim (edges brighter at grazing angles).
 - **R-58** specular consistency: whether the highlights point back to one light, and whether each
   is the right size for its surface's curvature.
-- **R-59** thin-film order: whether hue follows Newton's sequence along a thickness gradient,
-  against hue that changes in any order.
+- ~~**R-59**~~ shipped (this PR): `scripts/watchfilm.mjs` (`newtonColor`, `newtonSeries`, `filmOrder`,
+  `filmFrame`) checks whether a colour gradient follows Newton's interference sequence worked out
+  from physics (two-beam interference with a half-wave loss at index 1.33, Planck 6504 K daylight,
+  Wyman–Sloan–Shirley analytic CIE 1931 2° fit, diagonal D65 balance), fitting one positive gain
+  and thickness endpoints `(d0, d1)` in linear RGB along the Di Zenzo colour-gradient axis. Before
+  this PR `scripts/watchfilm.mjs` did not exist (`ERR_MODULE_NOT_FOUND`). After: a made 0..1000 nm
+  wedge scores 0.993 to 0.997 turned 0°–270°, 0.997 with 30% dimmer light (linear or sRGB), and
+  0.998 in 1D (fwd, rev, linear/sRGB 30% dimmer); shuffled colours score 0.000–0.004 in 1D (0.175
+  for shuffled 2D stripes, 0.000 pixel-shuffled), a plain rainbow scores 0.329–0.351 (max 0.356
+  over 24 shifts; two-cycle max 0.750), and two-colour gradients score 0.000–0.041 (max 0.117 over
+  100 random pairs). Module and test only; `package.json` packs and runs them.
+- **R-59a** open, from R-59: wire `watchfilm.mjs` into `watchstructure.mjs` and the report (plus
+  `watchweights.mjs` and `docs/weights.md`), and extend beyond one straight affine thickness profile
+  so strongly curved gradients (e.g. `d ∝ u^1.3`) or local patches on bubbles can be scored.
 - **R-60** the lens: vignetting (falloff toward the corners), and motion blur's direction against
   the flow's direction.
 - ~~**R-61**~~ shipped (2026-12-22): a still read by `watchstructure.mjs` gets a **file** line
@@ -1063,6 +1210,44 @@ not a freeze, so the opening black escapes it), and every other miss below is un
 - **R-421** open, from R-420: nobody reads a scout's brief before it is built. After a week, count
   what the scouts' briefs came to (merged, sent back, reverted, a gain a user would notice) beside
   the ones a Claude session wrote, and tighten or loosen them by that.
+- ~~**R-422**~~ shipped (this PR): three decodes did full-size work and threw it away. The cadence
+  and blink reads asked `showinfo` for frame times before the scale, and it sums every pixel of
+  every plane by default (now `TIMES` in `watchffmpeg.mjs`, sums off); the best clip and still
+  scaled, or turned to RGB, every frame before the moment (now a `trim` first). On a 4 s 4K 10-bit
+  HEVC clip on four cloud cores: cadence decode 5.2 s to 3.2 s, still 11.6 s to 5.8 s, whole run
+  98 s to 90 s; `design.json` (its timers aside), `best.mp4` and `best.png` the same to the byte. No
+  measurable change on a 12 s 640 by 360 clip (39 s both). Tried and dropped: seeking to the still before
+  `-i`, which gave another frame in 28 of 42 tries over seven made files.
+- ~~**R-423**~~ shipped (this PR), for a phone's 4K 10-bit HEVC of 50 Mb/s and up only: full decodes on a Mac's video
+  chip (`-hwaccel videotoolbox`; `chipArgs` in `watchffmpeg.mjs`; `--no-hwaccel` turns it off). On a
+  real 14 s phone film (4K60, HLG) a loaded 10-core Mac took 266 and 228 s without it and 178
+  and 152 s with it, and a busy 18-core one 183 and 123 against 106 and 95; another phone's film, 335 s
+  against 105. Every value of `design.json` and `best.png` the same. A lighter one (39 Mb/s, from the
+  web) was slower on the 18-core Mac, 85 and 120 s against 79 and 111, hence the floor. On a made 10 s one, 94 s against
+  234 to 262, ffmpeg's processor time 76 s against 773 to 821. **Nothing else, on purpose:** on an
+  18-core Mac, busy with other work, it was slower at decoding 1080p60 H.264 (2.2 s against 0.5),
+  3024 wide VP9 (4.6 against 1.4) and a small 10-bit HEVC (0.28 against 0.17); a real 4K AV1 changed
+  86 of 1097 values (a start gap and hitches that are not there) and a made 4K H.264 122 of 1116,
+  with no clear gain. R-422's fix alone made no difference to whole runs on the 10-core Mac (235 and
+  262 s against 234 and 242). A film sent through a phone app can arrive as a 720p H.264 copy:
+  check its codec before timing it.
+- **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
+  tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
+  with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
+  about half. The people read missed the same frames, and the first clip's hook lost its face part.
+  To try: the detector on turned copies of a frame (90 degrees each way) when it finds nobody upright,
+  with a check that this adds no faces to clips without people.
+- **R-429** open, from the same clips: music is claimed where none is shown. On sound measured 85%
+  and 58% silent, with no voice, the summary still gave "a beat at about 146 bpm" and 85 bpm and "the
+  motion goes with the music" (r 0.81 and 0.52; the second only after moving the sound 0.8 s, -0.08
+  without). Wants a floor under both lines: enough sound, and enough clear hits, before a beat or a
+  link is named; and "the sound" where nothing says it is music.
+- **R-430** open, from the second clip: words on a television inside the room (a score bar, a
+  banner), readable in our own contact sheets, were not found by the on-screen text read.
+- **R-424** open, from R-422: most of an HD run is not decoding. On the 18-core Mac ffmpeg was 18 of
+  49 s at 1080p; a profile of a 10 s clip puts the rest in reelreader's own loops, one thread:
+  the flow search (`zsad`, `watchphysics.mjs`), two blurs and the face model's `conv`. `zsad` can
+  stop once a block is already worse than the best, with the same answer.
 - ~~**R-250**~~ shipped (2026-12-22): the release's `reuse_ci` wait lost to a 45-minute clock twice on 2026-12-06 while main's CI sat queued. `scripts/releasewait.mjs` now waits for as long as GitHub says the run is queued or running, stops at the first failed job, gives up on a commit with no run after 10 minutes and on a lost run after 5 hours (repotest (g), GitHub played: 100 minutes queued and 30 running is waited out; a job red at 5 minutes ends it at 5). Not yet run in a real release.
 
 - **R-20 add-on detection models** (the owner, 2026-11-28 11:16 AM PT: "let's create the add-on
@@ -1098,6 +1283,17 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   that shares the Mac and times itself (ChromaGlass's films under its lock) can make a part
   wait and tell the rest of the Mac it runs; `docs/mac-runner.md`, "Sharing the Mac".
   Self-test 22 → 26 lines.
+  **R-7e** (2026-12-26, the owner): macOS moved to GitHub's own Macs (`test-macos`, three parts,
+  Node 22, every run, a fork's pull request too), and the owner's Mac is set aside unless
+  `MAC_RUNNER_ON` is 1 (`docs/mac-runner.md`). Before: 9 of the last 19 green runs tested no
+  macOS, because that Mac was asleep or full; where it ran, its parts ended 75 minutes after the
+  push, GitHub's at 36. After: three parts side by side, the
+  two that ended on the first run at 31 and 33 minutes; the third stopped on what is now R-418.
+  Linux's Node 20 no longer waits for the probe (6 minutes queued on main's run that day).
+  R-7a and R-7b wait for the day that Mac is switched on again.
+  Found on the way, open: repotest (d) reads `npm pack`'s output with its warnings mixed in, so
+  npm's once-a-day "new version" notice makes it say "0 files" by hand (never in CI, where npm
+  prints no such notice); a second run passes. It should read stdout alone.
   **R-7c** shipped (2026-12-05, the owner): the release workflow's `reuse_ci` input (off by
   default). The release ran the whole suite again, in a row, on a commit main's CI had just
   passed in parts: 0.3.1's and 0.3.2's runs each waited about 35 minutes on it. With `reuse_ci`
@@ -1114,12 +1310,22 @@ from, narrative reads, advanced mode on the user's own models, other languages a
 
 ### Where each claim comes from
 
-- **R-80** the source labels are per section, not per line (R-79): the read section's overall
-  read mixes counts ("about three times the usual motion") with our names for them ("builds, in
-  surges") under one "rule of thumb" label, and summary.md, story.md and design.json carry no
-  labels at all, so the agent writing a critique cannot tell a count from a guess (this is how
-  R-71's misreads reach the critique as fact). Next: a source on each line the agent reads
-  (story.md first), from the same table.
+- ~~**R-80**~~ shipped (this PR): `story.md` now carries a short source label on every finding
+  line from `watchsource.mjs`'s `KINDS` table (`storyLineSources`, `STORY_LINE_IDS`, `sourceTag`,
+  `storySourceKey`), plus a `source` column on the shots table (`shot: measured; scale: model;
+  camera: measured, rule of thumb`) and a `## Sources` key listing the kinds used; lines that mix
+  a count with our name for it carry both (`[measured, rule of thumb]`), none of the existing
+  line text is reworded, and a finding with no entry in the table gets no label and fails
+  `watchstorytest.mjs` (k) and `watchreporttest.mjs` (i). On `skills/reelreader/testset/general-film.mp4`:
+  0 of 16 finding lines labelled before, 16 of 16 after; synthetic full brief: 0 of 21 before,
+  21 of 21 after.
+- **R-80a** `story.md` cannot tell when TransNet V2 (`--cuts transnet`) found the cuts, because
+  `storyEvidence` does not carry `cutModel` from `watch.mjs`; those lines read `measured` until
+  it does (`storyLineSources` already accepts `ctx.cutModel`).
+- **R-80b** `summary.md` and `design.json` still carry no per-line source labels (this PR did
+  `story.md` only), and `report.html`'s overall read still mixes counts ("about three times the
+  usual motion") with our names for them ("builds, in surges") under one section-level `rule of
+  thumb` label.
 - **R-81** confidence where the reads have one but do not report it. Faces and shot scale shipped
   (2026-12-22), in design.json only: each shot's `faceScore` (YuNet's score for the largest face,
   the median over its frames; profile finds, another model's, left out) and `scaleMargin` (how far
@@ -1375,6 +1581,19 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   do not check `!Array.isArray(...)` or guard non-object JSON from `--settings`, so an array or
   string passed via `--settings` (or an array on a caller-supplied `info.settings`) still reaches
   `gapSettings`.
+- **R-418** shipped, part of it (2026-12-26, found by R-7e's first run on GitHub's Macs): the
+  on-screen text reader called a zooming fractal's edge "text". `watchtexttest.mjs` (e) had one
+  fractal and it read clean on every machine until a Mac with ffmpeg 9.1 made that clip very
+  slightly differently. It was luck: of 90 fractals zoomed elsewhere, 52 were misread on Linux
+  too, each as a strip of pixel noise along the edge. A line now also needs stems (upright edges
+  that run on down three rows, 52% of its upright edge pixels) or an even ground behind it (40%
+  of its box within 8 levels of one grey): 2 of the 90 are misread. Kept: all 36 small and
+  squeezed text clips, all of the 60 small-print clips that were read before, and on 17 real
+  clips every piece but one, which was pencil hatching.
+  Tried and failed: stems of five rows, which lost the smallest letters, and stems alone, which
+  lost ten pieces of real words in one upright phone clip (its letters are too short to have any).
+  Open: the two still misread; and which part of the Mac's build draws the clip differently (not
+  its ffmpeg version nor its processor alone: both give Linux's very frames).
 - **R-6** the structure read's gaps-to-targets step (`structuretargets`, each gap turned into
   the control that gives it) is ChromaGlass's own layer and stays there; a general version
   (gaps between any two reads, in words) would serve anyone comparing their take to a film.

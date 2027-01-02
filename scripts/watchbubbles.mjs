@@ -46,6 +46,16 @@ import { defineWeights } from './watchweights.mjs';
 export const STILL_W = 1280, TRACK_W = 640, TRACK_FPS = 30;
 const ANG = 32, COS = Float64Array.from({ length: ANG }, (_, i) => Math.cos((2 * Math.PI * i) / ANG)), SIN = Float64Array.from({ length: ANG }, (_, i) => Math.sin((2 * Math.PI * i) / ANG));
 const RHO = 0.05, NR = 33;
+// How much of a cut body's circular arc must show before its fitted diameter can be trusted for `largest`.
+// Calibrated on synthetic arcs (R = 20 and R = 50, 200 trials each with 0.5–1 px jitter or 2/3-lobe wobble)
+// and on blurred H.264 (crf 28, gblur 1.5) discs: at 120° (a third of a circle, which is a quarter of a
+// disc's width showing on a straight edge and below the 129° of a corner cut leaving two thirds of the width),
+// R = 50 stays within 2.0% (p95) under 1 px jitter and 1.2% under H.264 blur; shorter arcs climb past 5–8%
+// error, especially at small radii. The radial residual must stay within 1.5% of R: clean discs read
+// 0.02–0.06%, 1 px wobble 0.33–0.55%, H.264 blur 0.55–0.62%, while a 1.2:1 oval already reads 1.84% and
+// under-reads radius by 11%.
+const CUT_MIN_ARC = Math.PI / 3, CUT_MAX_REL_RMS = 0.025;
+const FIT_MIN_ARC = (2 * Math.PI) / 3, FIT_MIN_PTS = 20, FIT_MAX_REL_RMS = 0.015;
 
 export const bubblesWeights = defineWeights('bubbles', {
   moments: 8, levels: 14, levelMost: 0.05, minPx: 5, minShare: 0.006, maxShare: 0.45, round: 0.9, long: 2.2, edge: 0.05, same: 0.55, centred: 0.25, echo: 0.7,
@@ -113,8 +123,15 @@ function regions(on, w, h, S) {
 
 /** Every closed round-ish outline in a frame: { x, y, a, b, turn, edge, round } in pixels, best first, no two the same body. */
 export function findBodies(img, o = bubblesWeights(), dish = null, minShare = o.minShare) {
+  return scanBodies(img, o, dish, minShare, false).bodies;
+}
+
+// One level-cut pass for whole bodies, and optionally for bodies cut by the frame border (PLAN R-415).
+// Cut bodies stay out of `bodies` (and so out of roundness, rim, width percentiles and tracking) because
+// those need the whole outline; they only feed `cover`, `cut` and — when enough of the arc shows — `largest`.
+function scanBodies(img, o, dish, minShare, wantCut) {
   const { w, h, P } = img, n = w * h, S = findBodies.s?.n === n ? findBodies.s : (findBodies.s = { n, lab: new Int32Array(n), par: new Int32Array(n), on: new Uint8Array(n), x0: new Int32Array(n), x1: new Int32Array(n), y0: new Int32Array(n), y1: new Int32Array(n), c: new Int32Array(n) });
-  const found = [], most = o.maxShare * Math.max(w, h), least = Math.PI * (Math.max(o.minPx, minShare * (dish ? 2 * dish.r : w)) / 2) ** 2;
+  const found = [], cutFound = [], most = o.maxShare * Math.max(w, h), least = Math.PI * (Math.max(o.minPx, minShare * (dish ? 2 * dish.r : w)) / 2) ** 2;
   for (const I of P) {
     // The whole range, not its middle 98%: one bubble on a plain ground is under a hundredth of the picture.
     let lo = Infinity, hi = -Infinity; for (let i = 0; i < n; i++) { if (I[i] < lo) lo = I[i]; if (I[i] > hi) hi = I[i]; }
@@ -126,8 +143,15 @@ export function findBodies(img, o = bubblesWeights(), dish = null, minShare = o.
       for (let k = 0; k < m; k++) { x0[k] = w; x1[k] = -1; y0[k] = h; y1[k] = -1; c[k] = 0; }
       for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { const k = lab[i] = par[lab[i]]; if (x < x0[k]) x0[k] = x; if (x > x1[k]) x1[k] = x; if (y < y0[k]) y0[k] = y; y1[k] = y; c[k]++; }
       for (let k = 0; k < m; k++) {
-        if (par[k] !== k || c[k] < 6 || x0[k] === 0 || y0[k] === 0 || x1[k] === w - 1 || y1[k] === h - 1) continue;
+        if (par[k] !== k || c[k] < 6) continue;
+        const onEdge = x0[k] === 0 || y0[k] === 0 || x1[k] === w - 1 || y1[k] === h - 1;
         const bw = x1[k] - x0[k] + 1, bh = y1[k] - y0[k] + 1;
+        if (onEdge) {
+          if (!wantCut || c[k] < Math.max(12, 0.2 * least) || bw < o.minPx - 1 || bh < o.minPx - 1 || bw > most || bh > most) continue;
+          const cb = cutCandidate(img, I, t, lab, k, x0[k], y0[k], bw, bh, c[k], most, o, dish);
+          if (cb) cutFound.push(cb);
+          continue;
+        }
         if (bw < o.minPx - 1 || bh < o.minPx - 1 || bw > most || bh > most || bw > 2.5 * bh || bh > 2.5 * bw || (bw * bh < 4 * least && c[k] < 0.3 * bw * bh)) continue;
         const b = shape(lab, w, k, x0[k], y0[k], bw, bh);
         if (!b || b.area < least || b.round < o.round || b.a > o.long * b.b) continue;
@@ -146,7 +170,175 @@ export function findBodies(img, o = bubblesWeights(), dish = null, minShare = o.
     if (twin) continue;
     keep.push(b); const c = 2 ** (z + 1), key = `${z} ${Math.floor(b.x / c)} ${Math.floor(b.y / c)}`; if (bins.has(key)) bins.get(key).push(b); else bins.set(key, [b]);
   }
-  return oneEach(img, keep, o);
+  const bodies = oneEach(img, keep, o);
+  return { bodies, cutBodies: wantCut ? dedupeCut(cutFound, keep, o) : [] };
+}
+
+function solve3(A, b) {
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let i = 0; i < 3; i++) {
+    let p = i; for (let j = i + 1; j < 3; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
+    [M[i], M[p]] = [M[p], M[i]];
+    if (Math.abs(M[i][i]) < 1e-14) return null;
+    for (let j = i + 1; j < 3; j++) { const f = M[j][i] / M[i][i]; for (let k = i; k < 4; k++) M[j][k] -= f * M[i][k]; }
+  }
+  const x = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) { let s = M[i][3]; for (let j = i + 1; j < 3; j++) s -= M[i][j] * x[j]; x[i] = s / M[i][i]; }
+  return x;
+}
+
+// Taubin algebraic fit followed by Levenberg-Marquardt orthogonal-distance refinement: avoids the
+// small-radius bias of Kasa's fit on short arcs while staying fast (a 3x3 solve per step).
+function fitCircle(pts) {
+  const n = pts.length;
+  if (n < 8) return null;
+  let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+  let Mxx = 0, Myy = 0, Mxy = 0, Mxz = 0, Myz = 0, Mzz = 0;
+  for (const p of pts) { const x = p[0] - mx, y = p[1] - my, z = x * x + y * y; Mxx += x * x; Myy += y * y; Mxy += x * y; Mxz += x * z; Myz += y * z; Mzz += z * z; }
+  Mxx /= n; Myy /= n; Mxy /= n; Mxz /= n; Myz /= n; Mzz /= n;
+  const Mz = Mxx + Myy, Cov = Mxx * Myy - Mxy * Mxy, VarZ = Mzz - Mz * Mz;
+  const c2 = -3 * Mz * Mz - Mzz, c1 = Mzz * Mz - Mz ** 3 + 4 * Cov * Mz - Mxz * Mxz - Myz * Myz;
+  const c0 = Mxz * (Mxz * Myy - Myz * Mxy) + Myz * (Myz * Mxx - Mxz * Mxy) - VarZ * Cov;
+  let xnew = 0, ynew = 1e20;
+  for (let i = 0; i < 20; i++) {
+    const yold = ynew; ynew = c0 + xnew * (c1 + xnew * (c2 + xnew * 4 * Mz));
+    if (Math.abs(ynew) > Math.abs(yold)) { xnew = 0; break; }
+    const dy = c1 + xnew * (2 * c2 + xnew * 12 * Mz); if (!dy) break;
+    const xold = xnew; xnew = xold - ynew / dy; if (Math.abs((xnew - xold) / (xnew || 1)) < 1e-12) break;
+  }
+  const det = xnew * xnew - xnew * Mz + Cov;
+  let cx = mx, cy = my, R = Math.sqrt(Mz);
+  if (Math.abs(det) > 1e-12) { const X = (Mxz * (Myy - xnew) - Myz * Mxy) / (2 * det), Y = (Myz * (Mxx - xnew) - Mxz * Mxy) / (2 * det); cx = mx + X; cy = my + Y; R = Math.sqrt(X * X + Y * Y + Mz + 2 * xnew); }
+  if (!Number.isFinite(R) || R <= 0) return null;
+  const cost = (a, b, r) => { let s = 0; for (const p of pts) { const e = Math.hypot(p[0] - a, p[1] - b) - r; s += e * e; } return s; };
+  let lam = 1e-3, err = cost(cx, cy, R);
+  for (let it = 0; it < 30; it++) {
+    const H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], g = [0, 0, 0];
+    for (const p of pts) { const dx = p[0] - cx, dy = p[1] - cy, d = Math.hypot(dx, dy) || 1e-9, e = d - R, j0 = -dx / d, j1 = -dy / d; H[0][0] += j0 * j0; H[0][1] += j0 * j1; H[0][2] -= j0; H[1][1] += j1 * j1; H[1][2] -= j1; H[2][2] += 1; g[0] += j0 * e; g[1] += j1 * e; g[2] -= e; }
+    H[1][0] = H[0][1]; H[2][0] = H[0][2]; H[2][1] = H[1][2];
+    const step = solve3(H.map((r, i) => r.map((v, j) => (i === j ? v * (1 + lam) + 1e-9 : v))), g.map(v => -v));
+    if (!step) break;
+    const nc = cx + step[0], ny = cy + step[1], nr = R + step[2];
+    if (nr > 0 && Number.isFinite(nr)) { const ne = cost(nc, ny, nr); if (ne < err) { cx = nc; cy = ny; R = nr; err = ne; lam = Math.max(1e-9, lam * 0.3); if (Math.hypot(...step) < 1e-4) break; continue; } }
+    lam *= 5; if (lam > 1e9) break;
+  }
+  const rms = Math.sqrt(err / n);
+  const ang = pts.map(p => Math.atan2(p[1] - cy, p[0] - cx)).sort((a, b) => a - b);
+  let maxGap = 2 * Math.PI - (ang[n - 1] - ang[0]); for (let i = 1; i < n; i++) maxGap = Math.max(maxGap, ang[i] - ang[i - 1]);
+  return { cx, cy, r: R, rms, relRms: rms / R, span: 2 * Math.PI - maxGap };
+}
+
+function arcOutline(img, pts, cx, cy, R) {
+  const { w, h, P } = img, step = Math.max(1.2, 0.08 * R), D = [], M = [0, 0, 0], stride = Math.max(1, Math.floor(pts.length / ANG));
+  for (let i = 0; i < pts.length; i += stride) {
+    const [px, py] = pts[i], dl = Math.hypot(px - cx, py - cy) || 1, nx = (px - cx) / dl, ny = (py - cy) / dl;
+    const ox = px + nx * step, oy = py + ny * step, ix = px - nx * step, iy = py - ny * step;
+    if (ox < 0 || oy < 0 || ox >= w || oy >= h || ix < 0 || iy < 0 || ix >= w || iy >= h) continue;
+    const d = [0, 1, 2].map(j => at(P[j], w, h, ox, oy) - at(P[j], w, h, ix, iy));
+    D.push(d); for (let j = 0; j < 3; j++) M[j] += d[j];
+  }
+  const L = Math.hypot(...M); if (D.length < 4 || L < 1e-9) return { edge: 0, dir: [0, 0, 0] };
+  return { edge: q(D.map(d => (d[0] * M[0] + d[1] * M[1] + d[2] * M[2]) / L), 0.25), dir: M.map(v => v / D.length) };
+}
+
+// Inspect a region touching the frame border. Separating 8-connected boundary chains splits a cut ring's
+// outer convex arc from its inner concave arc (and from any closed glint hole).
+function cutCandidate(img, I, t, lab, k, X, Y, bw, bh, count, most, o, dish) {
+  const { w, h } = img, bmap = new Int32Array(bw * bh).fill(-1), bpts = [];
+  for (let yy = Y; yy < Y + bh; yy++) for (let xx = X; xx < X + bw; xx++) {
+    const i = yy * w + xx; if (lab[i] !== k) continue;
+    const edges = [];
+    if (xx > 0 && lab[i - 1] !== k) edges.push([-1, 0]);
+    if (xx < w - 1 && lab[i + 1] !== k) edges.push([1, 0]);
+    if (yy > 0 && lab[i - w] !== k) edges.push([0, -1]);
+    if (yy < h - 1 && lab[i + w] !== k) edges.push([0, 1]);
+    if (!edges.length) continue;
+    bmap[(yy - Y) * bw + (xx - X)] = bpts.length;
+    bpts.push({ x: xx, y: yy, edges, border: xx <= 1 || yy <= 1 || xx >= w - 2 || yy >= h - 2 });
+  }
+  const seen = new Uint8Array(bpts.length), chains = [];
+  for (let si = 0; si < bpts.length; si++) {
+    if (seen[si]) continue;
+    const stk = [si], comp = []; seen[si] = 1; let touches = false;
+    while (stk.length) {
+      const idx = stk.pop(); comp.push(bpts[idx]); if (bpts[idx].border) touches = true;
+      const px = bpts[idx].x - X, py = bpts[idx].y - Y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = px + dx, ny = py + dy;
+        if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+        const ni = bmap[ny * bw + nx];
+        if (ni >= 0 && !seen[ni]) { seen[ni] = 1; stk.push(ni); }
+      }
+    }
+    chains.push({ comp, touches });
+  }
+  let best = null;
+  for (let ci = 0; ci < chains.length; ci++) {
+    const { comp, touches } = chains[ci];
+    if (!touches || comp.length < 6) continue;
+    const pts = [];
+    for (const bp of comp) {
+      if (bp.border) continue;
+      const i = bp.y * w + bp.x, v = I[i] - t;
+      for (const [dx, dy] of bp.edges) {
+        const vn = I[i + dy * w + dx] - t;
+        const f = v !== vn ? Math.min(1, Math.max(0, v / (v - vn))) : 0.5;
+        pts.push([bp.x + dx * f, bp.y + dy * f, dx, dy]);
+      }
+    }
+    if (pts.length < 8) continue;
+    const fit = fitCircle(pts);
+    if (!fit || fit.r > most || fit.span < CUT_MIN_ARC || (fit.relRms > CUT_MAX_REL_RMS && fit.rms > 0.5)) continue;
+    // Convexity rejects the background region and the inner arc of a cut ring (both curve away from the region).
+    let conv = 0; for (const p of pts) if ((p[0] - fit.cx) * p[2] + (p[1] - fit.cy) * p[3] > 0) conv++;
+    if (conv / pts.length < 0.85) continue;
+    // A round dish's own edge is never a cut body.
+    if (dish && pts.some(p => Math.hypot(p[0] - dish.cx, p[1] - dish.cy) > dish.r * 0.985)) continue;
+    const e = arcOutline(img, pts, fit.cx, fit.cy, fit.r);
+    if (e.edge < o.edge) continue;
+    const rx0 = Math.max(0, Math.floor(fit.cx - fit.r)), rx1 = Math.min(w - 1, Math.ceil(fit.cx + fit.r));
+    const ry0 = Math.max(0, Math.floor(fit.cy - fit.r)), ry1 = Math.min(h - 1, Math.ceil(fit.cy + fit.r));
+    let inCirc = 0, hit = 0;
+    for (let y = ry0; y <= ry1; y++) for (let x = rx0; x <= rx1; x++) {
+      if (Math.hypot(x - fit.cx, y - fit.cy) <= fit.r - 0.5) { inCirc++; if (lab[y * w + x] === k) hit++; }
+    }
+    const fill = inCirc ? hit / inCirc : 0, outFrac = Math.max(0, count - hit - pts.length) / count;
+    if (fill < 0.15 || outFrac >= 0.05) continue;
+    // A hollow cut ring has a second boundary chain strictly inside the fitted circle (its inner rim or a hole).
+    const ring = fill < 0.85 && chains.some((ch, j) => j !== ci && ch.comp.length >= 6 && ch.comp.every(bp => Math.hypot(bp.x - fit.cx, bp.y - fit.cy) < fit.r * 0.98));
+    if (fill < 0.85 && !ring) continue;
+    const score = e.edge * (1 - 10 * fit.relRms);
+    if (best && score <= best.score) continue;
+    const sure = fit.span >= FIT_MIN_ARC && pts.length >= FIT_MIN_PTS && fit.relRms <= FIT_MAX_REL_RMS;
+    let mask = null;
+    if (!ring) {
+      mask = new Uint8Array(bw * bh);
+      for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) if (lab[(Y + yy) * w + X + xx] === k) mask[yy * bw + xx] = 1;
+    }
+    best = { x: fit.cx, y: fit.cy, r: fit.r, arc: fit.span, err: fit.relRms, fit: sure, ring, edge: e.edge, dir: e.dir, score, x0: X, y0: Y, bw, bh, mask, area: ring ? inCirc : count };
+  }
+  return best;
+}
+
+function dedupeCut(found, whole, o) {
+  found.sort((p, r) => r.score - p.score);
+  const asCircle = b => ({ x: b.x, y: b.y, a: b.r, b: b.r }), keep = [];
+  for (const b of found) {
+    const c = asCircle(b);
+    if (keep.some(k => overlap(asCircle(k), c) > o.same) || whole.some(k => overlap(k, c) > o.same)) continue;
+    keep.push(b);
+  }
+  // Same concentric merging as oneEach: largest first, so a cut ring keeps its outer size and swallows its middle.
+  const alike = (k, b) => Math.hypot(k.x - b.x, k.y - b.y) < 0.12 * k.r && k.dir[0] * b.dir[0] + k.dir[1] * b.dir[1] + k.dir[2] * b.dir[2] > 0.8 * Math.hypot(...k.dir) * Math.hypot(...b.dir);
+  keep.sort((p, r) => r.r - p.r);
+  const out = [];
+  for (const b of keep) {
+    const over = out.find(k => Math.hypot(k.x - b.x, k.y - b.y) < o.centred * k.r && b.r <= k.r && (b.r > o.echo * k.r || k.ring || b.r < 0.35 * k.r || alike(k, b)));
+    if (over) { if (over.edge < 0.35 * b.edge && !over.ring && b.r > o.echo * over.r) out[out.indexOf(over)] = b; continue; }
+    out.push(b);
+  }
+  return out;
 }
 
 // A region with its holes filled, as an ellipse of the same spread; `round` is 1 for any ellipse and less for any other shape.
@@ -295,14 +487,30 @@ function maskOf(bodies, w, h, k = 1, plus = 0) {
   return M;
 }
 
-/** One moment at full size: every body measured, the share of the dish they cover, and what they hold of the eye. */
+function paintCut(M, cut, w, h) {
+  for (const b of cut) {
+    if (b.mask) {
+      for (let yy = 0; yy < b.bh; yy++) for (let xx = 0; xx < b.bw; xx++) if (b.mask[yy * b.bw + xx]) M[(b.y0 + yy) * w + b.x0 + xx] = 1;
+    } else {
+      const rx0 = Math.max(0, Math.floor(b.x - b.r)), rx1 = Math.min(w - 1, Math.ceil(b.x + b.r));
+      const ry0 = Math.max(0, Math.floor(b.y - b.r)), ry1 = Math.min(h - 1, Math.ceil(b.y + b.r));
+      for (let y = ry0; y <= ry1; y++) for (let x = rx0; x <= rx1; x++) if (Math.hypot(x - b.x, y - b.y) <= b.r) M[y * w + x] = 1;
+    }
+  }
+}
+
+/** One moment at full size: every body measured, the share of the dish they cover (including bodies cut by the frame), and what they hold of the eye. */
 export function bubblesFrame(px, w, h, o = bubblesWeights(), dish = null) {
-  const img = planes(px, w, h), W = dish ? 2 * dish.r : w, B = findBodies(img, o, dish), M = maskOf(B, w, h);
-  let c = 0, blown = 0, theirs = 0;
-  for (let i = 0; i < M.length; i++) { c += M[i]; if (img.white[i] && !(dish && Math.hypot((i % w) - dish.cx, Math.floor(i / w) - dish.cy) > dish.r)) { blown++; theirs += M[i]; } }
+  const img = planes(px, w, h), W = dish ? 2 * dish.r : w, { bodies: B, cutBodies: C } = scanBodies(img, o, dish, o.minShare, true), M = maskOf(B, w, h);
+  let blown = 0, theirs = 0;
+  for (let i = 0; i < M.length; i++) if (img.white[i] && !(dish && Math.hypot((i % w) - dish.cx, Math.floor(i / w) - dish.cy) > dish.r)) { blown++; theirs += M[i]; }
+  // Cut bodies count toward cover (without double-counting overlap with whole bodies), and stay out of rim, whiteDiscs, pull and width percentiles.
+  if (C.length) paintCut(M, C, w, h);
+  let c = 0; for (let i = 0; i < M.length; i++) c += M[i];
   const all = dish ? Math.PI * dish.r ** 2 : w * h;
   const bodies = B.map(b => { const i = insideOf(img, b); return { x: b.x, y: b.y, a: b.a, b: b.b, turn: b.turn, width: (2 * Math.sqrt(b.a * b.b)) / W, edge: b.edge, rim: b.rim, measured: Math.sqrt(b.a * b.b) >= o.rimPx, centre: b.centreRatio, white: i.white, whiteOff: i.whiteOff }; });
-  return { bodies, cover: c / all, blown: blown / all, blownIn: blown > 0.0005 * all ? theirs / blown : null, ...pullOf(img, B, dish) };
+  const cutBodies = C.map(b => ({ x: b.x, y: b.y, r: b.r, width: b.fit ? (2 * b.r) / W : null, arc: b.arc, err: b.err, fit: b.fit, ring: b.ring, area: b.area }));
+  return { bodies, cutBodies, cover: c / all, blown: blown / all, blownIn: blown > 0.0005 * all ? theirs / blown : null, ...pullOf(img, B, dish) };
 }
 
 // ── over time ──
@@ -490,8 +698,8 @@ export function bubblesOf(moments, runs, o = bubblesWeights()) {
   const all = moments.flatMap(m => m.bodies), big = all.filter(b => b.measured), rims = big.filter(b => b.rim?.kind === 'dark'), glow = big.filter(b => b.rim?.kind === 'bright'), W = all.map(b => b.width);
   const T = runs.flatMap(r => r.tracks), E = runs.flatMap(r => r.events), sec = runs.reduce((s, r) => s + r.seconds, 0), of = k => E.filter(e => e.kind === k), K = runs.map(r => r.kicks).filter(Boolean), n = K.reduce((s, x) => s + x.count, 0), mid = (list, f) => med(list.map(f).filter(v => v != null));
   return {
-    moments: moments.length, count: mid(moments, m => m.bodies.length),
-    small: q(W, 0.1), middle: med(W), large: q(W, 0.9), largest: moments.length ? med(moments.map(m => Math.max(0, ...m.bodies.map(b => b.width)))) : null, cover: mid(moments, m => m.cover),
+    moments: moments.length, count: mid(moments, m => m.bodies.length), cut: mid(moments, m => m.cutBodies?.length ?? 0),
+    small: q(W, 0.1), middle: med(W), large: q(W, 0.9), largest: moments.length ? med(moments.map(m => Math.max(0, ...m.bodies.map(b => b.width), ...(m.cutBodies ?? []).filter(b => b.width != null).map(b => b.width)))) : null, cover: mid(moments, m => m.cover),
     measured: big.length, rimmed: big.length ? rims.length / big.length : null, rimWidth: mid(rims, b => b.rim.width), rimLight: mid(rims, b => b.rim.light), glowing: big.length ? glow.length / big.length : null,
     centre: mid(big, b => b.centre), rimmedCentre: mid(rims, b => b.centre), whiteDiscs: big.length ? big.filter(b => b.white >= o.disc && b.whiteOff < 0.25).length / big.length : null, blown: mid(moments, m => m.blown), blownIn: mid(moments, m => m.blownIn),
     eye: mid(moments, m => m.share), pull: mid(moments, m => m.pull), light: mid(moments, m => m.light), restLight: mid(moments, m => m.restLight),
@@ -524,16 +732,17 @@ export async function bubblesRead({ ff, input, from = 0, end = null, overlay = '
       runs.push(F.end());
     }
   }
-  if (overlay) { const i = moments.reduce((b, m, k) => (m.bodies.length > moments[b].bodies.length ? k : b), 0); savePng(overlay, box.w, box.h, drawn(got[i].px, box.w, box.h, moments[i].bodies)); }
+  if (overlay) { const i = moments.reduce((b, m, k) => (m.bodies.length + m.cutBodies.length > moments[b].bodies.length + moments[b].cutBodies.length ? k : b), 0); savePng(overlay, box.w, box.h, drawn(got[i].px, box.w, box.h, moments[i].bodies, moments[i].cutBodies)); }
   const W = dish ? 2 * dish.r : box.w;
   return { file: path.basename(input), size: `${pr.width}x${pr.height}`, across: dish ? 'dish' : 'frame', dish: dish && { x: dish.cx / box.w, y: dish.cy / box.h, width: (2 * dish.r) / box.w }, least: Math.max(o.minPx / W, o.minShare), rimLeast: (2 * o.rimPx) / W, ...bubblesOf(moments, runs, o),
-    at: moments.map(m => ({ ...m, bodies: m.bodies.map(({ a, b, turn, measured, x, y, ...r }) => ({ x: x / box.w, y: y / box.h, long: a / b, ...r })) })), runs };
+    at: moments.map(m => ({ ...m, bodies: m.bodies.map(({ a, b, turn, measured, x, y, ...r }) => ({ x: x / box.w, y: y / box.h, long: a / b, ...r })), cutBodies: m.cutBodies.map(({ x, y, r, area, ...rest }) => ({ x: x / box.w, y: y / box.h, ...rest })) })), runs };
 }
 
-// Green round a body, red round one with a dark rim, blue round one with a bright rim.
-function drawn(px, w, h, bodies) {
+// Green round a body, red round one with a dark rim, blue round one with a bright rim; amber on cut bodies (dim when the arc is too short to fit).
+function drawn(px, w, h, bodies, cutBodies = []) {
   const o = Buffer.from(px);
   for (const b of bodies) { const c = Math.cos(b.turn), s = Math.sin(b.turn), n = Math.ceil(8 * Math.max(b.a, b.b)), K = b.rim?.kind === 'dark' ? [255, 40, 40] : b.rim ? [60, 140, 255] : [0, 255, 0]; for (let k = 0; k < n; k++) { const t = (2 * Math.PI * k) / n, x = Math.round(b.x + b.a * Math.cos(t) * c - b.b * Math.sin(t) * s), y = Math.round(b.y + b.a * Math.cos(t) * s + b.b * Math.sin(t) * c); if (x >= 0 && y >= 0 && x < w && y < h) o.set(K, 3 * (y * w + x)); } }
+  for (const b of cutBodies) { const n = Math.ceil(8 * b.r), K = b.fit ? [255, 200, 0] : [180, 140, 0]; for (let k = 0; k < n; k++) { const t = (2 * Math.PI * k) / n, x = Math.round(b.x + b.r * Math.cos(t)), y = Math.round(b.y + b.r * Math.sin(t)); if (x >= 0 && y >= 0 && x < w && y < h) o.set(K, 3 * (y * w + x)); } }
   return o;
 }
 
@@ -541,9 +750,14 @@ const pc = (v, d = 0) => (v == null ? '–' : `${(100 * v).toFixed(d)}%`), num =
 
 /** A clip's bubbles in words. */
 export function bubblesLines(r) {
-  if (!r.count) return [`- no bubbles or drops found: nothing with a closed round outline at least ${pc(r.least, 1)} of the ${r.across}'s width across`];
+  if (!r.count && !r.cut) return [`- no bubbles or drops found: nothing with a closed round outline at least ${pc(r.least, 1)} of the ${r.across}'s width across`];
+  if (!r.count) {
+    const out = [`- bodies: none whole, ${Math.round(r.cut)} cut by the frame, covering ${pc(r.cover)} of the ${r.across}`];
+    if (r.largest) out.push(`- largest: ${pc(r.largest, 1)} of the ${r.across}'s width (fitted from an arc)`);
+    return out;
+  }
   const out = [
-    `- bodies: ${Math.round(r.count)} at a moment, covering ${pc(r.cover)} of the ${r.across}`,
+    `- bodies: ${Math.round(r.count)} at a moment${r.cut ? ` (${Math.round(r.cut)} more cut by the frame)` : ''}, covering ${pc(r.cover)} of the ${r.across}`,
     `- widths, as shares of the ${r.across}'s: a small one ${pc(r.small, 1)}, the middle one ${pc(r.middle, 1)}, a big one ${pc(r.large, 1)}, the largest ${pc(r.largest, 1)} (under ${pc(r.least, 1)} is not seen)`,
   ];
   if (r.measured) out.push(`- rims, on the ${r.measured} seen at ${pc(r.rimLeast, 1)} of the width or more: ${pc(r.rimmed)} have a dark one${r.rimmed ? `, ${pc(r.rimWidth)} of the radius wide at ${pc(r.rimLight)} of the light around it` : ''}${r.glowing >= 0.01 ? `; ${pc(r.glowing)} have a bright one` : ''}`,

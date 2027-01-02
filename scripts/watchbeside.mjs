@@ -24,6 +24,8 @@
  *   chroma    how strong the colour is where the picture is lit.
  *   hues      how many hues it has, as an effective number: 12 equal hues
  *             count 12, one hue with a trace of another barely over 1.
+ *             Reported both pooled over the whole clip (`hues`) and as the
+ *             median per moment (`huesMoment`).
  *   contrast  how far each place differs from its surroundings (a fiftieth of
  *             the width around), in colour and light together: areas that
  *             stand apart, against areas that melt into each other.
@@ -66,8 +68,11 @@
  * contrasts, so a washed-out picture has less of both for that reason; edge
  * width does not move with colour. Two clips that differ in size or sharpness
  * of file differ in detail for that reason alone, so it says when the two
- * files are not the same size. Hues are counted over the whole clip, so a show
- * edited from several takes can count more than any one of its takes has.
+ * files are not the same size. Hues are reported both pooled over the whole
+ * clip (`hues`) and per moment (`huesMoment`), and comparisons use the
+ * per-moment count whenever more than one moment was read so a show edited
+ * from several single-hue shots does not outcount a single take; the output
+ * says which count was used and why.
  * Heavy speckle that is new in every frame is separated using the next frame
  * (both for fine detail and for edges, R-395), though speckle that stays the
  * same or moves further than `shift` pixels between frames still counts as the
@@ -121,6 +126,13 @@ function blur(src, W, H, s) {
 }
 const pct = (v, q) => { const s = Float32Array.from(v).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))]; };
 const median = v => { const s = v.filter(x => x != null && Number.isFinite(x)).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+const effectiveHues = hue => {
+  const sum = hue.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) return null;
+  let h = 0;
+  for (const v of hue) if (v > 0) h -= (v / sum) * Math.log(v / sum);
+  return Math.exp(h);
+};
 
 /**
  * One moment: a frame and the one after it (RGB bytes, `next` may be null).
@@ -295,15 +307,17 @@ export function besideFrame(px, next, W, H, o = besideWeights()) {
   };
 }
 
-/** The moments together: the median of each measure, and the hues of the whole clip. */
+/** The moments together: the median of each measure, and hues both pooled and per moment. */
 export function besideOf(list, o = besideWeights()) {
   if (!list.length) return null;
   const hue = new Float64Array(HUE_BINS); for (const f of list) f.hue.forEach((v, i) => { hue[i] += v / list.length; });
-  const sum = hue.reduce((a, b) => a + b, 0); let h = 0;
-  if (sum > 0) for (const v of hue) if (v > 0) h -= (v / sum) * Math.log(v / sum);
   const out = { moments: list.length };
   for (const k of ['range', 'dark', 'light', 'chroma', 'coloured', 'grey', 'lit', 'contrast', 'amount', 'cover', 'held', 'edge']) out[k] = median(list.map(f => f[k]));
-  out.hues = sum > 0 && out.coloured >= o.palette ? Math.exp(h) : null;
+  // Pooled hues count every hue seen anywhere in the clip; huesMoment is the median over moments
+  // with enough strong colour, so an edited clip of single-hue shots reads 1 a moment beside 4 pooled.
+  const hasPalette = out.coloured >= o.palette;
+  out.hues = hasPalette ? effectiveHues(hue) : null;
+  out.huesMoment = hasPalette ? median(list.map(f => (f.coloured >= o.palette ? effectiveHues(f.hue) : null))) : null;
   return out;
 }
 
@@ -333,25 +347,53 @@ const VERDICT = { short: 'falls short', ahead: 'is ahead', mixed: 'is mixed', ho
 export function besideCompare(ours, show, o = besideWeights()) {
   const out = { lines: [] };
   const num = (m, v) => (v == null ? 'none' : m.share ? `${Math.round(100 * v)}%` : `${v.toFixed(v < 0.1 ? 3 : 2)}${m.unit ?? ''}`);
+  // Compare hues per moment whenever multiple moments were read and both sides have them, so cuts across
+  // single-hue shots do not inflate the count against a single take. With one moment each, pooled matches
+  // per-moment; when a caller omits huesMoment, fall back to pooled and say so.
+  const bothHaveMoment = ours.huesMoment !== undefined && show.huesMoment !== undefined;
+  const useMoment = bothHaveMoment && ((ours.moments ?? 1) > 1 || (show.moments ?? 1) > 1);
+  const huesKey = useMoment ? 'huesMoment' : 'hues';
+  const huesWhy = useMoment
+    ? 'multiple moments were read, so cuts across shots do not add hues'
+    : bothHaveMoment
+      ? 'each clip has only one moment, so pooled and per-moment match'
+      : 'per-moment hue counts were not given';
   for (const [dim, list] of Object.entries(MEASURES)) {
     const measures = [], skipped = [];
     for (const m of list) {
-      const a = ours[m.key], b = show[m.key];
+      const isHues = m.key === 'hues';
+      const a = isHues ? ours[huesKey] : ours[m.key], b = isHues ? show[huesKey] : show[m.key];
       // A flat picture has no edge to measure, a nearly colourless one no hues to count: said, and left out of the count.
-      if (a == null || b == null) { skipped.push(`${m.key === 'hues' ? 'hues' : 'edges'} not compared: ${a == null ? ours.file ?? 'the clip' : show.file ?? 'the show'} has ${m.key === 'hues' ? 'almost no strong colour' : 'no edge to measure'}`); continue; }
+      if (a == null || b == null) { skipped.push(`${isHues ? 'hues' : 'edges'} not compared: ${a == null ? ours.file ?? 'the clip' : show.file ?? 'the show'} has ${isHues ? 'almost no strong colour' : 'no edge to measure'}`); continue; }
       const fa = Math.max(a, o.floors[m.key]), fb = Math.max(b, o.floors[m.key]), ratio = m.lower ? fb / fa : fa / fb, steps = Math.log(ratio) / Math.log(o.step);
-      measures.push({ key: m.key, ours: a, show: b, ratio, steps, clear: steps <= -1 ? 'behind' : steps >= 1 ? 'ahead' : null, say: `${steps < 0 ? m.less : m.more}: ${num(m, a)} against ${num(m, b)}` });
+      const label = isHues && useMoment ? (steps < 0 ? 'fewer hues per moment' : 'more hues per moment') : (steps < 0 ? m.less : m.more);
+      measures.push({ key: m.key, ours: a, show: b, ratio, steps, clear: steps <= -1 ? 'behind' : steps >= 1 ? 'ahead' : null, say: `${label}: ${num(m, a)} against ${num(m, b)}`, ...(isHues ? { used: huesKey } : {}) });
     }
     const behind = measures.filter(m => m.clear === 'behind'), ahead = measures.filter(m => m.clear === 'ahead');
     const verdict = behind.length > ahead.length ? 'short' : ahead.length > behind.length ? 'ahead' : behind.length ? 'mixed' : 'holds';
     const notes = [...skipped];
+    let huesMeta;
     if (dim === 'colour') {
       const r = behind.find(m => m.key === 'range');
       // Washed out is a short range that does not reach black; said in those words, with where the tones run.
       if (r) r.say = `${ours.dark > o.raised && ours.dark > show.dark ? 'washed out beside it' : 'a shorter tonal range'}: tones from ${ours.dark.toFixed(2)} to ${ours.light.toFixed(2)} of full against ${show.dark.toFixed(2)} to ${show.light.toFixed(2)}`;
       if (ours.grey - show.grey >= o.greyMore) notes.push(`more of it greyed: ${Math.round(100 * ours.grey)}% of the lit picture is nearly colourless against ${Math.round(100 * show.grey)}%`);
+      const h = measures.find(m => m.key === 'hues');
+      const pooled = { ours: ours.hues ?? null, show: show.hues ?? null }, moment = { ours: ours.huesMoment ?? null, show: show.huesMoment ?? null };
+      if (h) {
+        const fmt = v => (v == null ? 'none' : v.toFixed(2));
+        if (useMoment) {
+          const counts = h.clear ? `pooled ${fmt(pooled.ours)} against ${fmt(pooled.show)}` : `${fmt(h.ours)} against ${fmt(h.show)}; pooled ${fmt(pooled.ours)} against ${fmt(pooled.show)}`;
+          notes.push(`hues compared per moment (${counts}), since ${huesWhy}`);
+        } else {
+          notes.push(`hues compared pooled${h.clear ? '' : ` (${fmt(h.ours)} against ${fmt(h.show)})`}, since ${huesWhy}`);
+        }
+        huesMeta = { used: huesKey, why: huesWhy, pooled, moment };
+      } else {
+        huesMeta = { used: null, why: skipped.find(s => s.startsWith('hues not compared')) ?? 'hues not compared', pooled, moment };
+      }
     }
-    out[dim] = { verdict, behind: behind.length, ahead: ahead.length, of: measures.length, measures, notes };
+    out[dim] = { verdict, behind: behind.length, ahead: ahead.length, of: measures.length, measures, notes, ...(huesMeta ? { hues: huesMeta } : {}) };
     const cap = s => s[0].toUpperCase() + s.slice(1);
     const parts = [`${dim} ${VERDICT[verdict]}${measures.length ? ` (behind on ${behind.length} of ${measures.length}, ahead on ${ahead.length})` : ''}.`,
       ...behind.sort((x, y) => x.steps - y.steps).map(m => `${cap(m.say)}.`), ...notes.map(s => `${cap(s)}.`),
@@ -407,7 +449,7 @@ export function unmatched(a, b) {
 }
 
 const USAGE = `usage: reelreader beside <clip> <show> [<show> …] [--json] [--out <file.json>]
-  Sets the clip's colour and detail beside each show's: tonal range, strength of colour, hues,
+  Sets the clip's colour and detail beside each show's: tonal range, strength of colour, hues (per moment and pooled),
   contrast and how much of the frame is coloured; fine detail, how much of the frame has it, edge width.
   For a fair pair, cut the clip to the show's own size and frame rate first.`;
 

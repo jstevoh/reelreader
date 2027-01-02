@@ -26,6 +26,21 @@ export function ffmpegVersion(ffPath) {
 }
 
 /**
+ * The filter that prints each frame's time and key-frame flag, for a read
+ * that needs them at the picture's full size (PLAN R-422).
+ *
+ * showinfo also prints a checksum, a mean and a spread for every plane of
+ * every frame, which nothing here reads, and by default it works them out.
+ * On a small grey copy that is nothing. Set before the scale it runs over
+ * every pixel of the source: on a 4 s 4K 10-bit HEVC clip (four cloud cores)
+ * the cadence read's decode took 5.2 s with it and 3.2 s without, against
+ * 3.3 s for the decode with no showinfo at all. The times, the flags and the
+ * pictures are the same (watchcadencetest.mjs holds them to it). The option
+ * is older than -fps_mode, which every read here already asks for.
+ */
+export const TIMES = 'showinfo=checksum=0';
+
+/**
  * How deep an expression tree ffmpeg will build (libavutil/eval.c,
  * MAX_DEPTH): past it the parser's node maker returns nothing and the filter
  * fails with "Cannot allocate memory", whatever memory is free.
@@ -108,3 +123,35 @@ export function exprDepth(expr) {
 export function threadArgs(n) {
   return Number.isInteger(n) && n > 0 ? ['-threads', String(n), '-filter_threads', String(n)] : [];
 }
+
+/**
+ * `-hwaccel videotoolbox`, for before the `-i` of a full decode, when this is
+ * a Mac and the film is one its video chip is worth using on; otherwise [].
+ * `said` is what ffmpeg printed for the file (watch.mjs probe).
+ *
+ * Only 4K 10-bit HEVC, which is what a phone films in HDR (PLAN R-423). The
+ * chip was slower than the processor at 1080p H.264, at VP9 3024 wide and at
+ * a small HEVC, so the size matters; and on a 4K AV1 and a 4K H.264 it handed
+ * back different pictures or times and moved a tenth of design.json, so the
+ * codec does. On a 14 s phone film at 4K60 (98 Mb/s) a whole run on a loaded
+ * 10-core Mac went from 266 and 228 s to 178 and 152, and on a busy 18-core
+ * one from 183 and 123 to 106 and 95, every reading the same.
+ *
+ * And only a heavy one: the processor's work grows with the bits and the
+ * chip's hardly does. A 4K60 10-bit HEVC of 39 Mb/s from the web took the
+ * 18-core Mac 85 and 120 s on the chip against 79 and 111.
+ *
+ * An ffmpeg without the chip built in refuses the option and stops, so it is
+ * asked first. One that has it and cannot use it goes back to the processor
+ * by itself.
+ */
+export function chipArgs(ffPath, said, platform = process.platform, lists = null) {
+  const v = /Video: hevc[^\n]*?, yuv420p10[^\n]*?, (\d{3,5})x(\d{3,5})[^\n]*?, (\d+) kb\/s/.exec(said ?? '');
+  if (platform !== 'darwin' || !v || v[1] * v[2] < CHIP_PIXELS || v[3] < CHIP_KBPS) return [];
+  const has = lists ?? spawnSync(ffPath, ['-hide_banner', '-hwaccels'], { encoding: 'utf8' }).stdout ?? '';
+  return /^videotoolbox\s*$/m.test(has) ? ['-hwaccel', 'videotoolbox'] : [];
+}
+/** 4K UHD. Nothing between it and 1080p was timed. */
+const CHIP_PIXELS = 3840 * 2160;
+/** 50 Mb/s: a made film of 52 gained on the 10-core Mac, and nothing between it and the 39 above was timed. */
+const CHIP_KBPS = 50000;

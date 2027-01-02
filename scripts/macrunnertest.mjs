@@ -39,11 +39,11 @@ check("this run's own Mac jobs do not count against it", hasRoom(self) && self.w
 const busyGitHub = macLoad([[1, Array(12).fill(hosted('queued'))]], 9);
 check("jobs queued for GitHub's machines do not count", hasRoom(busyGitHub), JSON.stringify(busyGitHub));
 
-const run = env => spawnSync(process.execPath, [path.join(HERE, 'macrunner.mjs')], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' }).stdout;
+const run = env => spawnSync(process.execPath, [path.join(HERE, 'macrunner.mjs')], { env: { PATH: process.env.PATH, MAC_RUNNER_ON: '1', ...env }, encoding: 'utf8' }).stdout;
 const now = Math.round(Date.now() / 1000);
-check('no heartbeat: mac=false', /mac=false/.test(run({})));
+check('no heartbeat: mac=false', /no MAC_RUNNER_SEEN[\s\S]*mac=false/.test(run({})));
 check('a heartbeat 15 minutes old: mac=false', /mac=false[\s\S]*$/.test(run({ MAC_RUNNER_SEEN: String(now - 900) })) && /min before now/.test(run({ MAC_RUNNER_SEEN: String(now - 900) })));
-check('set aside by MAC_RUNNER_OFF=1: mac=false', /MAC_RUNNER_OFF[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: String(now), MAC_RUNNER_OFF: '1' })));
+check('not switched on (MAC_RUNNER_ON unset, or 0): mac=false, however fresh the heartbeat', ['', '0'].every(v => /set aside[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: String(now), MAC_RUNNER_ON: v }))));
 check('awake but no token to count the queue: mac=false, never a guess', /no token[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: String(now - 30) })));
 check('not a time: mac=false', /not a time[\s\S]*mac=false/.test(run({ MAC_RUNNER_SEEN: 'soon' })));
 
@@ -51,6 +51,18 @@ check('not a time: mac=false', /not a time[\s\S]*mac=false/.test(run({ MAC_RUNNE
 const yml = fs.readFileSync(path.join(HERE, '..', '.github', 'workflows', 'test.yml'), 'utf8').replace(/\r/g, ''), macJob = /\n  test-mac:\n([\s\S]*?)(?=\n  [\w-]+:\n|$)/.exec(yml)?.[1] ?? '';
 const job = +(/^    timeout-minutes: (\d+)/m.exec(macJob)?.[1] ?? NaN), tests = +(/testparts\.mjs[^\n]*\n        timeout-minutes: (\d+)/.exec(macJob)?.[1] ?? NaN);
 check('a wait for a film does not spend the tests\' time: the job holds two hours more than the tests', tests === 30 && job >= 120 + tests, `job ${job} min, tests ${tests} min`);
+
+// macOS does not hang on that Mac (2026-12-26): GitHub's own macOS job waits for no probe and carries no condition,
+// and nothing reaches the self-hosted label unless MAC_RUNNER_ON is 1. Before, a run that found the Mac asleep or full
+// tested no macOS, with every job green.
+const part = (y, name) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`).exec(y)?.[1] ?? '';
+const always = y => { const j = part(y, 'test-macos'); return /^    runs-on: macos-/m.test(j) && /testparts\.mjs/.test(j) && !/^    (if|needs):/m.test(j); };
+const asked = y => /^    if: vars\.MAC_RUNNER_ON == '1' && \(/m.test(part(y, 'mac')) && /^    if: needs\.mac\.outputs\.mac == 'true' && \(/m.test(part(y, 'test-mac'))
+  && y.split(/\n  (?=[\w-]+:\n)/).filter(j => /^    runs-on:.*self-hosted/m.test(j)).every(j => j.startsWith('test-mac:'));
+check("macOS runs on GitHub's machines whatever the owner's Mac is doing", always(yml));
+check('…and a macOS job made to wait for that Mac is caught', !always(yml.replace('  test-macos:\n', '  test-macos:\n    needs: mac\n')));
+check("the owner's Mac gets a job only when MAC_RUNNER_ON is 1", asked(yml));
+check('…and a workflow that asks it without the switch is caught', !asked(yml.replace("vars.MAC_RUNNER_ON == '1' && ", '')));
 
 console.log(`\n${total - failed}/${total} probe checks passed`);
 process.exit(failed ? 1 : 0);
