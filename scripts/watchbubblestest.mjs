@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findFfmpeg } from './watch.mjs';
-import { bubblesCompare, bubblesFrame, bubblesLines, bubblesRead, bubblesWeights, command, follow, kicksOf, overlap, planes, shiftOf } from './watchbubbles.mjs';
+import { bubblesCompare, bubblesFrame, bubblesLines, bubblesOf, bubblesRead, bubblesWeights, command, follow, kicksOf, overlap, planes, shiftOf } from './watchbubbles.mjs';
 
 let failed = 0, total = 0;
 const check = (name, ok, got = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -77,6 +77,33 @@ const closest = (r, x, y, W, H) => r.bodies.reduce((m, b) => { const d = Math.hy
   ].map(([n, px]) => [n, bubblesFrame(px, W, H).bodies.length]);
   check('(a) a bar, a cross, grain, a flat picture and a disc cut by the frame: none', none.every(([, n]) => n === 0), none.map(([n, k]) => `${n} ${k}`).join(', '));
   check('(a) two circles of one size: all shared on one place, a quarter one radius apart, none further', overlap({ x: 0, y: 0, a: 10, b: 10 }, { x: 0, y: 0, a: 10, b: 10 }) === 1 && near(overlap({ x: 0, y: 0, a: 10, b: 10 }, { x: 10, y: 0, a: 10, b: 10 }), 0.243, 0.002) && overlap({ x: 0, y: 0, a: 10, b: 10 }, { x: 21, y: 0, a: 10, b: 10 }) === 0);
+  // Bodies cut by the frame (PLAN R-415): counted toward cover and `cut`, kept out of whole-body measures, and sized for `largest` only when enough arc shows.
+  const trueCover = discs => { let c = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (discs.some(d => Math.hypot(x - d.x, y - d.y) <= d.r)) c++; return c / (W * H); };
+  const whole = [
+    { x: 220, y: 150, r: 40, c: YELLOW }, { x: 380, y: 140, r: 30, c: YELLOW }, { x: 540, y: 160, r: 45, c: YELLOW }, { x: 720, y: 150, r: 35, c: YELLOW },
+    { x: 260, y: 310, r: 50, c: YELLOW }, { x: 430, y: 300, r: 38, c: YELLOW }, { x: 600, y: 310, r: 42, c: YELLOW }, { x: 780, y: 300, r: 32, c: YELLOW },
+    { x: 230, y: 460, r: 36, c: YELLOW }, { x: 400, y: 470, r: 44, c: YELLOW }, { x: 570, y: 460, r: 30, c: YELLOW }, { x: 740, y: 450, r: 48, c: YELLOW },
+  ];
+  const cutThird = [
+    { x: -10, y: 120, r: 55, c: YELLOW }, { x: 940, y: 200, r: 70, c: YELLOW }, { x: 300, y: -15, r: 65, c: YELLOW },
+    { x: 640, y: 610, r: 80, c: YELLOW }, { x: 935, y: 575, r: 75, c: YELLOW }, { x: -40, y: 360, r: 120, c: YELLOW },
+  ];
+  const dishThird = [...whole, ...cutThird], tcThird = trueCover(dishThird), rThird = bubblesFrame(draw(W, H, PURPLE, dishThird), W, H), sThird = bubblesOf([rThird], []);
+  check('(a) a dish with a third cut by the frame and its largest showing a third: cover within 2 points, largest within 5%, whole measures unchanged', rThird.bodies.length === 12 && rThird.cutBodies?.length === 6 && near(rThird.cover, tcThird, 0.02) && near(sThird.largest, 240 / W, 0.05 * 240 / W) && sThird.measured === 12 && sThird.rimmed === 0, `whole ${rThird.bodies.length}, cut ${rThird.cutBodies?.length ?? 'none'}, cover ${f(100 * rThird.cover, 2)}% against ${f(100 * tcThird, 2)}% (${f(100 * (rThird.cover - tcThird), 2)} pts), largest ${f(100 * sThird.largest, 2)}% against 25.00%`);
+  const dishTwoThirds = [...whole, ...cutThird.slice(0, 5), { x: 40, y: 360, r: 120, c: YELLOW }], tcTwo = trueCover(dishTwoThirds), rTwo = bubblesFrame(draw(W, H, PURPLE, dishTwoThirds), W, H), sTwo = bubblesOf([rTwo], []);
+  check('(a) the same dish with a third of the largest cut off: cover within 2 points, largest within 5%', rTwo.cutBodies?.length === 6 && near(rTwo.cover, tcTwo, 0.02) && near(sTwo.largest, 240 / W, 0.05 * 240 / W), `cover ${f(100 * rTwo.cover, 2)}% against ${f(100 * tcTwo, 2)}%, largest ${f(100 * sTwo.largest, 2)}%`);
+  const sliver = bubblesFrame(draw(W, H, PURPLE, [{ x: -70, y: 300, r: 100, c: YELLOW }, { x: 400, y: 300, r: 30, c: YELLOW }]), W, H), sSliver = bubblesOf([sliver], []);
+  check('(a) a cut sliver showing 15% of its width counts in cover and cut, not in largest', sliver.bodies.length === 1 && sliver.cutBodies?.length === 1 && sliver.cutBodies[0].fit === false && sliver.cutBodies[0].width === null && near(sSliver.largest, 60 / W, 0.05 * 60 / W), `cut ${sliver.cutBodies?.length ?? 'none'}, fit ${sliver.cutBodies?.[0]?.fit}, largest ${f(100 * sSliver.largest, 2)}%`);
+  const cutRing = bubblesFrame(draw(W, H, RED, [{ x: 10, y: 300, r: 50, c: RED, rim: { w: 0.4, c: BLACK }, mid: { r: 0.4, c: WHITE } }]), W, H), tcRing = trueCover([{ x: 10, y: 300, r: 50 }]), sRing = bubblesOf([cutRing], []);
+  check('(a) a cut ring with a white middle: counted once in cover and cut, fitted to its outer arc, kept out of rims and whites', cutRing.bodies.length === 0 && cutRing.cutBodies?.length === 1 && cutRing.cutBodies[0].ring === true && near(cutRing.cover, tcRing, 0.002) && near(sRing.largest, 100 / W, 0.05 * 100 / W) && sRing.measured === 0, `cut ${cutRing.cutBodies?.length ?? 'none'}, cover ${f(100 * cutRing.cover, 2)}% against ${f(100 * tcRing, 2)}%, largest ${f(100 * sRing.largest, 2)}%`);
+  const edgeNone = [
+    ['a rectangle on the edge', draw(W, H, (x, y) => (x < 80 && y > 200 && y < 360 ? YELLOW : PURPLE), [])],
+    ['stripes on the edge', draw(W, H, (x, y) => [90 + 40 * Math.sin(x / 40), 30, 60], [])],
+    ['swirls on the edge', draw(W, H, (x, y) => { const t = Math.sin(x / 60 + 2 * Math.sin(y / 80)); return [150 + 50 * t, 20 + 40 * Math.max(0, -t), 60 + 60 * Math.sin(y / 70 + x / 200)].map(v => Math.max(0, Math.round(v))); }, [])],
+  ].map(([n, px]) => { const res = bubblesFrame(px, W, H); return [n, res.cutBodies?.length ?? 0, res.cover]; });
+  check('(a) a rectangle, stripes and swirls touching the frame: no cut bodies and no cover', edgeNone.every(([, n, cov]) => n === 0 && cov === 0), edgeNone.map(([n, k]) => `${n} ${k}`).join(', '));
+  const cutOnlyLines = bubblesLines({ across: 'frame', least: 0.006, ...sRing });
+  check('(a) a frame with only cut bodies does not say no bubbles', cutOnlyLines.some(l => /1 cut by the frame/.test(l)) && !cutOnlyLines.some(l => /no bubbles/.test(l)), cutOnlyLines.join(' | '));
 }
 
 // ─── (b) rims and middles ───
