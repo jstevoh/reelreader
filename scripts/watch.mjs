@@ -96,6 +96,7 @@ import { endingRead } from './watchending.mjs';
 import { cadenceRead, cadenceLines, cadenceSection } from './watchcadence.mjs';
 import { textureRead, textureLines } from './watchtexture.mjs';
 import { rangeRead, rangeLines } from './watchrange.mjs';
+import { lensAcc, lensFrame, lensRead, lensLines } from './watchlens.mjs';
 import { wavesFile, wavesLines } from './watchwaves.mjs';
 import { blinkRead, blinkLines, blinkSection } from './watchblink.mjs';
 import { hitsFile, hitsLines, hitsSection, hitsOut, hitsAcc, hitsFrame, hitsDecodeAudio, hitsNeedsDecode, hitsWeights, HITS_W } from './watchhits.mjs';
@@ -787,9 +788,12 @@ async function watch() {
   // keeps every sample: they are all the same picture.
   const allFrozen = freezes({ rows, rate }, freezeWeights().read);
   const { held, frozen } = splitHeld(allFrozen, { rows, rate });
+  const lens = lensAcc();
+  lens.every = Math.max(1, Math.floor(sampled.length / 120));
   sampled.forEach((px, k) => {
     if (isTitle[k] || frozen.some(z => rows[k].t > z.from + 1e-9 && rows[k].t < z.to - 1e-9)) return;
     design.push(designFrame(px, w, h, pacc, mask));
+    lensFrame(lens, px, w, h, mask);
   });
   // Six working frames kept for the quality read when there are no native
   // stills (a clip stored 360 wide or less is read at about its own size).
@@ -1163,7 +1167,8 @@ async function watch() {
   let range = null;
   try { range = await rangeRead({ ff: ff(), input: opt.file, probeText: pr.raw, pre, from: opt.from, end: opt.from + span, threads: inputOpts() }); }
   catch (e) { range = { error: String(e.message ?? e).split('\n')[0] }; }
-  const designOut = [...designLines(ds, { liquid }), ...rangeLines(range), ...textureLines(texture), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  const lensRes = lensRead(lens);
+  const designOut = [...designLines(ds, { liquid }), ...rangeLines(range), ...textureLines(texture), ...lensLines(lensRes), '', ...stLines, '', ...qualityLines(qual, footage), ...focusLines(focus, stamp), ...comfortLine(ds.quality, { darkGround: liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
   let refWords = null, refTitle = null, refDoc = null;
   let takeSettings = null;
   if (opt.settings) {
@@ -1385,9 +1390,9 @@ async function watch() {
     fs.writeFileSync(path.join(out, 'critique-check.txt'), critique.ok ? `ok: ${critique.cites.length} cited moments, every check passed\n` : `${critique.problems.length} problems\n${critique.problems.map(p => `- ${p}`).join('\n')}\n`);
   }
   const mps = motionPerSec(rows, rate);
-  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, repetition, ending, cadence, blink, hits, texture, range, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const result = { file: opt.file, cutReader, motionPerSec: mps, story, critique, subtitles, audio, silentTrack: silent, shots, scale: shotScale, text, hook, pace, slow, arrivals, camera, movement, plate: plateRes, lens: lensRes, repetition, ending, cadence, blink, hits, texture, range, waves, arcProbe: arc, deadStretches, platform, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, freezes: frozen, held, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
   const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
-  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, range: range && !range.error ? range : null, blink: blink && !blink.error ? blink : null, hits: hits && !hits.error ? hitsOut(hits) : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), rate, motionPerSec: mps, ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, freezes: frozen, held, plate: plateOut(plateRes), lens: lensRes, mode, words, best: bestOut, shots: shotsOut(shots), scale: scaleOut(shotScale), hook: hookOut(hook), text: textOut(text), pace: paceOut(pace), slow: slowOut(slow), arrivals: arriveOut(arrivals), camera: cameraOut(camera), movement: movementOut(movement), audio, repetition, ending, waves: waves && !waves.error ? waves : null, texture: texture && !texture.error ? texture : null, range: range && !range.error ? range : null, blink: blink && !blink.error ? blink : null, hits: hits && !hits.error ? hitsOut(hits) : null, cadence: cadence && !cadence.error ? { ...cadence } : cadence, ...(cutReader ? { cutReader: { model: cutReader.model ?? 'TransNet V2', error: cutReader.error, frames: cutReader.frames, seconds: cutReader.seconds, own: cutReader.own } } : {}), ...(arc ? { arcProbe: arc } : {}), deadStretches, platform, ...(subtitles ? { subtitles } : {}), weights: weightsOut }, null, 1) + '\n');
   const palettePng = path.join(out, 'palette.png');
   if (ds.palette.length && !opt.metricsOnly) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
 
