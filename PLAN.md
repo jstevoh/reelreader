@@ -1446,6 +1446,10 @@ describer optional, nothing leaves the machine unless asked for by name and capp
   "Music", silence "Silence". `scripts/watchspeech.mjs` runs whisper.cpp word by word; on the
   owner's Mac (M4, whisper.cpp 1.9.5, `say`) a 38-word script read back at 0.0% word error with
   ggml-base.en (12.7 s) and ggml-large-v3-turbo (13.0 s warm). Open:
+  Words after a silence were placed by whisper.cpp's own times, which share a segment out by word
+  length: a line said from 3.0 s read from 0.0 s. Starts now come from the model's alignment
+  (`-dtw`); on a Mac, lines at 4 s and 36 s read 0.06 and 0.20 s late with
+  ggml-base.en, 0.08 and 0.24 s with ggml-large-v3-turbo.
   - **R-63a** ffmpeg 8's whisper filter as a second route (not built: no ffmpeg 8 here to check).
   - **R-63b** `reelreader advanced --fetch speech` to put a whisper model in the cache with its
     SHA-256 checked; today the user downloads one (the check says where from and where to).
@@ -1453,6 +1457,9 @@ describer optional, nothing leaves the machine unless asked for by name and capp
     time (38 MB, where an hour was 230 MB). One shot longer than that is still decoded whole.
   - **R-63d** the speech words as the story brief's transcript (R-58's `--subs`), so a clip with
     no .srt gets one from what was said.
+  - **R-63f** words invented in silence: with 30 s of silence between two lines, ggml-base.en wrote
+    "," and "3." that nobody said. Drop words where the sound read hears no speech, or use
+    whisper.cpp's `--vad`; check: two lines 30 s apart read back with nothing between them.
   - **R-63e** a known-answer test must pass with the user's own settings in the environment: the
     first version's (g) checks saw a REELREADER_WHISPER_MODEL set on the Mac (32/34); they strip
     it now. Worth a repotest-style scan for tests that spread `process.env` unfiltered.

@@ -8,7 +8,7 @@
   the rest. `sound` (YAMNet, Apache-2.0, fetched once and checked like the face model) names
   what is heard every 0.48 s, its scores within 0.0002 of TensorFlow's; `speech` reads what is
   said word by word through whisper.cpp when installed (0.0% word error on a 38-word spoken
-  script on an M4 Mac). Answers are cached per shot: a second run makes no model calls. Keys
+  script on an M4 Mac), each word placed by the model's own alignment. Answers are cached per shot: a second run makes no model calls. Keys
   for future cloud describers come only from the environment or the macOS Keychain. New
   modules `scripts/watchdescribe.mjs`, `watchsound.mjs`, `watchspeech.mjs`; `watchVideo`
   takes `advanced: true` and its result carries `describe`. No export changed.
