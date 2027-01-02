@@ -48,6 +48,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from './watch.mjs';
 import { MODEL, INPUT_H, readOnnx, detectFaces, loadDetector, modelBytes, scaleOf, scaleMargin, shotScaleFrom, shotPicks, scaleSummary, framesAt, scaleRead, openingTimes } from './watchscale.mjs';
+import { detectFacesTurned, faceShareOver } from './watchscale.mjs';
+import { headTurn } from './watchfaces.mjs';
 import { anyOf, exprDepth, EXPR_DEPTH } from './watchffmpeg.mjs';
 import { loadProfile } from './watchprofile.mjs';
 // The clock beside a timed check (PLAN R-252): the limit is a quiet machine's,
@@ -303,6 +305,84 @@ for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'col
   const shots = { shots: Array.from({ length: 120 }, (_, i) => ({ n: i + 1, start: i * 0.5, length: 0.5 })) };
   const r = await scaleRead({ shots, ff, seek: ['-i', film], from: 0, detector: g });
   check('(h) the whole read runs on 120 shots, and a film with no face opens with none', !r.error && r.graded === 120 && r.opening?.hasFace === false && r.opening.frames === 6 + shots.shots.flatMap(x => shotPicks(x)).filter(t => t < 3 && ![0.25, 0.75, 1.25, 1.75, 2.25, 2.75].some(o => Math.abs(o - t) < 1 / 30)).length && r.opening.maxFaceHeight === null, JSON.stringify(r.opening));
+}
+
+// ─── (i) faces lying sideways (PLAN R-428) ──────────────────────────────────
+{
+  const rawRgb = (args, vf) => {
+    const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', ...args, '-vf', vf, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 });
+    if (r.status !== 0) throw new Error(String(r.stderr));
+    return r.stdout;
+  };
+  const countRuns = () => { let n = 0; return { g: { ...g, get inputs() { n++; return g.inputs; } }, get: () => n }; };
+  const W = 568, H = INPUT_H;
+  const pad169 = 'scale=568:320:force_original_aspect_ratio=decrease,pad=568:320:(ow-iw)/2:(oh-ih)/2';
+  const upPx = rawRgb(['-i', PORTRAIT], pad169);
+  const ccwPx = rawRgb(['-i', PORTRAIT], `transpose=2,${pad169}`);
+  const cwPx = rawRgb(['-i', PORTRAIT], `transpose=1,${pad169}`);
+  // Reference upright detection at the exact same scale (320x406) and pad offset (y = 81).
+  const [ref] = detectFaces(g, rawRgb(['-i', PORTRAIT], 'scale=320:406,pad=320:568:0:81'), 320, 568);
+  const refCCW = { x: ref.y, y: H - ref.x - ref.w, w: ref.h, h: ref.w, kps: ref.kps.map(([kx, ky]) => [ky, H - kx]) };
+  const refCW = { x: W - ref.y - ref.h, y: ref.x, w: ref.h, h: ref.w, kps: ref.kps.map(([kx, ky]) => [W - ky, kx]) };
+  const matchBoxKps = (got, want) => ['x', 'y', 'w', 'h'].every(k => near(got[k], want[k], 0.5))
+    && got.kps.every(([x, y], i) => near(x, want.kps[i][0], 0.5) && near(y, want.kps[i][1], 0.5));
+
+  // Upright frame: detectFacesTurned returns the exact same box and score without rotating.
+  const upDet = detectFaces(g, upPx, W, H);
+  const upWrap = countRuns();
+  const upTurn = detectFacesTurned(upWrap.g, upPx, W, H);
+  check('(i) upright portrait returns the exact same box and score with no rotated pass',
+    upWrap.get() === 1 && upTurn.length === 1 && upTurn[0].faceH === undefined
+      && ['x', 'y', 'w', 'h', 'score'].every(k => upTurn[0][k] === upDet[0][k])
+      && upTurn[0].kps.every(([x, y], i) => x === upDet[0].kps[i][0] && y === upDet[0].kps[i][1]),
+    `${upWrap.get()} run(s), score ${upTurn[0]?.score.toFixed(4)}`);
+
+  // 90° CCW frame: detectFaces stays upright-only ([]), while detectFacesTurned finds and un-rotates it.
+  check('(i) detectFaces stays upright-only on 90° CCW portrait', detectFaces(g, ccwPx, W, H).length === 0);
+  const ccwWrap = countRuns();
+  const ccwTurn = detectFacesTurned(ccwWrap.g, ccwPx, W, H);
+  check('(i) 90° CCW portrait is found (score >= 0.90) with box and landmarks mapped back upright',
+    ccwWrap.get() === 3 && ccwTurn.length === 1 && ccwTurn[0].score >= 0.9
+      && near(ccwTurn[0].faceH, ccwTurn[0].w, 1e-9) && ccwTurn[0].faceH > ccwTurn[0].h
+      && matchBoxKps(ccwTurn[0], refCCW) && headTurn(ccwTurn[0].kps)?.toward === true,
+    ccwTurn.length ? `${ccwWrap.get()} runs, score ${ccwTurn[0].score.toFixed(4)}, box ${ccwTurn[0].x.toFixed(2)},${ccwTurn[0].y.toFixed(2)} ${ccwTurn[0].w.toFixed(2)}x${ccwTurn[0].h.toFixed(2)}, faceH ${ccwTurn[0].faceH.toFixed(2)}` : 'none found');
+
+  // 90° CW frame: found cleanly at default minScore, and exercises the CCW-rotation branch when upright misses.
+  const cwDef = detectFacesTurned(g, cwPx, W, H);
+  const cwHighWrap = countRuns();
+  const cwHigh = detectFacesTurned(cwHighWrap.g, cwPx, W, H, { minScore: 0.85 });
+  check('(i) 90° CW portrait is found cleanly and un-rotates from the CCW pass when upright misses',
+    cwDef.length === 1 && cwHighWrap.get() === 3 && cwHigh.length === 1 && cwHigh[0].score >= 0.9
+      && near(cwHigh[0].faceH, cwHigh[0].w, 1e-9) && matchBoxKps(cwHigh[0], refCW) && headTurn(cwHigh[0].kps)?.toward === true,
+    `default ${cwDef.length} (${cwDef[0]?.score.toFixed(4)}), high ${cwHigh.length} (${cwHigh[0]?.score.toFixed(4)}, ${cwHighWrap.get()} runs)`);
+
+  // End-to-end scaleRead and faceShareOver on a 1 s lossless 90° CCW portrait clip (lossy H.264 nudges upright just above 0.75).
+  const ccwClip = path.join(tmp, 'ccw-portrait.mkv');
+  const mkCcw = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-framerate', '25', '-t', '1', '-i', PORTRAIT, '-vf', `transpose=2,${pad169}`, '-c:v', 'png', ccwClip]);
+  if (mkCcw.status !== 0) throw new Error(String(mkCcw.stderr));
+  const shotsCcw = { shots: [{ n: 1, start: 0, length: 1 }] };
+  const srCcw = await scaleRead({ shots: shotsCcw, ff, seek: ['-i', ccwClip], from: 0, detector: g });
+  const fsCcw = await faceShareOver({ ff, seek: ['-i', ccwClip], from: 0, span: 1, n: 2, detector: g });
+  const boxCcw = srCcw.boxes?.[0];
+  check('(i) scaleRead sizes a 90° CCW shot by faceH, keeps safe-zone boxes upright, and faceShareOver finds it',
+    shotsCcw.shots[0].scale === 'close-up' && near(shotsCcw.shots[0].face, ccwTurn[0].faceH / H, 0.02)
+      && srCcw.opening?.hasFace === true && near(srCcw.opening?.maxFaceHeight, ccwTurn[0].faceH / H, 0.02)
+      && srCcw.opening?.towardCamera === 1
+      && boxCcw != null && near(boxCcw.w, ccwTurn[0].w / W, 0.02) && near(boxCcw.h, ccwTurn[0].h / H, 0.02)
+      && fsCcw?.share === 1,
+    `scale ${shotsCcw.shots[0].scale}, face ${shotsCcw.shots[0].face?.toFixed(3)}, open ${srCcw.opening?.maxFaceHeight?.toFixed(3)}, box ${boxCcw?.w.toFixed(3)}x${boxCcw?.h.toFixed(3)}, share ${fsCcw?.share}`);
+
+  // No faces added on test card, noise, flat grey, or the three liquid test-set clips.
+  for (const [name, src] of [['a test card', 'testsrc2=s=640x360'], ['noise', 'color=c=gray:s=640x360,noise=alls=80:allf=t'], ['flat grey', 'color=c=0x808080:s=640x360']]) {
+    const f = detectFacesTurned(g, rgb(['-f', 'lavfi', '-i', src], 576, H), 576, H);
+    check(`(i) turned passes add no face on ${name}`, f.length === 0, `${f.length} found`);
+  }
+  const testset = path.join(HERE, '..', 'skills', 'reelreader', 'testset');
+  for (const clip of ['good-take.mp4', 'turned-take.mp4', 'frozen-take.mp4']) {
+    const fr = (await framesAt({ ff, seek: ['-i', path.join(testset, clip)], from: 0, times: [1, 3, 5] })).filter(Boolean);
+    const hits = fr.reduce((s, f) => s + detectFacesTurned(g, f.px, f.W, f.H).length, 0);
+    check(`(i) turned passes add no face on ${clip}`, fr.length === 3 && hits === 0, `${hits} found across ${fr.length} frames`);
+  }
 }
 
 if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true });

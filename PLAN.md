@@ -1231,12 +1231,25 @@ not a freeze, so the opening black escapes it), and every other miss below is un
   with no clear gain. R-422's fix alone made no difference to whole runs on the 10-core Mac (235 and
   262 s against 234 and 242). A film sent through a phone app can arrive as a 720p H.264 copy:
   check its codec before timing it.
-- **R-428** open, from two phone clips of a person at home (2026-12-27): a face lying sideways,
-  tilted, side-on or partly covered is missed. On one it found a face in 0 of 4 frames looked at,
-  with one plain to the eye for about the second half; on the other in 3 of 14, with one there for
-  about half. The people read missed the same frames, and the first clip's hook lost its face part.
-  To try: the detector on turned copies of a frame (90 degrees each way) when it finds nobody upright,
-  with a check that this adds no faces to clips without people.
+- ~~**R-428**~~ shipped (this PR): `detectFacesTurned` (`scripts/watchscale.mjs`) runs `detectFaces`
+  upright first and, only when it returns `[]`, retries on 90-degree clockwise and counter-clockwise
+  copies of the RGB24 buffer, keeps the higher-scoring pass, maps the box and five landmarks back
+  into upright coordinates, and carries the turned chin-to-brow height as `faceH` for `shotScaleFrom`,
+  `openingFrom`, and largest-face selection without skewing safe-zone `boxes`. `scaleRead` and
+  `faceShareOver` now use it; `detectFaces` stays upright-only. `scripts/testdata/portrait.jpg`
+  rotated 90° CCW in a 16:9 `568x320` frame went from `[]` (`faceShareOver` `0`, `scaleRead`
+  `toward 0`, `face 0.365` from the profile fallback) to 1 face (`score 0.9450`, `faceH 142.72`,
+  `face 0.446` close-up, `open 0.446`, `box 0.251x0.351`, `share 1`), matching the upright
+  `320x406` reference within `0.5 px`; upright `portrait.jpg` runs 1 pass only (`0.9319`, exact
+  same box and score); test card, noise, flat grey, `good-take.mp4`, `turned-take.mp4` and
+  `frozen-take.mp4` (3 frames each) all stay `0` faces. `watchscaletest.mjs` (g) read `2.6 s`
+  (`0.175 s` a frame, quiet `1.05x`) before and `2.1 s` (`0.142 s` a frame, `1.24x`, `0.115 s`
+  unloaded) after; whole test `2:36.87` before, `2:51.88` after (`68/68` vs `57/57`).
+  - **R-428a** open: left from R-428 — true side profile (`profile.jpg` reads `0` at upright, 90° CW
+    and 90° CCW) and partial occlusion are unchanged; a sideways face that barely clears `minScore`
+    (`0.75`) upright (e.g. H.264-encoded 90° CCW `portrait.jpg` at `0.7544`, sizing `0.334` medium
+    close-up instead of `0.446` close-up, or 90° CW `portrait.jpg` at `0.8148`) never triggers the
+    turned passes.
 - **R-429** open, from the same clips: music is claimed where none is shown. On sound measured 85%
   and 58% silent, with no voice, the summary still gave "a beat at about 146 bpm" and 85 bpm and "the
   motion goes with the music" (r 0.81 and 0.52; the second only after moving the sound 0.8 s, -0.08
