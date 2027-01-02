@@ -36,9 +36,19 @@
  *       the uncentred 5-parameter fit against a centred concave-down dome
  *       `a*x² + b*y²` (`a <= 0, b <= 0`) gives `asymR2 = r2Full - max(0, r2Sym)`:
  *       nearly `0.00` for any centred vignette (10%–45%) or centred on-camera
- *       lamp, and `~0.14–0.49` for an off-centre fixed lamp. Only an off-centre
- *       fixed field (`asymR2 >= fixedAsymR2`) votes `'plate'`; a centred
- *       symmetric dome records `centredDome: true` and answers `'cannot tell'`.
+ *       lamp, and `~0.14–0.49` for an off-centre fixed lamp. On a pure
+ *       single-axis glide, the cross-glide terms vanish and `asymR2` collapses
+ *       to `0`, so when `hasFixed` holds and `asymR2 < fixedAsymR2` we also
+ *       compare the tracked log-brightness slope along the glide on the two
+ *       outer thirds across it (`crossAsym`). That catches off-centre lamps
+ *       with an ambient floor or non-separable falloff (e.g. `1/d²`), though a
+ *       pure multiplicative Gaussian lamp (`floor = 0`) separates in log space
+ *       and has zero cross-glide slope asymmetry, and an off-centre
+ *       camera-mounted lamp remains indistinguishable from a room lamp (R-335).
+ *       Only an off-centre fixed field (`asymR2 >= fixedAsymR2`, or
+ *       `crossAsym >= fixedCrossAsym` with `crossT >= fixedCrossT`) votes
+ *       `'plate'`; a centred symmetric dome records `centredDome: true` and
+ *       answers `'cannot tell'`.
  *
  *    b) Travelling smooth neutral light (`travels: true/false`, NOT a vote).
  *       When no frame-fixed dome is present, we still test whether a smooth
@@ -107,7 +117,7 @@ export const handWeights = defineWeights('hand', {
   targetShift: 8,
   overlay: { gradMin: 7, staticRatio: 0.55, maxShare: 0.25 },
   light: {
-    fixedAmp: 0.12, fixedTrackRms: 0.02, fixedR2: 0.45, fixedAsymR2: 0.10,
+    fixedAmp: 0.12, fixedTrackRms: 0.02, fixedR2: 0.45, fixedAsymR2: 0.10, fixedCrossAsym: 0.12, fixedCrossT: 2.7,
     litMin: 12, minPatches: 26, lampAmp: 0.25, lampR2: 0.34, meanR2: 0.28, lampCorrMS: 0.50, chromaMax: 0.50, minStay: 0.03, moveScore: 0.70, maxFixedR2: 0.30,
   },
   border: { darkMax: 14, litMin: 25, minShare: 0.06, maxShare: 0.80, minPred: 0.015, minActive: 0.004, occMin: 0.70 },
@@ -351,6 +361,91 @@ function fitFixedLamp(pairObs) {
     r2: ssTot > 1e-9 ? Math.max(0, 1 - ssRes / ssTot) : 0,
     asymR2,
   };
+}
+
+/**
+ * Cross-glide asymmetry of the tracked brightness slope, for the blind spot of
+ * `asymR2` when a plate glides strictly along one axis (PLAN R-336). On a pure
+ * horizontal glide `dy == 0`, the cross-glide terms `y` and `y^2` vanish from
+ * `dz = log I2(T(p)) - log I1(p)`, so `asymR2` drops to `0` even when a fixed
+ * lamp sits near the top or bottom edge.
+ *
+ * Projecting each block onto the dominant glide axis `u = (ux, uy)` and its
+ * perpendicular `v = (-uy, ux)` in isotropic frame-centred coordinates
+ * (fraction of width, origin at frame centre), the tracked change at fixed `v`
+ * follows `dz ≈ du * (c1(v) + 2*c2(v)*u)`. Mean-centring `dz` and `du * u`
+ * inside each `(pair, strip)` cancels per-pair exposure drift or flicker and
+ * lets rocking strokes (`du` flipping sign) reinforce the same curvature
+ * `2*c2(v) = ∂²L/∂u²`. Comparing the positive outer third (`v >= vCut`)
+ * against the negative outer third (`v <= -vCut`) gives `|log(slopePos /
+ * slopeNeg)|`: near `0` for a centred vignette or centred lamp (both are even
+ * in `v`), and well above `0.12` for an off-centre lamp with an ambient floor
+ * or `1/d²` falloff.
+ *
+ * Limitation: a pure multiplicative Gaussian lamp with `floor = 0` separates
+ * into `f(u) * g(v)`, so `log L(u, v) = log f(u) + log g(v)` has identical
+ * curvature `∂²L/∂u²` at every `v` and zero cross-glide slope asymmetry; only
+ * lamps with an ambient floor or non-separable radial falloff (e.g. `1/d²`)
+ * are caught here. Also, an off-centre camera-mounted lamp stays
+ * indistinguishable from a fixed room lamp (R-335).
+ */
+function crossGlideAsym(pairObs, glideDir, minSide = 24) {
+  const [ux, uy] = glideDir ?? [];
+  if (ux == null || uy == null) return null;
+  let vMaxAbs = 0;
+  for (const obs of pairObs) {
+    for (const o of obs) {
+      const av = Math.abs(-o.mx * uy + o.my * ux);
+      if (av > vMaxAbs) vMaxAbs = av;
+    }
+  }
+  if (vMaxAbs < 1e-4) return null;
+  const vCut = vMaxAbs / 3;
+  let nPos = 0, sxxPos = 0, sxyPos = 0, syyPos = 0, pPos = 0;
+  let nNeg = 0, sxxNeg = 0, sxyNeg = 0, syyNeg = 0, pNeg = 0;
+  const addStrip = (strip, isPos) => {
+    if (strip.length < 6) return;
+    let mx = 0, mz = 0;
+    for (const r of strip) { mx += r.x; mz += r.z; }
+    mx /= strip.length; mz /= strip.length;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (const r of strip) {
+      const dx = r.x - mx, dz = r.z - mz;
+      sxx += dx * dx; sxy += dx * dz; syy += dz * dz;
+    }
+    if (isPos) { nPos += strip.length; sxxPos += sxx; sxyPos += sxy; syyPos += syy; pPos++; }
+    else { nNeg += strip.length; sxxNeg += sxx; sxyNeg += sxy; syyNeg += syy; pNeg++; }
+  };
+  for (const obs of pairObs) {
+    const pos = [], neg = [];
+    for (const o of obs) {
+      const vm = -o.mx * uy + o.my * ux;
+      if (vm >= vCut) {
+        const um = o.mx * ux + o.my * uy, du = o.dx * ux + o.dy * uy;
+        pos.push({ x: du * um, z: o.dz });
+      } else if (vm <= -vCut) {
+        const um = o.mx * ux + o.my * uy, du = o.dx * ux + o.dy * uy;
+        neg.push({ x: du * um, z: o.dz });
+      }
+    }
+    addStrip(pos, true);
+    addStrip(neg, false);
+  }
+  if (nPos < minSide || nNeg < minSide || sxxPos <= 1e-8 || sxxNeg <= 1e-8) return null;
+  const slopePos = sxyPos / sxxPos, slopeNeg = sxyNeg / sxxNeg;
+  if (slopePos * slopeNeg <= 0) return null;
+  const asym = Math.abs(Math.log(slopePos / slopeNeg));
+  // Overlapping pairs share one plate's warp residual, so scale each side's
+  // slope standard error by sqrt(pairCount) to get a clip-length-invariant
+  // single-pair t-statistic for log(slopePos / slopeNeg). This separates real
+  // cross-glide curvature shifts from warp-error noise on diagonal vignettes.
+  const rssPos = Math.max(0, syyPos - slopePos * sxyPos);
+  const rssNeg = Math.max(0, syyNeg - slopeNeg * sxyNeg);
+  const varRelPos = (rssPos / Math.max(1, nPos - 2) / sxxPos) / (slopePos * slopePos) * pPos;
+  const varRelNeg = (rssNeg / Math.max(1, nNeg - 2) / sxxNeg) / (slopeNeg * slopeNeg) * pNeg;
+  const se = Math.sqrt(varRelPos + varRelNeg);
+  const t = se > 0 ? asym / se : Infinity;
+  return { asym, t };
 }
 
 /** Separable square dilation of a binary mask by radius `rad` pixels. */
@@ -894,6 +989,10 @@ export function handRead({ fields = [], quick = [], frames = null, grids = [], m
       obs.push({
         dz: Math.log(s2 / cnt) - Math.log(s1 / cnt),
         dp: [x2 - x1, y2 - y1, x2 * x2 - x1 * x1, x2 * y2 - x1 * y1, y2 * y2 - y1 * y1],
+        mx: 0.5 * (cx + cx2) / hw - 0.5,
+        my: (0.5 * (cy + cy2) / hh - 0.5) * aspect,
+        dx: (cx2 - cx) / hw,
+        dy: ((cy2 - cy) / hh) * aspect,
       });
     }
     if (obs.length >= 12) pairObs.push(obs);
@@ -987,7 +1086,11 @@ export function handRead({ fields = [], quick = [], frames = null, grids = [], m
   const hasFixed = fixedFit != null && fixedAmp >= L.fixedAmp
     && trackRms >= L.fixedTrackRms
     && fixedR2 >= L.fixedR2;
-  const fixedLamp = hasFixed && asymR2 >= L.fixedAsymR2;
+  const crossFit = hasFixed && asymR2 < L.fixedAsymR2 ? crossGlideAsym(pairObs, glideDir) : null;
+  const crossAsym = crossFit?.asym ?? null;
+  const crossT = crossFit?.t ?? null;
+  const crossOffCentre = crossAsym != null && crossAsym >= L.fixedCrossAsym && crossT >= L.fixedCrossT;
+  const fixedLamp = hasFixed && (asymR2 >= L.fixedAsymR2 || crossOffCentre);
   const centredDome = hasFixed && !fixedLamp;
 
   const chromaOk = chromaErr == null || chromaErr <= L.chromaMax;
@@ -1007,7 +1110,7 @@ export function handRead({ fields = [], quick = [], frames = null, grids = [], m
     vote: fixedLamp ? 'plate' : null,
     travels,
     centredDome,
-    fixedAmp: r3(fixedAmp), fixedR2: r2(fixedR2), asymR2: r2(asymR2), trackRms: r3(trackRms),
+    fixedAmp: r3(fixedAmp), fixedR2: r2(fixedR2), asymR2: r2(asymR2), crossAsym: r3(crossAsym), crossT: r2(crossT), trackRms: r3(trackRms),
     stayRms: r3(stayRms), moveRms: r3(moveRms), score: r2(lightScore),
     lampAmp: r3(p90Amp), lampR2: r2(p90R2), meanR2: r2(mR2), corrMS: r2(corrMS), chromaErr: r2(chromaErr),
   };
@@ -1031,7 +1134,11 @@ export function handRead({ fields = [], quick = [], frames = null, grids = [], m
   // slosh: a plate with its own broad dye shading carries that shading along
   // with it while sliding inside a fixed aperture or sloshing after a stop.
   const plateReasons = [];
-  if (light.vote === 'plate') plateReasons.push(`fixed off-centre light shifted tracked brightness (R² = ${light.fixedR2.toFixed(2)}, off-centre ${light.asymR2.toFixed(2)}, change ${light.trackRms.toFixed(3)})`);
+  if (light.vote === 'plate') {
+    plateReasons.push(crossOffCentre
+      ? `fixed off-centre light shifted tracked brightness unevenly across the glide (R² = ${light.fixedR2.toFixed(2)}, cross-glide asymmetry ${light.crossAsym.toFixed(2)}, change ${light.trackRms.toFixed(3)})`
+      : `fixed off-centre light shifted tracked brightness (R² = ${light.fixedR2.toFixed(2)}, off-centre ${light.asymR2.toFixed(2)}, change ${light.trackRms.toFixed(3)})`);
+  }
   if (border.vote === 'plate') plateReasons.push(`dark border held still while the picture slid inside it (${Math.round(100 * border.occluded)}% of crossings clipped)`);
   if (slosh.vote === 'plate') plateReasons.push(`liquid sloshed on after stopping (${slosh.surge.toFixed(1)}%/s, align ${slosh.align.toFixed(2)})`);
 
