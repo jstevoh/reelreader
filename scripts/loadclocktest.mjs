@@ -4,8 +4,8 @@
  *
  * The machine this runs on may itself be loaded (the owner's Mac runs three
  * CI parts at once, which is why the clock exists), so nothing here asks for
- * a quiet machine. Load is made: busy processes, twice as many as there are
- * cores, each a loop that never ends, and every answer is a ratio between a
+ * a quiet machine. Load is made: busy processes, twice as many (three times on Linux, see BUSY) as
+ * there are cores, each a loop that never ends, and every answer is a ratio between a
  * run with them and a run without. Twice, because that is about the load the
  * clock was made for: the Mac's three parts read 2.8 to 3 times quiet when
  * the check flaked. At three times as many on top of the Mac's own three
@@ -69,7 +69,14 @@ const t = performance.now(); work(400); const per = (performance.now() - t) / 40
 const REPS = Math.max(50, Math.round(300 / per));
 const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-const busy = () => Array.from({ length: 2 * os.cpus().length }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
+// Three times as many as cores on Linux. At twice, GitHub's Linux runners slowed the work
+// by 1.72 and 1.75 times on 2027-01-01, under the 1.8 that (c) needs to have a load to
+// take away, and two runs went red with the clock itself right (83% and 126% of the excess
+// gone). The load was short, not the bar too high, so the load went up: at three times,
+// four cloud cores read 2.6 to 3.6 and scale back to 0.89 to 1.09 of quiet. macOS and
+// Windows stay at twice, for the reason at the top of this file.
+const BUSY = (process.platform === 'linux' ? 3 : 2) * os.cpus().length;
+const busy = () => Array.from({ length: BUSY }, () => spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' }));
 const stopAll = ps => ps.forEach(p => p.kill('SIGKILL'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -92,7 +99,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(300);
   const after = [0, 1, 2].map(() => timed(REPS));
   const fq = median([...before, ...after].map(x => x.c.factor)), fl = median(loaded.map(x => x.c.factor));
-  check('(b) twice as many busy processes as cores raise the factor by half or more', fl >= 1.5 * fq, `${f2(fq)} without, ${f2(fl)} with ${2 * os.cpus().length} busy`);
+  check('(b) two or three times as many busy processes as cores raise the factor by half or more', fl >= 1.5 * fq, `${f2(fq)} without, ${f2(fl)} with ${BUSY} busy`);
   const quiet = median([...before, ...after].map(x => x.quiet)), raw = median(loaded.map(x => x.ms)), scaled = median(loaded.map(x => x.quiet));
   const gone = (raw - scaled) / (raw - quiet);
   check('(c) under load the work reads 1.8 times as long or more as read; scaled, at least half the excess is gone and it reads over 0.6 of quiet',
