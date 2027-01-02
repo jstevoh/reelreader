@@ -53,7 +53,7 @@ import { fileURLToPath } from 'node:url';
 import { findFfmpeg } from './watch.mjs';
 import { readH5, yamnetNet, yamnetScores, soundSpans, loadSound, SOUND_MODEL } from './watchsound.mjs';
 import { describe, describeLines, decodeSound, soundWindow, userKey, checkCommand, DESCRIBERS, soundDescriber } from './watchdescribe.mjs';
-import { speechDescriber, whisperWords, findWhisper, findWhisperModel } from './watchspeech.mjs';
+import { speechDescriber, whisperWords, dtwPreset, findWhisper, findWhisperModel } from './watchspeech.mjs';
 import { cacheDir } from './watchscale.mjs';
 import { whichBin, WINDOWS } from './watchtools.mjs';
 
@@ -177,7 +177,8 @@ check('(f) a describer given a key never puts it in describe.json or the summary
 const fakeDir = fs.mkdtempSync(path.join(tmp, 'whisper-'));
 const fakeJs = path.join(fakeDir, 'fake-whisper.mjs');
 fs.writeFileSync(fakeJs, `import fs from 'node:fs';
-const a = process.argv.slice(2), at = f => a[a.indexOf(f) + 1];
+const a = process.argv.slice(2); if (process.env.FAKE_OLD && a.includes('-dtw')) { console.error('error: unknown argument: -dtw'); process.exit(1); }
+const at = f => a[a.indexOf(f) + 1];
 if (!fs.existsSync(at('-f')) || !fs.existsSync(at('-m')) || !a.includes('-ojf') || at('-ml') !== '1') { console.error('bad arguments ' + a.join(' ')); process.exit(3); }
 const seg = (from, to, text, p) => ({ timestamps: {}, offsets: { from, to }, text, tokens: [{ text: '[_BEG_]', p: 1 }, { text, p }] });
 fs.writeFileSync(at('-of') + '.json', JSON.stringify({ transcription: [seg(0, 420, ' Hello', 0.9), seg(420, 900, ' world.', 0.7), seg(1000, 2000, ' [BLANK_AUDIO]', 0.5)] }));
@@ -190,7 +191,16 @@ const senv = { ...env, REELREADER_WHISPER: fakeBin, REELREADER_WHISPER_MODEL: fa
 check('(g) connected with a program and a model', speechDescriber.connected(senv).ok && /ggml-base\.en\.bin/.test(speechDescriber.connected(senv).what));
 const words = await speechDescriber.run({ file: clip, ff: FF, t0: 1.5, t1: 4, env: senv });
 check('(g) the words, on the clip\'s clock, with confidences; [BLANK_AUDIO] dropped', words.length === 2 && words[0].value === 'Hello' && words[0].t0 === 1.5 && words[0].t1 === 1.92 && words[1].value === 'world.' && words[1].confidence === 0.7, JSON.stringify(words));
+const five = (dtw) => ({ transcription: [[0, 590, ' The', 306], [590, 1380, ' boat', 324], [1380, 2950, ' leaves', 356], [2950, 3010, ' at', 372], [3010, 4160, ' nine.', 604]].map(([from, to, text, t]) => ({ offsets: { from, to }, text, tokens: [{ text: '[_BEG_]', p: 1, t_dtw: -1 }, { text, p: 0.9, t_dtw: dtw ? t : -1 }] })) });
+const al = whisperWords(five(true)), un = whisperWords(five(false));
+check('(g) words after three seconds of silence start where they are said (3.06 s), not at 0', al.map(w => w.t0).join() === '3.06,3.24,3.56,3.72,6.04' && al[0].t1 === 3.24 && al[3].t1 === 4.72 && al[4].t1 === 7.04, al.map(w => `${w.t0}-${w.t1}`).join(', '));
+check('(g) without the alignment, whisper.cpp\'s own times', un[0].t0 === 0 && un[4].t0 === 3.01);
+check('(g) each model\'s alignment name; none for a model of one\'s own', ['ggml-base.en.bin', 'ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q5_0.bin', 'ggml-small.bin', 'ggml-mine.bin'].map(dtwPreset).join() === 'base.en,large.v3.turbo,large.v3.turbo,small,', ['ggml-base.en.bin', 'ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q5_0.bin', 'ggml-small.bin', 'ggml-mine.bin'].map(dtwPreset).join());
 check('(g) a segment\'s confidence leaves out the [_BEG_] marker', whisperWords({ transcription: [{ offsets: { from: 0, to: 10 }, text: ' a', tokens: [{ text: '[_BEG_]', p: 0.1 }, { text: ' a', p: 0.8 }] }] })[0].confidence === 0.8);
+process.env.FAKE_OLD = '1';
+const old = await speechDescriber.run({ file: clip, ff: FF, t0: 1.5, t1: 4, env: senv }).catch(e => e);
+delete process.env.FAKE_OLD;
+check('(g) a whisper.cpp too old for -dtw still gives its words', old.length === 2 && old[0].value === 'Hello', old.message ?? '');
 const noBin = speechDescriber.connected({ ...env, REELREADER_WHISPER: path.join(tmp, 'none'), REELREADER_WHISPER_MODEL: fakeModel });
 const noModel = speechDescriber.connected({ ...env, REELREADER_WHISPER: fakeBin });
 check('(g) no program, or no model, is not connected and says what to get', !noBin.ok && /whisper\.cpp/.test(noBin.how) && !noModel.ok && /ggml-base\.en\.bin/.test(noModel.how) && !/whisper\.cpp \(/.test(noModel.how), `${noBin.how} | ${noModel.how}`);
@@ -278,6 +288,20 @@ if (!tts || !realBin || !realModel) {
   check(`(i) a spoken script reads back at under 15% word error (${path.basename(realModel)}, ${path.basename(tts)})`, wer < 0.15, `${(wer * 100).toFixed(1)}% over ${ref.length} words in ${((Date.now() - t) / 1000).toFixed(1)} s: "${hyp.join(' ')}"`);
   const timed = got.every((w, i) => w.t1 >= w.t0 && (i === 0 || w.t0 >= got[i - 1].t0 - 1e-9));
   check('(i) the words run forward in time', timed && got.length > 0);
+  // Two lines with silence round them, at 4 s and 36 s (whisper reads 30 s at a
+  // time, so the second is in another of its windows): the times are ours.
+  const phrases = [['The boat leaves at nine.', 4], ['Please bring a warm coat.', 36]];
+  const ins = phrases.flatMap(([text, at], i) => {
+    const f = path.join(tmp, `p${i}.${process.platform === 'darwin' ? 'aiff' : 'wav'}`);
+    spawnSync(tts, process.platform === 'darwin' ? ['-o', f, text] : ['-w', f, text]);
+    return ['-i', f];
+  });
+  const placed = path.join(tmp, 'placed.mkv');
+  spawnSync(FF, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=160x90:r=10:d=42', ...ins, '-filter_complex', `[1]adelay=${phrases[0][1] * 1000}:all=1[a];[2]adelay=${phrases[1][1] * 1000}:all=1[b];[a][b]amix=inputs=2:duration=longest:normalize=0,apad[o]`, '-map', '0:v', '-map', '[o]', '-t', '42', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', placed]);
+  const heard = await speechDescriber.run({ file: placed, ff: FF, t0: 0, t1: 42, env: process.env });
+  const atOf = re => heard.find(w => re.test(w.value))?.t0 ?? NaN;
+  const off = [atOf(/^the$/i) - 4, atOf(/^please$/i) - 36];
+  check('(i) lines said at 4 s and 36 s into silence start within 0.5 s of there', off.every(d => Math.abs(d) < 0.5), `${off.map(d => d.toFixed(2)).join(' s, ')} s off: ${heard.map(w => `${w.value} ${w.t0}`).join(', ')}`);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -65,7 +65,32 @@ export function findWhisperModel(env = process.env) {
   return files.length ? path.join(dir, files[0]) : null;
 }
 
-/** The words of whisper.cpp's JSON (-ojf), times in seconds from the WAV's start (its offsets, in ms; the "00:00:01,230" stamps beside them say the same). */
+/**
+ * The name whisper.cpp wants for a model's alignment heads (-dtw), or null for
+ * a file it has no heads for (a tuned model of someone's own). A quantised
+ * copy (-q5_0) has its parent's heads.
+ */
+export function dtwPreset(model) {
+  const m = /^ggml-(tiny|base|small|medium)(\.en)?(?:-q\d_\w+)?\.bin$/.exec(path.basename(model)) ?? /^ggml-(large)-(v1|v2|v3-turbo|v3)(?:-q\d_\w+)?\.bin$/.exec(path.basename(model));
+  if (!m) return null;
+  return m[1] === 'large' ? `large.${m[2].replace('-', '.')}` : m[1] + (m[2] ?? '');
+}
+
+/** The longest a word is let run to the next one, in seconds: past this it is a pause, not a word. */
+const WORD_MAX = 1;
+
+/**
+ * The words of whisper.cpp's JSON (-ojf), times in seconds from the WAV's start.
+ *
+ * Which times. whisper.cpp's own word times (offsets, ms) share a segment's
+ * span out among its words by length, and a segment's span is the model's
+ * guess: five words said from 3.0 s, after three seconds of silence, were
+ * placed from 0.0 s. With -dtw each token also has t_dtw (hundredths of a
+ * second, -1 when not read), from where the model's attention sat when it
+ * wrote the word; the same five then start at 3.06 s. So a word starts at its
+ * first token's t_dtw when there is one. It carries no end, so a word ends
+ * where the next starts, or after WORD_MAX if that is sooner.
+ */
 export function whisperWords(doc) {
   const out = [];
   for (const s of doc.transcription ?? []) {
@@ -73,15 +98,19 @@ export function whisperWords(doc) {
     if (!text || /^\[.*\]$|^\(.*\)$/.test(text)) continue; // [BLANK_AUDIO], (music) and the like
     const toks = (s.tokens ?? []).filter(t => !/^\[_|^\[[A-Z_]+\]$/.test(t.text ?? '') && typeof t.p === 'number');
     const p = toks.length ? toks.reduce((a, t) => a + t.p, 0) / toks.length : null;
-    out.push({ t0: s.offsets.from / 1000, t1: s.offsets.to / 1000, value: text, confidence: p == null ? null : +p.toFixed(3) });
+    const at = toks.find(t => t.t_dtw >= 0)?.t_dtw;
+    out.push({ t0: at == null ? s.offsets.from / 1000 : at / 100, t1: s.offsets.to / 1000, aligned: at != null, value: text, confidence: p == null ? null : +p.toFixed(3) });
   }
-  return out;
+  out.forEach((w, i) => {
+    if (w.aligned) w.t1 = Math.min(w.t0 + WORD_MAX, out[i + 1]?.t0 > w.t0 ? out[i + 1].t0 : w.t1 > w.t0 ? w.t1 : Infinity);
+  });
+  return out.map(({ aligned, ...w }) => w);
 }
 
 /** The describer (see scripts/watchdescribe.mjs for the shape). */
 export const speechDescriber = {
   name: 'speech',
-  version: 1,
+  version: 2, // 2: word times from the model's alignment (-dtw)
   where: 'local',
   aspects: ['speech'],
   hears: true,
@@ -107,7 +136,14 @@ export const speechDescriber = {
       if (ff.status !== 0 && NO_STREAM.test(ff.stderr ?? '')) return []; // no sound track is nothing said, not a failure
       if (ff.status !== 0 || !fs.existsSync(wav)) throw new Error(`ffmpeg could not take the sound out: ${(ff.stderr ?? '').trim().split('\n').pop()}`);
       const base = path.join(dir, 'words');
-      const r = runBin(bin, ['-m', model, '-f', wav, '-l', 'auto', '-ml', '1', '-sow', '-ojf', '-of', base, '-np', '-t', String(Math.max(1, Math.min(8, os.cpus().length)))], { encoding: 'utf8', maxBuffer: 64 << 20 });
+      const args = ['-m', model, '-f', wav, '-l', 'auto', '-ml', '1', '-sow', '-ojf', '-of', base, '-np', '-t', String(Math.max(1, Math.min(8, os.cpus().length)))];
+      const go = more => runBin(bin, [...args, ...more], { encoding: 'utf8', maxBuffer: 64 << 20 });
+      // -dtw needs flash attention off (-nfa), which whisper.cpp otherwise has on
+      // and then leaves every t_dtw at -1 without a word. A build too old for
+      // either option is run again without them: rough times beat no words.
+      const preset = dtwPreset(model);
+      let r = go(preset ? ['-dtw', preset, '-nfa'] : []);
+      if (preset && (r.status !== 0 || !fs.existsSync(base + '.json'))) r = go([]);
       if (r.status !== 0 || !fs.existsSync(base + '.json')) throw new Error(`whisper.cpp failed: ${((r.stderr ?? '') + (r.error?.message ?? '')).trim().split('\n').pop()}`);
       return whisperWords(JSON.parse(fs.readFileSync(base + '.json', 'utf8'))).map(w => ({ ...w, t0: +(w.t0 + job.t0).toFixed(2), t1: +(w.t1 + job.t0).toFixed(2), aspect: 'speech' }));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
