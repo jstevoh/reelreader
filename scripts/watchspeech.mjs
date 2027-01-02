@@ -24,8 +24,9 @@
  *
  * How it is run. The clip's sound to a 16 kHz mono WAV (what whisper wants),
  * then `whisper-cli -ml 1 -sow -ojf`: a segment a word (max length 1, split
- * on word), written as JSON with each token's probability. The word's times
- * are whisper's, to its 10 ms steps; its confidence the mean probability of
+ * on word), written as JSON with each token's probability. The word's start is
+ * taken from the model's alignment (`-dtw`, see whisperWords), which puts it
+ * within about half a second of where it is said; its confidence the mean probability of
  * its text tokens. `-l auto` lets a multilingual model find the language; an
  * English-only model (.en) reads English whatever it is told.
  *
@@ -102,7 +103,7 @@ export function whisperWords(doc) {
     out.push({ t0: at == null ? s.offsets.from / 1000 : at / 100, t1: s.offsets.to / 1000, aligned: at != null, value: text, confidence: p == null ? null : +p.toFixed(3) });
   }
   out.forEach((w, i) => {
-    if (w.aligned) w.t1 = Math.min(w.t0 + WORD_MAX, out[i + 1]?.t0 > w.t0 ? out[i + 1].t0 : w.t1 > w.t0 ? w.t1 : Infinity);
+    if (w.aligned) w.t1 = +Math.min(w.t0 + WORD_MAX, out[i + 1]?.t0 > w.t0 ? out[i + 1].t0 : w.t1 > w.t0 ? w.t1 : Infinity).toFixed(3);
   });
   return out.map(({ aligned, ...w }) => w);
 }
