@@ -126,8 +126,18 @@ misreads on liquid footage. In order within each group, groups in order.
   (five clips each: a pull in, a pull off, a rack, no change, dimming only) it found 21 of 24
   moves and claimed none on the 16 without one. The focus was moved by a made blur, not by a lens.
   Left open:
-  - **R-344** a soft-edged picture hides a pull: all 3 misses were one soft liquid film, and an
-    earlier set of soft clips read 2 of 12. The ratio is already high there and has little room.
+  - ~~**R-344**~~ shipped (this PR): coarser-scale (half- and quarter-size) Crete re-blur fallback
+    in `scripts/watchfocus.mjs` for soft-edged shots where the 9-pixel full-size ratio starts near
+    saturation (`>= 0.80`) or dips under 8-bit rounding and mild sensor grain (half size `>= 0.60`),
+    keeping the full-size path untouched and keeping full-size `b0`/`b1` while recording `scale`,
+    `scaleB0` and `scaleB1` on coarser-scale events. `watchfocustest.mjs` went from `47 ok, 6 failed`
+    (missing `2.5`, `3.5`, `3.5` with grain `1.5`, and `5 px` soft-blob pulls and reverse pulls) to
+    `53 ok, 0 failed` while rejecting `3.5 px` held soft, dimming, horizontal pan, push-in zoom and
+    small breathing (`0` events).
+    - **R-344a** the real soft liquid film (3 misses in R-85) and the earlier 12-clip soft set
+      (2 of 12) are not in this repository, so they still need to be re-graded against the
+      coarser-scale fallback; and `SOFT_FULL_MIN` (`0.80`) / `SOFT_HALF_MIN` (`0.60`) can move into
+      `focusWeights` and `docs/weights.md` if footage asks to tune them.
   - ~~**R-345**~~ a dissolve the cut rules missed read as a pull (one liquid film of 18, 16.9 to
     19.9 s). With the cut reads of R-84 in, the dissolve is found (19.5 s) and no pull is claimed.
   - **R-346** no real lens pull has been tried: a rack that breathes (the frame grows as focus moves)
